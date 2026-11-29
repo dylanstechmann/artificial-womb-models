@@ -35,6 +35,9 @@ class ReadmeCommandTests(unittest.TestCase):
         self.assertIn("wombmodels rerun-bundle --bundle artifacts/exchange-v1 --out artifacts/exchange-reproduction-v1", text)
         self.assertIn("wombmodels rerun-bundle --bundle artifacts/identifiability-v1 --out artifacts/identifiability-reproduction-v1", text)
         self.assertIn("wombmodels verify-bundle --bundle REPRODUCTION_DIRECTORY --strict", text)
+        self.assertIn("wombmodels verify-bundle --bundle DIRECTORY --receipt-out NEW_FILE", text)
+        self.assertIn("integrity-failure receipt", text)
+        self.assertIn("physiological, biological or clinical", text)
         for status in ("reproduced_exact", "not_reproduced", "could_not_run"):
             self.assertIn(status, text)
         self.assertIn("**0**", text)

@@ -195,6 +195,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels transition-demand-model --config <config.json> --out <new-dir>",
         "dimensionless_station_observability":
             "wombmodels station-observability-model --config <config.json> --out <new-dir>",
+        "dimensionless_habitat_support_interface":
+            "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "synthetic_bundle_reproduction_check":
             "wombmodels verify-bundle --bundle <reproduction-report-bundle> --strict",
     }.get(kind)
@@ -220,6 +222,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    if kind == "specimen_phenotype_intake" else
                    ["input_config.json"] if kind in {"dimensionless_transport_identifiability", "dimensionless_collection_accounting"} else
                    ["input_dataset.json"] if kind == "developmental_observation_intake"
+                   else ["input_interface.json"] if "input_interface.json" in files
                    else ["source_config.json"] if "source_config.json" in files else []),
         "parent_bundle_receipt": parent,
         # The plan lists itself and the receipt: a reviewer checking a relocated

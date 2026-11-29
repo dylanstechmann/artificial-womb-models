@@ -15,10 +15,15 @@ would additionally require.
 """
 from __future__ import annotations
 
+import argparse
+import json
+import os
+import platform
 import re
+import tempfile
 from pathlib import Path
 
-from .artifacts import InputError, read_json, sha256
+from .artifacts import InputError, decode_json, read_json, sha256
 
 MAX_FILE_BYTES = 50_000_000
 MAX_FILES = 500
@@ -67,6 +72,7 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "dimensionless_multi_unit_contention",
     "dimensionless_transition_demand",
     "dimensionless_station_observability",
+    "dimensionless_habitat_support_interface",
 })
 DIMENSIONLESS_BUNDLE_KINDS = frozenset({
     "synthetic_exchange_software_fixture",
@@ -95,6 +101,7 @@ DIMENSIONLESS_BUNDLE_KINDS = frozenset({
     "dimensionless_multi_unit_contention",
     "dimensionless_transition_demand",
     "dimensionless_station_observability",
+    "dimensionless_habitat_support_interface",
 })
 
 
@@ -165,6 +172,7 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
 
     outputs = receipt.get("outputs") if isinstance(receipt.get("outputs"), dict) else {}
     files: dict[str, dict] = {}
+    plan = {}
     for name, entry in sorted(outputs.items()):
         if Path(name).name != name or name in {".", "..", "receipt.json"}:
             continue
@@ -193,6 +201,14 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
             errors.append(f"output byte count does not match the receipt: {name}")
         files[name] = {"present": True, "bytes": len(raw), "sha256": digest,
                        "hash_match": hash_match, "size_match": size_match}
+        if name == "reproduction_plan.json" and hash_match and size_match:
+            try:
+                decoded = decode_json(raw)
+                if not isinstance(decoded, dict):
+                    raise InputError("Input JSON must be an object")
+                plan = decoded
+            except InputError:
+                errors.append("reproduction_plan.json is not readable bounded JSON")
 
     present = {path.name for path in root.iterdir() if path.is_file() and not path.is_symlink()}
     undeclared = sorted(present - set(outputs) - {"receipt.json"})
@@ -220,17 +236,14 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         elif result.get("sha256") != parent_hash:
             errors.append(f"declared parent receipt hash does not match the archived bytes: {parent_file}")
             ancestry_status = "unresolved"
+        elif not (result.get("hash_match") and result.get("size_match")):
+            errors.append(f"archived parent receipt disagrees with its output inventory: {parent_file}")
+            ancestry_status = "unresolved"
         else:
             ancestry_status = "resolved"
             ancestry["observed_parent_sha256"] = result["sha256"]
 
-    plan = None
-    if (root / "reproduction_plan.json").is_file() and not (root / "reproduction_plan.json").is_symlink():
-        try:
-            plan, _raw = read_json(root / "reproduction_plan.json")
-        except InputError:
-            errors.append("reproduction_plan.json is not readable bounded JSON")
-    else:
+    if "reproduction_plan.json" not in outputs and "reproduction_plan.json" not in undeclared:
         warnings.append("bundle has no reproduction_plan.json; it predates recorded plans")
 
     limits = [
@@ -257,8 +270,8 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         "receipt_sha256": sha256(receipt_raw),
         "package_version_at_publication": receipt.get("package_version"),
         "python_version_at_publication": receipt.get("python_version"),
-        "declared_dependencies": (plan or {}).get("declared_dependencies"),
-        "rerun_command": (plan or {}).get("command"),
+        "declared_dependencies": plan.get("declared_dependencies"),
+        "rerun_command": plan.get("command"),
         "inventory": {"declared_outputs": len(outputs), "verified_outputs":
                       sum(1 for item in files.values() if item.get("hash_match") and item.get("size_match")),
                       "undeclared_files": undeclared},
@@ -268,3 +281,90 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         "warnings": warnings,
         "limits": limits,
     }
+
+
+def verification_receipt(directory: Path, *, strict: bool = False) -> dict:
+    """Wrap a verification report with environment and identity details.
+
+    Repeated calls at one path are deterministic for the same bundle bytes and
+    interpreter. The input path is location metadata, so relocation can change
+    receipt content. No timestamp is recorded.
+    """
+    root = Path(directory)
+    report = verify_bundle(root, strict=strict)
+    inventory = report["inventory"]
+    return {
+        "schema": "wombmodels-verification-receipt/1",
+        "directory": str(root),
+        "bundle_kind": report["bundle_kind"],
+        "python_implementation": platform.python_implementation(),
+        "python_version": platform.python_version(),
+        "strict": strict,
+        "declared_output_count": inventory["declared_outputs"],
+        "verified_output_count": inventory["verified_outputs"],
+        "verification": report,
+    }
+
+
+def verification_receipt_bytes(receipt: dict) -> bytes:
+    """Serialize a verification receipt deterministically for stdout or publication."""
+    return (json.dumps(receipt, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+
+
+def _validate_receipt_destination(directory: Path, destination: Path) -> Path:
+    """Reject invalid destinations before reading or verifying bundle content."""
+    target = Path(destination).absolute()
+    if target.exists() or target.is_symlink():
+        raise InputError(f"Verification receipt destination already exists: {target}")
+    if target.name in {"", ".", ".."} or target.parent == target:
+        raise InputError("Verification receipt destination is invalid")
+    for ancestor in (target.parent, *target.parent.parents):
+        if ancestor.is_symlink():
+            raise InputError("Verification receipt destination has a symlinked parent")
+        if not ancestor.is_dir():
+            raise InputError("Verification receipt destination parent is not a directory")
+    try:
+        target.resolve(strict=False).relative_to(Path(directory).resolve())
+    except ValueError:
+        pass
+    else:
+        raise InputError("Write the verification receipt outside the bundle directory")
+    return target
+
+
+def publish_verification_receipt(directory: Path, destination: Path, *, strict: bool = False) -> dict:
+    """Verify a bundle and exclusively publish its receipt at a new external file."""
+    target = _validate_receipt_destination(directory, destination)
+    receipt = verification_receipt(directory, strict=strict)
+    encoded = verification_receipt_bytes(receipt)
+    with tempfile.TemporaryDirectory(prefix=".verification-", dir=target.parent) as temporary:
+        staged = Path(temporary) / "receipt.json"
+        staged.write_bytes(encoded)
+        try:
+            os.link(staged, target)
+        except FileExistsError as exc:
+            raise InputError(f"Verification receipt destination already exists: {target}") from exc
+    return receipt
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Emit a machine-readable verification receipt for one published bundle directory.")
+    parser.add_argument("--directory", type=Path, required=True)
+    parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--json-out", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        if args.json_out is not None:
+            receipt = publish_verification_receipt(args.directory, args.json_out, strict=args.strict)
+            print(f"receipt written to {args.json_out}")
+        else:
+            receipt = verification_receipt(args.directory, strict=args.strict)
+            print(verification_receipt_bytes(receipt).decode("utf-8"), end="")
+    except (InputError, OSError) as exc:
+        parser.error(str(exc))
+    return 0 if receipt["verification"]["bytes_verified"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,6 +1,6 @@
 # Frontier versus established
 
-**Date:** 2026-11-27
+**Date:** 2026-11-28
 
 This boundary separates reproduced software behavior from biological evidence and the long-term research ambition. It records local, AI-assisted software validation; it is not an independent scientific review.
 
@@ -36,3 +36,70 @@ These results establish bounded software determinism, receipt/file integrity, de
 ## Update when evidence changes
 
 Update this document when evidence changes, and change the date with each substantive revision. Link the new evidence or exact software validation record, identify who reviewed it, and keep synthetic software results separate from biological observations. Re-run the relevant tracked-file and compatibility checks when the software boundary changes. Move a frontier item only when the new evidence directly supports that specific claim; additional tests or bundle hashes alone cannot establish biological validation or clinical readiness.
+
+## Update — verification receipts (2026-11-27, agent-run)
+
+`bundle_verification.py` gained `verification_receipt(directory, *, strict)`
+and a small CLI. The supported `wombmodels verify-bundle` command now accepts
+`--receipt-out NEW_FILE`; its default JSON report on stdout is unchanged. Both
+CLIs share deterministic receipt serialization and exclusive publication. The
+wrapper takes bundle kind and declared/verified counts from the single
+`verify_bundle` inventory, records no timestamps, and leaves `verify_bundle`
+and published bundle formats unchanged. Each CLI returns 0 for verified bytes
+and 1 after publishing an integrity-failure receipt; invalid input or output
+paths return 2. JSON files are staged beside an external destination and
+published with an atomic, exclusive hard link. Internal, existing and symlink
+output paths are refused without overwriting their targets.
+
+Receipts are deterministic for repeated verification at one path with the
+same bundle bytes and interpreter. The recorded input path is location
+metadata: a relocated bundle still verifies, but its complete receipt is not
+claimed to be location-independent. For the same relocated directory name,
+the embedded verification reports match and only `directory` differs.
+
+Fresh native Python 3.12.16 validation, with bytecode disabled and
+`ResourceWarning` treated as an error:
+
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src .venv/bin/python -B -W error::ResourceWarning -m unittest discover -s tests -p 'test_bundle_verification.py' -v`: **36 tests passed**.
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src .venv/bin/python -B -W error::ResourceWarning -m unittest discover -s tests`: **826 tests passed**, with no skips in the local-evidence-equipped working tree.
+- `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B scripts/clean_checkout_tests.py`: **826 tests**, **207 expected local-evidence skips**, **619 non-skipped tests**, and no failures.
+- Direct supported and module CLI checks returned **0** for a valid bundle,
+  **1** for an integrity failure with a receipt, and **2** for existing,
+  internal and symlink destinations; both interfaces produced byte-identical
+  receipts, and relocation behavior matched the focused test above.
+
+These are receipt/file-integrity, ancestry, environment and publication checks
+only. They do not rerun a model and establish no numerical, physiological,
+biological or clinical validation, identifiability or readiness.
+
+## Update — synthetic habitat support-interface contract (2026-11-28, agent-run)
+
+`src/wombmodels/habitat_interface.py` adds a bounded, offline consumer for one
+explicit-path JSON document shaped like the habitat-resource-sandbox
+site-comparison export. It maps only declared dimensionless fields — per-site
+service fractions, reserve-crossing flags, shortfall ratios and invented
+atmosphere/thermal/maintenance crossing flags — into a station-level
+bookkeeping summary. It imports no habitat code, discovers no sibling
+repository, converts no units and does not interpret the sibling autonomy or
+occupancy ledgers.
+
+The input contract is `synthetic-habitat-support-interface-input/1` with
+`source_schema: synthetic-habitat-site-comparison/1`. It rejects symlinked,
+non-regular, oversized, duplicate-key and nonfinite input, requires unique
+scenario names, and publishes an exclusive bundle with the exact input,
+summary, site CSV, report and receipt. The command is
+`wombmodels habitat-interface INPUT --out NEW_DIR`.
+
+Established: local software behavior only — deterministic publication, mapping
+arithmetic, malformed-input rejection and bundle verification. Open: no real
+coupling to a habitat model, no shared scheduler, controller or data pipeline,
+no validated habitat data, no life-support validation, no culture-chamber
+specification and no biology. Habitat atmosphere, thermal and maintenance
+ledgers remain invented schedules.
+
+Fresh Python 3.12.3 validation:
+
+- `PYTHONPATH=src python3 -B -m unittest discover -s tests -v`: **855 tests passed**.
+- `PYTHONPATH=src python3 -B -m unittest discover -s tests -p test_habitat_interface.py -v`: **25 tests passed**.
+- `python3 -B scripts/clean_checkout_tests.py`: **855 tests**, **207 expected local-evidence skips**, no failures.
+- Fixture run summary `support_interface_summary.json` SHA-256: `e02321e549dbccbaa2e5aeec17994d63614287e250d63aea3ab7d96b3925fd09`.

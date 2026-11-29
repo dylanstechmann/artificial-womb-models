@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from .artifacts import InputError
-from .bundle_verification import verify_bundle
+from .bundle_verification import publish_verification_receipt, verify_bundle
 from .desk import desk_status
 from .design_sweep import sweep
 from .developmental_models import simulate_mechanics, simulate_transport
@@ -14,6 +14,7 @@ from .evidence import evidence_report
 from .exchange import simulate
 from .growth_scaling import growth_scaling
 from .growth_mechanics import growth_mechanics
+from .habitat_interface import habitat_interface
 from .mechanical_twin import mechanical_twin
 from .reciprocal_twin import reciprocal_twin
 from .sensor_failover import sensor_failover
@@ -177,6 +178,8 @@ def main(argv=None) -> int:
     verify_bundle_parser.add_argument("--bundle", type=Path, required=True)
     verify_bundle_parser.add_argument("--strict", action="store_true",
                                       help="also fail on undeclared files and unknown bundle kinds")
+    verify_bundle_parser.add_argument("--receipt-out", type=Path,
+                                      help="new external file for a deterministic verification receipt")
     rerun = commands.add_parser(
         "rerun-bundle",
         help="Bounded offline exact-byte rerun of a supported synthetic bundle")
@@ -195,6 +198,12 @@ def main(argv=None) -> int:
         help="Run the delay-matched shared-station observability counterexample")
     station.add_argument("--config", type=Path, required=True)
     station.add_argument("--out", type=Path, required=True)
+    interface = commands.add_parser(
+        "habitat-interface",
+        help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
+    interface.add_argument("input", type=Path,
+                           help="Explicit site-comparison-style interface JSON")
+    interface.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "rerun-bundle":
@@ -204,7 +213,11 @@ def main(argv=None) -> int:
                               "source_receipt_sha256": report["source_receipt_sha256"]}, indent=2))
             return 0 if report["reproduction_status"] == "reproduced_exact" else 1
         if args.command == "verify-bundle":
-            report = verify_bundle(args.bundle, strict=args.strict)
+            if args.receipt_out is None:
+                report = verify_bundle(args.bundle, strict=args.strict)
+            else:
+                report = publish_verification_receipt(
+                    args.bundle, args.receipt_out, strict=args.strict)["verification"]
             print(json.dumps(report, indent=2))
             return 0 if report["bytes_verified"] else 1
         if args.command == "desk-status":
@@ -279,6 +292,8 @@ def main(argv=None) -> int:
             receipt = transition_demand(args.config, args.out)
         elif args.command == "station-observability-model":
             receipt = station_observability(args.config, args.out)
+        elif args.command == "habitat-interface":
+            receipt = habitat_interface(args.input, args.out)
         else:
             receipt = simulate(args.config, args.out)
     except (InputError, OSError) as exc:

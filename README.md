@@ -66,6 +66,8 @@ Decision D12 (2026-10-17) made modeling the physical system in silico the progra
 
 T32 proves that identical unit-local boundary, wall and internal D/M/P series cannot distinguish queueing from a station outage; independent operational-state and active-occupancy channels can, while a lumped busy-or-outage flag cannot. Its addendum does not mutate T24/T25, requires calibration and leaves every price null. It makes no hardware-reliability, physical-capacity, biological, clinical or procurement claim and advances no gate.
 
+The `habitat-interface` command is a synthetic cross-project contract. It reads one explicit-path JSON shaped like the habitat resource sandbox's site-comparison export and maps only declared dimensionless fields — per-site service fractions, reserve-crossing flags, shortfall ratios and invented atmosphere/thermal/maintenance crossing flags — into a station-level bookkeeping summary. It imports no habitat code, discovers no sibling repository and converts no units. No real coupling to a habitat model, shared scheduler, controller or biology is established; habitat atmosphere, thermal and maintenance ledgers remain invented schedules. The summary is not life-support validation, a culture-chamber specification or a safety case. Its input schema is `synthetic-habitat-support-interface-input/1`, and the open work is real coupling, validated habitat data and any biological interpretation.
+
 The schematics render with `python -m wombmodels.schematics --config <layout.json> --out <new-dir>`. `platform-requirements-model` consumes an `acquisition-spec-model` bundle through `--spec`. [The sequencing challenge](T05_SEQUENCING_CHALLENGE_2026-10-17.md) records why independent-reviewer recruitment was deferred behind this work, and [PROGRAM_STATUS.md](PROGRAM_STATUS.md) holds the task states.
 
 Acquisition plans qualify each channel at the first post-handoff where every variant pair separates simultaneously. Each channel's resolution and unit counts use that observation; the full sampling plan extends through the latest selected handoff. Reports distinguish partial discrimination from no discrimination, retain failed seeded confirmations, and treat a multiplier floor as not applicable when reference noise is zero. These are fixture-specific observation plans; joint-channel and longitudinal alternatives remain unassessed.
@@ -100,6 +102,7 @@ The `wombmodels` command has one subcommand per row. Fixture-driven commands run
 | `multi-unit-contention-model` | Two-unit shared-reservoir contention experiment; tests cross-unit fault propagation through a shared resource | `examples/multi_unit_contention_fixture.json` |
 | `transition-demand-model` | Two-unit transition demand and shared-station contention experiment; tests simultaneous transition demand, outage-correlated delay and stage overshoot | `examples/transition_demand_fixture.json` |
 | `station-observability-model` | Delay-matched queue-versus-outage counterexample; requires independent station state and occupancy, not a lumped unavailable flag | `examples/station_observability_fixture.json` |
+| `habitat-interface` | Map a synthetic site-comparison-style JSON into a dimensionless station-support bookkeeping summary; no habitat code, real coupling or life-support validation | `examples/habitat_interface_fixture.json` |
 | `acquisition-spec-model` | Compute the dimensionless minimum-measurement acquisition specification from the twin; no empirical fit | `examples/acquisition_spec_fixture.json` |
 | `platform-requirements-model` | Turn the published acquisition specification into the dimensionless capability worksheet; prices stay unknown | `examples/platform_requirements_fixture.json` and an `acquisition-spec-model` bundle (`--spec`) |
 | `spatial-delivery-model` | Run the dimensionless spatial internal-delivery identifiability fixture; no empirical fit | `examples/spatial_delivery_fixture.json` |
@@ -280,6 +283,7 @@ python -m venv .venv
 .venv\Scripts\wombmodels visualize-twin --bundle artifacts/whole-path-v1 --out artifacts/whole-path-3d-v1
 .venv\Scripts\wombmodels verify-bundle --bundle artifacts/whole-path-3d-v1 --strict
 .venv\Scripts\wombmodels verify-bundle --bundle artifacts/identifiability-v1 --strict
+.venv\Scripts\wombmodels habitat-interface examples/habitat_interface_fixture.json --out artifacts/habitat-interface-v1
 .venv\Scripts\wombmodels desk-status --url http://127.0.0.1:8092
 ```
 
@@ -320,12 +324,31 @@ and oversize outputs before reading them, recomputes every SHA-256 and byte
 count, and resolves the recorded parent receipt. `identifiability-report` bundles
 now copy the exact source `simulate` receipt in as `source_receipt.json`, so
 ancestry still resolves after the original simulation directory is deleted.
+Resolution requires the archived parent bytes to match both the metadata digest
+and the hash and byte count in the output inventory.
+The verifier reads the command and dependencies from the same plan bytes it
+checks against the receipt. Both fields are null if the plan is missing,
+undeclared, altered or invalid.
+
+`wombmodels verify-bundle --bundle DIRECTORY --receipt-out NEW_FILE` also
+publishes a deterministic verification receipt while preserving the usual JSON
+report on stdout. Receipt files are staged beside their destination and
+published with an atomic, exclusive hard link. Existing destinations,
+destinations inside the bundle, and symlinked destinations or parents are
+refused. The command exits **0** for verified bytes, **1** after publishing an
+integrity-failure receipt, and **2** for malformed input or destination errors.
+The module-level `python -m wombmodels.bundle_verification --directory DIRECTORY
+--json-out NEW_FILE` interface uses the same serialization and publication
+helpers.
 
 The report keeps the questions apart: `bytes_verified` (bundle integrity),
 `ancestry_resolved` (the declared parent receipt travels with the bundle and
 matches), `scientific_review`, always `not_established_by_this_tool`, and
-`reproduction`, always `not_attempted`. `--strict` also fails on files the
-receipt does not declare and on bundle kinds this package does not publish.
+`reproduction`, always `not_attempted`. A verification receipt covers file
+integrity, ancestry and the verification environment only: it is not a model
+rerun and establishes no numerical, physiological, biological or clinical
+validation. `--strict` also fails on files the receipt does not declare and on
+bundle kinds this package does not publish.
 The GitHub Actions workflow runs `verify-bundle --strict` on its simulation and
 identifiability bundles, then reruns fresh and renamed copies after the original
 bundles are deleted. It strictly verifies every reproduction report and compares
