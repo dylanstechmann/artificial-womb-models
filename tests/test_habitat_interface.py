@@ -105,8 +105,43 @@ class HabitatInterfaceTests(unittest.TestCase):
                 or value["shortfall_ratio"] > 0 or value["atmosphere_crossing"]
                 or value["thermal_crossing"] or value["maintenance_crossing"]),
             "support_state_counts": counts,
+            "n_sites_by_flag": {
+                "partial_service": sum(value["service_fraction"] < 1 for value in values),
+                "shortfall": sum(value["shortfall_ratio"] > 0 for value in values),
+                **{flag: sum(value[flag] for value in values) for flag in
+                   ("reserve_crossing", "atmosphere_crossing", "thermal_crossing", "maintenance_crossing")},
+            },
+            "n_sites_with_multiple_flags": sum(
+                sum([value["service_fraction"] < 1, value["shortfall_ratio"] > 0,
+                     value["reserve_crossing"], value["atmosphere_crossing"],
+                     value["thermal_crossing"], value["maintenance_crossing"]]) > 1
+                for value in values
+            ),
         }
         self.assertEqual(self.summary["aggregate"], expected)
+
+    def test_multiple_flags_preserve_the_site_level_combination(self):
+        site = self.document["sites"][0]
+        interface = {**site["support_interface"], "service_fraction": 0.25,
+                     "shortfall_ratio": 0.5, "reserve_crossing": True,
+                     "maintenance_crossing": True, "thermal_crossing": True}
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = Path(directory) / "input.json"
+            output = Path(directory) / "bundle"
+            input_path.write_text(json.dumps({
+                **self.document, "sites": [{**site, "support_interface": interface}],
+            }), encoding="utf-8")
+            habitat_interface(input_path, output)
+            report = json.loads((output / "support_interface_summary.json").read_bytes())
+            self.assertIn("partial_service, reserve_crossing, shortfall, thermal_crossing, maintenance_crossing",
+                          (output / "REPORT.md").read_text(encoding="utf-8"))
+        row, = report["sites"]
+        self.assertEqual(row["support_state"], "shortfall")
+        self.assertEqual(row["attention_flags"], ["partial_service", "reserve_crossing",
+                                                  "shortfall", "thermal_crossing", "maintenance_crossing"])
+        self.assertEqual(report["aggregate"]["n_sites_with_multiple_flags"], 1)
+        self.assertEqual(report["aggregate"]["n_sites_by_flag"]["atmosphere_crossing"], 0)
+        self.assertEqual(sum(report["aggregate"]["n_sites_by_flag"].values()), 5)
 
     def test_csv_rows_match_the_summary(self):
         by_scenario = {row["scenario"]: row for row in self.rows}

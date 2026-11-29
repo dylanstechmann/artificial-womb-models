@@ -1,0 +1,446 @@
+{
+  "schema": "synthetic-habitat-support-interface-input/1",
+  "source_schema": "synthetic-habitat-site-comparison/1",
+  "days": 30,
+  "duration_hours": 720,
+  "oxygen_makeup_enabled": true,
+  "sites": [
+    {
+      "scenario": "earth-underground-nominal",
+      "support_interface": {
+        "service_fraction": 1.0,
+        "reserve_crossing": false,
+        "shortfall_ratio": 0.0,
+        "atmosphere_crossing": false,
+        "thermal_crossing": false,
+        "maintenance_crossing": false
+      },
+      "autonomy": [
+        {
+          "mode": "no_deliveries",
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "unmet": {
+            "energy_kwh": 0.0,
+            "water_l": 0.0,
+            "food_kg": 0.0
+          }
+        },
+        {
+          "mode": "resupply",
+          "external_receipts": 1,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "unmet": {
+            "energy_kwh": 0.0,
+            "water_l": 0.0,
+            "food_kg": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "spare_deliveries_enabled": true,
+          "first_service_loss_hour": {
+            "scrubber": null,
+            "treatment": null,
+            "rejection": null
+          },
+          "first_oxygen_floor_hour": null,
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 354.0,
+          "treatment_energy_kwh": 59.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_hour": null
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 348.0,
+            "pending_transfer_l": 6.0,
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_minute": null
+          }
+        },
+        {
+          "spare_deliveries_enabled": false,
+          "first_service_loss_hour": {
+            "scrubber": null,
+            "treatment": null,
+            "rejection": null
+          },
+          "first_oxygen_floor_hour": null,
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 354.0,
+          "treatment_energy_kwh": 59.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_hour": null
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 348.0,
+            "pending_transfer_l": 6.0,
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_minute": null
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "earth-underground-thermal-only",
+      "support_interface": {
+        "service_fraction": 1.0,
+        "reserve_crossing": false,
+        "shortfall_ratio": 0.0,
+        "atmosphere_crossing": false,
+        "thermal_crossing": true,
+        "maintenance_crossing": false
+      },
+      "autonomy": [
+        {
+          "mode": "no_deliveries",
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "unmet": {
+            "energy_kwh": 0.0,
+            "water_l": 0.0,
+            "food_kg": 0.0
+          }
+        },
+        {
+          "mode": "resupply",
+          "external_receipts": 1,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "unmet": {
+            "energy_kwh": 0.0,
+            "water_l": 0.0,
+            "food_kg": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "spare_deliveries_enabled": true,
+          "first_service_loss_hour": {
+            "scrubber": null,
+            "treatment": null,
+            "rejection": null
+          },
+          "first_oxygen_floor_hour": null,
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": 360.0,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 354.0,
+          "treatment_energy_kwh": 59.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_hour": null
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 348.0,
+            "pending_transfer_l": 6.0,
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_minute": null
+          }
+        },
+        {
+          "spare_deliveries_enabled": false,
+          "first_service_loss_hour": {
+            "scrubber": null,
+            "treatment": null,
+            "rejection": null
+          },
+          "first_oxygen_floor_hour": null,
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": 360.0,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 354.0,
+          "treatment_energy_kwh": 59.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_hour": null
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 348.0,
+            "pending_transfer_l": 6.0,
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_minute": null
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "moon-subsurface-service-degraded",
+      "support_interface": {
+        "service_fraction": 0.875,
+        "reserve_crossing": false,
+        "shortfall_ratio": 0.0,
+        "atmosphere_crossing": false,
+        "thermal_crossing": false,
+        "maintenance_crossing": true
+      },
+      "autonomy": [
+        {
+          "mode": "no_deliveries",
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "unmet": {
+            "energy_kwh": 0.0,
+            "water_l": 0.0,
+            "food_kg": 0.0
+          }
+        },
+        {
+          "mode": "resupply",
+          "external_receipts": 1,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "unmet": {
+            "energy_kwh": 0.0,
+            "water_l": 0.0,
+            "food_kg": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "spare_deliveries_enabled": true,
+          "first_service_loss_hour": {
+            "scrubber": null,
+            "treatment": null,
+            "rejection": null
+          },
+          "first_oxygen_floor_hour": null,
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 354.0,
+          "treatment_energy_kwh": 59.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_hour": null
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 348.0,
+            "pending_transfer_l": 6.0,
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_minute": null
+          }
+        },
+        {
+          "spare_deliveries_enabled": false,
+          "first_service_loss_hour": {
+            "scrubber": null,
+            "treatment": 144.0,
+            "rejection": null
+          },
+          "first_oxygen_floor_hour": null,
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 120.0,
+          "treatment_energy_kwh": 20.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_hour": null
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 120.0,
+            "pending_transfer_l": 0.0,
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_minute": null
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "moon-subsurface-dual-channel",
+      "support_interface": {
+        "service_fraction": 0.625,
+        "reserve_crossing": true,
+        "shortfall_ratio": 0.125,
+        "atmosphere_crossing": false,
+        "thermal_crossing": true,
+        "maintenance_crossing": true
+      },
+      "autonomy": [
+        {
+          "mode": "no_deliveries",
+          "external_receipts": 0,
+          "first_shortfall_hour": 84.0,
+          "first_shortfall_resources": [
+            "energy_kwh"
+          ],
+          "unmet": {
+            "energy_kwh": 324.0,
+            "water_l": 0.0,
+            "food_kg": 0.0
+          }
+        },
+        {
+          "mode": "resupply",
+          "external_receipts": 1,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "unmet": {
+            "energy_kwh": 0.0,
+            "water_l": 0.0,
+            "food_kg": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "spare_deliveries_enabled": true,
+          "first_service_loss_hour": {
+            "scrubber": null,
+            "treatment": null,
+            "rejection": null
+          },
+          "first_oxygen_floor_hour": null,
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": 144.0,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 354.0,
+          "treatment_energy_kwh": 59.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_hour": null
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 348.0,
+            "pending_transfer_l": 6.0,
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_minute": null
+          }
+        },
+        {
+          "spare_deliveries_enabled": false,
+          "first_service_loss_hour": {
+            "scrubber": null,
+            "treatment": 72.0,
+            "rejection": null
+          },
+          "first_oxygen_floor_hour": null,
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": 144.0,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 30.0,
+          "treatment_energy_kwh": 5.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 4.0,
+            "first_shortfall_hour": 144.0
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 30.0,
+            "pending_transfer_l": 0.0,
+            "unmet_withdrawal_l": 12.0,
+            "first_shortfall_minute": 8640
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "mars-subsurface-multichannel-stress",
+      "support_interface": {
+        "service_fraction": 0.25,
+        "reserve_crossing": true,
+        "shortfall_ratio": 0.75,
+        "atmosphere_crossing": true,
+        "thermal_crossing": true,
+        "maintenance_crossing": true
+      },
+      "autonomy": [
+        {
+          "mode": "no_deliveries",
+          "external_receipts": 0,
+          "first_shortfall_hour": 36.0,
+          "first_shortfall_resources": [
+            "energy_kwh",
+            "water_l",
+            "food_kg"
+          ],
+          "unmet": {
+            "energy_kwh": 684.0,
+            "water_l": 1002.0,
+            "food_kg": 79.0
+          }
+        },
+        {
+          "mode": "resupply",
+          "external_receipts": 2,
+          "first_shortfall_hour": 240.0,
+          "first_shortfall_resources": [
+            "water_l"
+          ],
+          "unmet": {
+            "energy_kwh": 0.0,
+            "water_l": 120.0,
+            "food_kg": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "spare_deliveries_enabled": true,
+          "first_service_loss_hour": {
+            "scrubber": null,
+            "treatment": null,
+            "rejection": null
+          },
+          "first_oxygen_floor_hour": null,
+          "first_carbon_dioxide_ceiling_hour": 60.0,
+          "first_over_temperature_hour": null,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 348.0,
+          "treatment_energy_kwh": 58.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 12.0,
+            "first_shortfall_hour": 120.0
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 348.0,
+            "pending_transfer_l": 0.0,
+            "unmet_withdrawal_l": 48.0,
+            "first_shortfall_minute": 2640
+          }
+        },
+        {
+          "spare_deliveries_enabled": false,
+          "first_service_loss_hour": {
+            "scrubber": 48.0,
+            "treatment": 72.0,
+            "rejection": 36.0
+          },
+          "first_oxygen_floor_hour": 48.0,
+          "first_carbon_dioxide_ceiling_hour": 60.0,
+          "first_over_temperature_hour": 60.0,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 60.0,
+          "treatment_energy_kwh": 10.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 36.0,
+            "first_shortfall_hour": 72.0
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 60.0,
+            "pending_transfer_l": 0.0,
+            "unmet_withdrawal_l": 180.0,
+            "first_shortfall_minute": 2640
+          }
+        }
+      ]
+    }
+  ],
+  "scope": {
+    "status": "synthetic_multichannel_stress_fixture",
+    "note": "Invented dimensionless Earth/Moon/Mars multi-channel support-stress fixture; not a habitat analysis, life-support validation, or clinical specification."
+  }
+}

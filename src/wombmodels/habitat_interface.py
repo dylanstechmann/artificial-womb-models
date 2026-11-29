@@ -33,6 +33,10 @@ SITE_FIELDS = ("scenario", "support_interface", "autonomy", "occupancy")
 SUPPORT_STATES = (
     "shortfall", "reserve_crossing", "service_degraded", "ledger_crossing", "nominal",
 )
+ATTENTION_FLAGS = (
+    "partial_service", "reserve_crossing", "shortfall",
+    "atmosphere_crossing", "thermal_crossing", "maintenance_crossing",
+)
 CSV_COLUMNS = (
     "scenario", "service_fraction", "reserve_crossing", "shortfall_ratio",
     "atmosphere_crossing", "thermal_crossing", "maintenance_crossing",
@@ -183,6 +187,12 @@ def _site_summary(site: dict) -> dict:
         state = "ledger_crossing"
     else:
         state = "nominal"
+    flags = {
+        "partial_service": site["service_fraction"] < 1.0,
+        "reserve_crossing": site["reserve_crossing"],
+        "shortfall": site["shortfall_ratio"] > 0,
+        **{f"{name}_crossing": crossed for name, crossed in ledger.items()},
+    }
     return {
         "scenario": site["scenario"],
         "service_fraction": site["service_fraction"],
@@ -196,10 +206,8 @@ def _site_summary(site: dict) -> dict:
             "shortfall": "declared" if site["shortfall_ratio"] > 0 else "none",
             "ledger": "crossed" if ledger_crossed else "clear",
         },
-        "lumped_attention_flag": (
-            site["service_fraction"] < 1.0 or site["reserve_crossing"]
-            or site["shortfall_ratio"] > 0 or ledger_crossed
-        ),
+        "attention_flags": [name for name in ATTENTION_FLAGS if flags[name]],
+        "lumped_attention_flag": any(flags.values()),
     }
 
 
@@ -221,6 +229,11 @@ def _aggregate(sites: list[dict]) -> dict:
         "n_lumped_attention_sites": sum(
             1 for site in sites if site["lumped_attention_flag"]),
         "support_state_counts": counts,
+        "n_sites_by_flag": {
+            flag: sum(flag in site["attention_flags"] for site in sites)
+            for flag in ATTENTION_FLAGS
+        },
+        "n_sites_with_multiple_flags": sum(len(site["attention_flags"]) > 1 for site in sites),
     }
 
 
@@ -282,14 +295,15 @@ def habitat_interface(input_path: Path, output: Path) -> dict:
     sites = report["sites"]
     lines = [
         "# Synthetic habitat support-interface handoff", "", NOTICE, "",
-        "| Scenario | Service fraction | Reserve crossing | Shortfall ratio | State | Lumped flag |",
-        "| --- | ---: | --- | ---: | --- | --- |",
+        "| Scenario | Service fraction | Reserve crossing | Shortfall ratio | State | Lumped flag | Flags over the scenario |",
+        "| --- | ---: | --- | ---: | --- | --- | --- |",
     ]
     for site in sites:
         lines.append(
             f"| {site['scenario']} | {site['service_fraction']} | "
             f"{site['reserve_crossing']} | {site['shortfall_ratio']} | "
-            f"{site['support_state']} | {site['lumped_attention_flag']} |")
+            f"{site['support_state']} | {site['lumped_attention_flag']} | "
+            f"{', '.join(site['attention_flags']) or 'none'} |")
     aggregate = report["aggregate"]
     lines.extend([
         "", "## Aggregate", "",
@@ -301,6 +315,8 @@ def habitat_interface(input_path: Path, output: Path) -> dict:
         f"- n_shortfall_sites: {aggregate['n_shortfall_sites']}",
         f"- n_ledger_crossing_sites: {aggregate['n_ledger_crossing_sites']}",
         f"- n_lumped_attention_sites: {aggregate['n_lumped_attention_sites']}",
+        f"- Sites with multiple flags over the scenario: {aggregate['n_sites_with_multiple_flags']}",
+        "", "Each flag counts a site once. Flags on the same site can occur at different times.",
         "", "## Boundaries", "",
     ])
     lines.extend(f"- {item}" for item in report["boundaries"])
