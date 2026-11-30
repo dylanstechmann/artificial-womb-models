@@ -72,6 +72,8 @@ The JSON summary lists each site's `attention_flags` and counts sites per flag. 
 
 The opt-in `habitat-stress-matrix` command consumes the same `synthetic-habitat-support-interface-input/1` contract (compatible with both independent and `shared_bus_coupled` site-comparison exports) and publishes a `dimensionless_habitat_multichannel_stress` bundle (`verify-bundle --strict`). It preserves every individual declared support channel per site, records explicit multi-channel failure counts (`active_failure_channel_count`, `active_failure_channels`, `coincident_ledger_crossings`, `service_gap`) without collapsing them into a readiness or safety score, and applies synthetic 1-station and 4-station contention bookkeeping multipliers (`dimensionless_bookkeeping_only`, never gestational or clinical). `examples/habitat_multichannel_stress_fixture.json` exercises nominal, single-channel, degraded-service, dual-channel and all-channel synthetic Earth/Moon/Mars stress cases.
 
+The opt-in `habitat-duty-sweep` command consumes the same `synthetic-habitat-support-interface-input/1` contract through the same reader and validator and publishes a `dimensionless_habitat_duty_cycle_sweep` bundle (`verify-bundle --strict`). It reuses the existing stress-matrix site math and rescales declared dimensionless service fractions and shortfall ratios over an internal duty-fraction grid (0.25, 0.5, 0.75, 1.0) crossed with contention multipliers (1x, 2x, 4x), clamping every value to [0.0, 1.0]. Duty fractions and multipliers are invented sweep parameters, not measured station duty cycles, schedules or physical capacities; the bundle emits no readiness, safety or clinical score and no biological calibration.
+
 The schematics render with `python -m wombmodels.schematics --config <layout.json> --out <new-dir>`. `platform-requirements-model` consumes an `acquisition-spec-model` bundle through `--spec`. [The sequencing challenge](T05_SEQUENCING_CHALLENGE_2026-10-17.md) records why independent-reviewer recruitment was deferred behind this work, and [PROGRAM_STATUS.md](PROGRAM_STATUS.md) holds the task states.
 
 Acquisition plans qualify each channel at the first post-handoff where every variant pair separates simultaneously. Each channel's resolution and unit counts use that observation; the full sampling plan extends through the latest selected handoff. Reports distinguish partial discrimination from no discrimination, retain failed seeded confirmations, and treat a multiplier floor as not applicable when reference noise is zero. These are fixture-specific observation plans; joint-channel and longitudinal alternatives remain unassessed.
@@ -108,6 +110,7 @@ The `wombmodels` command has one subcommand per row. Fixture-driven commands run
 | `station-observability-model` | Delay-matched queue-versus-outage counterexample; requires independent station state and occupancy, not a lumped unavailable flag | `examples/station_observability_fixture.json` |
 | `habitat-interface` | Map a synthetic site-comparison-style JSON into a dimensionless station-support bookkeeping summary; no habitat code, real coupling or life-support validation | `examples/habitat_interface_fixture.json` |
 | `habitat-stress-matrix` | Audit per-channel synthetic habitat support stress, coincident ledger crossings and 1x/4x dimensionless station contention bookkeeping without readiness/safety scoring | `examples/habitat_multichannel_stress_fixture.json` |
+| `habitat-duty-sweep` | Sweep an internal dimensionless duty-fraction and contention-multiplier grid over the same synthetic habitat interface; no measured duty cycle, capacity model or safety scoring | `examples/habitat_interface_fixture.json` |
 | `acquisition-spec-model` | Compute the dimensionless minimum-measurement acquisition specification from the twin; no empirical fit | `examples/acquisition_spec_fixture.json` |
 | `platform-requirements-model` | Turn the published acquisition specification into the dimensionless capability worksheet; prices stay unknown | `examples/platform_requirements_fixture.json` and an `acquisition-spec-model` bundle (`--spec`) |
 | `spatial-delivery-model` | Run the dimensionless spatial internal-delivery identifiability fixture; no empirical fit | `examples/spatial_delivery_fixture.json` |
@@ -290,6 +293,7 @@ python -m venv .venv
 .venv\Scripts\wombmodels verify-bundle --bundle artifacts/identifiability-v1 --strict
 .venv\Scripts\wombmodels habitat-interface examples/habitat_interface_fixture.json --out artifacts/habitat-interface-v1
 .venv\Scripts\wombmodels habitat-stress-matrix examples/habitat_multichannel_stress_fixture.json --out artifacts/habitat-stress-v1
+.venv\Scripts\wombmodels habitat-duty-sweep examples/habitat_interface_fixture.json --out artifacts/habitat-duty-sweep-v1
 .venv\Scripts\wombmodels desk-status --url http://127.0.0.1:8092
 ```
 

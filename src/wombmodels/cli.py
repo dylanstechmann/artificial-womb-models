@@ -15,6 +15,7 @@ from .exchange import simulate
 from .growth_scaling import growth_scaling
 from .growth_mechanics import growth_mechanics
 from .habitat_interface import habitat_interface
+from .habitat_duty_sweep import habitat_duty_sweep
 from .habitat_stress import habitat_stress_matrix
 from .mechanical_twin import mechanical_twin
 from .reciprocal_twin import reciprocal_twin
@@ -211,6 +212,12 @@ def main(argv=None) -> int:
     stress.add_argument("input", type=Path,
                         help="Explicit site-comparison-style interface JSON")
     stress.add_argument("--out", type=Path, required=True)
+    duty = commands.add_parser(
+        "habitat-duty-sweep",
+        help="Sweep internal dimensionless station duty-fraction and contention-multiplier bookkeeping")
+    duty.add_argument("input", type=Path,
+                      help="Explicit site-comparison-style interface JSON")
+    duty.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "rerun-bundle":
@@ -303,6 +310,8 @@ def main(argv=None) -> int:
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":
             receipt = habitat_stress_matrix(args.input, args.out)
+        elif args.command == "habitat-duty-sweep":
+            receipt = habitat_duty_sweep(args.input, args.out)
         else:
             receipt = simulate(args.config, args.out)
     except (InputError, OSError) as exc:

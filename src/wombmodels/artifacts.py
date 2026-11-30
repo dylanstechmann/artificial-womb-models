@@ -199,6 +199,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_multichannel_stress":
             "wombmodels habitat-stress-matrix <interface-input.json> --out <new-dir>",
+        "dimensionless_habitat_duty_cycle_sweep":
+            "wombmodels habitat-duty-sweep <interface-input.json> --out <new-dir>",
         "synthetic_bundle_reproduction_check":
             "wombmodels verify-bundle --bundle <reproduction-report-bundle> --strict",
     }.get(kind)
