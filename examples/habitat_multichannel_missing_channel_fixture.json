@@ -1,0 +1,92 @@
+{
+  "schema": "synthetic-habitat-support-interface-input/1",
+  "source_schema": "synthetic-habitat-site-comparison/1",
+  "days": 30,
+  "duration_hours": 720,
+  "oxygen_makeup_enabled": true,
+  "sites": [
+    {
+      "scenario": "earth-underground-nominal-uncertainty",
+      "support_interface": {
+        "service_fraction": 1.0,
+        "reserve_crossing": false,
+        "shortfall_ratio": 0.0,
+        "atmosphere_crossing": false,
+        "thermal_crossing": false,
+        "maintenance_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.04,
+          "reserve_crossing": 0.02,
+          "shortfall_ratio": 0.01,
+          "atmosphere_crossing": 0.03,
+          "thermal_crossing": 0.05,
+          "maintenance_crossing": 0.06
+        }
+      },
+      "autonomy": [],
+      "occupancy": []
+    },
+    {
+      "scenario": "moon-subsurface-missing-thermal",
+      "support_interface": {
+        "service_fraction": 0.875,
+        "reserve_crossing": false,
+        "shortfall_ratio": 0.0,
+        "atmosphere_crossing": false,
+        "maintenance_crossing": true,
+        "missing_channels": [
+          "thermal_crossing"
+        ],
+        "channel_uncertainty": {
+          "service_fraction": 0.07,
+          "reserve_crossing": 0.02,
+          "shortfall_ratio": 0.03,
+          "atmosphere_crossing": 0.04,
+          "maintenance_crossing": 0.05
+        }
+      },
+      "autonomy": [],
+      "occupancy": []
+    },
+    {
+      "scenario": "mars-subsurface-missing-all-channels",
+      "support_interface": {
+        "missing_channels": [
+          "service_fraction",
+          "reserve_crossing",
+          "shortfall_ratio",
+          "atmosphere_crossing",
+          "thermal_crossing",
+          "maintenance_crossing"
+        ]
+      },
+      "autonomy": [],
+      "occupancy": []
+    },
+    {
+      "scenario": "mars-subsurface-all-channel-failure",
+      "support_interface": {
+        "service_fraction": 0.0,
+        "reserve_crossing": true,
+        "shortfall_ratio": 1.0,
+        "atmosphere_crossing": true,
+        "thermal_crossing": true,
+        "maintenance_crossing": true,
+        "channel_uncertainty": {
+          "service_fraction": 0.08,
+          "reserve_crossing": 0.02,
+          "shortfall_ratio": 0.09,
+          "atmosphere_crossing": 0.03,
+          "thermal_crossing": 0.04,
+          "maintenance_crossing": 0.05
+        }
+      },
+      "autonomy": [],
+      "occupancy": []
+    }
+  ],
+  "scope": {
+    "status": "synthetic_multichannel_missing_channel_fixture",
+    "note": "Invented dimensionless Earth/Moon/Mars multi-channel fixture with explicitly missing channel inputs and declared per-channel uncertainty; not a habitat analysis, life-support validation, or clinical specification."
+  }
+}

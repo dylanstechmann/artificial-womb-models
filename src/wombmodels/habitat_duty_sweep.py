@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from .artifacts import csv_bytes, json_bytes, publish_bundle, sha256
+from .artifacts import InputError, csv_bytes, json_bytes, publish_bundle, sha256
 from .exchange import NOTICE
 from .habitat_interface import (
     INPUT_SCHEMA,
@@ -117,7 +117,7 @@ def _site_duty_grid(site: dict) -> dict:
         for duty_fraction in DUTY_FRACTIONS
         for multiplier in CONTENTION_MULTIPLIERS
     ]
-    return {
+    grid = {
         "scenario": site["scenario"],
         "declared_service_fraction": stress["service_fraction"],
         "declared_service_gap": stress["service_gap"],
@@ -127,6 +127,11 @@ def _site_duty_grid(site: dict) -> dict:
         "coincident_ledger_crossings": stress["coincident_ledger_crossings"],
         "cells": cells,
     }
+    if stress.get("missing_channels"):
+        grid["missing_channels"] = stress["missing_channels"]
+    if stress.get("channel_uncertainty"):
+        grid["channel_uncertainty"] = stress["channel_uncertainty"]
+    return grid
 
 
 def _subset_summary(cells: list[dict]) -> dict:
@@ -295,6 +300,14 @@ def habitat_duty_sweep(input_path: Path, output: Path) -> dict:
     """Publish a bounded synthetic habitat duty-cycle sweep bundle from one JSON file."""
     document, raw = _read_interface(input_path)
     validated = _validate(document)
+    for site in validated["sites"]:
+        blocked = [name for name in ("service_fraction", "shortfall_ratio")
+                   if site[name] is None]
+        if blocked:
+            raise InputError(
+                f"habitat-duty-sweep cannot rescale missing channels for "
+                f"{site['scenario']}: {', '.join(blocked)}; missing channel inputs "
+                "are never imputed")
     report = _report(validated, document, raw)
     sites = report["sites"]
     files = {
@@ -303,13 +316,8 @@ def habitat_duty_sweep(input_path: Path, output: Path) -> dict:
         "duty_sweep_cells.csv": csv_bytes(list(DUTY_CSV_COLUMNS), _cell_rows(sites)),
         "REPORT.md": _render_report(report),
     }
-    return publish_bundle(
-        output,
-        kind=RESULT_KIND,
-        input_raw=raw,
-        files=files,
-        metadata={
-            "biological_measurements": False,
+    metadata = {
+        "biological_measurements": False,
             "physiologically_calibrated": False,
             "human_gestation_prediction": False,
             "life_support_validation": False,
@@ -335,5 +343,19 @@ def habitat_duty_sweep(input_path: Path, output: Path) -> dict:
                 }
                 for site in sites
             },
-        },
+        }
+    missing_sites = [site for site in sites if site.get("missing_channels")]
+    if missing_sites:
+        metadata["per_site_missing_channels"] = {
+            site["scenario"]: site["missing_channels"] for site in missing_sites}
+    uncertainty_sites = [site for site in sites if site.get("channel_uncertainty")]
+    if uncertainty_sites:
+        metadata["per_site_channel_uncertainty"] = {
+            site["scenario"]: site["channel_uncertainty"] for site in uncertainty_sites}
+    return publish_bundle(
+        output,
+        kind=RESULT_KIND,
+        input_raw=raw,
+        files=files,
+        metadata=metadata,
     )
