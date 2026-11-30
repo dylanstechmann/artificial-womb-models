@@ -357,7 +357,7 @@ matches), `scientific_review`, always `not_established_by_this_tool`, and
 `reproduction`, always `not_attempted`. A verification receipt covers file
 integrity, ancestry and the verification environment only: it is not a model
 rerun and establishes no numerical, physiological, biological or clinical
-validation. `--strict` also fails on files the receipt does not declare and on
+validation. `--strict` also fails on undeclared top-level entries and on
 bundle kinds this package does not publish.
 The GitHub Actions workflow runs `verify-bundle --strict` on its simulation and
 identifiability bundles, then reruns fresh and renamed copies after the original

@@ -206,6 +206,22 @@ class BundleVerificationTests(unittest.TestCase):
         self.assertTrue(any("does not declare" in warning for warning in lenient["warnings"]))
         self.assertFalse(verify_bundle(self.bundle, strict=True)["bytes_verified"])
 
+    def test_strict_inventory_reports_undeclared_directory(self):
+        (self.bundle / "unlisted").mkdir()
+        lenient = verify_bundle(self.bundle)
+        self.assertTrue(lenient["bytes_verified"])
+        self.assertEqual(lenient["inventory"]["undeclared_other_entries"], ["unlisted"])
+        self.assertFalse(verify_bundle(self.bundle, strict=True)["bytes_verified"])
+
+    def test_strict_inventory_reports_undeclared_broken_symlink(self):
+        try:
+            (self.bundle / "unlisted-link").symlink_to(self.root / "absent")
+        except (OSError, NotImplementedError):
+            self.skipTest("this platform does not permit creating test symlinks")
+        report = verify_bundle(self.bundle, strict=True)
+        self.assertFalse(report["bytes_verified"])
+        self.assertEqual(report["inventory"]["undeclared_other_entries"], ["unlisted-link"])
+
     def test_symlinked_output_is_rejected(self):
         target = self.bundle / "observability_report.json"
         payload = target.read_bytes()

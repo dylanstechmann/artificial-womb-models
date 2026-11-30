@@ -152,9 +152,8 @@ def _receipt_structure_errors(receipt: dict) -> list[str]:
 def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
     """Return a verification report for one published bundle directory.
 
-    ``strict`` additionally fails when the directory holds files the receipt does
-    not declare, or when the receipt names a bundle kind this package does not
-    publish.
+    ``strict`` additionally fails on undeclared top-level entries, including links
+    and directories, and on bundle kinds this package does not publish.
     """
     root = Path(directory)
     if root.is_symlink() or not root.is_dir():
@@ -214,10 +213,18 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
             except InputError:
                 errors.append("reproduction_plan.json is not readable bounded JSON")
 
-    present = {path.name for path in root.iterdir() if path.is_file() and not path.is_symlink()}
-    undeclared = sorted(present - set(outputs) - {"receipt.json"})
-    for name in undeclared:
-        message = f"bundle holds a file the receipt does not declare: {name}"
+    undeclared_files = []
+    undeclared_other_entries = []
+    for path in sorted(root.iterdir()):
+        name = path.name
+        if name == "receipt.json" or name in outputs:
+            continue
+        if not path.is_symlink() and path.is_file():
+            undeclared_files.append(name)
+            message = f"bundle holds a file the receipt does not declare: {name}"
+        else:
+            undeclared_other_entries.append(name)
+            message = f"bundle holds an entry the receipt does not declare: {name}"
         (errors if strict else warnings).append(message)
 
     metadata = receipt.get("metadata") if isinstance(receipt.get("metadata"), dict) else {}
@@ -247,7 +254,9 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
             ancestry_status = "resolved"
             ancestry["observed_parent_sha256"] = result["sha256"]
 
-    if "reproduction_plan.json" not in outputs and "reproduction_plan.json" not in undeclared:
+    if ("reproduction_plan.json" not in outputs
+            and "reproduction_plan.json" not in undeclared_files
+            and "reproduction_plan.json" not in undeclared_other_entries):
         warnings.append("bundle has no reproduction_plan.json; it predates recorded plans")
 
     limits = [
@@ -278,7 +287,8 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         "rerun_command": plan.get("command"),
         "inventory": {"declared_outputs": len(outputs), "verified_outputs":
                       sum(1 for item in files.values() if item.get("hash_match") and item.get("size_match")),
-                      "undeclared_files": undeclared},
+                      "undeclared_files": undeclared_files,
+                      "undeclared_other_entries": undeclared_other_entries},
         "ancestry": ancestry,
         "files": files,
         "errors": errors,
