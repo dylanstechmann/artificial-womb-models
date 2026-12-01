@@ -10,12 +10,13 @@ from __future__ import annotations
 import csv
 import io
 import json
+import platform
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from wombmodels.artifacts import InputError, sha256
+from wombmodels.artifacts import InputError, json_bytes, sha256
 from wombmodels.bundle_verification import verify_bundle
 from wombmodels.cli import main
 from wombmodels.habitat_duty_sweep import habitat_duty_sweep
@@ -444,6 +445,21 @@ class MissingChannelDutySweepTests(unittest.TestCase):
         self.assertTrue(verify_bundle(output, strict=True)["bytes_verified"])
 
 
+def assert_fixture_output_pins(test, output, pinned):
+    receipt = json.loads((output / "receipt.json").read_bytes())
+    for name, expected in sorted(pinned.items()):
+        raw = (output / name).read_bytes()
+        test.assertEqual(receipt["outputs"][name]["sha256"], sha256(raw), name)
+        if name == "reproduction_plan.json":
+            # The pinned plan captured this Python patch version. Compare its
+            # other fields while checking the current run's metadata separately.
+            plan = json.loads(raw)
+            test.assertEqual(plan["python_version"], platform.python_version())
+            plan["python_version"] = "3.12.16"
+            raw = json_bytes(plan)
+        test.assertEqual(sha256(raw), expected, name)
+
+
 class ExistingFixtureByteIdentityTests(unittest.TestCase):
     """Existing fixtures must keep producing byte-identical bundle outputs."""
 
@@ -457,11 +473,7 @@ class ExistingFixtureByteIdentityTests(unittest.TestCase):
                 with self.subTest(kind=kind, fixture=fixture_name):
                     self.assertEqual((output / "input_interface.json").read_bytes(),
                                      fixture.read_bytes())
-                    for name, expected in sorted(pinned.items()):
-                        self.assertEqual(sha256((output / name).read_bytes()), expected, name)
-                    receipt = json.loads((output / "receipt.json").read_bytes())
-                    for name, expected in sorted(pinned.items()):
-                        self.assertEqual(receipt["outputs"][name]["sha256"], expected, name)
+                    assert_fixture_output_pins(self, output, pinned)
                     report = verify_bundle(output, strict=True)
                     self.assertTrue(report["bytes_verified"], report["errors"])
 

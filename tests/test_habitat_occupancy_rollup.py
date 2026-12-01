@@ -16,7 +16,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from test_habitat_missing_channel import PINNED_EXISTING_OUTPUTS, RUNNERS
+from test_habitat_missing_channel import PINNED_EXISTING_OUTPUTS, RUNNERS, assert_fixture_output_pins
 
 from wombmodels.artifacts import InputError, sha256
 from wombmodels.bundle_verification import (
@@ -458,11 +458,7 @@ class PinnedOutputsRegressionTests(unittest.TestCase):
                 with self.subTest(kind=kind, fixture=fixture_name):
                     self.assertEqual((output / "input_interface.json").read_bytes(),
                                      fixture.read_bytes())
-                    for name, expected in sorted(pinned.items()):
-                        self.assertEqual(sha256((output / name).read_bytes()), expected, name)
-                    receipt = json.loads((output / "receipt.json").read_bytes())
-                    for name, expected in sorted(pinned.items()):
-                        self.assertEqual(receipt["outputs"][name]["sha256"], expected, name)
+                    assert_fixture_output_pins(self, output, pinned)
                     report = verify_bundle(output, strict=True)
                     self.assertTrue(report["bytes_verified"], report["errors"])
 
