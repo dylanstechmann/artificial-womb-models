@@ -19,6 +19,7 @@ from .habitat_duty_sweep import habitat_duty_sweep
 from .habitat_occupancy import habitat_occupancy_rollup
 from .habitat_stress import habitat_stress_matrix
 from .settlement import emit_settlement_contribution
+from .settlement_multisite import emit_settlement_multisite
 from .mechanical_twin import mechanical_twin
 from .reciprocal_twin import reciprocal_twin
 from .sensor_failover import sensor_failover
@@ -257,8 +258,50 @@ def main(argv=None) -> int:
         type=Path,
         help="Optional new directory for the full receipt-backed settlement bridge bundle",
     )
+    multisite = commands.add_parser(
+        "settlement-multisite",
+        help="Run the dimensionless 7-site settlement-002 sensitivity matrix and emit settlement-contribution/2",
+    )
+    multisite.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("examples/settlement-002/scenario.json"),
+        help="Vendored settlement-scenario/2 JSON file",
+    )
+    multisite.add_argument(
+        "--occupancy-fixture",
+        type=Path,
+        default=Path("examples/habitat_occupancy_fixture.json"),
+        help="Habitat occupancy fixture JSON file",
+    )
+    multisite.add_argument(
+        "--farm-water-fixture",
+        type=Path,
+        default=Path("examples/habitat_farm_water_fixture.json"),
+        help="Habitat farm-water interface fixture JSON file",
+    )
+    multisite.add_argument(
+        "--out",
+        type=Path,
+        help="New file path for the canonical settlement-contribution/2 JSON",
+    )
+    multisite.add_argument(
+        "--matrix-out",
+        type=Path,
+        help="New file path for the canonical 7-site dimensionless sensitivity matrix JSON",
+    )
     args = parser.parse_args(argv)
     try:
+        if args.command == "settlement-multisite":
+            result = emit_settlement_multisite(
+                args.scenario,
+                args.occupancy_fixture,
+                args.farm_water_fixture,
+                out_path=args.out,
+                matrix_out=args.matrix_out,
+            )
+            print(json.dumps(result, indent=2))
+            return 0
         if args.command == "settlement-contribution":
             result = emit_settlement_contribution(
                 args.scenario,
