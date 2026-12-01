@@ -20,6 +20,7 @@ from .habitat_occupancy import habitat_occupancy_rollup
 from .habitat_stress import habitat_stress_matrix
 from .settlement import emit_settlement_contribution
 from .settlement_multisite import emit_settlement_multisite
+from .settlement_003 import emit_settlement_003
 from .mechanical_twin import mechanical_twin
 from .reciprocal_twin import reciprocal_twin
 from .sensor_failover import sensor_failover
@@ -290,8 +291,38 @@ def main(argv=None) -> int:
         type=Path,
         help="New file path for the canonical 7-site dimensionless sensitivity matrix JSON",
     )
+    ops003 = commands.add_parser(
+        "emit-settlement-003",
+        help="Emit the synthetic settlement-003 operations-contribution/1 JSON for neonatal-support-research",
+    )
+    ops003.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("examples/settlement-003/scenario.json"),
+        help="Vendored settlement-operations-scenario/1 JSON file",
+    )
+    ops003.add_argument(
+        "--out",
+        type=Path,
+        default=Path("examples/settlement-003/operations-contribution.json"),
+        help="New file path for the canonical operations-contribution/1 JSON",
+    )
+    ops003.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Optional repository root for source_ref existence validation",
+    )
     args = parser.parse_args(argv)
     try:
+        if args.command == "emit-settlement-003":
+            result = emit_settlement_003(
+                args.scenario,
+                args.out,
+                repo_root=args.repo_root,
+            )
+            print(json.dumps(result, indent=2))
+            return 0
         if args.command == "settlement-multisite":
             result = emit_settlement_multisite(
                 args.scenario,

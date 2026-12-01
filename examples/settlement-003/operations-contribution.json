@@ -1,0 +1,108 @@
+{
+  "capabilities": [],
+  "dependencies": [
+    {
+      "on_repo": "habitat-resource-sandbox",
+      "reason": "Producer of the vendored settlement-operations-scenario/1 contract, settlement_operations.py validator, and crew capacity assumptions across crewed research sites."
+    },
+    {
+      "on_repo": "open-perfusion-rig",
+      "reason": "Link-only hardware perfusion context in the bio-lab zone; no firmware, hardware specification, physiological setpoint, or device control is imported or modeled here."
+    },
+    {
+      "on_repo": "organoid-oxygen-lab",
+      "reason": "Bio-lab diffusion-reaction oxygen transport modeling counterpart for comparative non-clinical transport equations."
+    },
+    {
+      "on_repo": "regen-workbench",
+      "reason": "Optional read-only ResearchDesk evidence-cataloging counterpart (wombmodels desk-status); synthetic outputs are never registered as biological assays."
+    }
+  ],
+  "disclaimer": "AI-assisted personal hobby and learning operations contribution for artificial-womb-models (zone neonatal-support-research). Strictly dimensionless in-silico mathematical modeling and evidence-bookkeeping only. All weekly task hours and longevity links are synthetic and illustrative declared assumptions. BG-001..015 remain UNRESOLVED, sustainability remains not_assessed, and deep-space-ship remains exploratory_deferred. No clinical, neonatal, medical-device, therapeutic, physiological, biological, wet-lab protocol, habitation, or life-support readiness is claimed.",
+  "gates": [
+    "BG-001..015 remain UNRESOLVED (human authority required; constructionBlocked=true, nonHabitable=true).",
+    "Sustainability remains not_assessed across all 9 settlement-003 sites.",
+    "Integrated deep-space-ship remains exploratory_deferred pending the five physical ledgers recorded in examples/spaceship-concept-boundary.json.",
+    "Strictly dimensionless in-silico mathematical modeling and evidence-bookkeeping only: complete human ectogenesis, surrogacy replacement, reduced congenital defects, physiological calibration, and clinical, neonatal, medical-device, or biological readiness remain unassessed/undemonstrated.",
+    "All weekly task hours (S0_software_only simulation sweeps and S3_crew_judgement_only parameter-boundary/assumption audits) are synthetic illustrative declared assumptions; no staffing schedule, hardware control, wet-lab protocol, biological safety score, or readiness percentage is emitted.",
+    "Reduced-gravity (0.165 g Moon, 0.38 g Mars) and microgravity (0.0 g orbital-station) fluid dynamics remain unmodeled; uncrewed satellite-platform and terrestrial farm site earth-surface-rural-florida carry no neonatal-support-research tasks.",
+    "Owner review and approval of synthetic settlement-003 operations contribution for artificial-womb-models pending (AI-assisted personal hobby and learning prototype)."
+  ],
+  "generated_by": "PYTHONPATH=src python3 -B -m wombmodels emit-settlement-003 --scenario examples/settlement-003/scenario.json --out examples/settlement-003/operations-contribution.json",
+  "longevity_links": [
+    {
+      "approach": "organ_replacement_or_perfusion",
+      "description": "Dimensionless in-silico two-compartment mathematical modeling of extracellular/perfusate transport and boundary-to-core exchange equations using abstract accounting stocks only; explores exchange-rate transfer and structural identifiability limits with no clinical, therapeutic, aging-intervention, physiological-calibration, or neonatal hardware claim.",
+      "evidence_level": "in_silico_model",
+      "hallmarks": [
+        "altered_intercellular_communication"
+      ],
+      "link_id": "artificial-womb-models:dimensionless-perfusate-boundary-exchange",
+      "source_ref": "src/wombmodels/developmental_models.py"
+    },
+    {
+      "approach": "organ_replacement_or_perfusion",
+      "description": "Dimensionless in-silico compartment-chain boundary-exchange and observability counterexamples testing when boundary-only perfusate readouts cannot distinguish served from unserved abstract internal compartments; strictly abstract mathematical modeling with no clinical, therapeutic, or neonatal hardware claim.",
+      "evidence_level": "in_silico_model",
+      "hallmarks": [
+        "altered_intercellular_communication"
+      ],
+      "link_id": "artificial-womb-models:dimensionless-spatial-delivery-observability",
+      "source_ref": "src/wombmodels/spatial_delivery.py"
+    }
+  ],
+  "longevity_note": "artificial-womb-models provides dimensionless in-silico mathematical modeling and offline evidence-bookkeeping only. Longevity links to altered_intercellular_communication under organ_replacement_or_perfusion reflect abstract extracellular/perfusate transport, boundary-exchange, and internal-delivery observability equations in software fixtures rather than biological assays, clinical protocols, or lifespan interventions; no clinical, therapeutic, neonatal, medical-device, or biological readiness is claimed.",
+  "repo": "artificial-womb-models",
+  "scenario_id": "settlement-003",
+  "scenario_sha256": "c5ec0463af9f6ed752ff8cb39713ca837bd8c80b98f7d0114fa46f3c4c8219c6",
+  "schema": "operations-contribution/1",
+  "tasks": [
+    {
+      "hours_per_week": "1",
+      "longevity_hallmarks": [
+        "altered_intercellular_communication"
+      ],
+      "required_skills": [
+        "data_review_evidence"
+      ],
+      "safety_class": "S3_crew_judgement_only",
+      "site_ids": [
+        "earth-subsurface",
+        "earth-underwater",
+        "mars-subsurface",
+        "moon-subsurface",
+        "orbital-station",
+        "sky-island"
+      ],
+      "source_ref": "THEORETICAL_MODELS.md",
+      "status": "declared_assumption",
+      "task_id": "artificial-womb-models:parameter-boundary-assumption-audit",
+      "title": "Dimensionless parameter-boundary, identifiability, and assumption audit",
+      "zone_id": "neonatal-support-research"
+    },
+    {
+      "hours_per_week": "2",
+      "longevity_hallmarks": [
+        "altered_intercellular_communication"
+      ],
+      "required_skills": [
+        "data_review_evidence"
+      ],
+      "safety_class": "S0_software_only",
+      "site_ids": [
+        "earth-subsurface",
+        "earth-underwater",
+        "mars-subsurface",
+        "moon-subsurface",
+        "orbital-station",
+        "sky-island"
+      ],
+      "source_ref": "src/wombmodels/whole_path_twin.py",
+      "status": "declared_assumption",
+      "task_id": "artificial-womb-models:perfusion-exchange-twin-sweeps",
+      "title": "Dimensionless in-silico perfusion and exchange twin simulation sweeps",
+      "zone_id": "neonatal-support-research"
+    }
+  ],
+  "zone_id": "neonatal-support-research"
+}
