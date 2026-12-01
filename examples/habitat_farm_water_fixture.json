@@ -1,0 +1,156 @@
+{
+  "schema": "synthetic-habitat-support-interface-input/1",
+  "source_schema": "synthetic-habitat-site-comparison/1",
+  "days": 30,
+  "duration_hours": 720,
+  "oxygen_makeup_enabled": true,
+  "sites": [
+    {
+      "scenario": "habitat-core",
+      "support_interface": {
+        "service_fraction": 1.0,
+        "reserve_crossing": false,
+        "shortfall_ratio": 0.0,
+        "atmosphere_crossing": false,
+        "thermal_crossing": false,
+        "maintenance_crossing": false
+      },
+      "autonomy": [
+        {
+          "mode": "no_deliveries",
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "unmet": {
+            "energy_kwh": 0.0,
+            "water_l": 0.0,
+            "food_kg": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "spare_deliveries_enabled": false,
+          "first_service_loss_hour": {
+            "atmosphere": null,
+            "thermal": null,
+            "maintenance": null
+          },
+          "first_oxygen_floor_hour": null,
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 900.0,
+          "treatment_energy_kwh": 240.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_hour": null
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 0.0,
+            "pending_transfer_l": 0.0,
+            "unmet_withdrawal_l": 0.0,
+            "first_shortfall_minute": null
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "farm-withdrawal",
+      "support_interface": {
+        "service_fraction": 0.75,
+        "reserve_crossing": true,
+        "shortfall_ratio": 0.25,
+        "atmosphere_crossing": false,
+        "thermal_crossing": false,
+        "maintenance_crossing": false
+      },
+      "autonomy": [
+        {
+          "mode": "no_deliveries",
+          "external_receipts": 0,
+          "first_shortfall_hour": 600,
+          "first_shortfall_resources": [
+            "water_l"
+          ],
+          "unmet": {
+            "energy_kwh": 0.0,
+            "water_l": 120.0,
+            "food_kg": 0.0
+          }
+        },
+        {
+          "mode": "scheduled_deliveries",
+          "external_receipts": 2,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "unmet": {
+            "energy_kwh": 0.0,
+            "water_l": 0.0,
+            "food_kg": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "spare_deliveries_enabled": false,
+          "first_service_loss_hour": {
+            "atmosphere": null,
+            "thermal": null,
+            "maintenance": null
+          },
+          "first_oxygen_floor_hour": null,
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 240.0,
+          "treatment_energy_kwh": 60.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 8.0,
+            "first_shortfall_hour": 600
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 120.0,
+            "pending_transfer_l": 30.0,
+            "unmet_withdrawal_l": 12.0,
+            "first_shortfall_minute": 36000
+          }
+        },
+        {
+          "spare_deliveries_enabled": true,
+          "first_service_loss_hour": {
+            "atmosphere": null,
+            "thermal": null,
+            "maintenance": null
+          },
+          "first_oxygen_floor_hour": null,
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_under_temperature_hour": null,
+          "reclaimed_water_l": 260.0,
+          "treatment_energy_kwh": 66.0,
+          "internal_hydroponic_alternative": {
+            "unmet_withdrawal_l": 6.0,
+            "first_shortfall_hour": 560
+          },
+          "farm_replay_alternative": {
+            "receipts_l": 130.0,
+            "pending_transfer_l": 20.0,
+            "unmet_withdrawal_l": 9.0,
+            "first_shortfall_minute": 33600
+          }
+        }
+      ]
+    }
+  ],
+  "farm_water_handoff": {
+    "schema": "synthetic-farm-water-handoff/1",
+    "reservoir_capacity_l": 30.0,
+    "report_sha256": null,
+    "note": "Shape reference only: the producer handoff pins a farm report and a reservoir capacity; this synthetic fixture embeds no farm report bytes and no producer pin."
+  },
+  "scope": {
+    "status": "synthetic_farm_water_interface_fixture",
+    "note": "Invented dimensionless farm-withdrawal support-interface fixture shaped like a farm-water handoff replay; the farm water ledger keeps its own row and clock and is never summed with the habitat site or joined into the support summary."
+  }
+}
