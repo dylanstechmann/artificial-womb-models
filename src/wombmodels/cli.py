@@ -18,6 +18,7 @@ from .habitat_interface import habitat_interface
 from .habitat_duty_sweep import habitat_duty_sweep
 from .habitat_occupancy import habitat_occupancy_rollup
 from .habitat_stress import habitat_stress_matrix
+from .settlement import emit_settlement_contribution
 from .mechanical_twin import mechanical_twin
 from .reciprocal_twin import reciprocal_twin
 from .sensor_failover import sensor_failover
@@ -225,8 +226,58 @@ def main(argv=None) -> int:
     occupancy.add_argument("input", type=Path,
                            help="Explicit site-comparison-style interface JSON")
     occupancy.add_argument("--out", type=Path, required=True)
+    settlement = commands.add_parser(
+        "settlement-contribution",
+        help="Run the dimensionless settlement perfusion-interface & missing-channel rollup bridge and emit settlement-contribution/1")
+    settlement.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("examples/settlement-001/scenario.json"),
+        help="Vendored settlement-scenario/1 JSON file",
+    )
+    settlement.add_argument(
+        "--occupancy-fixture",
+        type=Path,
+        default=Path("examples/habitat_occupancy_fixture.json"),
+        help="Habitat occupancy fixture JSON file",
+    )
+    settlement.add_argument(
+        "--farm-water-fixture",
+        type=Path,
+        default=Path("examples/habitat_farm_water_fixture.json"),
+        help="Habitat farm-water interface fixture JSON file",
+    )
+    settlement.add_argument(
+        "--out",
+        type=Path,
+        help="New file path for the canonical settlement-contribution/1 JSON",
+    )
+    settlement.add_argument(
+        "--bundle-out",
+        type=Path,
+        help="Optional new directory for the full receipt-backed settlement bridge bundle",
+    )
     args = parser.parse_args(argv)
     try:
+        if args.command == "settlement-contribution":
+            result = emit_settlement_contribution(
+                args.scenario,
+                args.occupancy_fixture,
+                args.farm_water_fixture,
+                out_path=args.out,
+                bundle_out=args.bundle_out,
+            )
+            payload = {
+                "scenario_id": result["scenario_id"],
+                "scenario_sha256": result["scenario_sha256"],
+                "contribution_out": result["contribution_out"],
+                "contribution_sha256": result["contribution_sha256"],
+                "contribution_bytes": result["contribution_bytes"],
+                "bundle_out": result["bundle_out"],
+                "bundle_kind": result["bundle_kind"],
+            }
+            print(json.dumps(payload, indent=2))
+            return 0
         if args.command == "rerun-bundle":
             report = rerun_bundle(args.bundle, args.out)
             print(json.dumps({"output": str(args.out),

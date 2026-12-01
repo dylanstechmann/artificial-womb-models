@@ -76,6 +76,7 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "dimensionless_habitat_multichannel_stress",
     "dimensionless_habitat_duty_cycle_sweep",
     "dimensionless_habitat_occupancy_rollup",
+    "dimensionless_settlement_perfusion_bridge",
 })
 DIMENSIONLESS_BUNDLE_KINDS = frozenset({
     "synthetic_exchange_software_fixture",
@@ -108,6 +109,7 @@ DIMENSIONLESS_BUNDLE_KINDS = frozenset({
     "dimensionless_habitat_multichannel_stress",
     "dimensionless_habitat_duty_cycle_sweep",
     "dimensionless_habitat_occupancy_rollup",
+    "dimensionless_settlement_perfusion_bridge",
 })
 
 

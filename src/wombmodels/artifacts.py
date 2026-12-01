@@ -203,6 +203,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels habitat-duty-sweep <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_occupancy_rollup":
             "wombmodels habitat-occupancy-rollup <interface-input.json> --out <new-dir>",
+        "dimensionless_settlement_perfusion_bridge":
+            "wombmodels settlement-contribution --scenario <scenario.json> --occupancy-fixture <habitat_occupancy_fixture.json> --farm-water-fixture <habitat_farm_water_fixture.json> --bundle-out <new-dir>",
         "synthetic_bundle_reproduction_check":
             "wombmodels verify-bundle --bundle <reproduction-report-bundle> --strict",
     }.get(kind)
@@ -228,6 +230,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    if kind == "specimen_phenotype_intake" else
                    ["input_config.json"] if kind in {"dimensionless_transport_identifiability", "dimensionless_collection_accounting"} else
                    ["input_dataset.json"] if kind == "developmental_observation_intake"
+                   else ["input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json"]
+                   if kind == "dimensionless_settlement_perfusion_bridge"
                    else ["input_interface.json"] if "input_interface.json" in files
                    else ["source_config.json"] if "source_config.json" in files else []),
         "parent_bundle_receipt": parent,
