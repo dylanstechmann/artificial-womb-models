@@ -23,6 +23,7 @@ from .settlement_multisite import emit_settlement_multisite
 from .settlement_003 import emit_settlement_003
 from .settlement_004 import emit_settlement_004
 from .settlement_005 import emit_settlement_005
+from .settlement_006 import emit_settlement_006
 from .mechanical_twin import mechanical_twin
 from .reciprocal_twin import reciprocal_twin
 from .sensor_failover import sensor_failover
@@ -359,8 +360,52 @@ def main(argv=None) -> int:
         default=None,
         help="Optional repository root for source_ref existence validation",
     )
+    ops006 = commands.add_parser(
+        "emit-settlement-006",
+        help="Emit the synthetic settlement-006 habitat bus-closure audit and operations-contribution/4 JSON for neonatal-support-research",
+    )
+    ops006.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("examples/settlement-006/scenario.json"),
+        help="Vendored settlement-operations-scenario/4 JSON file",
+    )
+    ops006.add_argument(
+        "--bus-closure-input",
+        type=Path,
+        default=Path("examples/settlement-006/habitat-bus-closure-input.json"),
+        help="Vendored 20-scenario synthetic-habitat-support-interface-input/1 bus-closure handoff JSON file",
+    )
+    ops006.add_argument(
+        "--audit-out",
+        type=Path,
+        default=None,
+        help="Optional new file path for canonical dimensionless-habitat-bus-closure-audit/1 JSON",
+    )
+    ops006.add_argument(
+        "--out",
+        type=Path,
+        default=Path("examples/settlement-006/operations-contribution.json"),
+        help="New file path for canonical operations-contribution/4 JSON",
+    )
+    ops006.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Optional repository root for source_ref existence validation",
+    )
     args = parser.parse_args(argv)
     try:
+        if args.command == "emit-settlement-006":
+            result = emit_settlement_006(
+                args.scenario,
+                args.out,
+                bus_closure_input_path=args.bus_closure_input,
+                audit_out_path=args.audit_out,
+                repo_root=args.repo_root,
+            )
+            print(json.dumps(result, indent=2))
+            return 0
         if args.command == "emit-settlement-005":
             result = emit_settlement_005(
                 args.scenario,

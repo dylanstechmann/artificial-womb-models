@@ -1,0 +1,2030 @@
+{
+  "boundaries": [
+    "Synthetic bookkeeping only: this summary is not life-support validation.",
+    "Not a culture-chamber specification: no atmosphere, thermal, maintenance, water, food, pressure, radiation, egress or occupancy setpoint is defined, checked or recommended.",
+    "Habitat atmosphere, thermal and maintenance ledgers are invented schedules, not measurements, engineering analyses or certification evidence.",
+    "No habitat code is imported and no sibling repository is discovered; only this explicit input file is read.",
+    "No units are converted into biological quantities and no dimensionless value is mapped to gestational time, physiology or clinical outcome.",
+    "No real habitat coupling, closed-loop control, device command or procurement action is produced.",
+    "Multi-channel failure counts and shared-station contention multipliers are dimensionless bookkeeping arithmetic only; they never form a readiness, safety, reliability, gestational or clinical score."
+  ],
+  "boundary_flags": {
+    "biological_measurements": false,
+    "building_gates_status": "BG-001..015 UNRESOLVED",
+    "culture_chamber_specification": false,
+    "dimensionless_only": true,
+    "habitability_assessed": false,
+    "human_gestation_prediction": false,
+    "life_support_validation": false,
+    "physical_flight_ready": false,
+    "physiologically_calibrated": false,
+    "readiness_or_safety_score_emitted": false,
+    "real_habitat_coupling": false,
+    "sustainability": "not_assessed"
+  },
+  "disclaimer": "AI-assisted personal hobby and learning dimensionless habitat bus-closure stress, contention, and sensor-failover audit (settlement-006). Evaluates the vendored 20-scenario synthetic electrical bus-closure handoff (examples/settlement-006/habitat-bus-closure-input.json) with existing dimensionless evaluators (habitat_interface, habitat_stress, multi_unit_contention, sensor_failover). Strictly dimensionless software bookkeeping only: runtime is never equated with gestational time, and zero biological, gestational, clinical, neonatal, IVF, medical-device, therapeutic, wet-lab protocol, flight, habitation, or life-support readiness is claimed. BG-001..015 remain UNRESOLVED, sustainability remains not_assessed, physical_flight_ready remains false, and habitability_assessed remains false.",
+  "evaluators": {
+    "habitat_interface": {
+      "aggregate": {
+        "any_reserve_crossing": true,
+        "max_shortfall_ratio": 0.882842,
+        "mean_service_fraction": 0.50134865,
+        "min_service_fraction": 0.117158,
+        "n_ledger_crossing_sites": 13,
+        "n_lumped_attention_sites": 13,
+        "n_shortfall_sites": 13,
+        "n_sites": 20,
+        "n_sites_by_flag": {
+          "atmosphere_crossing": 5,
+          "maintenance_crossing": 0,
+          "partial_service": 13,
+          "reserve_crossing": 13,
+          "shortfall": 13,
+          "thermal_crossing": 13
+        },
+        "n_sites_with_multiple_flags": 13,
+        "support_state_counts": {
+          "ledger_crossing": 0,
+          "nominal": 7,
+          "reserve_crossing": 0,
+          "service_degraded": 0,
+          "shortfall": 13
+        }
+      },
+      "input_sha256": "65369136972a829e452bd9c7ebedd6944e25ca7f573c1a20d3eff4e41eb4cd55",
+      "module": "wombmodels.habitat_interface",
+      "result_kind": "dimensionless_habitat_support_interface",
+      "sites": [
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "earth-subsurface_baseline_unmitigated",
+          "service_fraction": 0.136556,
+          "shortfall_ratio": 0.863444,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "earth-subsurface_led_only_4p0",
+          "service_fraction": 0.147662,
+          "shortfall_ratio": 0.852338,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "reserve_crossing": false,
+          "scenario": "earth-subsurface_bus_closed",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "moon-subsurface_baseline_unmitigated",
+          "service_fraction": 0.117158,
+          "shortfall_ratio": 0.882842,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "moon-subsurface_led_only_4p0",
+          "service_fraction": 0.126991,
+          "shortfall_ratio": 0.873009,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "reserve_crossing": false,
+          "scenario": "moon-subsurface_bus_closed",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "mars-subsurface_baseline_unmitigated",
+          "service_fraction": 0.117179,
+          "shortfall_ratio": 0.882821,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "mars-subsurface_led_only_4p0",
+          "service_fraction": 0.127016,
+          "shortfall_ratio": 0.872984,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "reserve_crossing": false,
+          "scenario": "mars-subsurface_bus_closed",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": true,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "earth-underwater_baseline_unmitigated",
+          "service_fraction": 0.200273,
+          "shortfall_ratio": 0.799727,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": true,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "earth-underwater_led_only_4p0",
+          "service_fraction": 0.213094,
+          "shortfall_ratio": 0.786906,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "reserve_crossing": false,
+          "scenario": "earth-underwater_bus_closed",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "orbital-station_baseline_unmitigated",
+          "service_fraction": 0.309587,
+          "shortfall_ratio": 0.690413,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "orbital-station_led_only_4p0",
+          "service_fraction": 0.329007,
+          "shortfall_ratio": 0.670993,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "reserve_crossing": false,
+          "scenario": "orbital-station_bus_closed",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": true,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "sky-island_baseline_unmitigated",
+          "service_fraction": 0.189438,
+          "shortfall_ratio": 0.810562,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": true,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "sky-island_led_only_4p0",
+          "service_fraction": 0.20209,
+          "shortfall_ratio": 0.79791,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "reserve_crossing": false,
+          "scenario": "sky-island_bus_closed",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "ledger_crossings": {
+            "atmosphere": true,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "reserve_crossing": true,
+          "scenario": "satellite-platform_baseline_unmitigated",
+          "service_fraction": 0.810922,
+          "shortfall_ratio": 0.189078,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [],
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "reserve_crossing": false,
+          "scenario": "satellite-platform_bus_closed",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        }
+      ],
+      "source_context": {
+        "days": 30,
+        "duration_hours": 720.0,
+        "oxygen_makeup_enabled": true
+      }
+    },
+    "habitat_stress": {
+      "aggregate": {
+        "active_failure_scenarios_by_channel": {
+          "atmosphere_crossing": [
+            "earth-underwater_baseline_unmitigated",
+            "earth-underwater_led_only_4p0",
+            "sky-island_baseline_unmitigated",
+            "sky-island_led_only_4p0",
+            "satellite-platform_baseline_unmitigated"
+          ],
+          "maintenance_crossing": [],
+          "partial_service": [
+            "earth-subsurface_baseline_unmitigated",
+            "earth-subsurface_led_only_4p0",
+            "moon-subsurface_baseline_unmitigated",
+            "moon-subsurface_led_only_4p0",
+            "mars-subsurface_baseline_unmitigated",
+            "mars-subsurface_led_only_4p0",
+            "earth-underwater_baseline_unmitigated",
+            "earth-underwater_led_only_4p0",
+            "orbital-station_baseline_unmitigated",
+            "orbital-station_led_only_4p0",
+            "sky-island_baseline_unmitigated",
+            "sky-island_led_only_4p0",
+            "satellite-platform_baseline_unmitigated"
+          ],
+          "reserve_crossing": [
+            "earth-subsurface_baseline_unmitigated",
+            "earth-subsurface_led_only_4p0",
+            "moon-subsurface_baseline_unmitigated",
+            "moon-subsurface_led_only_4p0",
+            "mars-subsurface_baseline_unmitigated",
+            "mars-subsurface_led_only_4p0",
+            "earth-underwater_baseline_unmitigated",
+            "earth-underwater_led_only_4p0",
+            "orbital-station_baseline_unmitigated",
+            "orbital-station_led_only_4p0",
+            "sky-island_baseline_unmitigated",
+            "sky-island_led_only_4p0",
+            "satellite-platform_baseline_unmitigated"
+          ],
+          "shortfall": [
+            "earth-subsurface_baseline_unmitigated",
+            "earth-subsurface_led_only_4p0",
+            "moon-subsurface_baseline_unmitigated",
+            "moon-subsurface_led_only_4p0",
+            "mars-subsurface_baseline_unmitigated",
+            "mars-subsurface_led_only_4p0",
+            "earth-underwater_baseline_unmitigated",
+            "earth-underwater_led_only_4p0",
+            "orbital-station_baseline_unmitigated",
+            "orbital-station_led_only_4p0",
+            "sky-island_baseline_unmitigated",
+            "sky-island_led_only_4p0",
+            "satellite-platform_baseline_unmitigated"
+          ],
+          "thermal_crossing": [
+            "earth-subsurface_baseline_unmitigated",
+            "earth-subsurface_led_only_4p0",
+            "moon-subsurface_baseline_unmitigated",
+            "moon-subsurface_led_only_4p0",
+            "mars-subsurface_baseline_unmitigated",
+            "mars-subsurface_led_only_4p0",
+            "earth-underwater_baseline_unmitigated",
+            "earth-underwater_led_only_4p0",
+            "orbital-station_baseline_unmitigated",
+            "orbital-station_led_only_4p0",
+            "sky-island_baseline_unmitigated",
+            "sky-island_led_only_4p0",
+            "satellite-platform_baseline_unmitigated"
+          ]
+        },
+        "active_failure_sites_by_channel": {
+          "atmosphere_crossing": 5,
+          "maintenance_crossing": 0,
+          "partial_service": 13,
+          "reserve_crossing": 13,
+          "shortfall": 13,
+          "thermal_crossing": 13
+        },
+        "max_active_failure_channel_count": 5,
+        "max_coincident_ledger_crossings": 2,
+        "max_service_gap": 0.882842,
+        "max_shortfall_ratio": 0.882842,
+        "mean_service_fraction": 0.50134865,
+        "mean_service_gap": 0.49865135,
+        "min_service_fraction": 0.117158,
+        "n_all_ledger_channels_crossed_sites": 0,
+        "n_multichannel_failure_sites": 13,
+        "n_nominal_sites": 7,
+        "n_single_channel_failure_sites": 0,
+        "n_sites": 20,
+        "station_contention_aggregate": {
+          "shared_station_4x": {
+            "bookkeeping_scope": "dimensionless_bookkeeping_only",
+            "contention_multiplier": 4.0,
+            "max_scaled_service_gap": 1.0,
+            "max_scaled_shortfall_ratio": 1.0,
+            "mean_effective_service_fraction": 0.3621844,
+            "min_effective_service_fraction": 0.0,
+            "n_sites_service_gap_saturated": 12,
+            "n_sites_shortfall_saturated": 12,
+            "station_count": 4
+          },
+          "single_station_1x": {
+            "bookkeeping_scope": "dimensionless_bookkeeping_only",
+            "contention_multiplier": 1.0,
+            "max_scaled_service_gap": 0.882842,
+            "max_scaled_shortfall_ratio": 0.882842,
+            "mean_effective_service_fraction": 0.50134865,
+            "min_effective_service_fraction": 0.11715799999999998,
+            "n_sites_service_gap_saturated": 0,
+            "n_sites_shortfall_saturated": 0,
+            "station_count": 1
+          }
+        },
+        "support_state_counts": {
+          "ledger_crossing": 0,
+          "nominal": 7,
+          "reserve_crossing": 0,
+          "service_degraded": 0,
+          "shortfall": 13
+        }
+      },
+      "bookkeeping_scope": "dimensionless_bookkeeping_only",
+      "input_sha256": "65369136972a829e452bd9c7ebedd6944e25ca7f573c1a20d3eff4e41eb4cd55",
+      "module": "wombmodels.habitat_stress",
+      "readiness_or_safety_score_emitted": false,
+      "result_kind": "dimensionless_habitat_multichannel_stress",
+      "sites": [
+        {
+          "active_failure_channel_count": 4,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 1,
+          "effective_service_fraction_1x": 0.136556,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "earth-subsurface_baseline_unmitigated",
+          "service_fraction": 0.136556,
+          "service_gap": 0.863444,
+          "service_gap_saturated_4x": true,
+          "shortfall_ratio": 0.863444,
+          "shortfall_ratio_saturated_4x": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 4,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 1,
+          "effective_service_fraction_1x": 0.147662,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "earth-subsurface_led_only_4p0",
+          "service_fraction": 0.147662,
+          "service_gap": 0.852338,
+          "service_gap_saturated_4x": true,
+          "shortfall_ratio": 0.852338,
+          "shortfall_ratio_saturated_4x": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "earth-subsurface_bus_closed",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 4,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 1,
+          "effective_service_fraction_1x": 0.117158,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "moon-subsurface_baseline_unmitigated",
+          "service_fraction": 0.117158,
+          "service_gap": 0.882842,
+          "service_gap_saturated_4x": true,
+          "shortfall_ratio": 0.882842,
+          "shortfall_ratio_saturated_4x": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 4,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 1,
+          "effective_service_fraction_1x": 0.126991,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "moon-subsurface_led_only_4p0",
+          "service_fraction": 0.126991,
+          "service_gap": 0.873009,
+          "service_gap_saturated_4x": true,
+          "shortfall_ratio": 0.873009,
+          "shortfall_ratio_saturated_4x": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "moon-subsurface_bus_closed",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 4,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 1,
+          "effective_service_fraction_1x": 0.117179,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "mars-subsurface_baseline_unmitigated",
+          "service_fraction": 0.117179,
+          "service_gap": 0.882821,
+          "service_gap_saturated_4x": true,
+          "shortfall_ratio": 0.882821,
+          "shortfall_ratio_saturated_4x": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 4,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 1,
+          "effective_service_fraction_1x": 0.127016,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "mars-subsurface_led_only_4p0",
+          "service_fraction": 0.127016,
+          "service_gap": 0.872984,
+          "service_gap_saturated_4x": true,
+          "shortfall_ratio": 0.872984,
+          "shortfall_ratio_saturated_4x": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "mars-subsurface_bus_closed",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 5,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": true,
+          "coincident_ledger_crossings": 2,
+          "effective_service_fraction_1x": 0.200273,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "earth-underwater_baseline_unmitigated",
+          "service_fraction": 0.200273,
+          "service_gap": 0.799727,
+          "service_gap_saturated_4x": true,
+          "shortfall_ratio": 0.799727,
+          "shortfall_ratio_saturated_4x": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 5,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": true,
+          "coincident_ledger_crossings": 2,
+          "effective_service_fraction_1x": 0.213094,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "earth-underwater_led_only_4p0",
+          "service_fraction": 0.213094,
+          "service_gap": 0.786906,
+          "service_gap_saturated_4x": true,
+          "shortfall_ratio": 0.786906,
+          "shortfall_ratio_saturated_4x": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "earth-underwater_bus_closed",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 4,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 1,
+          "effective_service_fraction_1x": 0.309587,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "orbital-station_baseline_unmitigated",
+          "service_fraction": 0.309587,
+          "service_gap": 0.690413,
+          "service_gap_saturated_4x": true,
+          "shortfall_ratio": 0.690413,
+          "shortfall_ratio_saturated_4x": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 4,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 1,
+          "effective_service_fraction_1x": 0.329007,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "orbital-station_led_only_4p0",
+          "service_fraction": 0.329007,
+          "service_gap": 0.670993,
+          "service_gap_saturated_4x": true,
+          "shortfall_ratio": 0.670993,
+          "shortfall_ratio_saturated_4x": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "orbital-station_bus_closed",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 5,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": true,
+          "coincident_ledger_crossings": 2,
+          "effective_service_fraction_1x": 0.189438,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "sky-island_baseline_unmitigated",
+          "service_fraction": 0.189438,
+          "service_gap": 0.810562,
+          "service_gap_saturated_4x": true,
+          "shortfall_ratio": 0.810562,
+          "shortfall_ratio_saturated_4x": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 5,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": true,
+          "coincident_ledger_crossings": 2,
+          "effective_service_fraction_1x": 0.20209,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "sky-island_led_only_4p0",
+          "service_fraction": 0.20209,
+          "service_gap": 0.79791,
+          "service_gap_saturated_4x": true,
+          "shortfall_ratio": 0.79791,
+          "shortfall_ratio_saturated_4x": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "sky-island_bus_closed",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 5,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": true,
+          "coincident_ledger_crossings": 2,
+          "effective_service_fraction_1x": 0.810922,
+          "effective_service_fraction_4x": 0.243688,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 0.756312,
+          "scenario": "satellite-platform_baseline_unmitigated",
+          "service_fraction": 0.810922,
+          "service_gap": 0.189078,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.189078,
+          "shortfall_ratio_saturated_4x": false,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "satellite-platform_bus_closed",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        }
+      ],
+      "station_contention_contract": {
+        "bookkeeping_scope": "dimensionless_bookkeeping_only",
+        "formulas": {
+          "effective_service_fraction": "clamp(1.0 - scaled_service_gap, 0.0, 1.0)",
+          "scaled_service_gap": "clamp(service_gap * contention_multiplier, 0.0, 1.0)",
+          "scaled_shortfall_ratio": "clamp(shortfall_ratio * contention_multiplier, 0.0, 1.0)",
+          "service_gap": "1.0 - service_fraction"
+        },
+        "not_a_physical_capacity_or_safety_model": true,
+        "not_gestational_or_clinical": true,
+        "scenarios": [
+          {
+            "contention_multiplier": 1.0,
+            "station_count": 1,
+            "station_scenario": "single_station_1x"
+          },
+          {
+            "contention_multiplier": 4.0,
+            "station_count": 4,
+            "station_scenario": "shared_station_4x"
+          }
+        ]
+      }
+    },
+    "multi_unit_contention": {
+      "biological_measurements": false,
+      "comparisons": [
+        {
+          "cross_unit_propagation_detected": true,
+          "fault_end": 18.0,
+          "fault_kind": "sensor_bias",
+          "fault_magnitude": 0.3,
+          "fault_start": 15.0,
+          "first_propagation_time": 18.0,
+          "max_progression_divergence": 0.15714568830717857,
+          "propagated_samples": 45,
+          "total_samples": 81,
+          "variant": "living_interface"
+        },
+        {
+          "cross_unit_propagation_detected": true,
+          "fault_end": 28.0,
+          "fault_kind": "actuator_offset",
+          "fault_magnitude": 0.2,
+          "fault_start": 25.0,
+          "first_propagation_time": 29.0,
+          "max_progression_divergence": 0.054620496634427806,
+          "propagated_samples": 23,
+          "total_samples": 81,
+          "variant": "living_interface"
+        },
+        {
+          "cross_unit_propagation_detected": true,
+          "fault_end": 18.0,
+          "fault_kind": "sensor_bias",
+          "fault_magnitude": 0.3,
+          "fault_start": 15.0,
+          "first_propagation_time": 18.0,
+          "max_progression_divergence": 0.10476379220478593,
+          "propagated_samples": 45,
+          "total_samples": 81,
+          "variant": "staged"
+        },
+        {
+          "cross_unit_propagation_detected": true,
+          "fault_end": 28.0,
+          "fault_kind": "actuator_offset",
+          "fault_magnitude": 0.2,
+          "fault_start": 25.0,
+          "first_propagation_time": 29.0,
+          "max_progression_divergence": 0.036413664422951686,
+          "propagated_samples": 23,
+          "total_samples": 81,
+          "variant": "staged"
+        },
+        {
+          "cross_unit_propagation_detected": true,
+          "fault_end": 18.0,
+          "fault_kind": "sensor_bias",
+          "fault_magnitude": 0.3,
+          "fault_start": 15.0,
+          "first_propagation_time": 18.0,
+          "max_progression_divergence": 0.052381896102392966,
+          "propagated_samples": 45,
+          "total_samples": 81,
+          "variant": "synthetic"
+        },
+        {
+          "cross_unit_propagation_detected": true,
+          "fault_end": 28.0,
+          "fault_kind": "actuator_offset",
+          "fault_magnitude": 0.2,
+          "fault_start": 25.0,
+          "first_propagation_time": 29.0,
+          "max_progression_divergence": 0.018206832211475843,
+          "propagated_samples": 23,
+          "total_samples": 81,
+          "variant": "synthetic"
+        }
+      ],
+      "cross_unit_propagation_cases_detected": 6,
+      "fault_contract": {
+        "cross_unit_propagation_threshold": 0.05,
+        "faults_applied_to": "unit_A_only",
+        "noise_sd": 0.02,
+        "seed": 20261112,
+        "shared_reservoir_initial": 5.0,
+        "shared_reservoir_replenishment": 0.8,
+        "shared_reservoir_washout": 0.1,
+        "supported_faults": [
+          "none",
+          "sensor_bias",
+          "actuator_offset"
+        ]
+      },
+      "hidden_contention_check": {
+        "contention_boundary_blind": true,
+        "method": "Unit A has identical sensor_bias fault in both runs. Unit B varies only internal_efficiency. Unit B's boundary channels are identical while internal channels differ — shared-reservoir depletion looks the same as local failure to unit B's boundary.",
+        "unit_a_boundary_identical": true,
+        "unit_b_boundary_identical": true,
+        "unit_b_internal_differs": true,
+        "variant": "living_interface"
+      },
+      "human_gestation_prediction": false,
+      "model_family": "dimensionless_multi_unit_shared_reservoir_contention",
+      "modes": [
+        "isolated",
+        "shared"
+      ],
+      "module": "wombmodels.multi_unit_contention",
+      "no_fault_isolated_matches_twin": true,
+      "physiologically_calibrated": false,
+      "qualification_status": "dimensionless_software_checks_passed",
+      "result_kind": "dimensionless_multi_unit_contention",
+      "total_fault_variant_cases": 6,
+      "variants": [
+        "living_interface",
+        "staged",
+        "synthetic"
+      ]
+    },
+    "sensor_failover": {
+      "biological_measurements": false,
+      "comparisons": [
+        {
+          "detected_fault_samples": 8,
+          "fallback_ever_active": true,
+          "false_alarm_samples": 0,
+          "fault_samples": 10,
+          "final_bulk_independent_sensor_freeze": 1.866743589426275,
+          "final_bulk_single_sensor": 1.8629040265086785,
+          "final_progression_independent_sensor_freeze": 0.9493192787283798,
+          "final_progression_single_sensor": 0.9470984742937962,
+          "first_detection_time": 4.5,
+          "max_absolute_bulk_difference": 0.003839562917596462,
+          "max_absolute_progression_difference": 0.002220804434583612,
+          "undetected_fault_samples": 2,
+          "variant": "living_interface"
+        },
+        {
+          "detected_fault_samples": 8,
+          "fallback_ever_active": true,
+          "false_alarm_samples": 0,
+          "fault_samples": 10,
+          "final_bulk_independent_sensor_freeze": 1.866743589426275,
+          "final_bulk_single_sensor": 1.8629040265086785,
+          "final_progression_independent_sensor_freeze": 0.6328795191522536,
+          "final_progression_single_sensor": 0.6313989828625316,
+          "first_detection_time": 4.5,
+          "max_absolute_bulk_difference": 0.003839562917596462,
+          "max_absolute_progression_difference": 0.001480536289722001,
+          "undetected_fault_samples": 2,
+          "variant": "staged"
+        },
+        {
+          "detected_fault_samples": 8,
+          "fallback_ever_active": true,
+          "false_alarm_samples": 0,
+          "fault_samples": 10,
+          "final_bulk_independent_sensor_freeze": 1.866743589426275,
+          "final_bulk_single_sensor": 1.8629040265086785,
+          "final_progression_independent_sensor_freeze": 0.3164397595761268,
+          "final_progression_single_sensor": 0.3156994914312658,
+          "first_detection_time": 4.5,
+          "max_absolute_bulk_difference": 0.003839562917596462,
+          "max_absolute_progression_difference": 0.0007402681448610005,
+          "undetected_fault_samples": 2,
+          "variant": "synthetic"
+        }
+      ],
+      "declared_control_faults": [
+        {
+          "end": 7.0,
+          "kind": "bias",
+          "magnitude": 0.5,
+          "start": 4.0
+        },
+        {
+          "end": 18.0,
+          "kind": "dropout",
+          "magnitude": 0.0,
+          "start": 16.0
+        }
+      ],
+      "detected_fault_samples_across_variants": 24,
+      "fallback_active_variant_count": 3,
+      "false_alarm_samples_across_variants": 0,
+      "human_gestation_prediction": false,
+      "modes": [
+        "single_sensor",
+        "independent_sensor_freeze"
+      ],
+      "module": "wombmodels.sensor_failover",
+      "physiologically_calibrated": false,
+      "result_kind": "dimensionless_sensor_failover",
+      "sensor_contract": {
+        "confirmation_samples": 2,
+        "disagreement_threshold": 0.12,
+        "fallback": "latching frozen synthetic supplement at its pre-detection value",
+        "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+        "internal_tissue_observed_by_fallback": false,
+        "noise_streams_independent": true,
+        "primary_noise_seed": 20261017,
+        "secondary_noise_seed": 20261019,
+        "shared_noise_sd": 0.02
+      },
+      "total_fault_samples_across_variants": 30,
+      "variants": [
+        "living_interface",
+        "staged",
+        "synthetic"
+      ]
+    }
+  },
+  "generated_by": "PYTHONPATH=src python3 -B -m wombmodels.settlement_006 emit --scenario examples/settlement-006/scenario.json --bus-closure-input examples/settlement-006/habitat-bus-closure-input.json --audit-out examples/settlement-006/habitat-bus-closure-audit.json --out examples/settlement-006/operations-contribution.json",
+  "input_pins": {
+    "habitat_bus_closure_input": {
+      "bytes": 21522,
+      "path": "examples/settlement-006/habitat-bus-closure-input.json",
+      "sha256": "65369136972a829e452bd9c7ebedd6944e25ca7f573c1a20d3eff4e41eb4cd55"
+    },
+    "multi_unit_contention_fixture": {
+      "bytes": 1531,
+      "path": "examples/multi_unit_contention_fixture.json",
+      "sha256": "f67563cc944fb856d6193e95c67e747287d58e3e6d216490925fc90a5f057171"
+    },
+    "scenario": {
+      "bytes": 16069,
+      "path": "examples/settlement-006/scenario.json",
+      "sha256": "ede4fbba0218b1fc2a05c4cf329e0730f952c81094161a45395d13ed16e92ff8"
+    },
+    "sensor_failover_fixture": {
+      "bytes": 1479,
+      "path": "examples/sensor_failover_fixture.json",
+      "sha256": "65e46f76a9f5362607523b9ef7a522aa5095212305bcee762e671250ff493861"
+    }
+  },
+  "key_findings": [
+    "All 7 baseline_unmitigated scenarios (6 enclosed habitats plus uncrewed satellite-platform) sit in support_state='shortfall' with reserve_crossing=true and thermal_crossing=true; service_fraction spans 0.117158 (moon-subsurface) to 0.309587 (orbital-station) across the 6 enclosed habitats (0.810922 on satellite-platform), and all 6 enclosed habitats saturate to effective_service_fraction=0.0 under shared_station_4x dimensionless contention bookkeeping.",
+    "LED-only 4.0 umol/J mitigation (led_only_4p0 across the 6 enclosed habitats) raises service_fraction by only +0.009833 (moon-subsurface) to +0.019420 (orbital-station); all 6 enclosed habitats remain in support_state='shortfall' with thermal_crossing=true (and atmosphere_crossing=true on earth-underwater and sky-island) and all 6 still saturate to effective_service_fraction=0.0 under shared_station_4x.",
+    "All 7 bus_closed scenarios reach support_state='nominal' (service_fraction=1.0, shortfall_ratio=0.0, 0 active failure channels, 0 coincident ledger crossings, 0% 4x saturation) in dimensionless habitat_interface and habitat_stress bookkeeping.",
+    "External bus closure does NOT eliminate internal unit-level observability or shared-reservoir fault risks: multi_unit_contention confirms cross-unit propagation in 6/6 variant-fault cases with contention_boundary_blind=true (qualification_status='dimensionless_software_checks_passed'), and sensor_failover latches frozen-supplement fallback across 3/3 variants (8/10 fault samples detected per variant, 0 false alarms) with fault_isolation='not_attempted' and internal_tissue_observed_by_fallback=false.",
+    "Strictly dimensionless software bookkeeping only: zero biological, gestational, clinical, neonatal, IVF, medical-device, flight, habitation, or life-support readiness is claimed; uncrewed satellite-platform remains not_applicable for neonatal-support-research tasks and deep-space-ship remains comparative_transit_ledger (physical_flight_ready=false, habitability_assessed=false)."
+  ],
+  "limits": [
+    "Every declared value is an invented dimensionless software quantity.",
+    "The consumer maps only the declared support_interface block; sibling autonomy and occupancy ledgers are shape context and are not interpreted.",
+    "A support state is a bookkeeping label derived from declared flags, not a safety, reliability or readiness assessment.",
+    "No claim about complete gestation, surrogacy, congenital outcomes or life-support sufficiency is computed.",
+    "Shared-station contention bookkeeping scales only declared dimensionless service_gap (1.0 - service_fraction) and shortfall_ratio across synthetic 1-station and 4-station multipliers clamped to [0.0, 1.0]; it is not a queueing, fluidic, thermal or physical capacity model.",
+    "Oracle monitoring ground truth is unavailable in real deployment; declared flags record scenario-level crossings whose event times can differ.",
+    "Multi-unit shared-reservoir contention and sensor-failover evaluations run on their canonical dimensionless software fixtures alongside the 20-scenario bus-closure interface audit; no habitat electrical quantity is converted into physiological, fluidic, or gestational parameters.",
+    "Uncrewed satellite-platform is retained in the bus-closure audit purely as a comparison row from the vendored input handoff and carries no neonatal-support-research tasks."
+  ],
+  "notice": "Artificial dimensionless software fixture; no physiological calibration, biological prediction or machine-control output.",
+  "per_site_closure_progression": [
+    {
+      "baseline_unmitigated": {
+        "active_failure_channel_count": 4,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 1,
+        "effective_service_fraction_1x": 0.136556,
+        "effective_service_fraction_4x": 0.0,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 1.0,
+        "scenario": "earth-subsurface_baseline_unmitigated",
+        "service_fraction": 0.136556,
+        "service_gap": 0.863444,
+        "service_gap_saturated_4x": true,
+        "shortfall_ratio": 0.863444,
+        "shortfall_ratio_saturated_4x": true,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "bus_closed": {
+        "active_failure_channel_count": 0,
+        "active_failure_channels": [],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 0,
+        "effective_service_fraction_1x": 1.0,
+        "effective_service_fraction_4x": 1.0,
+        "lumped_attention_flag": false,
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "scaled_shortfall_ratio_4x": 0.0,
+        "scenario": "earth-subsurface_bus_closed",
+        "service_fraction": 1.0,
+        "service_gap": 0.0,
+        "service_gap_saturated_4x": false,
+        "shortfall_ratio": 0.0,
+        "shortfall_ratio_saturated_4x": false,
+        "support_state": "nominal",
+        "thermal_crossing": false
+      },
+      "bus_closure_clears_external_interface_flags": true,
+      "delta_service_fraction_bus_closed_vs_baseline": 0.863444,
+      "delta_service_fraction_led_only_vs_baseline": 0.011106,
+      "led_only_4p0": {
+        "active_failure_channel_count": 4,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 1,
+        "effective_service_fraction_1x": 0.147662,
+        "effective_service_fraction_4x": 0.0,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 1.0,
+        "scenario": "earth-subsurface_led_only_4p0",
+        "service_fraction": 0.147662,
+        "service_gap": 0.852338,
+        "service_gap_saturated_4x": true,
+        "shortfall_ratio": 0.852338,
+        "shortfall_ratio_saturated_4x": true,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "led_only_4p0_note": "shortfall_and_4x_saturation_persist_under_led_only_4p0",
+      "neonatal_support_research_site_applicability": "crewed_enclosed_habitat_dimensionless_only",
+      "site_id": "earth-subsurface"
+    },
+    {
+      "baseline_unmitigated": {
+        "active_failure_channel_count": 4,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 1,
+        "effective_service_fraction_1x": 0.117158,
+        "effective_service_fraction_4x": 0.0,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 1.0,
+        "scenario": "moon-subsurface_baseline_unmitigated",
+        "service_fraction": 0.117158,
+        "service_gap": 0.882842,
+        "service_gap_saturated_4x": true,
+        "shortfall_ratio": 0.882842,
+        "shortfall_ratio_saturated_4x": true,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "bus_closed": {
+        "active_failure_channel_count": 0,
+        "active_failure_channels": [],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 0,
+        "effective_service_fraction_1x": 1.0,
+        "effective_service_fraction_4x": 1.0,
+        "lumped_attention_flag": false,
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "scaled_shortfall_ratio_4x": 0.0,
+        "scenario": "moon-subsurface_bus_closed",
+        "service_fraction": 1.0,
+        "service_gap": 0.0,
+        "service_gap_saturated_4x": false,
+        "shortfall_ratio": 0.0,
+        "shortfall_ratio_saturated_4x": false,
+        "support_state": "nominal",
+        "thermal_crossing": false
+      },
+      "bus_closure_clears_external_interface_flags": true,
+      "delta_service_fraction_bus_closed_vs_baseline": 0.882842,
+      "delta_service_fraction_led_only_vs_baseline": 0.009833,
+      "led_only_4p0": {
+        "active_failure_channel_count": 4,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 1,
+        "effective_service_fraction_1x": 0.126991,
+        "effective_service_fraction_4x": 0.0,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 1.0,
+        "scenario": "moon-subsurface_led_only_4p0",
+        "service_fraction": 0.126991,
+        "service_gap": 0.873009,
+        "service_gap_saturated_4x": true,
+        "shortfall_ratio": 0.873009,
+        "shortfall_ratio_saturated_4x": true,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "led_only_4p0_note": "shortfall_and_4x_saturation_persist_under_led_only_4p0",
+      "neonatal_support_research_site_applicability": "crewed_enclosed_habitat_dimensionless_only",
+      "site_id": "moon-subsurface"
+    },
+    {
+      "baseline_unmitigated": {
+        "active_failure_channel_count": 4,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 1,
+        "effective_service_fraction_1x": 0.117179,
+        "effective_service_fraction_4x": 0.0,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 1.0,
+        "scenario": "mars-subsurface_baseline_unmitigated",
+        "service_fraction": 0.117179,
+        "service_gap": 0.882821,
+        "service_gap_saturated_4x": true,
+        "shortfall_ratio": 0.882821,
+        "shortfall_ratio_saturated_4x": true,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "bus_closed": {
+        "active_failure_channel_count": 0,
+        "active_failure_channels": [],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 0,
+        "effective_service_fraction_1x": 1.0,
+        "effective_service_fraction_4x": 1.0,
+        "lumped_attention_flag": false,
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "scaled_shortfall_ratio_4x": 0.0,
+        "scenario": "mars-subsurface_bus_closed",
+        "service_fraction": 1.0,
+        "service_gap": 0.0,
+        "service_gap_saturated_4x": false,
+        "shortfall_ratio": 0.0,
+        "shortfall_ratio_saturated_4x": false,
+        "support_state": "nominal",
+        "thermal_crossing": false
+      },
+      "bus_closure_clears_external_interface_flags": true,
+      "delta_service_fraction_bus_closed_vs_baseline": 0.882821,
+      "delta_service_fraction_led_only_vs_baseline": 0.009837,
+      "led_only_4p0": {
+        "active_failure_channel_count": 4,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 1,
+        "effective_service_fraction_1x": 0.127016,
+        "effective_service_fraction_4x": 0.0,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 1.0,
+        "scenario": "mars-subsurface_led_only_4p0",
+        "service_fraction": 0.127016,
+        "service_gap": 0.872984,
+        "service_gap_saturated_4x": true,
+        "shortfall_ratio": 0.872984,
+        "shortfall_ratio_saturated_4x": true,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "led_only_4p0_note": "shortfall_and_4x_saturation_persist_under_led_only_4p0",
+      "neonatal_support_research_site_applicability": "crewed_enclosed_habitat_dimensionless_only",
+      "site_id": "mars-subsurface"
+    },
+    {
+      "baseline_unmitigated": {
+        "active_failure_channel_count": 5,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "atmosphere_crossing",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": true,
+        "coincident_ledger_crossings": 2,
+        "effective_service_fraction_1x": 0.200273,
+        "effective_service_fraction_4x": 0.0,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 1.0,
+        "scenario": "earth-underwater_baseline_unmitigated",
+        "service_fraction": 0.200273,
+        "service_gap": 0.799727,
+        "service_gap_saturated_4x": true,
+        "shortfall_ratio": 0.799727,
+        "shortfall_ratio_saturated_4x": true,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "bus_closed": {
+        "active_failure_channel_count": 0,
+        "active_failure_channels": [],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 0,
+        "effective_service_fraction_1x": 1.0,
+        "effective_service_fraction_4x": 1.0,
+        "lumped_attention_flag": false,
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "scaled_shortfall_ratio_4x": 0.0,
+        "scenario": "earth-underwater_bus_closed",
+        "service_fraction": 1.0,
+        "service_gap": 0.0,
+        "service_gap_saturated_4x": false,
+        "shortfall_ratio": 0.0,
+        "shortfall_ratio_saturated_4x": false,
+        "support_state": "nominal",
+        "thermal_crossing": false
+      },
+      "bus_closure_clears_external_interface_flags": true,
+      "delta_service_fraction_bus_closed_vs_baseline": 0.799727,
+      "delta_service_fraction_led_only_vs_baseline": 0.012821,
+      "led_only_4p0": {
+        "active_failure_channel_count": 5,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "atmosphere_crossing",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": true,
+        "coincident_ledger_crossings": 2,
+        "effective_service_fraction_1x": 0.213094,
+        "effective_service_fraction_4x": 0.0,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 1.0,
+        "scenario": "earth-underwater_led_only_4p0",
+        "service_fraction": 0.213094,
+        "service_gap": 0.786906,
+        "service_gap_saturated_4x": true,
+        "shortfall_ratio": 0.786906,
+        "shortfall_ratio_saturated_4x": true,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "led_only_4p0_note": "shortfall_and_4x_saturation_persist_under_led_only_4p0",
+      "neonatal_support_research_site_applicability": "crewed_enclosed_habitat_dimensionless_only",
+      "site_id": "earth-underwater"
+    },
+    {
+      "baseline_unmitigated": {
+        "active_failure_channel_count": 4,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 1,
+        "effective_service_fraction_1x": 0.309587,
+        "effective_service_fraction_4x": 0.0,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 1.0,
+        "scenario": "orbital-station_baseline_unmitigated",
+        "service_fraction": 0.309587,
+        "service_gap": 0.690413,
+        "service_gap_saturated_4x": true,
+        "shortfall_ratio": 0.690413,
+        "shortfall_ratio_saturated_4x": true,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "bus_closed": {
+        "active_failure_channel_count": 0,
+        "active_failure_channels": [],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 0,
+        "effective_service_fraction_1x": 1.0,
+        "effective_service_fraction_4x": 1.0,
+        "lumped_attention_flag": false,
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "scaled_shortfall_ratio_4x": 0.0,
+        "scenario": "orbital-station_bus_closed",
+        "service_fraction": 1.0,
+        "service_gap": 0.0,
+        "service_gap_saturated_4x": false,
+        "shortfall_ratio": 0.0,
+        "shortfall_ratio_saturated_4x": false,
+        "support_state": "nominal",
+        "thermal_crossing": false
+      },
+      "bus_closure_clears_external_interface_flags": true,
+      "delta_service_fraction_bus_closed_vs_baseline": 0.690413,
+      "delta_service_fraction_led_only_vs_baseline": 0.01942,
+      "led_only_4p0": {
+        "active_failure_channel_count": 4,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 1,
+        "effective_service_fraction_1x": 0.329007,
+        "effective_service_fraction_4x": 0.0,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 1.0,
+        "scenario": "orbital-station_led_only_4p0",
+        "service_fraction": 0.329007,
+        "service_gap": 0.670993,
+        "service_gap_saturated_4x": true,
+        "shortfall_ratio": 0.670993,
+        "shortfall_ratio_saturated_4x": true,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "led_only_4p0_note": "shortfall_and_4x_saturation_persist_under_led_only_4p0",
+      "neonatal_support_research_site_applicability": "crewed_enclosed_habitat_dimensionless_only",
+      "site_id": "orbital-station"
+    },
+    {
+      "baseline_unmitigated": {
+        "active_failure_channel_count": 5,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "atmosphere_crossing",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": true,
+        "coincident_ledger_crossings": 2,
+        "effective_service_fraction_1x": 0.189438,
+        "effective_service_fraction_4x": 0.0,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 1.0,
+        "scenario": "sky-island_baseline_unmitigated",
+        "service_fraction": 0.189438,
+        "service_gap": 0.810562,
+        "service_gap_saturated_4x": true,
+        "shortfall_ratio": 0.810562,
+        "shortfall_ratio_saturated_4x": true,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "bus_closed": {
+        "active_failure_channel_count": 0,
+        "active_failure_channels": [],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 0,
+        "effective_service_fraction_1x": 1.0,
+        "effective_service_fraction_4x": 1.0,
+        "lumped_attention_flag": false,
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "scaled_shortfall_ratio_4x": 0.0,
+        "scenario": "sky-island_bus_closed",
+        "service_fraction": 1.0,
+        "service_gap": 0.0,
+        "service_gap_saturated_4x": false,
+        "shortfall_ratio": 0.0,
+        "shortfall_ratio_saturated_4x": false,
+        "support_state": "nominal",
+        "thermal_crossing": false
+      },
+      "bus_closure_clears_external_interface_flags": true,
+      "delta_service_fraction_bus_closed_vs_baseline": 0.810562,
+      "delta_service_fraction_led_only_vs_baseline": 0.012652,
+      "led_only_4p0": {
+        "active_failure_channel_count": 5,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "atmosphere_crossing",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": true,
+        "coincident_ledger_crossings": 2,
+        "effective_service_fraction_1x": 0.20209,
+        "effective_service_fraction_4x": 0.0,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 1.0,
+        "scenario": "sky-island_led_only_4p0",
+        "service_fraction": 0.20209,
+        "service_gap": 0.79791,
+        "service_gap_saturated_4x": true,
+        "shortfall_ratio": 0.79791,
+        "shortfall_ratio_saturated_4x": true,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "led_only_4p0_note": "shortfall_and_4x_saturation_persist_under_led_only_4p0",
+      "neonatal_support_research_site_applicability": "crewed_enclosed_habitat_dimensionless_only",
+      "site_id": "sky-island"
+    },
+    {
+      "baseline_unmitigated": {
+        "active_failure_channel_count": 5,
+        "active_failure_channels": [
+          "partial_service",
+          "reserve_crossing",
+          "shortfall",
+          "atmosphere_crossing",
+          "thermal_crossing"
+        ],
+        "atmosphere_crossing": true,
+        "coincident_ledger_crossings": 2,
+        "effective_service_fraction_1x": 0.810922,
+        "effective_service_fraction_4x": 0.243688,
+        "lumped_attention_flag": true,
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "scaled_shortfall_ratio_4x": 0.756312,
+        "scenario": "satellite-platform_baseline_unmitigated",
+        "service_fraction": 0.810922,
+        "service_gap": 0.189078,
+        "service_gap_saturated_4x": false,
+        "shortfall_ratio": 0.189078,
+        "shortfall_ratio_saturated_4x": false,
+        "support_state": "shortfall",
+        "thermal_crossing": true
+      },
+      "bus_closed": {
+        "active_failure_channel_count": 0,
+        "active_failure_channels": [],
+        "atmosphere_crossing": false,
+        "coincident_ledger_crossings": 0,
+        "effective_service_fraction_1x": 1.0,
+        "effective_service_fraction_4x": 1.0,
+        "lumped_attention_flag": false,
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "scaled_shortfall_ratio_4x": 0.0,
+        "scenario": "satellite-platform_bus_closed",
+        "service_fraction": 1.0,
+        "service_gap": 0.0,
+        "service_gap_saturated_4x": false,
+        "shortfall_ratio": 0.0,
+        "shortfall_ratio_saturated_4x": false,
+        "support_state": "nominal",
+        "thermal_crossing": false
+      },
+      "bus_closure_clears_external_interface_flags": true,
+      "delta_service_fraction_bus_closed_vs_baseline": 0.189078,
+      "delta_service_fraction_led_only_vs_baseline": null,
+      "led_only_4p0": null,
+      "led_only_4p0_note": "not_applicable_uncrewed_no_cea_led_load",
+      "neonatal_support_research_site_applicability": "not_applicable_uncrewed_platform",
+      "site_id": "satellite-platform"
+    }
+  ],
+  "regime_comparison": {
+    "baseline_unmitigated": {
+      "max_active_failure_channel_count": 5,
+      "max_coincident_ledger_crossings": 2,
+      "max_service_fraction": 0.810922,
+      "max_shortfall_ratio": 0.882842,
+      "mean_effective_service_fraction_4x": 0.034813,
+      "mean_service_fraction": 0.26873,
+      "min_effective_service_fraction_4x": 0.0,
+      "min_service_fraction": 0.117158,
+      "n_atmosphere_crossing_scenarios": 3,
+      "n_maintenance_crossing_scenarios": 0,
+      "n_nominal_scenarios": 0,
+      "n_reserve_crossing_scenarios": 7,
+      "n_scenarios_4x_service_gap_saturated": 6,
+      "n_shortfall_scenarios": 7,
+      "n_thermal_crossing_scenarios": 7,
+      "regime": "baseline_unmitigated",
+      "scenario_count": 7,
+      "sites": [
+        "earth-subsurface",
+        "moon-subsurface",
+        "mars-subsurface",
+        "earth-underwater",
+        "orbital-station",
+        "sky-island",
+        "satellite-platform"
+      ]
+    },
+    "bus_closed": {
+      "max_active_failure_channel_count": 0,
+      "max_coincident_ledger_crossings": 0,
+      "max_service_fraction": 1.0,
+      "max_shortfall_ratio": 0.0,
+      "mean_effective_service_fraction_4x": 1.0,
+      "mean_service_fraction": 1.0,
+      "min_effective_service_fraction_4x": 1.0,
+      "min_service_fraction": 1.0,
+      "n_atmosphere_crossing_scenarios": 0,
+      "n_maintenance_crossing_scenarios": 0,
+      "n_nominal_scenarios": 7,
+      "n_reserve_crossing_scenarios": 0,
+      "n_scenarios_4x_service_gap_saturated": 0,
+      "n_shortfall_scenarios": 0,
+      "n_thermal_crossing_scenarios": 0,
+      "regime": "bus_closed",
+      "scenario_count": 7,
+      "sites": [
+        "earth-subsurface",
+        "moon-subsurface",
+        "mars-subsurface",
+        "earth-underwater",
+        "orbital-station",
+        "sky-island",
+        "satellite-platform"
+      ]
+    },
+    "led_only_4p0": {
+      "max_active_failure_channel_count": 5,
+      "max_coincident_ledger_crossings": 2,
+      "max_service_fraction": 0.329007,
+      "max_shortfall_ratio": 0.873009,
+      "mean_effective_service_fraction_4x": 0.0,
+      "mean_service_fraction": 0.190977,
+      "min_effective_service_fraction_4x": 0.0,
+      "min_service_fraction": 0.126991,
+      "n_atmosphere_crossing_scenarios": 2,
+      "n_maintenance_crossing_scenarios": 0,
+      "n_nominal_scenarios": 0,
+      "n_reserve_crossing_scenarios": 6,
+      "n_scenarios_4x_service_gap_saturated": 6,
+      "n_shortfall_scenarios": 6,
+      "n_thermal_crossing_scenarios": 6,
+      "regime": "led_only_4p0",
+      "scenario_count": 6,
+      "sites": [
+        "earth-subsurface",
+        "moon-subsurface",
+        "mars-subsurface",
+        "earth-underwater",
+        "orbital-station",
+        "sky-island"
+      ]
+    }
+  },
+  "repo": "artificial-womb-models",
+  "scenario_id": "settlement-006",
+  "scenario_sha256": "ede4fbba0218b1fc2a05c4cf329e0730f952c81094161a45395d13ed16e92ff8",
+  "schema": "dimensionless-habitat-bus-closure-audit/1",
+  "zone_id": "neonatal-support-research"
+}
