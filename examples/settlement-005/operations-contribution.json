@@ -1,0 +1,133 @@
+{
+  "capabilities": [],
+  "dependencies": [
+    {
+      "on_repo": "bioprinting-workbench",
+      "reason": "Active bio-lab counterpart for comparative dimensionless Krogh/slab oxygen and nutrient transport equations; no bioprinting parameter, wet-lab protocol, or clinical claim is imported or modeled here."
+    },
+    {
+      "on_repo": "habitat-resource-sandbox",
+      "reason": "Producer of the vendored settlement-operations-scenario/3 contract, settlement_005_contract.py validator, frozen 5/5 synthetic deep-space-ship ledgers, and crew capacity assumptions across crewed research sites."
+    },
+    {
+      "on_repo": "regen-workbench",
+      "reason": "Optional read-only ResearchDesk evidence-cataloging counterpart (wombmodels desk-status); synthetic outputs are never registered as biological assays."
+    },
+    {
+      "on_repo": "uniStemCourseSimulators",
+      "reason": "Link-only cross-ledger reconciliation counterpart (agriculture-construction-habitats lesson 13) for keeping separate clocks, ledgers, and review statuses distinct; no lesson text, worksheet, or simulator bytes are imported."
+    }
+  ],
+  "disclaimer": "AI-assisted personal hobby and learning operations contribution for artificial-womb-models (settlement-005, 14-repo active portfolio, zone neonatal-support-research). Strictly dimensionless in-silico mathematical modeling and offline evidence-bookkeeping only; runtime is never equated with gestational time. All weekly task hours—including deep-space-ship comparative zero-g buoyancy-free boundary-exchange assumption comparisons and orbital-station/deep-space-ship dimensionless multi-unit contention and sensor-failover observability sweeps—and longevity links (evidence_depth=in_silico_or_synthetic_only, owner_review_status=not_applicable_synthetic_or_curriculum) are synthetic and illustrative declared assumptions. BG-001..015 remain UNRESOLVED, sustainability remains not_assessed, physical_flight_ready remains false, and habitability_assessed remains false. No clinical, neonatal, IVF, medical-device, therapeutic, physiological, biological, wet-lab protocol, flight, habitation, or life-support readiness is claimed.",
+  "gates": [
+    "BG-001..015 remain UNRESOLVED (human authority required; constructionBlocked=true, nonHabitable=true).",
+    "Sustainability remains not_assessed across all 9 settlement-005 sites.",
+    "deep-space-ship remains in comparative_transit_ledger bookkeeping via frozen 5/5 synthetic physical ledgers in habitat-resource-sandbox/examples/settlement-004/deep-space-ship-ledgers-v2.json against habitat-resource-sandbox/examples/spaceship-concept-boundary.json, with physical_flight_ready=false and habitability_assessed=false; neonatal-support-research tasks on deep-space-ship compare zero-g buoyancy-free boundary-exchange, shared-reservoir contention, and sensor-failover observability assumptions purely dimensionlessly.",
+    "Strictly dimensionless in-silico mathematical modeling and evidence-bookkeeping only: runtime is never equated with gestational time; complete human ectogenesis, surrogacy replacement, reduced congenital defects, physiological calibration, and clinical, neonatal, IVF, medical-device, or biological readiness remain unassessed/undemonstrated.",
+    "All longevity links remain strictly on altered_intercellular_communication and are graded evidence_depth=in_silico_or_synthetic_only, evidence_level=in_silico_model, and owner_review_status=not_applicable_synthetic_or_curriculum; developmental/acute-cannulation candidate files (config/observations/eixarch_2026_ep09_20_il6_candidate.json and config/observations/holm_2017_term_amino_acid_concentrations_candidate.json) are excluded from chronic_inflammation and deregulated_nutrient_sensing aging-hallmark claims, and no wet-lab assay, in-vivo validation, target engagement, or human lifespan evidence is claimed.",
+    "All weekly task hours (S0_software_only twin sweeps, S0_software_only microgravity multi-unit contention & sensor-failover observability sweeps backed by src/wombmodels/multi_unit_contention.py and src/wombmodels/sensor_failover.py, and S3_crew_judgement_only parameter-boundary/assumption audits) are synthetic illustrative declared assumptions; no staffing schedule, hardware alarm qualification, hardware control, wet-lab protocol, biological safety score, flight clearance, or readiness percentage is emitted.",
+    "Reduced-gravity (0.165 g Moon, 0.38 g Mars) and microgravity (0.0 g orbital-station and deep-space-ship) multiphase fluid dynamics remain unmodeled—microgravity inclusion is limited to dimensionless buoyancy-free boundary-exchange, shared-reservoir contention, and sensor-failover observability counterexamples; uncrewed satellite-platform and terrestrial farm site earth-surface-rural-florida carry no neonatal-support-research tasks.",
+    "Live dependencies link strictly to active settlement-005 repositories (bioprinting-workbench, habitat-resource-sandbox, regen-workbench, uniStemCourseSimulators); pruned settlement-004 repositories are removed from live dependencies and remain read-only in scenario.retired_repos.",
+    "Owner review and approval of synthetic settlement-005 operations contribution for artificial-womb-models pending (AI-assisted personal hobby and learning prototype)."
+  ],
+  "generated_by": "PYTHONPATH=src python3 -B -m wombmodels emit-settlement-005 --scenario examples/settlement-005/scenario.json --out examples/settlement-005/operations-contribution.json",
+  "longevity_links": [
+    {
+      "approach": "organ_replacement_or_perfusion",
+      "description": "Dimensionless in-silico two-compartment mathematical modeling of extracellular/perfusate transport and boundary-to-core exchange equations using abstract accounting stocks only (including zero-g buoyancy-free boundary-exchange assumption comparisons); explores exchange-rate transfer and structural identifiability limits with no clinical, therapeutic, aging-intervention, physiological-calibration, IVF, or neonatal hardware claim.",
+      "evidence_depth": "in_silico_or_synthetic_only",
+      "evidence_level": "in_silico_model",
+      "hallmarks": [
+        "altered_intercellular_communication"
+      ],
+      "link_id": "artificial-womb-models:dimensionless-perfusate-boundary-exchange",
+      "owner_review_status": "not_applicable_synthetic_or_curriculum",
+      "source_ref": "src/wombmodels/developmental_models.py"
+    },
+    {
+      "approach": "organ_replacement_or_perfusion",
+      "description": "Dimensionless in-silico compartment-chain boundary-exchange and observability counterexamples testing when boundary-only perfusate readouts cannot distinguish served from unserved abstract internal compartments; strictly abstract mathematical modeling with no clinical, therapeutic, IVF, or neonatal hardware claim.",
+      "evidence_depth": "in_silico_or_synthetic_only",
+      "evidence_level": "in_silico_model",
+      "hallmarks": [
+        "altered_intercellular_communication"
+      ],
+      "link_id": "artificial-womb-models:dimensionless-spatial-delivery-observability",
+      "owner_review_status": "not_applicable_synthetic_or_curriculum",
+      "source_ref": "src/wombmodels/spatial_delivery.py"
+    }
+  ],
+  "longevity_note": "artificial-womb-models provides dimensionless in-silico mathematical modeling and offline evidence-bookkeeping only. Both longevity links are graded evidence_depth=in_silico_or_synthetic_only, evidence_level=in_silico_model, and owner_review_status=not_applicable_synthetic_or_curriculum under organ_replacement_or_perfusion / altered_intercellular_communication, reflecting abstract extracellular/perfusate transport, boundary-exchange, and internal-delivery observability equations in software fixtures rather than biological assays, clinical protocols, or lifespan interventions. Developmental and acute-cannulation candidate observation files in this repository—config/observations/eixarch_2026_ep09_20_il6_candidate.json (unreviewed qualitative poster summary of acute 0-144 h post-cannulation preterm ovine serum IL-6 during fetal liquid incubator support) and config/observations/holm_2017_term_amino_acid_concentrations_candidate.json (unreviewed cross-sectional term human pregnancy maternal and umbilical vessel amino-acid concentration summaries at planned cesarean delivery)—capture perinatal/acute-cannulation physiology rather than aging biology and are explicitly excluded from aging-hallmark claims (chronic_inflammation and deregulated_nutrient_sensing, respectively); no clinical, therapeutic, neonatal, IVF, medical-device, or biological readiness is claimed.",
+  "repo": "artificial-womb-models",
+  "scenario_id": "settlement-005",
+  "scenario_sha256": "0be359efe13d7fd471f9e825d8a384507638dda0080895e984ff94ad61611217",
+  "schema": "operations-contribution/3",
+  "tasks": [
+    {
+      "hours_per_week": "1",
+      "longevity_hallmarks": [],
+      "required_skills": [
+        "data_review_evidence"
+      ],
+      "safety_class": "S0_software_only",
+      "site_ids": [
+        "deep-space-ship",
+        "orbital-station"
+      ],
+      "source_ref": "src/wombmodels/multi_unit_contention.py",
+      "status": "declared_assumption",
+      "task_id": "artificial-womb-models:microgravity-contention-sensor-failover-observability",
+      "title": "Dimensionless microgravity multi-unit shared-reservoir contention and sensor-failover observability sweeps (multi_unit_contention.py and sensor_failover.py)",
+      "zone_id": "neonatal-support-research"
+    },
+    {
+      "hours_per_week": "1",
+      "longevity_hallmarks": [
+        "altered_intercellular_communication"
+      ],
+      "required_skills": [
+        "data_review_evidence"
+      ],
+      "safety_class": "S3_crew_judgement_only",
+      "site_ids": [
+        "deep-space-ship",
+        "earth-subsurface",
+        "earth-underwater",
+        "mars-subsurface",
+        "moon-subsurface",
+        "orbital-station",
+        "sky-island"
+      ],
+      "source_ref": "THEORETICAL_MODELS.md",
+      "status": "declared_assumption",
+      "task_id": "artificial-womb-models:parameter-boundary-assumption-audit",
+      "title": "Dimensionless parameter-boundary, identifiability, and zero-g buoyancy-free boundary-exchange assumption audit",
+      "zone_id": "neonatal-support-research"
+    },
+    {
+      "hours_per_week": "2",
+      "longevity_hallmarks": [
+        "altered_intercellular_communication"
+      ],
+      "required_skills": [
+        "data_review_evidence"
+      ],
+      "safety_class": "S0_software_only",
+      "site_ids": [
+        "deep-space-ship",
+        "earth-subsurface",
+        "earth-underwater",
+        "mars-subsurface",
+        "moon-subsurface",
+        "orbital-station",
+        "sky-island"
+      ],
+      "source_ref": "src/wombmodels/whole_path_twin.py",
+      "status": "declared_assumption",
+      "task_id": "artificial-womb-models:perfusion-exchange-twin-sweeps",
+      "title": "Dimensionless in-silico perfusion and exchange twin simulation sweeps (including zero-g buoyancy-free boundary-exchange comparisons)",
+      "zone_id": "neonatal-support-research"
+    }
+  ],
+  "zone_id": "neonatal-support-research"
+}

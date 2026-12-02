@@ -22,6 +22,7 @@ from .settlement import emit_settlement_contribution
 from .settlement_multisite import emit_settlement_multisite
 from .settlement_003 import emit_settlement_003
 from .settlement_004 import emit_settlement_004
+from .settlement_005 import emit_settlement_005
 from .mechanical_twin import mechanical_twin
 from .reciprocal_twin import reciprocal_twin
 from .sensor_failover import sensor_failover
@@ -336,8 +337,38 @@ def main(argv=None) -> int:
         default=None,
         help="Optional repository root for source_ref existence validation",
     )
+    ops005 = commands.add_parser(
+        "emit-settlement-005",
+        help="Emit the synthetic settlement-005 operations-contribution/3 JSON for neonatal-support-research",
+    )
+    ops005.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("examples/settlement-005/scenario.json"),
+        help="Vendored settlement-operations-scenario/3 JSON file",
+    )
+    ops005.add_argument(
+        "--out",
+        type=Path,
+        default=Path("examples/settlement-005/operations-contribution.json"),
+        help="New file path for the canonical operations-contribution/3 JSON",
+    )
+    ops005.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Optional repository root for source_ref existence validation",
+    )
     args = parser.parse_args(argv)
     try:
+        if args.command == "emit-settlement-005":
+            result = emit_settlement_005(
+                args.scenario,
+                args.out,
+                repo_root=args.repo_root,
+            )
+            print(json.dumps(result, indent=2))
+            return 0
         if args.command == "emit-settlement-004":
             result = emit_settlement_004(
                 args.scenario,
