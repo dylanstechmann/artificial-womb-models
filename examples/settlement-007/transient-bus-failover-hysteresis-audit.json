@@ -1,0 +1,3791 @@
+{
+  "boundaries": [
+    "Synthetic bookkeeping only: this summary is not life-support validation.",
+    "Not a culture-chamber specification: no atmosphere, thermal, maintenance, water, food, pressure, radiation, egress or occupancy setpoint is defined, checked or recommended.",
+    "Habitat atmosphere, thermal and maintenance ledgers are invented schedules, not measurements, engineering analyses or certification evidence.",
+    "No habitat code is imported and no sibling repository is discovered; only this explicit input file is read.",
+    "No units are converted into biological quantities and no dimensionless value is mapped to gestational time, physiology or clinical outcome.",
+    "No real habitat coupling, closed-loop control, device command or procurement action is produced.",
+    "Multi-channel failure counts and shared-station contention multipliers are dimensionless bookkeeping arithmetic only; they never form a readiness, safety, reliability, gestational or clinical score."
+  ],
+  "boundary_flags": {
+    "biological_measurements": false,
+    "building_gates_status": "BG-001..015 UNRESOLVED",
+    "culture_chamber_specification": false,
+    "dimensionless_only": true,
+    "habitability_assessed": false,
+    "human_gestation_prediction": false,
+    "life_support_validation": false,
+    "physical_flight_ready": false,
+    "physiologically_calibrated": false,
+    "readiness_or_safety_score_emitted": false,
+    "real_habitat_coupling": false,
+    "sustainability": "not_assessed"
+  },
+  "category_comparison": {
+    "hybrid_peaking": {
+      "category": "hybrid_peaking",
+      "max_active_failure_channel_count": 4,
+      "max_coincident_ledger_crossings": 1,
+      "max_service_fraction": 1.0,
+      "max_shortfall_ratio": 0.103553,
+      "mean_effective_service_fraction_4x": 0.916799,
+      "mean_service_fraction": 0.9792,
+      "min_effective_service_fraction_4x": 0.585788,
+      "min_service_fraction": 0.896447,
+      "n_atmosphere_crossing_scenarios": 0,
+      "n_maintenance_crossing_scenarios": 2,
+      "n_missing_channel_scenarios": 0,
+      "n_nominal_scenarios": 6,
+      "n_reserve_crossing_scenarios": 2,
+      "n_scenarios_4x_zero_effective_service": 0,
+      "n_scenarios_declaring_service_fraction": 8,
+      "n_scenarios_station_contention_computable": 8,
+      "n_scenarios_station_contention_not_computable": 0,
+      "n_scenarios_with_channel_uncertainty": 8,
+      "n_shortfall_scenarios": 2,
+      "n_thermal_crossing_scenarios": 0,
+      "scenario_count": 8,
+      "scenarios": [
+        "moon-subsurface_hybrid_20kwe_fission_pv_batt",
+        "moon-subsurface_hybrid_25kwe_fission_pv_batt",
+        "moon-subsurface_hybrid_30kwe_fission_pv_batt",
+        "moon-subsurface_hybrid_25kwe_undersized_batt",
+        "mars-subsurface_hybrid_20kwe_fission_pv_batt",
+        "mars-subsurface_hybrid_25kwe_fission_pv_batt",
+        "mars-subsurface_hybrid_30kwe_fission_pv_batt",
+        "mars-subsurface_hybrid_25kwe_undersized_batt"
+      ]
+    },
+    "pure_pv_storage": {
+      "category": "pure_pv_storage",
+      "max_active_failure_channel_count": 6,
+      "max_coincident_ledger_crossings": 3,
+      "max_service_fraction": 1.0,
+      "max_shortfall_ratio": 0.25,
+      "mean_effective_service_fraction_4x": 0.799116,
+      "mean_service_fraction": 0.949779,
+      "min_effective_service_fraction_4x": 0.0,
+      "min_service_fraction": 0.75,
+      "n_atmosphere_crossing_scenarios": 2,
+      "n_maintenance_crossing_scenarios": 2,
+      "n_missing_channel_scenarios": 0,
+      "n_nominal_scenarios": 6,
+      "n_reserve_crossing_scenarios": 2,
+      "n_scenarios_4x_zero_effective_service": 1,
+      "n_scenarios_declaring_service_fraction": 8,
+      "n_scenarios_station_contention_computable": 8,
+      "n_scenarios_station_contention_not_computable": 0,
+      "n_scenarios_with_channel_uncertainty": 8,
+      "n_shortfall_scenarios": 2,
+      "n_thermal_crossing_scenarios": 2,
+      "scenario_count": 8,
+      "scenarios": [
+        "moon-subsurface_pure_pv_li_ion_led_2p4_baseline",
+        "moon-subsurface_pure_pv_li_ion_led_4p0_upgrade",
+        "moon-subsurface_pure_pv_li_ion_led_4p0_dark_shed",
+        "moon-subsurface_pure_pv_undersized_half_batt",
+        "mars-subsurface_pure_pv_li_ion_led_2p4_baseline",
+        "mars-subsurface_pure_pv_li_ion_led_4p0_upgrade",
+        "mars-subsurface_pure_pv_li_ion_led_4p0_dark_shed",
+        "mars-subsurface_pure_pv_undersized_half_batt"
+      ]
+    },
+    "scram_failover": {
+      "category": "scram_failover",
+      "max_active_failure_channel_count": 6,
+      "max_coincident_ledger_crossings": 3,
+      "max_service_fraction": 1.0,
+      "max_shortfall_ratio": 0.033898,
+      "mean_effective_service_fraction_4x": 0.947911,
+      "mean_service_fraction": 0.986978,
+      "min_effective_service_fraction_4x": 0.864408,
+      "min_service_fraction": 0.966102,
+      "n_atmosphere_crossing_scenarios": 4,
+      "n_maintenance_crossing_scenarios": 2,
+      "n_missing_channel_scenarios": 0,
+      "n_nominal_scenarios": 4,
+      "n_reserve_crossing_scenarios": 4,
+      "n_scenarios_4x_zero_effective_service": 0,
+      "n_scenarios_declaring_service_fraction": 8,
+      "n_scenarios_station_contention_computable": 8,
+      "n_scenarios_station_contention_not_computable": 0,
+      "n_scenarios_with_channel_uncertainty": 8,
+      "n_shortfall_scenarios": 4,
+      "n_thermal_crossing_scenarios": 4,
+      "scenario_count": 8,
+      "scenarios": [
+        "moon-subsurface_fission_43kwe_scram_24h_24h_batt",
+        "moon-subsurface_fission_43kwe_scram_48h_48h_batt",
+        "moon-subsurface_fission_43kwe_scram_48h_24h_batt",
+        "moon-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+        "mars-subsurface_fission_43kwe_scram_24h_24h_batt",
+        "mars-subsurface_fission_43kwe_scram_48h_48h_batt",
+        "mars-subsurface_fission_43kwe_scram_48h_24h_batt",
+        "mars-subsurface_fission_43kwe_scram_48h_24h_batt_shed"
+      ]
+    },
+    "steady_fission": {
+      "category": "steady_fission",
+      "max_active_failure_channel_count": 0,
+      "max_coincident_ledger_crossings": 0,
+      "max_service_fraction": 1.0,
+      "max_shortfall_ratio": 0.0,
+      "mean_effective_service_fraction_4x": 1.0,
+      "mean_service_fraction": 1.0,
+      "min_effective_service_fraction_4x": 1.0,
+      "min_service_fraction": 1.0,
+      "n_atmosphere_crossing_scenarios": 0,
+      "n_maintenance_crossing_scenarios": 0,
+      "n_missing_channel_scenarios": 0,
+      "n_nominal_scenarios": 2,
+      "n_reserve_crossing_scenarios": 0,
+      "n_scenarios_4x_zero_effective_service": 0,
+      "n_scenarios_declaring_service_fraction": 2,
+      "n_scenarios_station_contention_computable": 2,
+      "n_scenarios_station_contention_not_computable": 0,
+      "n_scenarios_with_channel_uncertainty": 0,
+      "n_shortfall_scenarios": 0,
+      "n_thermal_crossing_scenarios": 0,
+      "scenario_count": 2,
+      "scenarios": [
+        "moon-subsurface_fission_43kwe_n_plus_1",
+        "mars-subsurface_fission_43kwe_n_plus_1"
+      ]
+    },
+    "telemetry_dropout": {
+      "category": "telemetry_dropout",
+      "max_active_failure_channel_count": 4,
+      "max_coincident_ledger_crossings": 1,
+      "max_service_fraction": 0.966102,
+      "max_shortfall_ratio": 0.062848,
+      "mean_effective_service_fraction_4x": 0.864408,
+      "mean_service_fraction": 0.966102,
+      "min_effective_service_fraction_4x": 0.864408,
+      "min_service_fraction": 0.966102,
+      "n_atmosphere_crossing_scenarios": 0,
+      "n_maintenance_crossing_scenarios": 1,
+      "n_missing_channel_scenarios": 2,
+      "n_nominal_scenarios": 0,
+      "n_reserve_crossing_scenarios": 2,
+      "n_scenarios_4x_zero_effective_service": 0,
+      "n_scenarios_declaring_service_fraction": 1,
+      "n_scenarios_station_contention_computable": 1,
+      "n_scenarios_station_contention_not_computable": 1,
+      "n_scenarios_with_channel_uncertainty": 2,
+      "n_shortfall_scenarios": 0,
+      "n_thermal_crossing_scenarios": 0,
+      "scenario_count": 2,
+      "scenarios": [
+        "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout",
+        "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout"
+      ]
+    }
+  },
+  "disclaimer": "AI-assisted personal hobby and learning dimensionless transient bus-switching, sensor-failover hysteresis, and reserve-contention audit (settlement-007). Evaluates the vendored 28-scenario Moon/Mars synthetic transient bus-switching handoff (examples/settlement-007/transient-bus-input.json) with existing dimensionless evaluators (habitat_interface, habitat_stress), preserving present-channel uncertainty and explicit missing_channels telemetry-dropout markers with zero imputation, paired with bounded dimensionless sensor_failover hysteresis/multi-outage and multi_unit_contention reserve-capacity sweeps. Strictly dimensionless software bookkeeping only: runtime is never equated with gestational time, and zero biological, gestational, clinical, neonatal, IVF, medical-device, therapeutic, wet-lab protocol, flight, habitation, or life-support readiness is claimed. BG-001..015 remain UNRESOLVED, sustainability remains not_assessed, physical_flight_ready remains false, and habitability_assessed remains false.",
+  "evaluators": {
+    "habitat_interface": {
+      "aggregate": {
+        "any_reserve_crossing": true,
+        "max_shortfall_ratio": 0.25,
+        "mean_service_fraction": 0.9738427777777778,
+        "min_service_fraction": 0.75,
+        "missing_channel_scenarios": {
+          "atmosphere_crossing": [
+            "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout"
+          ],
+          "maintenance_crossing": [
+            "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout"
+          ],
+          "reserve_crossing": [],
+          "service_fraction": [
+            "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout"
+          ],
+          "shortfall_ratio": [],
+          "thermal_crossing": [
+            "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout",
+            "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout"
+          ]
+        },
+        "missing_channel_site_counts": {
+          "atmosphere_crossing": 1,
+          "maintenance_crossing": 1,
+          "reserve_crossing": 0,
+          "service_fraction": 1,
+          "shortfall_ratio": 0,
+          "thermal_crossing": 2
+        },
+        "n_ledger_crossing_sites": 9,
+        "n_lumped_attention_sites": 10,
+        "n_shortfall_sites": 10,
+        "n_sites": 28,
+        "n_sites_by_flag": {
+          "atmosphere_crossing": 6,
+          "maintenance_crossing": 7,
+          "partial_service": 9,
+          "reserve_crossing": 10,
+          "shortfall": 10,
+          "thermal_crossing": 6
+        },
+        "n_sites_with_missing_channels": 2,
+        "n_sites_with_multiple_flags": 10,
+        "support_state_counts": {
+          "ledger_crossing": 0,
+          "missing_channel": 2,
+          "nominal": 18,
+          "reserve_crossing": 0,
+          "service_degraded": 0,
+          "shortfall": 8
+        }
+      },
+      "input_sha256": "d96def36946ab360e9f4d91e2e9e3c64d39b2a0ef5257f050435f4c9f6529e3b",
+      "module": "wombmodels.habitat_interface",
+      "result_kind": "dimensionless_habitat_support_interface",
+      "sites": [
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {},
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "moon-subsurface_fission_43kwe_n_plus_1",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "moon-subsurface_fission_43kwe_scram_24h_24h_batt",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "moon-subsurface_fission_43kwe_scram_48h_48h_batt",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing",
+            "maintenance_crossing"
+          ],
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "ledger_crossings": {
+            "atmosphere": true,
+            "maintenance": true,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scenario": "moon-subsurface_fission_43kwe_scram_48h_24h_batt",
+          "service_fraction": 0.966102,
+          "shortfall_ratio": 0.033898,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "ledger_crossings": {
+            "atmosphere": true,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scenario": "moon-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+          "service_fraction": 0.981371,
+          "shortfall_ratio": 0.018629,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "moon-subsurface_hybrid_20kwe_fission_pv_batt",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "moon-subsurface_hybrid_25kwe_fission_pv_batt",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "moon-subsurface_hybrid_30kwe_fission_pv_batt",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "maintenance_crossing"
+          ],
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": true,
+            "thermal": false
+          },
+          "lumped_attention_flag": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scenario": "moon-subsurface_hybrid_25kwe_undersized_batt",
+          "service_fraction": 0.896447,
+          "shortfall_ratio": 0.103553,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "moon-subsurface_pure_pv_li_ion_led_2p4_baseline",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "moon-subsurface_pure_pv_li_ion_led_4p0_upgrade",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "moon-subsurface_pure_pv_li_ion_led_4p0_dark_shed",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing",
+            "maintenance_crossing"
+          ],
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "ledger_crossings": {
+            "atmosphere": true,
+            "maintenance": true,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scenario": "moon-subsurface_pure_pv_undersized_half_batt",
+          "service_fraction": 0.75,
+          "shortfall_ratio": 0.25,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "maintenance_crossing"
+          ],
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "ledger_crossings": {
+            "atmosphere": null,
+            "maintenance": true,
+            "thermal": null
+          },
+          "lumped_attention_flag": true,
+          "missing_channels": [
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "reserve_crossing": true,
+          "scenario": "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout",
+          "service_fraction": 0.966102,
+          "shortfall_ratio": 0.033898,
+          "station_channels": {
+            "ledger": "missing",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "missing_channel"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {},
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "mars-subsurface_fission_43kwe_n_plus_1",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "mars-subsurface_fission_43kwe_scram_24h_24h_batt",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "mars-subsurface_fission_43kwe_scram_48h_48h_batt",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing",
+            "maintenance_crossing"
+          ],
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "ledger_crossings": {
+            "atmosphere": true,
+            "maintenance": true,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scenario": "mars-subsurface_fission_43kwe_scram_48h_24h_batt",
+          "service_fraction": 0.966667,
+          "shortfall_ratio": 0.033333,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "ledger_crossings": {
+            "atmosphere": true,
+            "maintenance": false,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scenario": "mars-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+          "service_fraction": 0.981682,
+          "shortfall_ratio": 0.018318,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "mars-subsurface_hybrid_20kwe_fission_pv_batt",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "mars-subsurface_hybrid_25kwe_fission_pv_batt",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "mars-subsurface_hybrid_30kwe_fission_pv_batt",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "maintenance_crossing"
+          ],
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": true,
+            "thermal": false
+          },
+          "lumped_attention_flag": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scenario": "mars-subsurface_hybrid_25kwe_undersized_batt",
+          "service_fraction": 0.937152,
+          "shortfall_ratio": 0.062848,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "mars-subsurface_pure_pv_li_ion_led_2p4_baseline",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "mars-subsurface_pure_pv_li_ion_led_4p0_upgrade",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [],
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": false,
+            "thermal": false
+          },
+          "lumped_attention_flag": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scenario": "mars-subsurface_pure_pv_li_ion_led_4p0_dark_shed",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "station_channels": {
+            "ledger": "clear",
+            "reserve": "intact",
+            "service": "complete",
+            "shortfall": "none"
+          },
+          "support_state": "nominal"
+        },
+        {
+          "attention_flags": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing",
+            "maintenance_crossing"
+          ],
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "ledger_crossings": {
+            "atmosphere": true,
+            "maintenance": true,
+            "thermal": true
+          },
+          "lumped_attention_flag": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scenario": "mars-subsurface_pure_pv_undersized_half_batt",
+          "service_fraction": 0.848232,
+          "shortfall_ratio": 0.151768,
+          "station_channels": {
+            "ledger": "crossed",
+            "reserve": "crossed",
+            "service": "partial",
+            "shortfall": "declared"
+          },
+          "support_state": "shortfall"
+        },
+        {
+          "attention_flags": [
+            "reserve_crossing",
+            "shortfall"
+          ],
+          "channel_uncertainty": {
+            "shortfall_ratio": 0.05
+          },
+          "ledger_crossings": {
+            "atmosphere": false,
+            "maintenance": null,
+            "thermal": null
+          },
+          "lumped_attention_flag": true,
+          "missing_channels": [
+            "service_fraction",
+            "thermal_crossing",
+            "maintenance_crossing"
+          ],
+          "reserve_crossing": true,
+          "scenario": "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout",
+          "service_fraction": null,
+          "shortfall_ratio": 0.062848,
+          "station_channels": {
+            "ledger": "missing",
+            "reserve": "crossed",
+            "service": "missing",
+            "shortfall": "declared"
+          },
+          "support_state": "missing_channel"
+        }
+      ],
+      "source_context": {
+        "days": 30,
+        "duration_hours": 720.0,
+        "oxygen_makeup_enabled": true
+      }
+    },
+    "habitat_stress": {
+      "aggregate": {
+        "active_failure_scenarios_by_channel": {
+          "atmosphere_crossing": [
+            "moon-subsurface_fission_43kwe_scram_48h_24h_batt",
+            "moon-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+            "moon-subsurface_pure_pv_undersized_half_batt",
+            "mars-subsurface_fission_43kwe_scram_48h_24h_batt",
+            "mars-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+            "mars-subsurface_pure_pv_undersized_half_batt"
+          ],
+          "maintenance_crossing": [
+            "moon-subsurface_fission_43kwe_scram_48h_24h_batt",
+            "moon-subsurface_hybrid_25kwe_undersized_batt",
+            "moon-subsurface_pure_pv_undersized_half_batt",
+            "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout",
+            "mars-subsurface_fission_43kwe_scram_48h_24h_batt",
+            "mars-subsurface_hybrid_25kwe_undersized_batt",
+            "mars-subsurface_pure_pv_undersized_half_batt"
+          ],
+          "partial_service": [
+            "moon-subsurface_fission_43kwe_scram_48h_24h_batt",
+            "moon-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+            "moon-subsurface_hybrid_25kwe_undersized_batt",
+            "moon-subsurface_pure_pv_undersized_half_batt",
+            "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout",
+            "mars-subsurface_fission_43kwe_scram_48h_24h_batt",
+            "mars-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+            "mars-subsurface_hybrid_25kwe_undersized_batt",
+            "mars-subsurface_pure_pv_undersized_half_batt"
+          ],
+          "reserve_crossing": [
+            "moon-subsurface_fission_43kwe_scram_48h_24h_batt",
+            "moon-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+            "moon-subsurface_hybrid_25kwe_undersized_batt",
+            "moon-subsurface_pure_pv_undersized_half_batt",
+            "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout",
+            "mars-subsurface_fission_43kwe_scram_48h_24h_batt",
+            "mars-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+            "mars-subsurface_hybrid_25kwe_undersized_batt",
+            "mars-subsurface_pure_pv_undersized_half_batt",
+            "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout"
+          ],
+          "shortfall": [
+            "moon-subsurface_fission_43kwe_scram_48h_24h_batt",
+            "moon-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+            "moon-subsurface_hybrid_25kwe_undersized_batt",
+            "moon-subsurface_pure_pv_undersized_half_batt",
+            "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout",
+            "mars-subsurface_fission_43kwe_scram_48h_24h_batt",
+            "mars-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+            "mars-subsurface_hybrid_25kwe_undersized_batt",
+            "mars-subsurface_pure_pv_undersized_half_batt",
+            "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout"
+          ],
+          "thermal_crossing": [
+            "moon-subsurface_fission_43kwe_scram_48h_24h_batt",
+            "moon-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+            "moon-subsurface_pure_pv_undersized_half_batt",
+            "mars-subsurface_fission_43kwe_scram_48h_24h_batt",
+            "mars-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+            "mars-subsurface_pure_pv_undersized_half_batt"
+          ]
+        },
+        "active_failure_sites_by_channel": {
+          "atmosphere_crossing": 6,
+          "maintenance_crossing": 7,
+          "partial_service": 9,
+          "reserve_crossing": 10,
+          "shortfall": 10,
+          "thermal_crossing": 6
+        },
+        "max_active_failure_channel_count": 6,
+        "max_coincident_ledger_crossings": 3,
+        "max_service_gap": 0.25,
+        "max_shortfall_ratio": 0.25,
+        "mean_service_fraction": 0.9738427777777778,
+        "mean_service_gap": 0.026157222222222217,
+        "min_service_fraction": 0.75,
+        "missing_channel_scenarios": {
+          "atmosphere_crossing": [
+            "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout"
+          ],
+          "maintenance_crossing": [
+            "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout"
+          ],
+          "reserve_crossing": [],
+          "service_fraction": [
+            "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout"
+          ],
+          "shortfall_ratio": [],
+          "thermal_crossing": [
+            "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout",
+            "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout"
+          ]
+        },
+        "missing_channel_site_counts": {
+          "atmosphere_crossing": 1,
+          "maintenance_crossing": 1,
+          "reserve_crossing": 0,
+          "service_fraction": 1,
+          "shortfall_ratio": 0,
+          "thermal_crossing": 2
+        },
+        "n_all_ledger_channels_crossed_sites": 4,
+        "n_multichannel_failure_sites": 8,
+        "n_nominal_sites": 18,
+        "n_single_channel_failure_sites": 0,
+        "n_sites": 28,
+        "n_sites_all_channels_missing": 0,
+        "n_sites_station_contention_not_computable": 1,
+        "n_sites_with_missing_channels": 2,
+        "station_contention_aggregate": {
+          "shared_station_4x": {
+            "bookkeeping_scope": "dimensionless_bookkeeping_only",
+            "contention_multiplier": 4.0,
+            "max_scaled_service_gap": 1.0,
+            "max_scaled_shortfall_ratio": 1.0,
+            "mean_effective_service_fraction": 0.8953711111111111,
+            "min_effective_service_fraction": 0.0,
+            "n_sites_service_gap_saturated": 0,
+            "n_sites_shortfall_saturated": 0,
+            "station_count": 4
+          },
+          "single_station_1x": {
+            "bookkeeping_scope": "dimensionless_bookkeeping_only",
+            "contention_multiplier": 1.0,
+            "max_scaled_service_gap": 0.25,
+            "max_scaled_shortfall_ratio": 0.25,
+            "mean_effective_service_fraction": 0.9738427777777778,
+            "min_effective_service_fraction": 0.75,
+            "n_sites_service_gap_saturated": 0,
+            "n_sites_shortfall_saturated": 0,
+            "station_count": 1
+          }
+        },
+        "support_state_counts": {
+          "ledger_crossing": 0,
+          "missing_channel": 2,
+          "nominal": 18,
+          "reserve_crossing": 0,
+          "service_degraded": 0,
+          "shortfall": 8
+        }
+      },
+      "bookkeeping_scope": "dimensionless_bookkeeping_only",
+      "input_sha256": "d96def36946ab360e9f4d91e2e9e3c64d39b2a0ef5257f050435f4c9f6529e3b",
+      "module": "wombmodels.habitat_stress",
+      "readiness_or_safety_score_emitted": false,
+      "result_kind": "dimensionless_habitat_multichannel_stress",
+      "sites": [
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "steady_fission",
+          "channel_uncertainty": {},
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "moon-subsurface_fission_43kwe_n_plus_1",
+          "scenario_suffix": "fission_43kwe_n_plus_1",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "scram_failover",
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "moon-subsurface_fission_43kwe_scram_24h_24h_batt",
+          "scenario_suffix": "fission_43kwe_scram_24h_24h_batt",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "scram_failover",
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "moon-subsurface_fission_43kwe_scram_48h_48h_batt",
+          "scenario_suffix": "fission_43kwe_scram_48h_48h_batt",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 6,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing",
+            "maintenance_crossing"
+          ],
+          "atmosphere_crossing": true,
+          "category": "scram_failover",
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "coincident_ledger_crossings": 3,
+          "effective_service_fraction_1x": 0.966102,
+          "effective_service_fraction_4x": 0.864408,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 0.135592,
+          "scenario": "moon-subsurface_fission_43kwe_scram_48h_24h_batt",
+          "scenario_suffix": "fission_43kwe_scram_48h_24h_batt",
+          "service_fraction": 0.966102,
+          "service_gap": 0.033898,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.033898,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 5,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": true,
+          "category": "scram_failover",
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "coincident_ledger_crossings": 2,
+          "effective_service_fraction_1x": 0.981371,
+          "effective_service_fraction_4x": 0.925484,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 0.074516,
+          "scenario": "moon-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+          "scenario_suffix": "fission_43kwe_scram_48h_24h_batt_shed",
+          "service_fraction": 0.981371,
+          "service_gap": 0.018629,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.018629,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "hybrid_peaking",
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "moon-subsurface_hybrid_20kwe_fission_pv_batt",
+          "scenario_suffix": "hybrid_20kwe_fission_pv_batt",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "hybrid_peaking",
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "moon-subsurface_hybrid_25kwe_fission_pv_batt",
+          "scenario_suffix": "hybrid_25kwe_fission_pv_batt",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "hybrid_peaking",
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "moon-subsurface_hybrid_30kwe_fission_pv_batt",
+          "scenario_suffix": "hybrid_30kwe_fission_pv_batt",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 4,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "maintenance_crossing"
+          ],
+          "atmosphere_crossing": false,
+          "category": "hybrid_peaking",
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "coincident_ledger_crossings": 1,
+          "effective_service_fraction_1x": 0.896447,
+          "effective_service_fraction_4x": 0.585788,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 0.414212,
+          "scenario": "moon-subsurface_hybrid_25kwe_undersized_batt",
+          "scenario_suffix": "hybrid_25kwe_undersized_batt",
+          "service_fraction": 0.896447,
+          "service_gap": 0.103553,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.103553,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "shortfall",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "pure_pv_storage",
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "moon-subsurface_pure_pv_li_ion_led_2p4_baseline",
+          "scenario_suffix": "pure_pv_li_ion_led_2p4_baseline",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "pure_pv_storage",
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "moon-subsurface_pure_pv_li_ion_led_4p0_upgrade",
+          "scenario_suffix": "pure_pv_li_ion_led_4p0_upgrade",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "pure_pv_storage",
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "moon-subsurface_pure_pv_li_ion_led_4p0_dark_shed",
+          "scenario_suffix": "pure_pv_li_ion_led_4p0_dark_shed",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 6,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing",
+            "maintenance_crossing"
+          ],
+          "atmosphere_crossing": true,
+          "category": "pure_pv_storage",
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "coincident_ledger_crossings": 3,
+          "effective_service_fraction_1x": 0.75,
+          "effective_service_fraction_4x": 0.0,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 1.0,
+          "scenario": "moon-subsurface_pure_pv_undersized_half_batt",
+          "scenario_suffix": "pure_pv_undersized_half_batt",
+          "service_fraction": 0.75,
+          "service_gap": 0.25,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.25,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 4,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "maintenance_crossing"
+          ],
+          "atmosphere_crossing": null,
+          "category": "telemetry_dropout",
+          "channel_uncertainty": {
+            "service_fraction": 0.02,
+            "shortfall_ratio": 0.02
+          },
+          "coincident_ledger_crossings": 1,
+          "effective_service_fraction_1x": 0.966102,
+          "effective_service_fraction_4x": 0.864408,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": true,
+          "missing_channels": [
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 0.135592,
+          "scenario": "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout",
+          "scenario_suffix": "fission_43kwe_scram_48h_telemetry_dropout",
+          "service_fraction": 0.966102,
+          "service_gap": 0.033898,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.033898,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "moon-subsurface",
+          "station_contention_computable": true,
+          "support_state": "missing_channel",
+          "thermal_crossing": null
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "steady_fission",
+          "channel_uncertainty": {},
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "mars-subsurface_fission_43kwe_n_plus_1",
+          "scenario_suffix": "fission_43kwe_n_plus_1",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "scram_failover",
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "mars-subsurface_fission_43kwe_scram_24h_24h_batt",
+          "scenario_suffix": "fission_43kwe_scram_24h_24h_batt",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "scram_failover",
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "mars-subsurface_fission_43kwe_scram_48h_48h_batt",
+          "scenario_suffix": "fission_43kwe_scram_48h_48h_batt",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 6,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing",
+            "maintenance_crossing"
+          ],
+          "atmosphere_crossing": true,
+          "category": "scram_failover",
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "coincident_ledger_crossings": 3,
+          "effective_service_fraction_1x": 0.966667,
+          "effective_service_fraction_4x": 0.866668,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 0.133332,
+          "scenario": "mars-subsurface_fission_43kwe_scram_48h_24h_batt",
+          "scenario_suffix": "fission_43kwe_scram_48h_24h_batt",
+          "service_fraction": 0.966667,
+          "service_gap": 0.033333,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.033333,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 5,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing"
+          ],
+          "atmosphere_crossing": true,
+          "category": "scram_failover",
+          "channel_uncertainty": {
+            "service_fraction": 0.01,
+            "shortfall_ratio": 0.01
+          },
+          "coincident_ledger_crossings": 2,
+          "effective_service_fraction_1x": 0.981682,
+          "effective_service_fraction_4x": 0.926728,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 0.073272,
+          "scenario": "mars-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+          "scenario_suffix": "fission_43kwe_scram_48h_24h_batt_shed",
+          "service_fraction": 0.981682,
+          "service_gap": 0.018318,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.018318,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "hybrid_peaking",
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "mars-subsurface_hybrid_20kwe_fission_pv_batt",
+          "scenario_suffix": "hybrid_20kwe_fission_pv_batt",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "hybrid_peaking",
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "mars-subsurface_hybrid_25kwe_fission_pv_batt",
+          "scenario_suffix": "hybrid_25kwe_fission_pv_batt",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "hybrid_peaking",
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "mars-subsurface_hybrid_30kwe_fission_pv_batt",
+          "scenario_suffix": "hybrid_30kwe_fission_pv_batt",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 4,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "maintenance_crossing"
+          ],
+          "atmosphere_crossing": false,
+          "category": "hybrid_peaking",
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "coincident_ledger_crossings": 1,
+          "effective_service_fraction_1x": 0.937152,
+          "effective_service_fraction_4x": 0.748608,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 0.251392,
+          "scenario": "mars-subsurface_hybrid_25kwe_undersized_batt",
+          "scenario_suffix": "hybrid_25kwe_undersized_batt",
+          "service_fraction": 0.937152,
+          "service_gap": 0.062848,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.062848,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "shortfall",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "pure_pv_storage",
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "mars-subsurface_pure_pv_li_ion_led_2p4_baseline",
+          "scenario_suffix": "pure_pv_li_ion_led_2p4_baseline",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "pure_pv_storage",
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "mars-subsurface_pure_pv_li_ion_led_4p0_upgrade",
+          "scenario_suffix": "pure_pv_li_ion_led_4p0_upgrade",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 0,
+          "active_failure_channels": [],
+          "atmosphere_crossing": false,
+          "category": "pure_pv_storage",
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": 1.0,
+          "effective_service_fraction_4x": 1.0,
+          "lumped_attention_flag": false,
+          "maintenance_crossing": false,
+          "missing_channels": [],
+          "reserve_crossing": false,
+          "scaled_shortfall_ratio_4x": 0.0,
+          "scenario": "mars-subsurface_pure_pv_li_ion_led_4p0_dark_shed",
+          "scenario_suffix": "pure_pv_li_ion_led_4p0_dark_shed",
+          "service_fraction": 1.0,
+          "service_gap": 0.0,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.0,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "active_failure_channel_count": 6,
+          "active_failure_channels": [
+            "partial_service",
+            "reserve_crossing",
+            "shortfall",
+            "atmosphere_crossing",
+            "thermal_crossing",
+            "maintenance_crossing"
+          ],
+          "atmosphere_crossing": true,
+          "category": "pure_pv_storage",
+          "channel_uncertainty": {
+            "service_fraction": 0.05,
+            "shortfall_ratio": 0.05
+          },
+          "coincident_ledger_crossings": 3,
+          "effective_service_fraction_1x": 0.848232,
+          "effective_service_fraction_4x": 0.392928,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": true,
+          "missing_channels": [],
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": 0.607072,
+          "scenario": "mars-subsurface_pure_pv_undersized_half_batt",
+          "scenario_suffix": "pure_pv_undersized_half_batt",
+          "service_fraction": 0.848232,
+          "service_gap": 0.151768,
+          "service_gap_saturated_4x": false,
+          "shortfall_ratio": 0.151768,
+          "shortfall_ratio_saturated_4x": false,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": true,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        },
+        {
+          "active_failure_channel_count": 2,
+          "active_failure_channels": [
+            "reserve_crossing",
+            "shortfall"
+          ],
+          "atmosphere_crossing": false,
+          "category": "telemetry_dropout",
+          "channel_uncertainty": {
+            "shortfall_ratio": 0.05
+          },
+          "coincident_ledger_crossings": 0,
+          "effective_service_fraction_1x": null,
+          "effective_service_fraction_4x": null,
+          "lumped_attention_flag": true,
+          "maintenance_crossing": null,
+          "missing_channels": [
+            "service_fraction",
+            "thermal_crossing",
+            "maintenance_crossing"
+          ],
+          "reserve_crossing": true,
+          "scaled_shortfall_ratio_4x": null,
+          "scenario": "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout",
+          "scenario_suffix": "hybrid_25kwe_undersized_sensor_dropout",
+          "service_fraction": null,
+          "service_gap": null,
+          "service_gap_saturated_4x": null,
+          "shortfall_ratio": 0.062848,
+          "shortfall_ratio_saturated_4x": null,
+          "site_id": "mars-subsurface",
+          "station_contention_computable": false,
+          "station_contention_not_computable": {
+            "missing_channels": [
+              "service_fraction"
+            ],
+            "reason": "missing channel inputs are never imputed"
+          },
+          "support_state": "missing_channel",
+          "thermal_crossing": null
+        }
+      ],
+      "station_contention_contract": {
+        "bookkeeping_scope": "dimensionless_bookkeeping_only",
+        "formulas": {
+          "effective_service_fraction": "clamp(1.0 - scaled_service_gap, 0.0, 1.0)",
+          "scaled_service_gap": "clamp(service_gap * contention_multiplier, 0.0, 1.0)",
+          "scaled_shortfall_ratio": "clamp(shortfall_ratio * contention_multiplier, 0.0, 1.0)",
+          "service_gap": "1.0 - service_fraction"
+        },
+        "not_a_physical_capacity_or_safety_model": true,
+        "not_gestational_or_clinical": true,
+        "scenarios": [
+          {
+            "contention_multiplier": 1.0,
+            "station_count": 1,
+            "station_scenario": "single_station_1x"
+          },
+          {
+            "contention_multiplier": 4.0,
+            "station_count": 4,
+            "station_scenario": "shared_station_4x"
+          }
+        ]
+      }
+    },
+    "multi_unit_contention_reserve_sweep": {
+      "biological_measurements": false,
+      "cases": [
+        {
+          "case_id": "single_outage_tight_reserve_0p5",
+          "contention_boundary_blind": true,
+          "cross_unit_propagation_cases_detected": 6,
+          "first_reserve_depletion_time": 9.5,
+          "max_progression_divergence": 0.157013,
+          "min_reserve_remaining": 0.0,
+          "no_fault_isolated_matches_twin": true,
+          "outage_regime": "single_outage",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            }
+          ],
+          "propagated_samples_total": 204,
+          "qualification_status": "dimensionless_software_checks_passed",
+          "reserve_depleted": true,
+          "reserve_draw_rate": 0.4,
+          "reserve_initial": 0.5,
+          "reserve_required_for_outages": 0.8,
+          "staged_isolated_final_progression": 0.627544,
+          "staged_isolated_final_unserved": 2.319766,
+          "staged_shared_sensor_bias_unit_b_final_progression": 0.262942,
+          "staged_shared_sensor_bias_unit_b_final_unserved": 13.029307,
+          "total_comparison_samples": 486,
+          "total_fault_variant_cases": 6,
+          "total_outage_duration": 2.0
+        },
+        {
+          "case_id": "single_outage_baseline_reserve_2p0",
+          "contention_boundary_blind": true,
+          "cross_unit_propagation_cases_detected": 6,
+          "first_reserve_depletion_time": null,
+          "max_progression_divergence": 0.157146,
+          "min_reserve_remaining": 1.2,
+          "no_fault_isolated_matches_twin": true,
+          "outage_regime": "single_outage",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            }
+          ],
+          "propagated_samples_total": 204,
+          "qualification_status": "dimensionless_software_checks_passed",
+          "reserve_depleted": false,
+          "reserve_draw_rate": 0.4,
+          "reserve_initial": 2.0,
+          "reserve_required_for_outages": 0.8,
+          "staged_isolated_final_progression": 0.631292,
+          "staged_isolated_final_unserved": 2.319692,
+          "staged_shared_sensor_bias_unit_b_final_progression": 0.267183,
+          "staged_shared_sensor_bias_unit_b_final_unserved": 13.029204,
+          "total_comparison_samples": 486,
+          "total_fault_variant_cases": 6,
+          "total_outage_duration": 2.0
+        },
+        {
+          "case_id": "multi_outage_tight_reserve_0p5",
+          "contention_boundary_blind": true,
+          "cross_unit_propagation_cases_detected": 6,
+          "first_reserve_depletion_time": 9.5,
+          "max_progression_divergence": 0.157951,
+          "min_reserve_remaining": 0.0,
+          "no_fault_isolated_matches_twin": true,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "propagated_samples_total": 186,
+          "qualification_status": "dimensionless_software_checks_passed",
+          "reserve_depleted": true,
+          "reserve_draw_rate": 0.4,
+          "reserve_initial": 0.5,
+          "reserve_required_for_outages": 2.8,
+          "staged_isolated_final_progression": 0.557377,
+          "staged_isolated_final_unserved": 2.434144,
+          "staged_shared_sensor_bias_unit_b_final_progression": 0.262317,
+          "staged_shared_sensor_bias_unit_b_final_unserved": 13.030131,
+          "total_comparison_samples": 486,
+          "total_fault_variant_cases": 6,
+          "total_outage_duration": 7.0
+        },
+        {
+          "case_id": "multi_outage_mid_reserve_1p5",
+          "contention_boundary_blind": true,
+          "cross_unit_propagation_cases_detected": 6,
+          "first_reserve_depletion_time": 18.0,
+          "max_progression_divergence": 0.15792,
+          "min_reserve_remaining": 0.0,
+          "no_fault_isolated_matches_twin": true,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "propagated_samples_total": 192,
+          "qualification_status": "dimensionless_software_checks_passed",
+          "reserve_depleted": true,
+          "reserve_draw_rate": 0.4,
+          "reserve_initial": 1.5,
+          "reserve_required_for_outages": 2.8,
+          "staged_isolated_final_progression": 0.571852,
+          "staged_isolated_final_unserved": 2.432093,
+          "staged_shared_sensor_bias_unit_b_final_progression": 0.266667,
+          "staged_shared_sensor_bias_unit_b_final_unserved": 13.030015,
+          "total_comparison_samples": 486,
+          "total_fault_variant_cases": 6,
+          "total_outage_duration": 7.0
+        },
+        {
+          "case_id": "multi_outage_baseline_reserve_2p0",
+          "contention_boundary_blind": true,
+          "cross_unit_propagation_cases_detected": 6,
+          "first_reserve_depletion_time": 25.0,
+          "max_progression_divergence": 0.157796,
+          "min_reserve_remaining": 0.0,
+          "no_fault_isolated_matches_twin": true,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "propagated_samples_total": 192,
+          "qualification_status": "dimensionless_software_checks_passed",
+          "reserve_depleted": true,
+          "reserve_draw_rate": 0.4,
+          "reserve_initial": 2.0,
+          "reserve_required_for_outages": 2.8,
+          "staged_isolated_final_progression": 0.578409,
+          "staged_isolated_final_unserved": 2.418842,
+          "staged_shared_sensor_bias_unit_b_final_progression": 0.26675,
+          "staged_shared_sensor_bias_unit_b_final_unserved": 13.029919,
+          "total_comparison_samples": 486,
+          "total_fault_variant_cases": 6,
+          "total_outage_duration": 7.0
+        },
+        {
+          "case_id": "multi_outage_buffered_reserve_3p5",
+          "contention_boundary_blind": true,
+          "cross_unit_propagation_cases_detected": 6,
+          "first_reserve_depletion_time": null,
+          "max_progression_divergence": 0.157614,
+          "min_reserve_remaining": 0.7,
+          "no_fault_isolated_matches_twin": true,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "propagated_samples_total": 195,
+          "qualification_status": "dimensionless_software_checks_passed",
+          "reserve_depleted": false,
+          "reserve_draw_rate": 0.4,
+          "reserve_initial": 3.5,
+          "reserve_required_for_outages": 2.8,
+          "staged_isolated_final_progression": 0.587983,
+          "staged_isolated_final_unserved": 2.376881,
+          "staged_shared_sensor_bias_unit_b_final_progression": 0.266871,
+          "staged_shared_sensor_bias_unit_b_final_unserved": 13.029617,
+          "total_comparison_samples": 486,
+          "total_fault_variant_cases": 6,
+          "total_outage_duration": 7.0
+        }
+      ],
+      "human_gestation_prediction": false,
+      "model_family": "dimensionless_multi_unit_shared_reservoir_contention",
+      "module": "wombmodels.multi_unit_contention",
+      "physiologically_calibrated": false,
+      "result_kind": "dimensionless_multi_unit_contention_reserve_sweep",
+      "shared_reservoir_fixed_contract": {
+        "initial": 5.0,
+        "replenishment_rate": 0.8,
+        "washout": 0.1
+      },
+      "summary": {
+        "cases_passing_qualification": 6,
+        "cases_with_boundary_blindness": 6,
+        "cases_with_full_cross_unit_propagation": 6,
+        "fault_variant_cases_per_sweep_point": 6,
+        "max_max_progression_divergence": 0.157951,
+        "min_max_progression_divergence": 0.157013,
+        "multi_outage_buffered_isolated_progression": 0.587983,
+        "multi_outage_buffered_shared_unit_b_progression": 0.266871,
+        "multi_outage_isolated_progression_gain": 0.030606,
+        "multi_outage_max_reserve_initial": 3.5,
+        "multi_outage_min_reserve_initial": 0.5,
+        "multi_outage_tight_isolated_progression": 0.557377,
+        "multi_outage_tight_shared_unit_b_progression": 0.262317,
+        "reserve_depleted_case_count": 4,
+        "reserve_sizing_eliminates_shared_contention_blindness": false,
+        "reserve_survived_case_count": 2,
+        "total_cases": 6
+      }
+    },
+    "sensor_failover_hysteresis_matrix": {
+      "biological_measurements": false,
+      "cells": [
+        {
+          "cell_id": "single_outage_nominal_noise_thr08_c1",
+          "confirmation_samples": 1,
+          "detected_fault_samples": 30,
+          "disagreement_threshold": 0.08,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 1.2,
+          "first_detection_time": 4.0,
+          "first_fallback_latch_time": 4.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.00384,
+          "max_absolute_progression_difference": 0.002288,
+          "missed_fault_fraction": 0.0,
+          "missed_fault_samples": 0,
+          "noise_sd": 0.02,
+          "outage_regime": "single_outage",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 132,
+          "post_recovery_sample_count": 132,
+          "premature_false_alarm_latch": false,
+          "profile": "single_outage_nominal_noise",
+          "recovery_check_start_time": 18.0,
+          "reserve_depleted_during_run": false,
+          "total_fault_samples": 30,
+          "total_outage_duration": 2.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "single_outage_nominal_noise_thr08_c2",
+          "confirmation_samples": 2,
+          "detected_fault_samples": 24,
+          "disagreement_threshold": 0.08,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 1.2,
+          "first_detection_time": 4.5,
+          "first_fallback_latch_time": 4.5,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.00384,
+          "max_absolute_progression_difference": 0.002221,
+          "missed_fault_fraction": 0.2,
+          "missed_fault_samples": 6,
+          "noise_sd": 0.02,
+          "outage_regime": "single_outage",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 132,
+          "post_recovery_sample_count": 132,
+          "premature_false_alarm_latch": false,
+          "profile": "single_outage_nominal_noise",
+          "recovery_check_start_time": 18.0,
+          "reserve_depleted_during_run": false,
+          "total_fault_samples": 30,
+          "total_outage_duration": 2.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "single_outage_nominal_noise_thr08_c3",
+          "confirmation_samples": 3,
+          "detected_fault_samples": 18,
+          "disagreement_threshold": 0.08,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 1.2,
+          "first_detection_time": 5.0,
+          "first_fallback_latch_time": 5.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.00384,
+          "max_absolute_progression_difference": 0.002156,
+          "missed_fault_fraction": 0.4,
+          "missed_fault_samples": 12,
+          "noise_sd": 0.02,
+          "outage_regime": "single_outage",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 132,
+          "post_recovery_sample_count": 132,
+          "premature_false_alarm_latch": false,
+          "profile": "single_outage_nominal_noise",
+          "recovery_check_start_time": 18.0,
+          "reserve_depleted_during_run": false,
+          "total_fault_samples": 30,
+          "total_outage_duration": 2.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "single_outage_nominal_noise_thr12_c1",
+          "confirmation_samples": 1,
+          "detected_fault_samples": 30,
+          "disagreement_threshold": 0.12,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 1.2,
+          "first_detection_time": 4.0,
+          "first_fallback_latch_time": 4.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.00384,
+          "max_absolute_progression_difference": 0.002288,
+          "missed_fault_fraction": 0.0,
+          "missed_fault_samples": 0,
+          "noise_sd": 0.02,
+          "outage_regime": "single_outage",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 132,
+          "post_recovery_sample_count": 132,
+          "premature_false_alarm_latch": false,
+          "profile": "single_outage_nominal_noise",
+          "recovery_check_start_time": 18.0,
+          "reserve_depleted_during_run": false,
+          "total_fault_samples": 30,
+          "total_outage_duration": 2.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "single_outage_nominal_noise_thr12_c2",
+          "confirmation_samples": 2,
+          "detected_fault_samples": 24,
+          "disagreement_threshold": 0.12,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 1.2,
+          "first_detection_time": 4.5,
+          "first_fallback_latch_time": 4.5,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.00384,
+          "max_absolute_progression_difference": 0.002221,
+          "missed_fault_fraction": 0.2,
+          "missed_fault_samples": 6,
+          "noise_sd": 0.02,
+          "outage_regime": "single_outage",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 132,
+          "post_recovery_sample_count": 132,
+          "premature_false_alarm_latch": false,
+          "profile": "single_outage_nominal_noise",
+          "recovery_check_start_time": 18.0,
+          "reserve_depleted_during_run": false,
+          "total_fault_samples": 30,
+          "total_outage_duration": 2.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "single_outage_nominal_noise_thr12_c3",
+          "confirmation_samples": 3,
+          "detected_fault_samples": 18,
+          "disagreement_threshold": 0.12,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 1.2,
+          "first_detection_time": 5.0,
+          "first_fallback_latch_time": 5.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.00384,
+          "max_absolute_progression_difference": 0.002156,
+          "missed_fault_fraction": 0.4,
+          "missed_fault_samples": 12,
+          "noise_sd": 0.02,
+          "outage_regime": "single_outage",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 132,
+          "post_recovery_sample_count": 132,
+          "premature_false_alarm_latch": false,
+          "profile": "single_outage_nominal_noise",
+          "recovery_check_start_time": 18.0,
+          "reserve_depleted_during_run": false,
+          "total_fault_samples": 30,
+          "total_outage_duration": 2.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "single_outage_nominal_noise_thr18_c1",
+          "confirmation_samples": 1,
+          "detected_fault_samples": 30,
+          "disagreement_threshold": 0.18,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 1.2,
+          "first_detection_time": 4.0,
+          "first_fallback_latch_time": 4.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.00384,
+          "max_absolute_progression_difference": 0.002288,
+          "missed_fault_fraction": 0.0,
+          "missed_fault_samples": 0,
+          "noise_sd": 0.02,
+          "outage_regime": "single_outage",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 132,
+          "post_recovery_sample_count": 132,
+          "premature_false_alarm_latch": false,
+          "profile": "single_outage_nominal_noise",
+          "recovery_check_start_time": 18.0,
+          "reserve_depleted_during_run": false,
+          "total_fault_samples": 30,
+          "total_outage_duration": 2.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "single_outage_nominal_noise_thr18_c2",
+          "confirmation_samples": 2,
+          "detected_fault_samples": 24,
+          "disagreement_threshold": 0.18,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 1.2,
+          "first_detection_time": 4.5,
+          "first_fallback_latch_time": 4.5,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.00384,
+          "max_absolute_progression_difference": 0.002221,
+          "missed_fault_fraction": 0.2,
+          "missed_fault_samples": 6,
+          "noise_sd": 0.02,
+          "outage_regime": "single_outage",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 132,
+          "post_recovery_sample_count": 132,
+          "premature_false_alarm_latch": false,
+          "profile": "single_outage_nominal_noise",
+          "recovery_check_start_time": 18.0,
+          "reserve_depleted_during_run": false,
+          "total_fault_samples": 30,
+          "total_outage_duration": 2.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "single_outage_nominal_noise_thr18_c3",
+          "confirmation_samples": 3,
+          "detected_fault_samples": 18,
+          "disagreement_threshold": 0.18,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 1.2,
+          "first_detection_time": 5.0,
+          "first_fallback_latch_time": 5.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.00384,
+          "max_absolute_progression_difference": 0.002156,
+          "missed_fault_fraction": 0.4,
+          "missed_fault_samples": 12,
+          "noise_sd": 0.02,
+          "outage_regime": "single_outage",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 132,
+          "post_recovery_sample_count": 132,
+          "premature_false_alarm_latch": false,
+          "profile": "single_outage_nominal_noise",
+          "recovery_check_start_time": 18.0,
+          "reserve_depleted_during_run": false,
+          "total_fault_samples": 30,
+          "total_outage_duration": 2.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_nominal_noise_thr08_c1",
+          "confirmation_samples": 1,
+          "detected_fault_samples": 30,
+          "disagreement_threshold": 0.08,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 4.0,
+          "first_fallback_latch_time": 4.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.268149,
+          "max_absolute_progression_difference": 0.008581,
+          "missed_fault_fraction": 0.0,
+          "missed_fault_samples": 0,
+          "noise_sd": 0.02,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_nominal_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_nominal_noise_thr08_c2",
+          "confirmation_samples": 2,
+          "detected_fault_samples": 24,
+          "disagreement_threshold": 0.08,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 4.5,
+          "first_fallback_latch_time": 4.5,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.268149,
+          "max_absolute_progression_difference": 0.008648,
+          "missed_fault_fraction": 0.2,
+          "missed_fault_samples": 6,
+          "noise_sd": 0.02,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_nominal_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_nominal_noise_thr08_c3",
+          "confirmation_samples": 3,
+          "detected_fault_samples": 18,
+          "disagreement_threshold": 0.08,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 5.0,
+          "first_fallback_latch_time": 5.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.268149,
+          "max_absolute_progression_difference": 0.008713,
+          "missed_fault_fraction": 0.4,
+          "missed_fault_samples": 12,
+          "noise_sd": 0.02,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_nominal_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_nominal_noise_thr12_c1",
+          "confirmation_samples": 1,
+          "detected_fault_samples": 30,
+          "disagreement_threshold": 0.12,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 4.0,
+          "first_fallback_latch_time": 4.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.268149,
+          "max_absolute_progression_difference": 0.008581,
+          "missed_fault_fraction": 0.0,
+          "missed_fault_samples": 0,
+          "noise_sd": 0.02,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_nominal_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_nominal_noise_thr12_c2",
+          "confirmation_samples": 2,
+          "detected_fault_samples": 24,
+          "disagreement_threshold": 0.12,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 4.5,
+          "first_fallback_latch_time": 4.5,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.268149,
+          "max_absolute_progression_difference": 0.008648,
+          "missed_fault_fraction": 0.2,
+          "missed_fault_samples": 6,
+          "noise_sd": 0.02,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_nominal_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_nominal_noise_thr12_c3",
+          "confirmation_samples": 3,
+          "detected_fault_samples": 18,
+          "disagreement_threshold": 0.12,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 5.0,
+          "first_fallback_latch_time": 5.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.268149,
+          "max_absolute_progression_difference": 0.008713,
+          "missed_fault_fraction": 0.4,
+          "missed_fault_samples": 12,
+          "noise_sd": 0.02,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_nominal_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_nominal_noise_thr18_c1",
+          "confirmation_samples": 1,
+          "detected_fault_samples": 30,
+          "disagreement_threshold": 0.18,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 4.0,
+          "first_fallback_latch_time": 4.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.268149,
+          "max_absolute_progression_difference": 0.008581,
+          "missed_fault_fraction": 0.0,
+          "missed_fault_samples": 0,
+          "noise_sd": 0.02,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_nominal_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_nominal_noise_thr18_c2",
+          "confirmation_samples": 2,
+          "detected_fault_samples": 24,
+          "disagreement_threshold": 0.18,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 4.5,
+          "first_fallback_latch_time": 4.5,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.268149,
+          "max_absolute_progression_difference": 0.008648,
+          "missed_fault_fraction": 0.2,
+          "missed_fault_samples": 6,
+          "noise_sd": 0.02,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_nominal_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_nominal_noise_thr18_c3",
+          "confirmation_samples": 3,
+          "detected_fault_samples": 18,
+          "disagreement_threshold": 0.18,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 5.0,
+          "first_fallback_latch_time": 5.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.268149,
+          "max_absolute_progression_difference": 0.008713,
+          "missed_fault_fraction": 0.4,
+          "missed_fault_samples": 12,
+          "noise_sd": 0.02,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_nominal_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_elevated_noise_thr08_c1",
+          "confirmation_samples": 1,
+          "detected_fault_samples": 30,
+          "disagreement_threshold": 0.08,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 63,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 4.0,
+          "first_fallback_latch_time": 0.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.26597,
+          "max_absolute_progression_difference": 0.016034,
+          "missed_fault_fraction": 0.0,
+          "missed_fault_samples": 0,
+          "noise_sd": 0.05,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": true,
+          "profile": "multi_outage_bus_switching_elevated_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_elevated_noise_thr08_c2",
+          "confirmation_samples": 2,
+          "detected_fault_samples": 24,
+          "disagreement_threshold": 0.08,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 27,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 4.5,
+          "first_fallback_latch_time": 0.5,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.182637,
+          "max_absolute_progression_difference": 0.053821,
+          "missed_fault_fraction": 0.2,
+          "missed_fault_samples": 6,
+          "noise_sd": 0.05,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": true,
+          "profile": "multi_outage_bus_switching_elevated_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_elevated_noise_thr08_c3",
+          "confirmation_samples": 3,
+          "detected_fault_samples": 18,
+          "disagreement_threshold": 0.08,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 12,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 5.0,
+          "first_fallback_latch_time": 5.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.26597,
+          "max_absolute_progression_difference": 0.008771,
+          "missed_fault_fraction": 0.4,
+          "missed_fault_samples": 12,
+          "noise_sd": 0.05,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_elevated_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_elevated_noise_thr12_c1",
+          "confirmation_samples": 1,
+          "detected_fault_samples": 30,
+          "disagreement_threshold": 0.12,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 24,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 4.0,
+          "first_fallback_latch_time": 0.5,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.182637,
+          "max_absolute_progression_difference": 0.053821,
+          "missed_fault_fraction": 0.0,
+          "missed_fault_samples": 0,
+          "noise_sd": 0.05,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": true,
+          "profile": "multi_outage_bus_switching_elevated_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_elevated_noise_thr12_c2",
+          "confirmation_samples": 2,
+          "detected_fault_samples": 24,
+          "disagreement_threshold": 0.12,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 4.5,
+          "first_fallback_latch_time": 4.5,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.26597,
+          "max_absolute_progression_difference": 0.008706,
+          "missed_fault_fraction": 0.2,
+          "missed_fault_samples": 6,
+          "noise_sd": 0.05,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_elevated_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_elevated_noise_thr12_c3",
+          "confirmation_samples": 3,
+          "detected_fault_samples": 18,
+          "disagreement_threshold": 0.12,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 5.0,
+          "first_fallback_latch_time": 5.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.26597,
+          "max_absolute_progression_difference": 0.008771,
+          "missed_fault_fraction": 0.4,
+          "missed_fault_samples": 12,
+          "noise_sd": 0.05,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_elevated_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_elevated_noise_thr18_c1",
+          "confirmation_samples": 1,
+          "detected_fault_samples": 30,
+          "disagreement_threshold": 0.18,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 3,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 4.0,
+          "first_fallback_latch_time": 4.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.26597,
+          "max_absolute_progression_difference": 0.008639,
+          "missed_fault_fraction": 0.0,
+          "missed_fault_samples": 0,
+          "noise_sd": 0.05,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_elevated_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_elevated_noise_thr18_c2",
+          "confirmation_samples": 2,
+          "detected_fault_samples": 24,
+          "disagreement_threshold": 0.18,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 4.5,
+          "first_fallback_latch_time": 4.5,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.26597,
+          "max_absolute_progression_difference": 0.008706,
+          "missed_fault_fraction": 0.2,
+          "missed_fault_samples": 6,
+          "noise_sd": 0.05,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_elevated_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        },
+        {
+          "cell_id": "multi_outage_bus_switching_elevated_noise_thr18_c3",
+          "confirmation_samples": 3,
+          "detected_fault_samples": 18,
+          "disagreement_threshold": 0.18,
+          "fallback_active_variant_count": 3,
+          "false_alarm_samples": 0,
+          "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+          "final_fallback_active_variant_count": 3,
+          "final_reserve_remaining": 0.0,
+          "first_detection_time": 5.0,
+          "first_fallback_latch_time": 5.0,
+          "internal_tissue_observed_by_fallback": false,
+          "max_absolute_bulk_difference": 0.26597,
+          "max_absolute_progression_difference": 0.008771,
+          "missed_fault_fraction": 0.4,
+          "missed_fault_samples": 12,
+          "noise_sd": 0.05,
+          "outage_regime": "multi_outage_bus_switching",
+          "outages": [
+            {
+              "end": 10.0,
+              "start": 8.0
+            },
+            {
+              "end": 18.0,
+              "start": 16.0
+            },
+            {
+              "end": 27.0,
+              "start": 24.0
+            }
+          ],
+          "permanently_latched_after_recovery": true,
+          "post_recovery_latched_sample_count": 78,
+          "post_recovery_sample_count": 78,
+          "premature_false_alarm_latch": false,
+          "profile": "multi_outage_bus_switching_elevated_noise",
+          "recovery_check_start_time": 27.0,
+          "reserve_depleted_during_run": true,
+          "total_fault_samples": 30,
+          "total_outage_duration": 7.0,
+          "variant_count": 3
+        }
+      ],
+      "grid_contract": {
+        "confirmation_samples_grid": [
+          1,
+          2,
+          3
+        ],
+        "declared_control_faults": [
+          {
+            "end": 7,
+            "kind": "bias",
+            "magnitude": 0.5,
+            "start": 4
+          },
+          {
+            "end": 18,
+            "kind": "dropout",
+            "magnitude": 0,
+            "start": 16
+          }
+        ],
+        "disagreement_thresholds": [
+          0.08,
+          0.12,
+          0.18
+        ],
+        "fallback_policy": "latching frozen synthetic supplement without recovery hysteresis",
+        "fault_isolation": "not_attempted; disagreement does not identify the faulty sensor",
+        "internal_tissue_observed_by_fallback": false,
+        "profiles": [
+          "single_outage_nominal_noise",
+          "multi_outage_bus_switching_nominal_noise",
+          "multi_outage_bus_switching_elevated_noise"
+        ]
+      },
+      "human_gestation_prediction": false,
+      "module": "wombmodels.sensor_failover",
+      "physiologically_calibrated": false,
+      "profile_summaries": {
+        "multi_outage_bus_switching_elevated_noise": {
+          "cell_count": 9,
+          "max_absolute_bulk_difference": 0.26597,
+          "max_absolute_progression_difference": 0.053821,
+          "max_false_alarm_samples": 63,
+          "max_missed_fault_samples": 12,
+          "min_false_alarm_samples": 0,
+          "min_missed_fault_samples": 0,
+          "noise_sd": 0.05,
+          "outage_count": 3,
+          "outage_regime": "multi_outage_bus_switching",
+          "permanently_latched_cells": 9,
+          "premature_false_alarm_latch_cells": 3,
+          "profile": "multi_outage_bus_switching_elevated_noise",
+          "reserve_depleted_cells": 9,
+          "total_outage_duration": 7.0,
+          "zero_false_alarm_min_missed_operating_points": [
+            {
+              "confirmation_samples": 2,
+              "disagreement_threshold": 0.12,
+              "false_alarm_samples": 0,
+              "missed_fault_samples": 6
+            },
+            {
+              "confirmation_samples": 2,
+              "disagreement_threshold": 0.18,
+              "false_alarm_samples": 0,
+              "missed_fault_samples": 6
+            }
+          ]
+        },
+        "multi_outage_bus_switching_nominal_noise": {
+          "cell_count": 9,
+          "max_absolute_bulk_difference": 0.268149,
+          "max_absolute_progression_difference": 0.008713,
+          "max_false_alarm_samples": 0,
+          "max_missed_fault_samples": 12,
+          "min_false_alarm_samples": 0,
+          "min_missed_fault_samples": 0,
+          "noise_sd": 0.02,
+          "outage_count": 3,
+          "outage_regime": "multi_outage_bus_switching",
+          "permanently_latched_cells": 9,
+          "premature_false_alarm_latch_cells": 0,
+          "profile": "multi_outage_bus_switching_nominal_noise",
+          "reserve_depleted_cells": 9,
+          "total_outage_duration": 7.0,
+          "zero_false_alarm_min_missed_operating_points": [
+            {
+              "confirmation_samples": 1,
+              "disagreement_threshold": 0.08,
+              "false_alarm_samples": 0,
+              "missed_fault_samples": 0
+            },
+            {
+              "confirmation_samples": 1,
+              "disagreement_threshold": 0.12,
+              "false_alarm_samples": 0,
+              "missed_fault_samples": 0
+            },
+            {
+              "confirmation_samples": 1,
+              "disagreement_threshold": 0.18,
+              "false_alarm_samples": 0,
+              "missed_fault_samples": 0
+            }
+          ]
+        },
+        "single_outage_nominal_noise": {
+          "cell_count": 9,
+          "max_absolute_bulk_difference": 0.00384,
+          "max_absolute_progression_difference": 0.002288,
+          "max_false_alarm_samples": 0,
+          "max_missed_fault_samples": 12,
+          "min_false_alarm_samples": 0,
+          "min_missed_fault_samples": 0,
+          "noise_sd": 0.02,
+          "outage_count": 1,
+          "outage_regime": "single_outage",
+          "permanently_latched_cells": 9,
+          "premature_false_alarm_latch_cells": 0,
+          "profile": "single_outage_nominal_noise",
+          "reserve_depleted_cells": 0,
+          "total_outage_duration": 2.0,
+          "zero_false_alarm_min_missed_operating_points": [
+            {
+              "confirmation_samples": 1,
+              "disagreement_threshold": 0.08,
+              "false_alarm_samples": 0,
+              "missed_fault_samples": 0
+            },
+            {
+              "confirmation_samples": 1,
+              "disagreement_threshold": 0.12,
+              "false_alarm_samples": 0,
+              "missed_fault_samples": 0
+            },
+            {
+              "confirmation_samples": 1,
+              "disagreement_threshold": 0.18,
+              "false_alarm_samples": 0,
+              "missed_fault_samples": 0
+            }
+          ]
+        }
+      },
+      "result_kind": "dimensionless_sensor_failover_hysteresis_matrix",
+      "summary": {
+        "all_cells_permanently_latched_without_recovery_hysteresis": true,
+        "max_false_alarm_cell_id": "multi_outage_bus_switching_elevated_noise_thr08_c1",
+        "max_false_alarm_samples": 63,
+        "max_missed_fault_samples": 12,
+        "min_missed_fault_samples": 0,
+        "multi_outage_nominal_max_bulk_difference": 0.268149,
+        "multi_vs_single_nominal_bulk_divergence_ratio": 69.83,
+        "permanently_latched_cells": 27,
+        "premature_false_alarm_latch_cell_ids": [
+          "multi_outage_bus_switching_elevated_noise_thr08_c1",
+          "multi_outage_bus_switching_elevated_noise_thr08_c2",
+          "multi_outage_bus_switching_elevated_noise_thr12_c1"
+        ],
+        "premature_false_alarm_latch_cells": 3,
+        "single_outage_nominal_max_bulk_difference": 0.00384,
+        "total_cells": 27,
+        "total_fault_samples_per_cell": 30,
+        "total_variant_trajectories": 81
+      }
+    }
+  },
+  "generated_by": "PYTHONPATH=src python3 -B -m wombmodels.settlement_007 emit --scenario examples/settlement-007/scenario.json --transient-bus-input examples/settlement-007/transient-bus-input.json --audit-out examples/settlement-007/transient-bus-failover-hysteresis-audit.json --out examples/settlement-007/operations-contribution.json",
+  "input_pins": {
+    "multi_unit_contention_fixture": {
+      "bytes": 1531,
+      "path": "examples/multi_unit_contention_fixture.json",
+      "sha256": "f67563cc944fb856d6193e95c67e747287d58e3e6d216490925fc90a5f057171"
+    },
+    "scenario": {
+      "bytes": 16908,
+      "path": "examples/settlement-007/scenario.json",
+      "sha256": "c116fd948ed6bd31aa4b4f4145330ab20ae06b77cb656273a021050c145ab475"
+    },
+    "sensor_failover_fixture": {
+      "bytes": 1479,
+      "path": "examples/sensor_failover_fixture.json",
+      "sha256": "65e46f76a9f5362607523b9ef7a522aa5095212305bcee762e671250ff493861"
+    },
+    "transient_bus_input": {
+      "bytes": 33115,
+      "path": "examples/settlement-007/transient-bus-input.json",
+      "sha256": "d96def36946ab360e9f4d91e2e9e3c64d39b2a0ef5257f050435f4c9f6529e3b"
+    }
+  },
+  "key_findings": [
+    "Across all 28 Moon/Mars transient bus-switching scenarios (14 moon-subsurface, 14 mars-subsurface), habitat_interface and habitat_stress classify 18 nominal, 8 shortfall, and 2 missing_channel scenarios; 26/28 scenarios declare present-channel channel_uncertainty, and over the 27/28 scenarios declaring service_fraction (excluding omitted keys without imputation), mean_service_fraction=0.973843, min_service_fraction=0.750000, max_shortfall_ratio=0.250000, and shared_station_4x min_effective_service_fraction=0.000000.",
+    "Architecture contrast across declared transient bus regimes: steady_fission reaches 2/2 nominal (min_service_fraction=1.000000); scram_failover reaches 4/8 nominal when battery endurance matches scram duration and 4/8 shortfall when undersized (min_service_fraction=0.966102); hybrid_peaking reaches 6/8 nominal across properly buffered peaking cases and 2/8 shortfall under undersized storage (min_service_fraction=0.896447); and pure_pv_storage reaches 6/8 nominal vs 2/8 shortfall (min_service_fraction=0.750000, min_effective_service_fraction_4x=0.000000).",
+    "Zero missing-channel imputation verified across 2/28 telemetry-dropout scenarios (moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout, mars-subsurface_hybrid_25kwe_undersized_sensor_dropout): imputed_missing_channel_count=0, missing_channel_scenarios in telemetry_dropout category=2/2, and 1 scenario omits service_fraction so station_contention_not_computable is preserved rather than backfilled.",
+    "Dimensionless sensor_failover hysteresis matrix (3 profiles x 3 thresholds x 3 confirmation counts = 27 cells, 81 variant runs) shows that latching fallback without recovery hysteresis stays permanently latched after both declared faults and bus outages recover in 27/27 cells; under repeated multi-outage switching at nominal noise (noise_sd=0.02), reserve depletion amplifies max_absolute_bulk_difference from 0.003840 (single outage) to 0.268149 (69.830x), while elevated dimensionless noise (noise_sd=0.05) exposes up to 63 false-alarm samples and 3 premature-latch cells versus 0..12/30 missed fault samples, with zero-false-alarm minimum-missed operating points at (threshold=0.12, confirm=2), (threshold=0.18, confirm=2) (6/30 missed).",
+    "Dimensionless multi_unit_contention reserve-capacity sweep (6 cases: 4 depleted, 2 surviving) shows that raising multi-outage unit backup reserve from 0.5 to 3.5 prevents reserve exhaustion and raises isolated staged progression by +0.030606 (0.557377 -> 0.587983), yet 6/6 cases still exhibit 6/6 cross-unit fault propagation (max_progression_divergence=0.157013..0.157951) and 6/6 retain contention_boundary_blind=true.",
+    "Strict non-overclaiming boundaries preserved: dimensionless_only=True, biological_measurements=False, readiness_or_safety_score_emitted=False, physical_flight_ready=False, habitability_assessed=False, sustainability='not_assessed', and BG-001..015 UNRESOLVED; zero gestational, clinical, neonatal, IVF, medical-device, or life-support readiness is claimed."
+  ],
+  "limits": [
+    "Every declared value is an invented dimensionless software quantity.",
+    "The consumer maps only the declared support_interface block; sibling autonomy and occupancy ledgers are shape context and are not interpreted.",
+    "A support state is a bookkeeping label derived from declared flags, not a safety, reliability or readiness assessment.",
+    "No claim about complete gestation, surrogacy, congenital outcomes or life-support sufficiency is computed.",
+    "Shared-station contention bookkeeping scales only declared dimensionless service_gap (1.0 - service_fraction) and shortfall_ratio across synthetic 1-station and 4-station multipliers clamped to [0.0, 1.0]; it is not a queueing, fluidic, thermal or physical capacity model.",
+    "Oracle monitoring ground truth is unavailable in real deployment; declared flags record scenario-level crossings whose event times can differ.",
+    "A support channel whose input is absent stays an explicit missing marker: it is never imputed as zero, false or degraded, it is excluded from active-failure counts and from aggregate means, minima and maxima, and a site missing service_fraction or shortfall_ratio receives no station-contention rows. Declared per-channel uncertainty is carried only for channels that declare a value.",
+    "Dimensionless sensor_failover hysteresis sweeps and multi_unit_contention reserve-capacity sweeps run on canonical dimensionless software fixtures with bounded synthetic outage and noise variations; no habitat electrical quantity is converted into physiological, fluidic, or gestational parameters.",
+    "Latching fallback behavior in sensor_failover reflects its declared no-recovery-hysteresis software policy and is not a hardware alarm qualification or flight-software design."
+  ],
+  "missing_channel_audit": {
+    "dropout_scenarios": [
+      {
+        "channel_uncertainty": {
+          "service_fraction": 0.02,
+          "shortfall_ratio": 0.02
+        },
+        "declared_channels": [
+          "service_fraction",
+          "reserve_crossing",
+          "shortfall_ratio",
+          "maintenance_crossing"
+        ],
+        "missing_channels": [
+          "atmosphere_crossing",
+          "thermal_crossing"
+        ],
+        "scenario": "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout",
+        "site_id": "moon-subsurface",
+        "station_contention_computable": true,
+        "station_contention_not_computable": null,
+        "support_state": "missing_channel"
+      },
+      {
+        "channel_uncertainty": {
+          "shortfall_ratio": 0.05
+        },
+        "declared_channels": [
+          "reserve_crossing",
+          "shortfall_ratio",
+          "atmosphere_crossing"
+        ],
+        "missing_channels": [
+          "service_fraction",
+          "thermal_crossing",
+          "maintenance_crossing"
+        ],
+        "scenario": "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout",
+        "site_id": "mars-subsurface",
+        "station_contention_computable": false,
+        "station_contention_not_computable": {
+          "missing_channels": [
+            "service_fraction"
+          ],
+          "reason": "missing channel inputs are never imputed"
+        },
+        "support_state": "missing_channel"
+      }
+    ],
+    "imputed_missing_channel_count": 0,
+    "missing_channel_scenario_names": [
+      "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout",
+      "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout"
+    ],
+    "missing_channel_site_counts": {
+      "atmosphere_crossing": 1,
+      "maintenance_crossing": 1,
+      "reserve_crossing": 0,
+      "service_fraction": 1,
+      "shortfall_ratio": 0,
+      "thermal_crossing": 2
+    },
+    "n_scenarios_declaring_service_fraction": 27,
+    "n_scenarios_station_contention_not_computable": 1,
+    "n_scenarios_total": 28,
+    "n_scenarios_with_channel_uncertainty": 26,
+    "n_scenarios_with_missing_channels": 2,
+    "station_contention_not_computable_scenarios": [
+      "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout"
+    ],
+    "zero_imputation_enforced": true
+  },
+  "notice": "Artificial dimensionless software fixture; no physiological calibration, biological prediction or machine-control output.",
+  "repo": "artificial-womb-models",
+  "scenario_id": "settlement-007",
+  "scenario_sha256": "c116fd948ed6bd31aa4b4f4145330ab20ae06b77cb656273a021050c145ab475",
+  "schema": "dimensionless-transient-bus-failover-hysteresis-audit/1",
+  "site_comparison": {
+    "mars-subsurface": {
+      "max_active_failure_channel_count": 6,
+      "max_coincident_ledger_crossings": 3,
+      "max_service_fraction": 1.0,
+      "max_shortfall_ratio": 0.151768,
+      "mean_effective_service_fraction_4x": 0.918072,
+      "mean_service_fraction": 0.979518,
+      "min_effective_service_fraction_4x": 0.392928,
+      "min_service_fraction": 0.848232,
+      "n_atmosphere_crossing_scenarios": 3,
+      "n_maintenance_crossing_scenarios": 3,
+      "n_missing_channel_scenarios": 1,
+      "n_nominal_scenarios": 9,
+      "n_reserve_crossing_scenarios": 5,
+      "n_scenarios_4x_zero_effective_service": 0,
+      "n_scenarios_declaring_service_fraction": 13,
+      "n_scenarios_station_contention_computable": 13,
+      "n_scenarios_station_contention_not_computable": 1,
+      "n_scenarios_with_channel_uncertainty": 13,
+      "n_shortfall_scenarios": 4,
+      "n_thermal_crossing_scenarios": 3,
+      "scenario_count": 14,
+      "scenarios": [
+        "mars-subsurface_fission_43kwe_n_plus_1",
+        "mars-subsurface_fission_43kwe_scram_24h_24h_batt",
+        "mars-subsurface_fission_43kwe_scram_48h_48h_batt",
+        "mars-subsurface_fission_43kwe_scram_48h_24h_batt",
+        "mars-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+        "mars-subsurface_hybrid_20kwe_fission_pv_batt",
+        "mars-subsurface_hybrid_25kwe_fission_pv_batt",
+        "mars-subsurface_hybrid_30kwe_fission_pv_batt",
+        "mars-subsurface_hybrid_25kwe_undersized_batt",
+        "mars-subsurface_pure_pv_li_ion_led_2p4_baseline",
+        "mars-subsurface_pure_pv_li_ion_led_4p0_upgrade",
+        "mars-subsurface_pure_pv_li_ion_led_4p0_dark_shed",
+        "mars-subsurface_pure_pv_undersized_half_batt",
+        "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout"
+      ],
+      "site_id": "mars-subsurface"
+    },
+    "moon-subsurface": {
+      "max_active_failure_channel_count": 6,
+      "max_coincident_ledger_crossings": 3,
+      "max_service_fraction": 1.0,
+      "max_shortfall_ratio": 0.25,
+      "mean_effective_service_fraction_4x": 0.874292,
+      "mean_service_fraction": 0.968573,
+      "min_effective_service_fraction_4x": 0.0,
+      "min_service_fraction": 0.75,
+      "n_atmosphere_crossing_scenarios": 3,
+      "n_maintenance_crossing_scenarios": 4,
+      "n_missing_channel_scenarios": 1,
+      "n_nominal_scenarios": 9,
+      "n_reserve_crossing_scenarios": 5,
+      "n_scenarios_4x_zero_effective_service": 1,
+      "n_scenarios_declaring_service_fraction": 14,
+      "n_scenarios_station_contention_computable": 14,
+      "n_scenarios_station_contention_not_computable": 0,
+      "n_scenarios_with_channel_uncertainty": 13,
+      "n_shortfall_scenarios": 4,
+      "n_thermal_crossing_scenarios": 3,
+      "scenario_count": 14,
+      "scenarios": [
+        "moon-subsurface_fission_43kwe_n_plus_1",
+        "moon-subsurface_fission_43kwe_scram_24h_24h_batt",
+        "moon-subsurface_fission_43kwe_scram_48h_48h_batt",
+        "moon-subsurface_fission_43kwe_scram_48h_24h_batt",
+        "moon-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+        "moon-subsurface_hybrid_20kwe_fission_pv_batt",
+        "moon-subsurface_hybrid_25kwe_fission_pv_batt",
+        "moon-subsurface_hybrid_30kwe_fission_pv_batt",
+        "moon-subsurface_hybrid_25kwe_undersized_batt",
+        "moon-subsurface_pure_pv_li_ion_led_2p4_baseline",
+        "moon-subsurface_pure_pv_li_ion_led_4p0_upgrade",
+        "moon-subsurface_pure_pv_li_ion_led_4p0_dark_shed",
+        "moon-subsurface_pure_pv_undersized_half_batt",
+        "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout"
+      ],
+      "site_id": "moon-subsurface"
+    }
+  },
+  "zone_id": "neonatal-support-research"
+}

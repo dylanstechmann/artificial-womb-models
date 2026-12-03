@@ -1,0 +1,1151 @@
+{
+  "days": 30,
+  "duration_hours": 720,
+  "oxygen_makeup_enabled": true,
+  "schema": "synthetic-habitat-support-interface-input/1",
+  "scope": {
+    "building_gates_status": "BG-001..015 UNRESOLVED",
+    "habitability_assessed": false,
+    "note": "Dimensionless transient support-interface handoff generated via real shared_bus.dispatch() hourly simulations across moon-subsurface (708 h = 29.5 d lunar synodic cycle) and mars-subsurface (720 h = 30.0 d dust-storm cycle), carrying non-zero first_shortfall_hour trajectories, declared present-channel channel_uncertainty blocks, and two explicit missing_channels telemetry-dropout audit cases (omitting missing keys rather than imputing zero). Top-level days=30 and duration_hours=720 satisfy the integer-day interface contract. Strictly synthetic bookkeeping; not life-support validation, clinical readiness, or habitability assessment.",
+    "status": "synthetic_settlement_007_transient_bus_support_interface",
+    "sustainability": "not_assessed"
+  },
+  "sites": [
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_fission_43kwe_n_plus_1",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_fission_43kwe_scram_24h_24h_batt",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.01,
+          "shortfall_ratio": 0.01
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_fission_43kwe_scram_48h_48h_batt",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.01,
+          "shortfall_ratio": 0.01
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": 384,
+          "first_shortfall_resources": [
+            "energy_kwh"
+          ],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 1024.261874
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": 384,
+          "first_over_temperature_hour": 384,
+          "first_oxygen_floor_hour": 384,
+          "first_service_loss_hour": {
+            "rejection": 384,
+            "scrubber": 384,
+            "treatment": 384
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_fission_43kwe_scram_48h_24h_batt",
+      "support_interface": {
+        "atmosphere_crossing": true,
+        "channel_uncertainty": {
+          "service_fraction": 0.01,
+          "shortfall_ratio": 0.01
+        },
+        "maintenance_crossing": true,
+        "reserve_crossing": true,
+        "service_fraction": 0.966102,
+        "shortfall_ratio": 0.033898,
+        "thermal_crossing": true
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": 391,
+          "first_shortfall_resources": [
+            "energy_kwh"
+          ],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 554.118846
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": 392,
+          "first_over_temperature_hour": 391,
+          "first_oxygen_floor_hour": 392,
+          "first_service_loss_hour": {
+            "rejection": 391,
+            "scrubber": 392,
+            "treatment": 392
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+      "support_interface": {
+        "atmosphere_crossing": true,
+        "channel_uncertainty": {
+          "service_fraction": 0.01,
+          "shortfall_ratio": 0.01
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "service_fraction": 0.981371,
+        "shortfall_ratio": 0.018629,
+        "thermal_crossing": true
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_hybrid_20kwe_fission_pv_batt",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.02,
+          "shortfall_ratio": 0.02
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_hybrid_25kwe_fission_pv_batt",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.02,
+          "shortfall_ratio": 0.02
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_hybrid_30kwe_fission_pv_batt",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.02,
+          "shortfall_ratio": 0.02
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": 531,
+          "first_shortfall_resources": [
+            "energy_kwh"
+          ],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 3128.932046
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_hybrid_25kwe_undersized_batt",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.02,
+          "shortfall_ratio": 0.02
+        },
+        "maintenance_crossing": true,
+        "reserve_crossing": true,
+        "service_fraction": 0.896447,
+        "shortfall_ratio": 0.103553,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_pure_pv_li_ion_led_2p4_baseline",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.02,
+          "shortfall_ratio": 0.02
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_pure_pv_li_ion_led_4p0_upgrade",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.02,
+          "shortfall_ratio": 0.02
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_pure_pv_li_ion_led_4p0_dark_shed",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.02,
+          "shortfall_ratio": 0.02
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": 531,
+          "first_shortfall_resources": [
+            "energy_kwh"
+          ],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 7553.932037
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": 531,
+          "first_over_temperature_hour": 531,
+          "first_oxygen_floor_hour": 531,
+          "first_service_loss_hour": {
+            "rejection": 531,
+            "scrubber": 531,
+            "treatment": 531
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_pure_pv_undersized_half_batt",
+      "support_interface": {
+        "atmosphere_crossing": true,
+        "channel_uncertainty": {
+          "service_fraction": 0.02,
+          "shortfall_ratio": 0.02
+        },
+        "maintenance_crossing": true,
+        "reserve_crossing": true,
+        "service_fraction": 0.75,
+        "shortfall_ratio": 0.25,
+        "thermal_crossing": true
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": 384,
+          "first_shortfall_resources": [
+            "energy_kwh"
+          ],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 1024.261874
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": 384,
+          "first_over_temperature_hour": 384,
+          "first_oxygen_floor_hour": 384,
+          "first_service_loss_hour": {
+            "rejection": 384,
+            "scrubber": 384,
+            "treatment": 384
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "moon-subsurface_fission_43kwe_scram_48h_telemetry_dropout",
+      "support_interface": {
+        "channel_uncertainty": {
+          "service_fraction": 0.02,
+          "shortfall_ratio": 0.02
+        },
+        "maintenance_crossing": true,
+        "missing_channels": [
+          "atmosphere_crossing",
+          "thermal_crossing"
+        ],
+        "reserve_crossing": true,
+        "service_fraction": 0.966102,
+        "shortfall_ratio": 0.033898
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_fission_43kwe_n_plus_1",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_fission_43kwe_scram_24h_24h_batt",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.01,
+          "shortfall_ratio": 0.01
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_fission_43kwe_scram_48h_48h_batt",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.01,
+          "shortfall_ratio": 0.01
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": 384,
+          "first_shortfall_resources": [
+            "energy_kwh"
+          ],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 1024.075224
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": 384,
+          "first_over_temperature_hour": 384,
+          "first_oxygen_floor_hour": 384,
+          "first_service_loss_hour": {
+            "rejection": 384,
+            "scrubber": 384,
+            "treatment": 384
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_fission_43kwe_scram_48h_24h_batt",
+      "support_interface": {
+        "atmosphere_crossing": true,
+        "channel_uncertainty": {
+          "service_fraction": 0.01,
+          "shortfall_ratio": 0.01
+        },
+        "maintenance_crossing": true,
+        "reserve_crossing": true,
+        "service_fraction": 0.966667,
+        "shortfall_ratio": 0.033333,
+        "thermal_crossing": true
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": 391,
+          "first_shortfall_resources": [
+            "energy_kwh"
+          ],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 554.157968
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": 392,
+          "first_over_temperature_hour": 391,
+          "first_oxygen_floor_hour": 392,
+          "first_service_loss_hour": {
+            "rejection": 391,
+            "scrubber": 392,
+            "treatment": 392
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_fission_43kwe_scram_48h_24h_batt_shed",
+      "support_interface": {
+        "atmosphere_crossing": true,
+        "channel_uncertainty": {
+          "service_fraction": 0.01,
+          "shortfall_ratio": 0.01
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": true,
+        "service_fraction": 0.981682,
+        "shortfall_ratio": 0.018318,
+        "thermal_crossing": true
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_hybrid_20kwe_fission_pv_batt",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.05,
+          "shortfall_ratio": 0.05
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_hybrid_25kwe_fission_pv_batt",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.05,
+          "shortfall_ratio": 0.05
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_hybrid_30kwe_fission_pv_batt",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.05,
+          "shortfall_ratio": 0.05
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": 288,
+          "first_shortfall_resources": [
+            "energy_kwh"
+          ],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 1930.832867
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_hybrid_25kwe_undersized_batt",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.05,
+          "shortfall_ratio": 0.05
+        },
+        "maintenance_crossing": true,
+        "reserve_crossing": true,
+        "service_fraction": 0.937152,
+        "shortfall_ratio": 0.062848,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_pure_pv_li_ion_led_2p4_baseline",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.05,
+          "shortfall_ratio": 0.05
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_pure_pv_li_ion_led_4p0_upgrade",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.05,
+          "shortfall_ratio": 0.05
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": null,
+          "first_shortfall_resources": [],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 0.0
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_pure_pv_li_ion_led_4p0_dark_shed",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "service_fraction": 0.05,
+          "shortfall_ratio": 0.05
+        },
+        "maintenance_crossing": false,
+        "reserve_crossing": false,
+        "service_fraction": 1.0,
+        "shortfall_ratio": 0.0,
+        "thermal_crossing": false
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": 288,
+          "first_shortfall_resources": [
+            "energy_kwh"
+          ],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 4662.65822
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": 288,
+          "first_over_temperature_hour": 288,
+          "first_oxygen_floor_hour": 288,
+          "first_service_loss_hour": {
+            "rejection": 288,
+            "scrubber": 288,
+            "treatment": 288
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_pure_pv_undersized_half_batt",
+      "support_interface": {
+        "atmosphere_crossing": true,
+        "channel_uncertainty": {
+          "service_fraction": 0.05,
+          "shortfall_ratio": 0.05
+        },
+        "maintenance_crossing": true,
+        "reserve_crossing": true,
+        "service_fraction": 0.848232,
+        "shortfall_ratio": 0.151768,
+        "thermal_crossing": true
+      }
+    },
+    {
+      "autonomy": [
+        {
+          "external_receipts": 0,
+          "first_shortfall_hour": 288,
+          "first_shortfall_resources": [
+            "energy_kwh"
+          ],
+          "mode": "no_deliveries",
+          "unmet": {
+            "energy_kwh": 1930.832867
+          }
+        }
+      ],
+      "occupancy": [
+        {
+          "first_carbon_dioxide_ceiling_hour": null,
+          "first_over_temperature_hour": null,
+          "first_oxygen_floor_hour": null,
+          "first_service_loss_hour": {
+            "rejection": null,
+            "scrubber": null,
+            "treatment": null
+          },
+          "first_under_temperature_hour": null,
+          "spare_deliveries_enabled": false
+        }
+      ],
+      "scenario": "mars-subsurface_hybrid_25kwe_undersized_sensor_dropout",
+      "support_interface": {
+        "atmosphere_crossing": false,
+        "channel_uncertainty": {
+          "shortfall_ratio": 0.05
+        },
+        "missing_channels": [
+          "service_fraction",
+          "thermal_crossing",
+          "maintenance_crossing"
+        ],
+        "reserve_crossing": true,
+        "shortfall_ratio": 0.062848
+      }
+    }
+  ],
+  "source_schema": "synthetic-habitat-site-comparison/1"
+}
