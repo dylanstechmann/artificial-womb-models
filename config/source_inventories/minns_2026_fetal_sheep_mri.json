@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "source": {
+    "citation": "Minns JA, Darby JRT, Cho SKS, Saini BS, Holman SL, Macgowan CK, Seed M, Morrison JL. Role of alpha-adrenergic activation during the hemodynamic response to maternal hyperoxygenation in fetal sheep. Biology of Reproduction. 2026;115(4):1281-1291 (epub 2026-08-04).",
+    "doi": "10.1093/biolre/ioag165",
+    "pmid": "42550489",
+    "pmcid": "PMC13669406",
+    "article_url": "https://doi.org/10.1093/biolre/ioag165",
+    "jats_xml_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13669406/fullTextXML",
+    "source_class": "peer_reviewed_animal",
+    "species": "Ovis aries",
+    "stage_track": "partial_fetal_support",
+    "license": "CC BY 4.0 (raw JATS XML retained only locally in gitignored artifacts/ and never redistributed in Git)"
+  },
+  "pinned_local_artifact": {
+    "local_path": "artifacts/minns-2026-fetal-sheep-mri-2026-12-06/PMC13669406.fullTextXML.xml",
+    "size_bytes": 144343,
+    "sha256": "e9b5c9ca3a0407d037512c34f22c468354faf4c95cd3aa3760be4826f1e114c1",
+    "redistributed_in_git": false
+  },
+  "cohort_disposition": {
+    "total_ewes_and_singleton_fetuses": 8,
+    "sex_breakdown": {"male": 3, "female": 5},
+    "catheterization_ga_days": "116-117",
+    "mri_ga_days_abstract": "120-124",
+    "mri_ga_days_methods": "123-124",
+    "table1_conscious_n": 7,
+    "table1_conscious_missing_note": "One blood gas sample missing in conscious state due to technical issues",
+    "table1_mri_states_n": 8,
+    "figure3_hyperoxia_pe_n": 7,
+    "figure3_missing_note": "Complete vessel acquisition not achieved for one fetus during hyperoxia + PE",
+    "in_utero_acute_anesthetized": true,
+    "artificial_placenta_trial": false
+  },
+  "table_extraction_summary": {
+    "tables_audited": ["TB1"],
+    "total_cells": 28,
+    "endpoints": 7,
+    "conditions": ["conscious", "normoxia", "hyperoxia", "hyperoxia_pe"],
+    "summary_format": "mean_sd_with_bonferroni_superscripts",
+    "raw_per_fetus_table_in_jats": false,
+    "lactate_omnibus_p_0_0082_identical_bonferroni_letters": true
+  },
+  "key_qualifications": [
+    "Acute anesthetized in-utero fetal sheep MRI protocol (diazepam/ketamine induction, 1.5-2.5% isoflurane maintenance), not an artificial placenta or chronic support system.",
+    "Anesthesia alone lowers fetal arterial pH (7.381 ± 0.015a Conscious -> 7.292 ± 0.042b MRI Normoxia, P < 0.0001) prior to hyperoxia or phenylephrine.",
+    "Hyperoxia + phenylephrine elevates arterial PaO2 (18.5 -> 31.2 mmHg), SaO2 (54.6 -> 74.8%), ductus venosus flow, and overall fetal DO2, while reducing carotid flow and cerebral DO2 despite unchanged DV/UV shunt proportion — empirical context for T35 branch-resolved observability.",
+    "Table 1 Lactate reports omnibus P = 0.0082 while every condition carries Bonferroni letter 'a' (no pairwise contrast survived Bonferroni correction).",
+    "Data Availability notes MRI images are available upon request; no author contacted and no figure-digitization performed."
+  ],
+  "audit_module": "src/wombmodels/minns_source.py",
+  "audit_report": "MINNS_2026_FETAL_SHEEP_SHUNT_AUDIT_2026-12-06.md"
+}

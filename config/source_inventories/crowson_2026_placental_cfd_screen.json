@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "screen_scope": "bounded_metadata_only_no_mesh_download",
+  "held_branch_respected": "Large raw data downloads without an eligible analysis (PROGRAM_PLAN.md)",
+  "source": {
+    "citation": "Crowson Z, Blakey A, Amanitis D, Mcnair R, Leach L, Dewick L, Fiolna M, Jones NW, Walker KF, Whitfield CA, Chernyavsky IL, Jensen OE, Houston P, Hubbard ME, O'Dea RD. The impact of placental structure on haemodynamics and fetal oxygen uptake. PLOS Computational Biology. 2026-12-01.",
+    "doi": "10.1371/journal.pcbi.1013965",
+    "article_url": "https://doi.org/10.1371/journal.pcbi.1013965",
+    "published_on": "2026-12-01",
+    "source_class": "peer_reviewed_human_invitro",
+    "license": "CC BY 4.0",
+    "plos_xml_size_bytes_observed": 427919,
+    "plos_xml_sha256_observed": "e6fd7873f5f66000f94182ccaf0d43a94d90c84d699e7550288c472d02d5e03c",
+    "plos_xml_table_count": 0,
+    "redistributed_in_git": false
+  },
+  "zenodo_records": [
+    {
+      "role": "solver_code_release",
+      "doi": "10.5281/zenodo.17580007",
+      "url": "https://doi.org/10.5281/zenodo.17580007",
+      "title": "ZeeCr/NSB_sensitivity_solver_submission: v1.0.0",
+      "creator": "Zak Crowson",
+      "publication_year": 2025,
+      "resource_type": "Software",
+      "license_spdx": "cc-by-4.0",
+      "description_excerpt": "Working release, compatible with commit ed6ada27190c28490663e8c2ef282c807a7bbb27 of Idealised Placental Geometry Creation (Gmsh).",
+      "downloaded_locally": false
+    },
+    {
+      "role": "figure_data_and_3d_meshes",
+      "doi": "10.5281/zenodo.18430960",
+      "url": "https://doi.org/10.5281/zenodo.18430960",
+      "title": "The impact of placental structure on haemodynamics and fetal oxygen uptake",
+      "creator": "Crowson, Zak",
+      "publication_year": 2026,
+      "resource_type": "Dataset",
+      "license_spdx": "cc-by-4.0",
+      "description_excerpt": "Figure data for the manuscript, plus meshes and problem parameters used for the flow problems.",
+      "downloaded_locally": false
+    }
+  ],
+  "program_relevance": {
+    "uncertainties": ["U01", "U02", "U03"],
+    "gates_affected": [],
+    "summary": "Open CC BY 4.0 3D Navier-Stokes-Brinkman human placentone CFD solver and geometry/figure dataset quantifying how spiral-artery jetting, central-cavity structure, and villous permeability alter maternal-fetal oxygen uptake. Registered as a bounded metadata-only candidate; large 3D CFD mesh archives are intentionally not downloaded until a scoped human-reviewed transport reanalysis task exists."
+  },
+  "limits": [
+    "Metadata verified via Crossref and DataCite REST APIs; direct Zenodo API file-listing timed out in this environment and no Zenodo archives or meshes were downloaded.",
+    "Computational fluid-dynamics model of human term placentone structure rather than experimental artificial-placenta perfusion data.",
+    "Human review pending; no biological or clinical gate moves."
+  ]
+}
