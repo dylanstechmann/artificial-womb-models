@@ -1,4 +1,4 @@
-"""Bounded offline reruns for two synthetic bundle kinds.
+"""Bounded offline reruns for supported synthetic and dimensionless bundle kinds.
 
 This module never evaluates a bundle's command or executes bundle-supplied code.
 It selects a constant trusted runner for the current package implementation. The
@@ -42,6 +42,10 @@ from wombmodels.bundle_verification import verify_bundle
 RERUN_ENTRY_POINTS = {
     "synthetic_exchange_software_fixture": "simulate/1",
     "synthetic_exchange_observability_diagnostic": "identifiability/1",
+    "dimensionless_station_observability": "station-observability/1",
+    "dimensionless_cue_divergence": "cue-divergence/1",
+    "dimensionless_mechanical_cue": "mechanical-cue/1",
+    "dimensionless_shunt_redistribution": "shunt-redistribution/1",
 }
 REPRODUCTION_BUNDLE_KIND = "synthetic_bundle_reproduction_check"  # SECRETS-GUARD-IGNORE: public schema identifier, not a credential
 RERUN_TIMEOUT_SECONDS = 120
@@ -57,6 +61,10 @@ _DECLARED_INPUTS = {
         "source_trajectory.csv",
         "source_receipt.json",
     ],
+    "dimensionless_station_observability": ["source_config.json"],
+    "dimensionless_cue_divergence": ["source_config.json"],
+    "dimensionless_mechanical_cue": ["source_config.json"],
+    "dimensionless_shunt_redistribution": ["source_config.json"],
 }
 _INPUT_MAPPINGS = {
     "synthetic_exchange_software_fixture": {"input_config.json": "config.json"},
@@ -65,6 +73,10 @@ _INPUT_MAPPINGS = {
         "source_trajectory.csv": "simulation/trajectory.csv",
         "source_receipt.json": "simulation/receipt.json",
     },
+    "dimensionless_station_observability": {"source_config.json": "config.json"},
+    "dimensionless_cue_divergence": {"source_config.json": "config.json"},
+    "dimensionless_mechanical_cue": {"source_config.json": "config.json"},
+    "dimensionless_shunt_redistribution": {"source_config.json": "config.json"},
 }
 _EXPECTED_DECLARED_OUTPUTS = {
     "synthetic_exchange_software_fixture": {
@@ -75,6 +87,44 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "source_manifest.json", "source_config.json", "source_trajectory.csv", "source_receipt.json",
         "observability_report.json", "interval_design.csv", "REPORT.md", "reproduction_plan.json",
     },
+}
+_VARIANT_WORLD_OUTPUT_SPECS = {
+    "dimensionless_station_observability": (
+        {
+            "source_config.json", "station_observability_events.csv",
+            "station_observations.csv", "station_observability_report.json",
+            "REPORT.md", "reproduction_plan.json",
+        },
+        "unit_b_local_",
+        ("queue_only", "outage_only"),
+    ),
+    "dimensionless_cue_divergence": (
+        {
+            "source_config.json", "cue_divergence_summary.csv",
+            "cue_divergence_report.json", "REPORT.md", "reproduction_plan.json",
+        },
+        "trajectory_",
+        ("matched_baseline", "cue_mistimed", "tissue_use_impaired"),
+    ),
+    "dimensionless_mechanical_cue": (
+        {
+            "source_config.json", "mechanical_cue_summary.csv",
+            "mechanical_cue_report.json", "REPORT.md", "reproduction_plan.json",
+        },
+        "trajectory_",
+        (
+            "anisotropic_aligned", "isotropic_matched_mean",
+            "anisotropic_orthogonal", "mechanotransduction_impaired",
+        ),
+    ),
+    "dimensionless_shunt_redistribution": (
+        {
+            "source_config.json", "shunt_redistribution_summary.csv",
+            "shunt_redistribution_report.json", "REPORT.md", "reproduction_plan.json",
+        },
+        "trajectory_",
+        ("balanced_perfusion", "shunt_redistribution", "edema_masked_hypoperfusion"),
+    ),
 }
 _RECEIPT_FIELDS = {
     "schema_version", "bundle_kind", "package_version", "python_version", "input_sha256",
@@ -88,6 +138,22 @@ _METADATA_FIELDS = {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "config_sha256", "trajectory_sha256", "parent_receipt_sha256", "parent_receipt_file",
     },
+    "dimensionless_station_observability": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "qualification_status", "procurement_authorized",
+    },
+    "dimensionless_cue_divergence": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "n_worlds", "qualification_status", "procurement_authorized",
+    },
+    "dimensionless_mechanical_cue": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "n_worlds", "qualification_status", "procurement_authorized",
+    },
+    "dimensionless_shunt_redistribution": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "n_worlds", "qualification_status", "procurement_authorized",
+    },
 }
 _LIMITATION_FIELDS = {
     "synthetic_exchange_software_fixture": (
@@ -95,6 +161,22 @@ _LIMITATION_FIELDS = {
     ),
     "synthetic_exchange_observability_diagnostic": (
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_station_observability": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "procurement_authorized",
+    ),
+    "dimensionless_cue_divergence": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "procurement_authorized",
+    ),
+    "dimensionless_mechanical_cue": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "procurement_authorized",
+    ),
+    "dimensionless_shunt_redistribution": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "procurement_authorized",
     ),
 }
 _PUBLICATION_CONTRACT = "Exclusive directory; atomic files; receipt published last."
@@ -281,6 +363,30 @@ def read_json_from_bytes(raw: bytes) -> tuple[dict, bytes]:
     return value, raw
 
 
+def _expected_outputs_for_bundle(kind: str, inputs: dict[str, bytes], metadata: dict) -> set[str]:
+    if kind in _EXPECTED_DECLARED_OUTPUTS:
+        return _EXPECTED_DECLARED_OUTPUTS[kind]
+    core_files, prefix, worlds = _VARIANT_WORLD_OUTPUT_SPECS[kind]
+    config, _ = read_json_from_bytes(inputs["source_config.json"])
+    variants = config.get("variants")
+    if not isinstance(variants, dict) or not variants:
+        raise InputError("Source configuration has no valid variants table")
+    for name in variants:
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name):
+            raise InputError("Source configuration has an invalid variant name")
+    if type(metadata.get("n_variants")) is not int or metadata["n_variants"] != len(variants):
+        raise InputError("Source receipt n_variants does not match source configuration")
+    if "n_worlds" in _METADATA_FIELDS[kind]:
+        if type(metadata.get("n_worlds")) is not int or metadata["n_worlds"] != len(worlds):
+            raise InputError("Source receipt n_worlds does not match fixed world count")
+    if metadata.get("qualification_status") not in {
+        "dimensionless_software_checks_passed",
+        "dimensionless_software_checks_failed",
+    }:
+        raise InputError("Source receipt qualification_status is invalid")
+    return core_files | {f"{prefix}{world}_{name}.csv" for world in worlds for name in variants}
+
+
 def _load_rerun_source(bundle: Path) -> dict:
     root = Path(bundle)
     verification = verify_bundle(root, strict=True)
@@ -296,14 +402,15 @@ def _load_rerun_source(bundle: Path) -> dict:
     metadata = receipt.get("metadata")
     if not isinstance(metadata, dict):
         raise InputError("Source receipt metadata must be an object")
-    if (set(outputs) != _EXPECTED_DECLARED_OUTPUTS[kind]
-            or set(metadata) != _METADATA_FIELDS[kind]
+    if (set(metadata) != _METADATA_FIELDS[kind]
             or receipt.get("publication_contract") != _PUBLICATION_CONTRACT):
+        raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
+    if kind in _EXPECTED_DECLARED_OUTPUTS and set(outputs) != _EXPECTED_DECLARED_OUTPUTS[kind]:
         raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
     _validate_version_metadata(receipt, "Source receipt")
     _validate_limitations(metadata, kind, "Source receipt metadata")
-    required_ancestry = ("no_parent_declared" if kind == "synthetic_exchange_software_fixture"
-                         else "resolved")
+    required_ancestry = ("resolved" if kind == "synthetic_exchange_observability_diagnostic"
+                         else "no_parent_declared")
     if verification["ancestry_resolved"] != required_ancestry:
         raise InputError("Source bundle ancestry does not meet the rerun contract")
     _require_exact_root_inventory(root, receipt)
@@ -321,11 +428,16 @@ def _load_rerun_source(bundle: Path) -> dict:
     if plan != expected_plan:
         raise InputError("Source reproduction plan does not match the fixed rerun contract")
     inputs = {name: _read_declared_input(root, receipt, name) for name in _DECLARED_INPUTS[kind]}
+    if set(outputs) != _expected_outputs_for_bundle(kind, inputs, metadata):
+        raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
     if kind == "synthetic_exchange_software_fixture":
         if receipt.get("input_sha256") != sha256(inputs["input_config.json"]):
             raise InputError("Simulation receipt does not bind its declared configuration")
-    else:
+    elif kind == "synthetic_exchange_observability_diagnostic":
         _validate_identifiability_bindings(receipt, inputs)
+    else:
+        if receipt.get("input_sha256") != sha256(inputs["source_config.json"]):
+            raise InputError("Bundle receipt does not bind its declared source configuration")
     implementation, implementation_match = _implementation_comparison(receipt)
     return {
         "root": root,
@@ -678,9 +790,23 @@ def _runner_main(argv=None) -> int:
         if args.entry_point == "simulate/1":
             from wombmodels.exchange import simulate
             simulate(args.staged / "config.json", args.out)
-        else:
+        elif args.entry_point == "identifiability/1":
             from wombmodels.identifiability import analyze
             analyze(args.staged / "config.json", args.staged / "simulation" / "trajectory.csv", args.out)
+        elif args.entry_point == "station-observability/1":
+            from wombmodels.station_observability import station_observability
+            station_observability(args.staged / "config.json", args.out)
+        elif args.entry_point == "cue-divergence/1":
+            from wombmodels.cue_divergence import cue_divergence
+            cue_divergence(args.staged / "config.json", args.out)
+        elif args.entry_point == "mechanical-cue/1":
+            from wombmodels.mechanical_cue import mechanical_cue
+            mechanical_cue(args.staged / "config.json", args.out)
+        elif args.entry_point == "shunt-redistribution/1":
+            from wombmodels.shunt_redistribution import shunt_redistribution
+            shunt_redistribution(args.staged / "config.json", args.out)
+        else:
+            raise InputError(f"Unsupported rerun entry point: {args.entry_point}")
     except (InputError, OSError):
         print("trusted rerun rejected its staged inputs or destination", file=sys.stderr)
         return 2

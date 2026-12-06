@@ -19,11 +19,19 @@ from .exchange import NOTICE
 MAX_TRAJECTORY_BYTES = 12_000_000
 MAX_TRAJECTORY_ROWS = 50_002
 MAX_VARIANTS = 6
-SOURCE_KINDS = {
+MAX_WORLDS = 4
+MAX_SERIES = 12
+SINGLE_WORLD_KINDS = {
     "dimensionless_whole_path_twin",
     "dimensionless_mechanical_twin",
     "dimensionless_reciprocal_twin",
 }
+MULTI_WORLD_KINDS = {
+    "dimensionless_cue_divergence",
+    "dimensionless_mechanical_cue",
+    "dimensionless_shunt_redistribution",
+}
+SOURCE_KINDS = SINGLE_WORLD_KINDS | MULTI_WORLD_KINDS
 COMMON_AXES = (
     "dimensionless_time", "size", "capacity_margin", "request_fraction",
     "served_fraction", "delivered_flux", "bulk_stock", "deep_receipt_rate",
@@ -32,8 +40,40 @@ COMMON_AXES = (
 )
 MECHANICAL_AXES = ("wall_load", "wall_stiffness", "wall_strain",
                    "wall_safety_margin", "wall_damage")
-COLORS = ("#1769aa", "#c43c39", "#16836f", "#8659a8", "#a66a00", "#bc477b")
+CUE_AXES = (
+    "competence_gate", "cue_level", "effective_cue",
+    "cumulative_cue_dose", "lineage_maturation",
+)
+MECHANICAL_CUE_AXES = (
+    "patterning_gate", "principal_strain_x", "principal_strain_y",
+    "mean_biaxial_strain", "signed_strain_anisotropy", "abs_strain_anisotropy",
+    "mechanotransduction_gain", "signed_bm_gradient", "abs_bm_gradient",
+    "signed_axis_polarity", "abs_axis_polarity",
+)
+SHUNT_AXES = (
+    "shunt_gate", "primary_perfusion_factor", "visceral_perfusion_factor",
+    "edema_diversion_factor", "primary_receipt_rate", "visceral_receipt_rate",
+    "edema_flux_rate", "total_organ_receipt", "primary_maturation",
+    "visceral_maturation", "organ_asymmetry", "parenchymal_mass",
+    "edema_mass", "apparent_mass", "edema_fraction",
+)
+ALL_KNOWN_AXES = (
+    COMMON_AXES + MECHANICAL_AXES + CUE_AXES + MECHANICAL_CUE_AXES + SHUNT_AXES
+)
+COLORS = (
+    "#1769aa", "#c43c39", "#16836f", "#8659a8", "#a66a00", "#bc477b",
+    "#2b7a78", "#d95f02", "#4e79a7", "#59a14f", "#b07aa1", "#9c755f",
+)
 DEFAULT_AXES = ("dimensionless_time", "bulk_stock", "progression")
+KIND_DEFAULT_AXES = {
+    "dimensionless_cue_divergence": ("dimensionless_time", "cue_level", "lineage_maturation"),
+    "dimensionless_mechanical_cue": (
+        "dimensionless_time", "signed_strain_anisotropy", "signed_axis_polarity",
+    ),
+    "dimensionless_shunt_redistribution": (
+        "primary_maturation", "visceral_maturation", "edema_fraction",
+    ),
+}
 
 
 def _read_trajectory(path, expected):
@@ -82,11 +122,24 @@ def load_twin_bundle(directory):
     if not checked["bytes_verified"]:
         raise InputError("Source twin bundle fails strict verification: " + "; ".join(checked["errors"]))
     if checked["bundle_kind"] not in SOURCE_KINDS:
-        raise InputError("3D visualization requires a whole-path, mechanical or reciprocal twin bundle")
+        raise InputError(
+            "3D visualization requires a whole-path, mechanical, reciprocal, "
+            "cue-divergence, mechanical-cue, or shunt-redistribution twin bundle"
+        )
     receipt, receipt_raw = read_json(root / "receipt.json")
-    variants = receipt.get("metadata", {}).get("n_variants")
+    metadata = receipt.get("metadata", {})
+    variants = metadata.get("n_variants")
     if isinstance(variants, bool) or not isinstance(variants, int) or not 2 <= variants <= MAX_VARIANTS:
         raise InputError("Source receipt has an invalid variant count")
+    if checked["bundle_kind"] in MULTI_WORLD_KINDS:
+        worlds = metadata.get("n_worlds")
+        if isinstance(worlds, bool) or not isinstance(worlds, int) or not 1 <= worlds <= MAX_WORLDS:
+            raise InputError("Source receipt has an invalid world count")
+        expected_series = variants * worlds
+        if not 2 <= expected_series <= MAX_SERIES:
+            raise InputError("Source receipt exceeds the 12-series 3D visualization limit")
+    else:
+        expected_series = variants
     series = []
     for filename, expected in sorted(receipt.get("outputs", {}).items()):
         if not filename.startswith("trajectory_") or not filename.endswith(".csv"):
@@ -96,9 +149,9 @@ def load_twin_bundle(directory):
             raise InputError("Trajectory variant name must not be empty")
         raw, rows, columns = _read_trajectory(root / filename, expected)
         series.append({"name": name, "rows": rows, "columns": columns, "raw": raw})
-    if len(series) != variants:
+    if len(series) != expected_series:
         raise InputError("Source trajectory count does not match its receipt")
-    axes = [name for name in COMMON_AXES + MECHANICAL_AXES
+    axes = [name for name in ALL_KNOWN_AXES
             if all(name in item["columns"] for item in series)]
     if len(axes) < 3:
         raise InputError("Trajectories need at least three shared numeric axes")
@@ -136,8 +189,9 @@ def _project_normalized(point, yaw=-0.65, pitch=0.48, width=1000, height=650):
             height * 0.53 - vertical * height * 0.26)
 
 
-def _default_axes(available):
-    preferred = [axis for axis in DEFAULT_AXES if axis in available]
+def _default_axes(available, kind=None):
+    target = KIND_DEFAULT_AXES.get(kind, DEFAULT_AXES)
+    preferred = [axis for axis in target if axis in available]
     return (preferred + [axis for axis in available if axis not in preferred])[:3]
 
 
@@ -164,7 +218,11 @@ def render_svg(series, axes=DEFAULT_AXES):
         parts.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>')
         x, y = points[-1]
         parts.append(f'<circle cx="{x:.3f}" cy="{y:.3f}" r="4" fill="{color}"/>')
-        parts.append(f'<text x="{36 + (index % 3) * 300}" y="{580 + (index // 3) * 25}" font-family="sans-serif" font-size="15" fill="{color}">{escape(item["name"])}</text>')
+        if len(series) <= 6:
+            legend_x, legend_y, legend_size = 36 + (index % 3) * 300, 580 + (index // 3) * 25, 15
+        else:
+            legend_x, legend_y, legend_size = 36 + (index % 3) * 315, 556 + (index // 3) * 17, 11
+        parts.append(f'<text x="{legend_x}" y="{legend_y}" font-family="sans-serif" font-size="{legend_size}" fill="{color}">{escape(item["name"])}</text>')
     labels = [f"X: {axes[0]}", f"Y: {axes[1]}", f"Z: {axes[2]}"]
     parts.append(f'<text x="36" y="105" font-family="sans-serif" font-size="14" fill="#526174">{escape("  |  ".join(labels))}</text>')
     parts.append('<text x="36" y="635" font-family="sans-serif" font-size="12" fill="#68788a">Artificial dimensionless software fixture; not biological data or a machine-control view.</text>')
@@ -174,7 +232,7 @@ def render_svg(series, axes=DEFAULT_AXES):
 
 def render_html(source):
     axes = source["axes"]
-    defaults = [axes.index(axis) for axis in _default_axes(axes)]
+    defaults = [axes.index(axis) for axis in _default_axes(axes, source.get("kind"))]
     data = {"axes": axes, "defaults": defaults, "colors": COLORS,
             "series": [{"name": item["name"],
                         "points": [[row[axis] for axis in axes] for row in item["rows"]]}
@@ -345,7 +403,7 @@ reset();
 
 def publish_visualization(bundle, output):
     source = load_twin_bundle(bundle)
-    svg = render_svg(source["series"], _default_axes(source["axes"]))
+    svg = render_svg(source["series"], _default_axes(source["axes"], source["kind"]))
     files = {
         "index.html": render_html(source).encode("utf-8"),
         "trajectory.svg": svg.encode("utf-8"),

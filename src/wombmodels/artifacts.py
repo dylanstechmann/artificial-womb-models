@@ -263,6 +263,14 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             {"source_config.json": "config.json",
              "source_trajectory.csv": "simulation/trajectory.csv",
              "source_receipt.json": "simulation/receipt.json"}),
+        "dimensionless_station_observability": (
+            "station-observability/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_cue_divergence": (
+            "cue-divergence/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_mechanical_cue": (
+            "mechanical-cue/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_shunt_redistribution": (
+            "shunt-redistribution/1", ["source_config.json"], {"source_config.json": "config.json"}),
     }
     if kind in rerun_contracts:
         entry_point, inputs, input_mapping = rerun_contracts[kind]
