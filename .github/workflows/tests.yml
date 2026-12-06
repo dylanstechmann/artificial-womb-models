@@ -142,3 +142,26 @@ jobs:
           wombmodels multi-unit-contention-model --config examples/multi_unit_contention_fixture.json --out artifacts/t30-ci
           wombmodels visualize-twin --bundle artifacts/t30-ci --out artifacts/t30-view-ci
           wombmodels verify-bundle --bundle artifacts/t30-view-ci --strict
+      - name: Wave 7 32-kind rerun-bundle (settlement & occupancy) and audit-inventory v2 governance CI checks
+        run: |
+          wombmodels settlement-contribution --scenario examples/settlement-001/scenario.json --occupancy-fixture examples/habitat_occupancy_fixture.json --farm-water-fixture examples/habitat_farm_water_fixture.json --bundle-out artifacts/settlement-ci
+          wombmodels verify-bundle --bundle artifacts/settlement-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/settlement-ci --out artifacts/settlement-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/settlement-reproduction-ci --strict
+          cp -r artifacts/settlement-ci artifacts/relocated/renamed-settlement
+          rm -rf artifacts/settlement-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-settlement --out artifacts/relocated/settlement-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/settlement-reproduction-ci --strict
+          cmp artifacts/settlement-reproduction-ci/reproduction_report.json artifacts/relocated/settlement-reproduction-ci/reproduction_report.json
+          cmp artifacts/settlement-reproduction-ci/receipt.json artifacts/relocated/settlement-reproduction-ci/receipt.json
+          wombmodels habitat-occupancy-rollup examples/habitat_occupancy_fixture.json --out artifacts/occupancy-ci
+          wombmodels verify-bundle --bundle artifacts/occupancy-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/occupancy-ci --out artifacts/occupancy-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/occupancy-reproduction-ci --strict
+          cp -r artifacts/occupancy-ci artifacts/relocated/renamed-occupancy
+          rm -rf artifacts/occupancy-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-occupancy --out artifacts/relocated/occupancy-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/occupancy-reproduction-ci --strict
+          cmp artifacts/occupancy-reproduction-ci/reproduction_report.json artifacts/relocated/occupancy-reproduction-ci/reproduction_report.json
+          cmp artifacts/occupancy-reproduction-ci/receipt.json artifacts/relocated/occupancy-reproduction-ci/receipt.json
+          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert rep['artifacts_directory_consulted'] is False"

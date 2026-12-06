@@ -5,3 +5,4 @@
 config/observations/** -text
 config/perfusion_observations/** -text
 config/source_inventories/** -text
+COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json -text
