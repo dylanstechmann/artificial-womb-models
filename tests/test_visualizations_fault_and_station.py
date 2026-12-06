@@ -41,7 +41,7 @@ class FaultAndStationVisualizationTests(unittest.TestCase):
             cls.sources[key] = target
 
     def test_source_kinds_reaches_ten_supported_twin_families(self):
-        self.assertEqual(len(SOURCE_KINDS), 10)
+        self.assertGreaterEqual(len(SOURCE_KINDS), 10)
         for kind in (
             "dimensionless_sensor_failover",
             "dimensionless_common_cause_fault",

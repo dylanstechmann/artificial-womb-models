@@ -22,6 +22,7 @@ MAX_VARIANTS = 6
 MAX_WORLDS = 4
 MAX_MODES = 4
 MAX_SERIES = 12
+MAX_CONTENTION_SERIES = 24
 SINGLE_WORLD_KINDS = {
     "dimensionless_whole_path_twin",
     "dimensionless_mechanical_twin",
@@ -36,6 +37,9 @@ MULTI_MODE_KINDS = {
     "dimensionless_sensor_failover",
     "dimensionless_common_cause_fault",
 }
+CONTENTION_KINDS = {
+    "dimensionless_multi_unit_contention",
+}
 MULTI_MODE_TWO_UNIT_KINDS = {
     "dimensionless_transition_demand",
 }
@@ -46,6 +50,7 @@ SOURCE_KINDS = (
     SINGLE_WORLD_KINDS
     | MULTI_WORLD_KINDS
     | MULTI_MODE_KINDS
+    | CONTENTION_KINDS
     | MULTI_MODE_TWO_UNIT_KINDS
     | FIXED_TWO_WORLD_LOCAL_KINDS
 )
@@ -61,6 +66,7 @@ FAULT_AXES = (
     "commanded_supplement", "delivered_supplement", "nominal_bulk_stock",
     "fallback_active", "actuator_isolated",
 )
+CONTENTION_AXES = ("local_stock", "shared_reservoir")
 CUE_AXES = (
     "competence_gate", "cue_level", "effective_cue",
     "cumulative_cue_dose", "lineage_maturation",
@@ -79,7 +85,7 @@ SHUNT_AXES = (
     "edema_mass", "apparent_mass", "edema_fraction",
 )
 ALL_KNOWN_AXES = (
-    COMMON_AXES + MECHANICAL_AXES + FAULT_AXES + CUE_AXES
+    COMMON_AXES + MECHANICAL_AXES + FAULT_AXES + CONTENTION_AXES + CUE_AXES
     + MECHANICAL_CUE_AXES + SHUNT_AXES
 )
 BOOLEAN_COLUMNS_BY_KIND = {
@@ -87,12 +93,17 @@ BOOLEAN_COLUMNS_BY_KIND = {
     "dimensionless_common_cause_fault": frozenset({"fallback_active", "actuator_isolated"}),
 }
 UNIT_LABEL_BY_KIND = {
+    "dimensionless_multi_unit_contention": frozenset({"A", "B"}),
     "dimensionless_transition_demand": frozenset({"A", "B"}),
     "dimensionless_station_observability": frozenset({"B"}),
 }
 COLORS = (
     "#1769aa", "#c43c39", "#16836f", "#8659a8", "#a66a00", "#bc477b",
     "#2b7a78", "#d95f02", "#4e79a7", "#59a14f", "#b07aa1", "#9c755f",
+)
+EXTENDED_COLORS = COLORS + (
+    "#2f5d50", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
+    "#393b79", "#637939", "#8c6d31", "#843c39", "#7b4173", "#3182bd",
 )
 DEFAULT_AXES = ("dimensionless_time", "bulk_stock", "progression")
 KIND_DEFAULT_AXES = {
@@ -101,6 +112,9 @@ KIND_DEFAULT_AXES = {
     ),
     "dimensionless_common_cause_fault": (
         "dimensionless_time", "controller_reading", "progression",
+    ),
+    "dimensionless_multi_unit_contention": (
+        "dimensionless_time", "shared_reservoir", "progression",
     ),
     "dimensionless_transition_demand": (
         "dimensionless_time", "supplement", "progression",
@@ -182,15 +196,16 @@ def load_twin_bundle(directory):
     if kind not in SOURCE_KINDS:
         raise InputError(
             "3D visualization requires a whole-path, mechanical, reciprocal, "
-            "sensor-failover, common-cause-fault, transition-demand, "
-            "station-observability, cue-divergence, mechanical-cue, or "
-            "shunt-redistribution twin bundle"
+            "sensor-failover, common-cause-fault, multi-unit-contention, "
+            "transition-demand, station-observability, cue-divergence, "
+            "mechanical-cue, or shunt-redistribution twin bundle"
         )
     receipt, receipt_raw = read_json(root / "receipt.json")
     metadata = receipt.get("metadata", {})
     variants = metadata.get("n_variants")
     if isinstance(variants, bool) or not isinstance(variants, int) or not 2 <= variants <= MAX_VARIANTS:
         raise InputError("Source receipt has an invalid variant count")
+    series_limit = MAX_SERIES
     if kind in MULTI_WORLD_KINDS:
         worlds = metadata.get("n_worlds")
         if isinstance(worlds, bool) or not isinstance(worlds, int) or not 1 <= worlds <= MAX_WORLDS:
@@ -201,6 +216,30 @@ def load_twin_bundle(directory):
         if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= MAX_MODES:
             raise InputError("Source receipt has an invalid mode count")
         expected_series = variants * modes
+    elif kind in CONTENTION_KINDS:
+        modes = metadata.get("n_modes")
+        if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= 2:
+            raise InputError("Source receipt has an invalid mode count")
+        cfg, _ = read_json(root / "source_config.json")
+        exp = cfg.get("contention_experiment") if isinstance(cfg, dict) else None
+        cfg_modes = exp.get("modes") if isinstance(exp, dict) else None
+        faults = exp.get("unit_a_faults") if isinstance(exp, dict) else None
+        if (not isinstance(cfg_modes, list) or len(cfg_modes) != modes
+                or len(set(cfg_modes)) != len(cfg_modes)
+                or not set(cfg_modes).issubset({"isolated", "shared"})
+                or not isinstance(faults, list) or len(faults) > 8):
+            raise InputError("Source contention configuration has invalid modes or faults")
+        expected_series = 0
+        if "isolated" in cfg_modes:
+            expected_series += variants * 2
+        if "shared" in cfg_modes:
+            fault_kinds = set()
+            for item in faults:
+                if not isinstance(item, dict) or not isinstance(item.get("kind"), str) or not item["kind"]:
+                    raise InputError("Source contention configuration has invalid fault kind")
+                fault_kinds.add(item["kind"])
+            expected_series += variants * len(fault_kinds) * 2
+        series_limit = MAX_CONTENTION_SERIES
     elif kind in MULTI_MODE_TWO_UNIT_KINDS:
         modes = metadata.get("n_modes")
         if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= MAX_MODES:
@@ -210,8 +249,8 @@ def load_twin_bundle(directory):
         expected_series = variants * 2
     else:
         expected_series = variants
-    if not 2 <= expected_series <= MAX_SERIES:
-        raise InputError("Source receipt exceeds the 12-series 3D visualization limit")
+    if not 2 <= expected_series <= series_limit:
+        raise InputError(f"Source receipt exceeds the {series_limit}-series 3D visualization limit")
     prefix = "unit_b_local_" if kind in FIXED_TWO_WORLD_LOCAL_KINDS else "trajectory_"
     boolean_columns = BOOLEAN_COLUMNS_BY_KIND.get(kind, frozenset())
     unit_labels = UNIT_LABEL_BY_KIND.get(kind)
@@ -291,17 +330,20 @@ def render_svg(series, axes=DEFAULT_AXES):
         one = _project_normalized(start)
         two = _project_normalized(end)
         parts.append(f'<line x1="{one[0]:.3f}" y1="{one[1]:.3f}" x2="{two[0]:.3f}" y2="{two[1]:.3f}" stroke="#c7d0dc" stroke-width="1"/>')
+    palette = EXTENDED_COLORS if len(series) > len(COLORS) else COLORS
     for index, item in enumerate(series):
         points = [_project([row[axis] for axis in axes], extents) for row in item["rows"]]
         path = " ".join(f"{'M' if i == 0 else 'L'} {x:.3f} {y:.3f}" for i, (x, y) in enumerate(points))
-        color = COLORS[index % len(COLORS)]
+        color = palette[index % len(palette)]
         parts.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>')
         x, y = points[-1]
         parts.append(f'<circle cx="{x:.3f}" cy="{y:.3f}" r="4" fill="{color}"/>')
         if len(series) <= 6:
             legend_x, legend_y, legend_size = 36 + (index % 3) * 300, 580 + (index // 3) * 25, 15
-        else:
+        elif len(series) <= 12:
             legend_x, legend_y, legend_size = 36 + (index % 3) * 315, 556 + (index // 3) * 17, 11
+        else:
+            legend_x, legend_y, legend_size = 24 + (index % 4) * 242, 540 + (index // 4) * 14, 9
         parts.append(f'<text x="{legend_x}" y="{legend_y}" font-family="sans-serif" font-size="{legend_size}" fill="{color}">{escape(item["name"])}</text>')
     labels = [f"X: {axes[0]}", f"Y: {axes[1]}", f"Z: {axes[2]}"]
     parts.append(f'<text x="36" y="105" font-family="sans-serif" font-size="14" fill="#526174">{escape("  |  ".join(labels))}</text>')
@@ -313,7 +355,8 @@ def render_svg(series, axes=DEFAULT_AXES):
 def render_html(source):
     axes = source["axes"]
     defaults = [axes.index(axis) for axis in _default_axes(axes, source.get("kind"))]
-    data = {"axes": axes, "defaults": defaults, "colors": COLORS,
+    palette = EXTENDED_COLORS if len(source["series"]) > len(COLORS) else COLORS
+    data = {"axes": axes, "defaults": defaults, "colors": palette,
             "series": [{"name": item["name"],
                         "points": [[row[axis] for axis in axes] for row in item["rows"]]}
                        for item in source["series"]]}
@@ -322,7 +365,7 @@ def render_html(source):
                       for index, axis in enumerate(axes))
     variants = "".join(
         f'<label class="variant"><input type="checkbox" data-variant="{index}" checked> '
-        f'<span style="--color:{COLORS[index % len(COLORS)]}"></span>{escape(item["name"])}</label>'
+        f'<span style="--color:{palette[index % len(palette)]}"></span>{escape(item["name"])}</label>'
         for index, item in enumerate(source["series"]))
     template = r'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
