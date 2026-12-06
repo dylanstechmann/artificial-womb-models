@@ -115,6 +115,7 @@ The `wombmodels` command has one subcommand per row. Fixture-driven commands run
 | `audit-yolk-sac-source` | Audit pinned mouse yolk-sac readout cells and source timing; no unit inference or fit | a pinned published workbook (not redistributed here) |
 | `audit-boundary-source` | Audit pinned native boundary/growth source CSV linkage offline; no biological identity inference or fit | a pinned published CSV archive (not redistributed here) |
 | `audit-crest-linkage` | Audit pinned early-interface sample pools and annotation labels offline; no phenotype fit | a pinned published SDRF table and code archive (not redistributed here) |
+| `audit-kosaka-source` | Audit pinned Kosaka et al. 2025 (PMC13608272) EXTEND heparin-free JATS XML (107 cells, Tables 1–4) offline; no model fit | a pinned Europe PMC JATS XML (not redistributed here; CC BY-NC-ND 4.0) |
 | `transport-identifiability` | Construct dimensionless core-only and equilibrium observation ambiguities; no empirical fit | `examples/transport_identifiability_fixture.json` |
 | `growth-scaling-model` | Run the dimensionless growth-paced capacity-scaling exchange fixture; no empirical fit | `examples/growth_scaling_fixture.json` |
 | `growth-mechanics-model` | Run the dimensionless growth-accommodation wall fixture; no empirical fit | `examples/growth_mechanics_fixture.json` |

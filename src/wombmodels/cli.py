@@ -43,6 +43,7 @@ from .common_cause_fault import common_cause_fault
 from .multi_unit_contention import _run_experiment as run_multi_unit_contention
 from .transition_demand import transition_demand
 from .station_observability import station_observability
+from .kosaka_source import audit_kosaka_source
 from .cue_divergence import cue_divergence
 from .roelofsen_source import audit_roelofsen_source
 from .guo_source import audit_guo_source
@@ -214,6 +215,11 @@ def main(argv=None) -> int:
         help="Run the stage-gated developmental-cue and tissue-use divergence counterexample")
     cue.add_argument("--config", type=Path, required=True)
     cue.add_argument("--out", type=Path, required=True)
+    kosaka = commands.add_parser(
+        "audit-kosaka-source",
+        help="Audit pinned Kosaka et al. (2025, PMC13608272) EXTEND heparin-free JATS XML offline")
+    kosaka.add_argument("--source", type=Path, required=True)
+    kosaka.add_argument("--out", type=Path, required=True)
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
@@ -598,6 +604,8 @@ def main(argv=None) -> int:
             receipt = station_observability(args.config, args.out)
         elif args.command == "cue-divergence-model":
             receipt = cue_divergence(args.config, args.out)
+        elif args.command == "audit-kosaka-source":
+            receipt = audit_kosaka_source(args.source, args.out)
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":
