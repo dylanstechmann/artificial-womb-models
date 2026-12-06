@@ -354,6 +354,21 @@
       ],
       "decision": "Complete T33 stage-gated developmental-cue and tissue-use divergence counterexample; require paired calibrated time-resolved cue monitoring and an independent same-unit lineage maturation readout alongside T24/T25 without mutating T24/T25, and reject cumulative cue dosing and T24 scalar channels alone as insufficient. Keep all prices null and advance no biological or clinical gate.",
       "rationale": "U04 and recent 2026 developmental cue-timing/mechanobiology literature highlight that environmental/signaling cues and intrinsic tissue-use conversion can decouple organ maturation from bulk delivery and scalar progression. T33 proves in silico that matched_baseline, cue_mistimed and tissue_use_impaired share bit-for-bit identical T21/T23/T24 trajectories and exact cumulative cue dose, that neither cue_level alone nor lineage_maturation alone separates all three worlds, and that only the paired observation resolves all 3/3 pairs."
+    },
+    {
+      "id": "D22",
+      "date": "2026-12-06",
+      "affected_items": [
+        "T23",
+        "T26",
+        "T33",
+        "T34",
+        "U01",
+        "U04",
+        "G2"
+      ],
+      "decision": "Complete T34 four-world anisotropic mechanical boundary-cueing and axis-polarity counterexample; require paired calibrated signed biaxial wall strain metrology and independent directional axis-polarity observation alongside T24/T25 without mutating T24/T25, and reject isotropic wall strain, unoriented anisotropy magnitude and unsigned polarity as insufficient. Keep all prices null and advance no biological or clinical gate.",
+      "rationale": "Peri-implantation mechanobiology (Mikoshiba et al., Science Advances 2026) and aberrant extraembryonic wrapping/neural-tube buckling in implantation-free mouse culture (Gurhan et al., bioRxiv 2026) motivate testing directional mechanical cues separately from isotropic wall accommodation. T34 proves in silico that isotropic scalar wall strain (0/6), unoriented anisotropy (3/6), unsigned polarity (4/6), signed anisotropy alone (5/6) and signed polarity alone (5/6) all fail to separate the four failure modes, while paired signed biaxial strain and signed polarity resolve all 6/6 pairs."
     }
   ],
   "gate_policy": "Explicit integrator declarations only. Reporting checks pinned bytes and full task dependencies, never advances biological/clinical gates or asserts a success guarantee. G4-to-G5 is program policy; preparation and applicable execution planning run in parallel. Service access or sequential results do not complete the owner target.",
@@ -1963,6 +1978,52 @@
           "path": "tests/test_cue_divergence.py",
           "sha256": "fd945158edc946c79deca85a99dd48bf311a76c98785c44c52149544121be5e9",
           "note": "Twenty-one regression tests for counterexample invariance, conservation, separation, analytic RK4 convergence, input guards, determinism, CLI and strict verification"
+        }
+      ]
+    },
+    {
+      "id": "T34",
+      "title": "Anisotropic mechanical boundary-cueing and axis-polarity counterexample",
+      "domain": "software",
+      "gate_id": "G2",
+      "uncertainty_id": "U04",
+      "status": "complete",
+      "horizon": "completed 2026-12-06 under the D12 physical-world modeling agenda (registered by D22)",
+      "agent_hour_cap": 10,
+      "depends_on": [
+        "T23",
+        "T26",
+        "T33"
+      ],
+      "inputs": [
+        "T21/T23 unmodified whole-path fluidic and isotropic mechanical twin trajectories",
+        "T24/T25 frozen architecture-discrimination specification (not mutated)",
+        "RECENT_LITERATURE_SCREEN_2026-12-06.md and LATE_2026_PREPRINT_AND_GSE263528_REVIEW_PACKET_2026-12-06.md (conceptual peri-implantation mechanobiology motivation only; no physiological calibration)"
+      ],
+      "acceptance": "Publish a dimensionless mechanical-cue module (src/wombmodels/mechanical_cue.py, examples/mechanical_cue_fixture.json, CLI mechanical-cue-model, bundle kind dimensionless_mechanical_cue) evaluating anisotropic_aligned, isotropic_matched_mean, anisotropic_orthogonal and mechanotransduction_impaired worlds across all three unmodified T21/T23 interface variants; verify bit-for-bit T21/T23/T24 invariance (0/6 pairs), mean biaxial strain trace conservation, 3/6/4/6/5/6 partial-channel blind spots, 6/6 pairwise separation under paired (signed_strain_anisotropy, signed_axis_polarity), exact antisymmetry, analytic closed-form RK4 agreement across decay regimes, and a non-mutating unpriced operational measurement addendum.",
+      "decision_consequence": "Qualifies that isotropic scalar wall strain (T23/T24), unoriented anisotropy magnitude, signed biaxial strain alone, and signed biological axis polarity alone each leave at least one unresolved pair among aligned compression, isotropic loss of symmetry breaking, 90-degree principal-axis misorientation and intrinsic mechanotransduction impairment; paired calibrated signed biaxial wall metrology and independent directional axis-polarity observation are required alongside T24/T25. Establishes no biological measurement, physiological calibration, procurement or gate advancement.",
+      "result": "Completed the bounded four-world software counterexample across living_interface, staged and synthetic variants (patterning window [5.0, 15.0), anisotropy 0.35, bm_rate 0.5, bm_decay 0.05, polarity_rate 0.4, polarity_decay 0.02). Terminal signed polarities are +/-5.187078120313 / +/-4.562781900627 / +/-2.833755860574 for aligned/orthogonal and 0.0 for isotropic/impaired (antisymmetry error 0.0; mean-strain trace error <= 1.11e-16). T21/T23/T24 series are bit-for-bit identical (0/6 pairs), abs_strain_anisotropy separates 3/6, abs_axis_polarity 4/6, signed_strain_anisotropy 5/6, signed_axis_polarity 5/6, and paired (signed_strain_anisotropy, signed_axis_polarity) separates 6/6 pairs on every variant; all prices remain null and no biological/clinical gate advances.",
+      "stop_rule": "Artificially dimensionless offline software only. Do not treat the counterexample or addendum as a biological assay, tissue modulus, compressive setpoint, hardware reliability claim or procurement authorization. Do not mutate T24/T25, contact any person or advance G1/G2/G3 or any biological/clinical gate.",
+      "evidence": [
+        {
+          "path": "MECHANICAL_CUE_QUALIFICATION_2026-12-06.md",
+          "sha256": "a50dadc3f4b44990b7f474de1044e3583276390d6a8df1609dc6920d9e5afa26",
+          "note": "Qualification record for T34 anisotropic mechanical boundary-cueing and axis-polarity counterexample"
+        },
+        {
+          "path": "src/wombmodels/mechanical_cue.py",
+          "sha256": "bf116359873c67eec813e2b6f3a21fd89a324a6f49f4b4723254eb990fb67e5f",
+          "note": "Dimensionless four-world biaxial mechanical-cue and axis-polarity module reusing unmodified T21/T23 trajectories"
+        },
+        {
+          "path": "examples/mechanical_cue_fixture.json",
+          "sha256": "d8c52c952f3df2aaa8356e60ad56ae244c4fbabeea8f65847484fedd0945d063",
+          "note": "Canonical three-variant, four-world anisotropic mechanical boundary-cueing fixture"
+        },
+        {
+          "path": "tests/test_mechanical_cue.py",
+          "sha256": "e204fe25b93e534839db6c9e05e6df09931c0ed222f01102bec1ec8823ec7928",
+          "note": "Twenty-three regression tests for T21/T23/T24 invariance, trace conservation, antisymmetry, 0/6-to-6/6 channel separation, analytic RK4 convergence, input guards, determinism, CLI and strict verification"
         }
       ]
     }

@@ -45,6 +45,7 @@ from .transition_demand import transition_demand
 from .station_observability import station_observability
 from .kosaka_source import audit_kosaka_source
 from .cue_divergence import cue_divergence
+from .mechanical_cue import mechanical_cue
 from .roelofsen_source import audit_roelofsen_source
 from .guo_source import audit_guo_source
 from .yolk_sac_source import audit_yolk_sac_source
@@ -220,6 +221,11 @@ def main(argv=None) -> int:
         help="Audit pinned Kosaka et al. (2025, PMC13608272) EXTEND heparin-free JATS XML offline")
     kosaka.add_argument("--source", type=Path, required=True)
     kosaka.add_argument("--out", type=Path, required=True)
+    mech_cue = commands.add_parser(
+        "mechanical-cue-model",
+        help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
+    mech_cue.add_argument("--config", type=Path, required=True)
+    mech_cue.add_argument("--out", type=Path, required=True)
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
@@ -606,6 +612,8 @@ def main(argv=None) -> int:
             receipt = cue_divergence(args.config, args.out)
         elif args.command == "audit-kosaka-source":
             receipt = audit_kosaka_source(args.source, args.out)
+        elif args.command == "mechanical-cue-model":
+            receipt = mechanical_cue(args.config, args.out)
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":
