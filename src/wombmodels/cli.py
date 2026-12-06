@@ -44,6 +44,7 @@ from .multi_unit_contention import _run_experiment as run_multi_unit_contention
 from .transition_demand import transition_demand
 from .station_observability import station_observability
 from .kosaka_source import audit_kosaka_source
+from .machrafi_source import audit_machrafi_source
 from .minns_source import audit_minns_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
@@ -228,6 +229,12 @@ def main(argv=None) -> int:
         help="Audit pinned Minns et al. (2026, PMC13669406) fetal-sheep MRI shunting JATS XML offline")
     minns.add_argument("--source", type=Path, required=True)
     minns.add_argument("--out", type=Path, required=True)
+    machrafi = commands.add_parser(
+        "audit-machrafi-source",
+        help="Audit pinned Machrafi et al. (2026, PMC13607996) first-trimester human umbilical-vein XML + S4 workbook offline")
+    machrafi.add_argument("--xml", type=Path, required=True)
+    machrafi.add_argument("--workbook", type=Path, required=True)
+    machrafi.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -626,6 +633,8 @@ def main(argv=None) -> int:
             receipt = audit_kosaka_source(args.source, args.out)
         elif args.command == "audit-minns-source":
             receipt = audit_minns_source(args.source, args.out)
+        elif args.command == "audit-machrafi-source":
+            receipt = audit_machrafi_source(args.xml, args.workbook, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":

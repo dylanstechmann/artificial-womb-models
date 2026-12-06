@@ -58,6 +58,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [ARTIFICIAL_PLACENTA_OUTCOME_INTAKE_2026-10-10.md](ARTIFICIAL_PLACENTA_OUTCOME_INTAKE_2026-10-10.md) | Fetal extracorporeal-support outcome intake |
 | [KOSAKA_2025_HEPARIN_FREE_EXTEND_AUDIT_2026-12-06.md](KOSAKA_2025_HEPARIN_FREE_EXTEND_AUDIT_2026-12-06.md) | Kosaka et al. 2025 (PMC13608272): EXTEND heparin-free Exp-Ox 107-cell JATS source audit and candidate intake |
 | [MINNS_2026_FETAL_SHEEP_SHUNT_AUDIT_2026-12-06.md](MINNS_2026_FETAL_SHEEP_SHUNT_AUDIT_2026-12-06.md) | Minns et al. 2026 (PMC13669406): fetal-sheep MRI hyperoxia/shunting 28-cell JATS audit plus Crowson et al. 2026 placental CFD metadata screen |
+| [MACHRAFI_2026_HUMAN_UMBILICAL_VEIN_AUDIT_2026-12-06.md](MACHRAFI_2026_HUMAN_UMBILICAL_VEIN_AUDIT_2026-12-06.md) | Machrafi et al. 2026 (PMC13607996 / S4.xlsx): N=88 first-trimester human paired umbilical-vein Doppler audit and H43 formula-defect check, plus late-2026 umbilical/AP hardware screen |
 
 ## Interface, boundary and early-exchange questions
 
