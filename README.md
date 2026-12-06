@@ -61,7 +61,9 @@ Decision D12 (2026-10-17) made modeling the physical system in silico the progra
 | T26 | Numerical stability, exact event accounting and convergence qualification of the fixture solvers | [qualification](NUMERICAL_INTEGRATION_QUALIFICATION_2026-10-22.md) |
 | T27 | Damage-gated reciprocal wall-to-fluidic bulk-leak experiment | `reciprocal-twin-model` |
 | T28 | Independent-sensor disagreement and frozen-supplement fallback | `sensor-failover-model` |
-| T29 | Common-cause sensor reference & actuator fault | [COMMON_CAUSE_FAULT_QUALIFICATION_2026-11-12.md](COMMON_CAUSE_FAULT_QUALIFICATION_2026-11-12.md) |
+| T29 | Common-cause sensor reference & actuator fault | [COMMON_CAUSE_FAULT_QUALIFICATION_2026-11-12.md](COMMON_CAUSE_FAULT_QUALIFICATION_2026-11-12.md), `common-cause-fault-model` |
+| T30 | Multi-unit shared-reservoir contention and boundary-blindness experiment | [MULTI_UNIT_CONTENTION_QUALIFICATION_2026-11-12.md](MULTI_UNIT_CONTENTION_QUALIFICATION_2026-11-12.md), `multi-unit-contention-model` |
+| T31 | Concurrent transition demand and shared-station contention experiment | [TRANSITION_DEMAND_QUALIFICATION_2026-11-13.md](TRANSITION_DEMAND_QUALIFICATION_2026-11-13.md), `transition-demand-model` |
 | T32 | Delay-matched shared-station observability counterexample and operational station-channel addendum | [STATION_OBSERVABILITY_QUALIFICATION_2026-11-15.md](STATION_OBSERVABILITY_QUALIFICATION_2026-11-15.md), `station-observability-model` |
 | T33 | Stage-gated developmental-cue and tissue-use divergence counterexample and operational cue/maturation addendum | [CUE_DIVERGENCE_QUALIFICATION_2026-12-06.md](CUE_DIVERGENCE_QUALIFICATION_2026-12-06.md), `cue-divergence-model` |
 | T34 | Anisotropic mechanical boundary-cueing and axis-polarity counterexample and operational biaxial-strain/polarity addendum | [MECHANICAL_CUE_QUALIFICATION_2026-12-06.md](MECHANICAL_CUE_QUALIFICATION_2026-12-06.md), `mechanical-cue-model` |

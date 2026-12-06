@@ -14,7 +14,12 @@ from wombmodels.bundle_verification import (
     verify_bundle,
 )
 from wombmodels.cli import main
-from wombmodels.inventory_audit import RESULT_KIND, audit_inventory
+from wombmodels.inventory_audit import (
+    FORBIDDEN_REDISTRIBUTION_EXTENSIONS,
+    RESULT_KIND,
+    _collect_identifiers,
+    audit_inventory,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -179,6 +184,16 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertEqual(roadmap["biological_clinical_gates_checked"], 6)
         self.assertEqual(roadmap["biological_gates_advanced"], 0)
 
+        rm_struct = gov["roadmap_structure"]
+        self.assertEqual(rm_struct["status"], "audited")
+        self.assertTrue(rm_struct["clean"], rm_struct)
+        self.assertTrue(rm_struct["dag_acyclic"])
+        self.assertEqual(rm_struct["duplicate_ids"], [])
+        self.assertEqual(rm_struct["errors"], [])
+        self.assertGreaterEqual(rm_struct["unique_ids_checked"], 128)
+        self.assertEqual(rm_struct["tasks_checked"], 35)
+        self.assertLessEqual(rm_struct["max_agent_hour_cap_observed"], 48)
+
         schemas = gov["schemas"]
         self.assertEqual(schemas["status"], "audited")
         self.assertEqual(schemas["schema_count"], 4)
@@ -203,27 +218,36 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertEqual(refs["status"], "audited")
         self.assertTrue(refs["clean"], refs)
         self.assertEqual(refs["missing_refs"], [])
-        self.assertGreater(refs["checked_refs"], 0)
+        self.assertGreaterEqual(refs["checked_refs"], 118)
+
+        perf_refs = gov["perfusion_observation_refs"]
+        self.assertEqual(perf_refs["status"], "audited")
+        self.assertTrue(perf_refs["clean"], perf_refs)
+        self.assertEqual(perf_refs["missing_refs"], [])
+        self.assertEqual(perf_refs["checked_refs"], 14)
 
         non_redist = gov["non_redistribution"]
         self.assertEqual(non_redist["status"], "audited")
         self.assertTrue(non_redist["clean"], non_redist)
         self.assertEqual(non_redist["forbidden_files"], [])
         self.assertGreater(non_redist["scanned_files"], 0)
+        self.assertEqual(set(non_redist["forbidden_extensions"]), set(FORBIDDEN_REDISTRIBUTION_EXTENSIONS))
+        self.assertTrue({".7z", ".doc", ".gz", ".ods", ".ppt", ".pptx", ".rar", ".tar", ".tgz"} <= set(non_redist["forbidden_extensions"]))
 
         md_links = gov["markdown_links"]
         self.assertEqual(md_links["status"], "audited")
         self.assertTrue(md_links["clean"], md_links)
         self.assertEqual(md_links["broken_links"], [])
-        self.assertGreater(md_links["checked_docs"], 0)
+        self.assertGreaterEqual(md_links["checked_docs"], 112)
         self.assertGreater(md_links["checked_links"], 0)
+        self.assertGreaterEqual(md_links["checked_anchors"], 4)
 
         cli_parity = gov["cli_readme_parity"]
         self.assertEqual(cli_parity["status"], "audited")
         self.assertTrue(cli_parity["clean"], cli_parity)
         self.assertEqual(cli_parity["missing_from_readme"], [])
         self.assertEqual(cli_parity["extra_in_readme"], [])
-        self.assertGreaterEqual(cli_parity["cli_command_count"], 67)
+        self.assertGreaterEqual(cli_parity["cli_command_count"], 69)
         self.assertEqual(cli_parity["readme_command_count"], cli_parity["cli_command_count"])
 
         self.assertFalse(self.report["artifacts_directory_consulted"])
@@ -245,6 +269,7 @@ class InventoryAuditTests(unittest.TestCase):
             gov = rep["governance_checks"]
             self.assertEqual(gov["document_map"], {"status": "not_present_in_root"})
             self.assertEqual(gov["roadmap_tracked_pins"], {"status": "not_present_in_root"})
+            self.assertEqual(gov["roadmap_structure"], {"status": "not_present_in_root"})
             self.assertEqual(gov["schemas"], {"status": "not_present_in_root"})
             self.assertEqual(gov["cli_readme_parity"], {"status": "not_present_in_root"})
             self.assertEqual(gov["non_redistribution"]["status"], "audited")
@@ -574,6 +599,282 @@ class InventoryAuditTests(unittest.TestCase):
             parity_no_sec = rep_no_sec["governance_checks"]["cli_readme_parity"]
             self.assertEqual(parity_no_sec["status"], "audited")
             self.assertFalse(parity_no_sec["clean"])
+
+    def test_doi_extraction_handles_balanced_parens_query_tails_and_iso_26324_case_normalization(self):
+        sample = {
+            "elsevier_1": "See https://doi.org/10.1016/0002-9378(60)90367-7.",
+            "elsevier_2": "(ref: 10.1016/0029-7844(96)00056-7)",
+            "query_amp": "https://journals.plos.org/plosone/article/file?id=10.1371/journal.pone.0185760&type=printable",
+            "query_qmark": "https://example.org/10.1000/test-doi?version=2",
+            "fragment_hash": "https://doi.org/10.1000/frag-doi#section3",
+            "case_upper": "10.1097/MAT.0000000000001862",
+            "case_lower": "10.1097/mat.0000000000001862",
+            "backticks": "See `10.1038/s41390-025-04557-1` for details",
+            "braces": "{10.3390/children13091135}",
+            "numeric_prefix_non_doi": "ratio 210.1234/5678 and v10.9999/notdoi",
+        }
+        dois: set[str] = set()
+        pmcids: set[str] = set()
+        _collect_identifiers(sample, dois, pmcids)
+        self.assertEqual(
+            dois,
+            {
+                "10.1016/0002-9378(60)90367-7",
+                "10.1016/0029-7844(96)00056-7",
+                "10.1371/journal.pone.0185760",
+                "10.1000/test-doi",
+                "10.1000/frag-doi",
+                "10.1097/mat.0000000000001862",
+                "10.1038/s41390-025-04557-1",
+                "10.3390/children13091135",
+            },
+        )
+        # Verify zero corrupted query-tail or truncated-paren DOIs across the live tracked corpus.
+        corpus_dois: set[str] = set()
+        for subdir in ("config/observations", "config/source_inventories", "config/perfusion_observations"):
+            for p in sorted((ROOT / subdir).glob("*.json")):
+                _collect_identifiers(json.loads(p.read_text(encoding="utf-8")), corpus_dois, set())
+        for doi in corpus_dois:
+            self.assertEqual(doi, doi.lower(), doi)
+            self.assertNotIn("&", doi)
+            self.assertNotIn("?", doi)
+            self.assertNotIn("#", doi)
+            self.assertEqual(doi.count("("), doi.count(")"), doi)
+
+    def test_internal_refs_support_list_values_suffix_stripping_perfusion_and_exclude_external_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            _copy_tracked_evidence_tree(repo)
+            (repo / "src" / "wombmodels").mkdir(parents=True)
+            (repo / "src" / "wombmodels" / "helper.py").write_text("def check(): pass\n", encoding="utf-8")
+            shutil.copytree(ROOT / "schemas", repo / "schemas")
+            for p in list((repo / "config" / "source_inventories").glob("*.json")):
+                p.unlink()
+            for p in list((repo / "config" / "perfusion_observations").glob("*.json")):
+                p.unlink()
+            (repo / "config" / "source_inventories" / "v5_refs.json").write_text(
+                json.dumps({
+                    "review_status": "candidate",
+                    "human_review": "pending",
+                    "evidence_md_promoted": False,
+                    "contract_path": "schemas/observation-dataset.schema.json#/properties/measurement_pairs",
+                    "validator": "src/wombmodels/helper.py::check",
+                    "validators": ["src/wombmodels/helper.py", "src/wombmodels/helper.py::check"],
+                    "code_review": {
+                        "files_inspected": [{"path": "Analysis/upstream_only.R"}]
+                    },
+                    "segmentation_code_qualification": {
+                        "content_inspected": ["src/threshold_segmentation.py"]
+                    },
+                }),
+                encoding="utf-8",
+            )
+            (repo / "config" / "perfusion_observations" / "p1.json").write_text(
+                json.dumps({
+                    "validator": "src/wombmodels/helper.py::check",
+                    "derived_summary_file": "config/perfusion_observations/missing_table.csv",
+                }),
+                encoding="utf-8",
+            )
+            out = Path(tmp) / "out"
+            audit_inventory(repo, out)
+            rep = json.loads((out / "inventory_audit_report.json").read_bytes())
+            inv_refs = rep["governance_checks"]["source_inventory_refs"]
+            self.assertTrue(inv_refs["clean"], inv_refs)
+            self.assertEqual(inv_refs["checked_refs"], 4)
+            perf_refs = rep["governance_checks"]["perfusion_observation_refs"]
+            self.assertFalse(perf_refs["clean"])
+            self.assertEqual(perf_refs["checked_refs"], 2)
+            self.assertEqual(len(perf_refs["missing_refs"]), 1)
+            self.assertIn("missing_table.csv", perf_refs["missing_refs"][0]["path"])
+            self._assert_no_host_paths_in_bundle(out, repo, ROOT)
+
+            # Traversal before ::symbol must still raise InputError before publishing
+            (repo / "config" / "source_inventories" / "v5_refs.json").write_text(
+                json.dumps({
+                    "review_status": "candidate",
+                    "human_review": "pending",
+                    "evidence_md_promoted": False,
+                    "validator": "../escape.py::fn",
+                }),
+                encoding="utf-8",
+            )
+            out_bad = Path(tmp) / "out_bad"
+            with self.assertRaises(InputError):
+                audit_inventory(repo, out_bad)
+            self.assertFalse(out_bad.exists())
+
+            # Intermediate directory symlink inside repo root must raise InputError before publishing
+            os.symlink(repo / "src" / "wombmodels", repo / "src_link")
+            (repo / "config" / "source_inventories" / "v5_refs.json").write_text(
+                json.dumps({
+                    "review_status": "candidate",
+                    "human_review": "pending",
+                    "evidence_md_promoted": False,
+                    "validators": ["src_link/helper.py::check"],
+                }),
+                encoding="utf-8",
+            )
+            out_symlink_dir = Path(tmp) / "out_symlink_dir"
+            with self.assertRaisesRegex(InputError, "symlink"):
+                audit_inventory(repo, out_symlink_dir)
+            self.assertFalse(out_symlink_dir.exists())
+
+    def test_roadmap_structure_catches_duplicate_ids_cycles_unknown_refs_and_overcap_without_reading_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            _copy_tracked_evidence_tree(repo)
+            (repo / "config" / "program").mkdir(parents=True)
+            bad_roadmap = {
+                "gates": [
+                    {"id": "G1", "domain": "planning", "status": "defined"},
+                    {"id": "G2", "domain": "biological", "status": "not_established"},
+                ],
+                "uncertainties": [{"id": "U01"}],
+                "milestones": [{"id": "M01", "gate_id": "G99"}, {"id": "M02"}],
+                "tasks": [
+                    {
+                        "id": "T01",
+                        "gate_id": "G1",
+                        "uncertainty_id": "U01",
+                        "agent_hour_cap": 60,
+                        "depends_on": ["T02"],
+                    },
+                    {
+                        "id": "T02",
+                        "gate_id": "G88",
+                        "uncertainty_id": "U99",
+                        "agent_hour_cap": True,
+                        "depends_on": ["T01", "M99"],
+                    },
+                    {
+                        "id": "T03",
+                        "gate_id": "G1",
+                        "uncertainty_id": "U01",
+                        "agent_hour_cap": 0,
+                        "depends_on": ["T03"],
+                    },
+                ],
+                "decision_log": [{"id": "T01"}],
+            }
+            (repo / "config" / "program" / "roadmap.json").write_text(
+                json.dumps(bad_roadmap), encoding="utf-8"
+            )
+            out = Path(tmp) / "out"
+            audit_inventory(repo, out)
+            rep = json.loads((out / "inventory_audit_report.json").read_bytes())
+            self.assertFalse(rep["artifacts_directory_consulted"])
+            rs = rep["governance_checks"]["roadmap_structure"]
+            self.assertEqual(rs["status"], "audited")
+            self.assertFalse(rs["clean"])
+            self.assertFalse(rs["dag_acyclic"])
+            self.assertEqual(rs["duplicate_ids"], ["T01"])
+            joined = " | ".join(rs["errors"])
+            self.assertIn("duplicate id T01", joined)
+            self.assertIn("unknown gate_id 'G99'", joined)
+            self.assertIn("milestone M02 references unknown gate_id None", joined)
+            self.assertIn("unknown gate_id 'G88'", joined)
+            self.assertIn("unknown uncertainty_id 'U99'", joined)
+            self.assertIn("invalid agent_hour_cap 60", joined)
+            self.assertIn("invalid agent_hour_cap True", joined)
+            self.assertIn("invalid agent_hour_cap 0", joined)
+            self.assertIn("unknown dependency 'M99'", joined)
+            self.assertIn("task dependency cycle detected: T01 -> T02 -> T01", joined)
+            self.assertIn("task dependency cycle detected: T03 -> T03", joined)
+            self._assert_no_host_paths_in_bundle(out, repo, ROOT)
+
+            # Intermediate symlink inside roadmap.json tracked pin must raise InputError without publishing
+            (repo / "real_dir").mkdir()
+            (repo / "real_dir" / "pinned.txt").write_text("ok\n", encoding="utf-8")
+            os.symlink(repo / "real_dir", repo / "pin_link_dir")
+            bad_pin_roadmap = {
+                "gates": [{"id": "G1", "domain": "planning", "status": "defined"}],
+                "decision_log": [
+                    {"id": "D01", "evidence": [{"path": "pin_link_dir/pinned.txt", "sha256": "0" * 64}]}
+                ],
+            }
+            (repo / "config" / "program" / "roadmap.json").write_text(
+                json.dumps(bad_pin_roadmap), encoding="utf-8"
+            )
+            out_pin_sym = Path(tmp) / "out_pin_sym"
+            with self.assertRaisesRegex(InputError, "symlink"):
+                audit_inventory(repo, out_pin_sym)
+            self.assertFalse(out_pin_sym.exists())
+
+    def test_markdown_links_audits_config_program_readme_and_internal_anchor_slugs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            _copy_tracked_evidence_tree(repo)
+            (repo / "EVIDENCE.md").write_text(
+                "# Evidence Ledger\n\n"
+                "## Summary Section\n\n"
+                "## `audit_inventory` v5\n\n"
+                "## Heading with <code>html_tag</code>\n\n"
+                "## Dup\n\n## Dup 1\n\n## Dup\n\n"
+                "~~~markdown\n# Fake Tilde Heading\n~~~\n",
+                encoding="utf-8",
+            )
+            (repo / "doc_(v1).md").write_text("# Balanced Parens\n", encoding="utf-8")
+            (repo / "helper.py").write_text("x = 1\n", encoding="utf-8")
+            (repo / "GUIDE.md").write_text(
+                "# Guide Title\n\n"
+                "See [self](#guide-title), [cross](EVIDENCE.md#summary-section), "
+                "[underscore](EVIDENCE.md#audit_inventory-v5), "
+                "[html](EVIDENCE.md#heading-with-html_tag), "
+                "[dup](EVIDENCE.md#dup-2), "
+                "[paren](doc_(v1).md), "
+                "[py](helper.py#L1), "
+                "[fake-tilde](EVIDENCE.md#fake-tilde-heading), "
+                "[bad self](#does-not-exist), and [bad cross](EVIDENCE.md#wrong-heading).\n",
+                encoding="utf-8",
+            )
+            (repo / "config" / "program").mkdir(parents=True)
+            (repo / "config" / "program" / "README.md").write_text(
+                "# Program Workflow\n\nSee [ledger](../../EVIDENCE.md) and [missing](../../NO_SUCH_DOC.md).\n",
+                encoding="utf-8",
+            )
+            out = Path(tmp) / "out"
+            audit_inventory(repo, out)
+            rep = json.loads((out / "inventory_audit_report.json").read_bytes())
+            ml = rep["governance_checks"]["markdown_links"]
+            self.assertEqual(ml["status"], "audited")
+            self.assertEqual(ml["checked_docs"], 4)
+            # Only Markdown anchors are counted (helper.py#L1 is not counted as an anchor check)
+            self.assertEqual(ml["checked_anchors"], 8)
+            self.assertFalse(ml["clean"])
+            reasons = {(item["doc"], item["target"], item["reason"]) for item in ml["broken_links"]}
+            self.assertEqual(
+                reasons,
+                {
+                    ("GUIDE.md", "#does-not-exist", "missing_anchor"),
+                    ("GUIDE.md", "EVIDENCE.md#wrong-heading", "missing_anchor"),
+                    ("GUIDE.md", "EVIDENCE.md#fake-tilde-heading", "missing_anchor"),
+                    ("config/program/README.md", "../../NO_SUCH_DOC.md", "missing_target"),
+                },
+            )
+            self._assert_no_host_paths_in_bundle(out, repo, ROOT)
+
+    def test_non_redistribution_flags_expanded_archive_and_office_extensions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            _copy_tracked_evidence_tree(repo)
+            (repo / "docs").mkdir()
+            for fname in ("a.7z", "b.doc", "c.gz", "d.ods", "e.ppt", "f.pptx", "g.rar", "h.tar", "i.tgz"):
+                (repo / "docs" / fname).write_bytes(b"placeholder")
+            (repo / "artifacts").mkdir()
+            (repo / "artifacts" / "ignored.tar").write_bytes(b"placeholder")
+            (repo / "tmp").mkdir()
+            (repo / "tmp" / "ignored.7z").write_bytes(b"placeholder")
+            out = Path(tmp) / "out"
+            audit_inventory(repo, out)
+            rep = json.loads((out / "inventory_audit_report.json").read_bytes())
+            nr = rep["governance_checks"]["non_redistribution"]
+            self.assertFalse(nr["clean"])
+            self.assertFalse(rep["artifacts_directory_consulted"])
+            self.assertEqual(
+                nr["forbidden_files"],
+                [f"docs/{n}" for n in ("a.7z", "b.doc", "c.gz", "d.ods", "e.ppt", "f.pptx", "g.rar", "h.tar", "i.tgz")],
+            )
 
 
 if __name__ == "__main__":

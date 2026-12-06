@@ -1,12 +1,17 @@
 """Clean-checkout governance & contract hardening tests (stdlib-only)."""
 from __future__ import annotations
 
+import argparse
 import ast
+import contextlib
+import io
 import re
+import shlex
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from wombmodels import artifacts, bundle_verification, reproduction, visualizations
+from wombmodels import artifacts, bundle_verification, cli, reproduction, visualizations
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = ROOT / "src" / "wombmodels"
@@ -157,6 +162,98 @@ class GovernanceContractTests(unittest.TestCase):
                 data, raw = artifacts.read_json(fixture_path)
                 self.assertIsInstance(data, dict)
                 self.assertGreater(len(raw), 0)
+
+    def test_all_known_bundle_kinds_have_valid_reproduction_command_templates_matching_live_cli(self):
+        captured: dict[str, argparse.ArgumentParser] = {}
+
+        def _capture_parser(parser_self, args=None, namespace=None):
+            captured["parser"] = parser_self
+            raise RuntimeError("stop-before-dispatch")
+
+        with mock.patch.object(argparse.ArgumentParser, "parse_args", _capture_parser):
+            try:
+                cli.main(["--help"])
+            except RuntimeError:
+                pass
+        live_parser = captured["parser"]
+
+        known = sorted(bundle_verification.KNOWN_BUNDLE_KINDS)
+        self.assertEqual(len(known), 51)
+        for kind in known:
+            with self.subTest(bundle_kind=kind):
+                plan = artifacts.reproduction_plan(kind, {}, {})
+                cmd = plan["command"]
+                self.assertFalse(
+                    cmd.startswith("no recorded command template"),
+                    f"Missing reproduction command template for {kind}: {cmd}",
+                )
+                tokens = shlex.split(cmd)
+                if tokens[0] == "wombmodels":
+                    parsed = live_parser.parse_args(tokens[1:])
+                    self.assertTrue(getattr(parsed, "command", None))
+                elif tokens[:3] == ["python", "-m", "wombmodels.schematics"]:
+                    self.assertEqual(len(tokens), 7)
+                    self.assertEqual(tokens[3], "--config")
+                    self.assertEqual(tokens[5], "--out")
+                elif tokens[:3] == ["python", "-m", "wombmodels.program_status"]:
+                    self.assertEqual(len(tokens), 9)
+                    self.assertEqual(tokens[3], "--register")
+                    self.assertEqual(tokens[5], "--root")
+                    self.assertEqual(tokens[7], "--out")
+                elif tokens[:3] == ["python", "-I", "-B"]:
+                    self.assertIn("--entry-point", tokens)
+                    ep = tokens[tokens.index("--entry-point") + 1]
+                    self.assertIn(ep, reproduction.RERUN_ENTRY_POINTS.values())
+                else:
+                    self.fail(f"Unexpected reproduction command format for {kind}: {cmd}")
+
+        # Negative probe: omitting a required CLI flag must be rejected by the live parser.
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            live_parser.parse_args(["audit-inventory", "--root", "."])
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_readme_d12_table_covers_all_t17_through_t35_and_cli_references(self):
+        readme_text = README_PATH.read_text(encoding="utf-8")
+        section_start = readme_text.index("### In silico design and modeling")
+        section_end = readme_text.index("\nT32 proves", section_start)
+        table_block = readme_text[section_start:section_end]
+
+        rows: dict[str, str] = {}
+        for line in table_block.splitlines():
+            match = re.match(r"^\|\s*(T\d{2})\s*\|[^|]+\|\s*(.+?)\s*\|$", line)
+            if match:
+                rows[match.group(1)] = match.group(2)
+
+        expected_tasks = [f"T{n}" for n in range(17, 36)]
+        self.assertEqual(list(rows.keys()), expected_tasks)
+
+        expected_cli_by_task = {
+            "T19": "growth-scaling-model",
+            "T20": "spatial-delivery-model",
+            "T21": "whole-path-twin",
+            "T22": "growth-mechanics-model",
+            "T23": "mechanical-twin-model",
+            "T24": "acquisition-spec-model",
+            "T25": "platform-requirements-model",
+            "T27": "reciprocal-twin-model",
+            "T28": "sensor-failover-model",
+            "T29": "common-cause-fault-model",
+            "T30": "multi-unit-contention-model",
+            "T31": "transition-demand-model",
+            "T32": "station-observability-model",
+            "T33": "cue-divergence-model",
+            "T34": "mechanical-cue-model",
+            "T35": "shunt-redistribution-model",
+        }
+        for tid, cmd in expected_cli_by_task.items():
+            self.assertIn(f"`{cmd}`", rows[tid], f"{tid} row missing CLI command `{cmd}`")
+
+        for tid, where_cell in rows.items():
+            for link_target in re.findall(r"\]\(([^)]+)\)", where_cell):
+                self.assertTrue(
+                    (ROOT / link_target).is_file(),
+                    f"README D12 table {tid} points to missing file: {link_target}",
+                )
 
 
 if __name__ == "__main__":
