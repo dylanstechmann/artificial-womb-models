@@ -48,6 +48,7 @@ from .machrafi_source import audit_machrafi_source
 from .minns_source import audit_minns_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
+from .measurement_ledger import measurement_ledger
 from .shunt_redistribution import shunt_redistribution
 from .roelofsen_source import audit_roelofsen_source
 from .guo_source import audit_guo_source
@@ -245,6 +246,15 @@ def main(argv=None) -> int:
         help="Run the vascular shunt-redistribution and edema-masking counterexample")
     shunt.add_argument("--config", type=Path, required=True)
     shunt.add_argument("--out", type=Path, required=True)
+    ledger = commands.add_parser(
+        "measurement-ledger",
+        help="Consolidate verified T25 and T32-T35 bundles into one unpriced measurement-capability ledger")
+    ledger.add_argument("--platform", type=Path, required=True)
+    ledger.add_argument("--t32", type=Path, required=True)
+    ledger.add_argument("--t33", type=Path, required=True)
+    ledger.add_argument("--t34", type=Path, required=True)
+    ledger.add_argument("--t35", type=Path, required=True)
+    ledger.add_argument("--out", type=Path, required=True)
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
@@ -639,6 +649,15 @@ def main(argv=None) -> int:
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":
             receipt = shunt_redistribution(args.config, args.out)
+        elif args.command == "measurement-ledger":
+            receipt = measurement_ledger(
+                platform_dir=args.platform,
+                t32_dir=args.t32,
+                t33_dir=args.t33,
+                t34_dir=args.t34,
+                t35_dir=args.t35,
+                output=args.out,
+            )
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":

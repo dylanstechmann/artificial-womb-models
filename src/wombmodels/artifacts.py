@@ -201,6 +201,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels mechanical-cue-model --config <config.json> --out <new-dir>",
         "dimensionless_shunt_redistribution":
             "wombmodels shunt-redistribution-model --config <config.json> --out <new-dir>",
+        "dimensionless_measurement_ledger":
+            "wombmodels measurement-ledger --platform <t25-bundle> --t32 <t32-bundle> --t33 <t33-bundle> --t34 <t34-bundle> --t35 <t35-bundle> --out <new-dir>",
         "dimensionless_habitat_support_interface":
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_multichannel_stress":
@@ -238,6 +240,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    ["input_dataset.json"] if kind == "developmental_observation_intake"
                    else ["input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json"]
                    if kind == "dimensionless_settlement_perfusion_bridge"
+                   else ["upstream_receipts_manifest.json"] if kind == "dimensionless_measurement_ledger"
                    else ["input_interface.json"] if "input_interface.json" in files
                    else ["source_config.json"] if "source_config.json" in files else []),
         "parent_bundle_receipt": parent,
