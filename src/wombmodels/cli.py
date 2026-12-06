@@ -44,6 +44,7 @@ from .multi_unit_contention import _run_experiment as run_multi_unit_contention
 from .transition_demand import transition_demand
 from .station_observability import station_observability
 from .kosaka_source import audit_kosaka_source
+from .castaldi_source import audit_castaldi_source
 from .loza_source import audit_loza_source
 from .machrafi_source import audit_machrafi_source
 from .minns_source import audit_minns_source
@@ -243,6 +244,11 @@ def main(argv=None) -> int:
         help="Audit pinned Loza et al. (2026, PMC13505339) human ex-vivo placental perfusion Table 1 JATS XML offline")
     loza.add_argument("--source", type=Path, required=True)
     loza.add_argument("--out", type=Path, required=True)
+    castaldi = commands.add_parser(
+        "audit-castaldi-source",
+        help="Audit pinned Castaldi, Davey, Flake et al. (2025, PMC12696492) CHOP EXTEND cord-traction Table 1 JATS XML offline")
+    castaldi.add_argument("--source", type=Path, required=True)
+    castaldi.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -659,6 +665,8 @@ def main(argv=None) -> int:
             receipt = audit_machrafi_source(args.xml, args.workbook, args.out)
         elif args.command == "audit-loza-source":
             receipt = audit_loza_source(args.source, args.out)
+        elif args.command == "audit-castaldi-source":
+            receipt = audit_castaldi_source(args.source, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":

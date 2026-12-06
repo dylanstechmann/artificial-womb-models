@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "evidence_md_promoted": false,
+  "scope": "Bounded metadata-only screen of two additional 2025 OA ex-vivo human placental perfusion studies surfaced via Europe PMC (no raw XML or supplement files downloaded or redistributed).",
+  "records": [
+    {
+      "id": "bryant2025_jpet_pritelivir",
+      "citation": "Bryant VF, Patrikeeva SL, Wang X, et al. Bidirectional transfer of pritelivir across term human placenta and its effect on placental functions. Journal of Pharmacology and Experimental Therapeutics. 2025-04-15.",
+      "doi": "10.1016/j.jpet.2025.103581",
+      "pmid": "40334585",
+      "pmcid": "PMC12817888",
+      "license": "CC BY-NC-ND 4.0",
+      "xml_tables": 3,
+      "supplement_files": [
+        "mmc1.pdf"
+      ],
+      "relevance": "U01 / U02 perfusion comparability: bidirectional term human placental perfusion with 3 XML tables covering patient characteristics, O2/glucose consumption, and hCG/lactate production.",
+      "limits": "Metadata-only screen; CC BY-NC-ND 4.0 XML not bundled; term ex-vivo cotyledon perfusion only."
+    },
+    {
+      "id": "schoenmakers2025_bcp_betamethasone",
+      "citation": "Schoenmakers S, Li L, Kluivers ACM, et al. Pharmacokinetics of betamethasone in pre-eclampsia: An in vivo and ex vivo study. British Journal of Clinical Pharmacology. 2025-03-13.",
+      "doi": "10.1002/bcp.70035",
+      "pmid": "40083164",
+      "pmcid": "PMC12304831",
+      "license": "CC BY-NC 4.0",
+      "xml_tables": 3,
+      "supplement_files": [
+        "BCP-91-2327-s001.docx"
+      ],
+      "relevance": "U01 / U02 perfusion comparability: combined in-vivo (n = 28) and ex-vivo dual-sided human cotyledon perfusion comparing pre-eclamptic vs normotensive placentas (Table 3: 198 cells).",
+      "limits": "Metadata-only screen; CC BY-NC 4.0 XML not bundled; term/pre-eclamptic ex-vivo cotyledon pharmacokinetics only."
+    }
+  ]
+}

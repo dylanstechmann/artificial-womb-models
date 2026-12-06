@@ -60,6 +60,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [MINNS_2026_FETAL_SHEEP_SHUNT_AUDIT_2026-12-06.md](MINNS_2026_FETAL_SHEEP_SHUNT_AUDIT_2026-12-06.md) | Minns et al. 2026 (PMC13669406): fetal-sheep MRI hyperoxia/shunting 28-cell JATS audit plus Crowson et al. 2026 placental CFD metadata screen |
 | [MACHRAFI_2026_HUMAN_UMBILICAL_VEIN_AUDIT_2026-12-06.md](MACHRAFI_2026_HUMAN_UMBILICAL_VEIN_AUDIT_2026-12-06.md) | Machrafi et al. 2026 (PMC13607996 / S4.xlsx): N=88 first-trimester human paired umbilical-vein Doppler audit and H43 formula-defect check, plus late-2026 umbilical/AP hardware screen |
 | [DEC_2026_MECHANOBIOLOGY_PERFUSION_AND_AP_AUDIT_2026-12-06.md](DEC_2026_MECHANOBIOLOGY_PERFUSION_AND_AP_AUDIT_2026-12-06.md) | Late-2026 audit: Mikoshiba et al. 2026 (PMC13801654) anisotropic compression/AVE mechanobiology, Loza et al. 2026 (PMC13505339) n=5 human placental perfusion Table 1 audit, and Dec 2026 AP/embryo addendum |
+| [CASTALDI_2025_EXTEND_CORD_TRACTION_AUDIT_2026-12-06.md](CASTALDI_2025_EXTEND_CORD_TRACTION_AUDIT_2026-12-06.md) | Castaldi, Davey, Flake et al. 2025 (PMC12696492): CHOP EXTEND umbilical-cord-traction 56-cell forensic audit (4 statistical catches) plus 2025 OA perfusion screen |
 
 ## Interface, boundary and early-exchange questions
 
