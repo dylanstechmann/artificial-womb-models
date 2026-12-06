@@ -157,9 +157,9 @@ class VisualizationTests(unittest.TestCase):
         with self.assertRaisesRegex(InputError, "strict verification"):
             publish_visualization(self.source, output)
         self.assertFalse(output.exists())
-        from wombmodels.exchange import simulate
-        other = self.root / "exchange"
-        simulate(ROOT / "examples/exchange_fixture.json", other)
+        from wombmodels.numerical_verification import verify_transport_accuracy
+        other = self.root / "transport-verification"
+        verify_transport_accuracy(ROOT / "examples/transport_fixture.json", other)
         with self.assertRaisesRegex(InputError, "requires a whole-path"):
             publish_visualization(other, self.root / "other")
 

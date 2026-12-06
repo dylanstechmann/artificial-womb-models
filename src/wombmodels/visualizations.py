@@ -51,6 +51,11 @@ EARLY_D12_KINDS = {
     "dimensionless_spatial_delivery_theory",
     "dimensionless_growth_mechanics_theory",
 }
+FOUNDATIONAL_TRAJECTORY_KINDS = {
+    "synthetic_exchange_software_fixture",
+    "dimensionless_transport_theory",
+    "dimensionless_mechanics_theory",
+}
 SOURCE_KINDS = (
     SINGLE_WORLD_KINDS
     | MULTI_WORLD_KINDS
@@ -59,6 +64,7 @@ SOURCE_KINDS = (
     | MULTI_MODE_TWO_UNIT_KINDS
     | FIXED_TWO_WORLD_LOCAL_KINDS
     | EARLY_D12_KINDS
+    | FOUNDATIONAL_TRAJECTORY_KINDS
 )
 COMMON_AXES = (
     "dimensionless_time", "size", "capacity_margin", "request_fraction",
@@ -99,10 +105,26 @@ GROWTH_MECHANICS_AXES = (
     "load", "stiffness", "equilibrium_strain",
     "strain", "safety_margin", "cumulative_damage",
 )
+EXCHANGE_AXES = (
+    "substrate", "waste", "backup_reserve",
+    "cumulative_input", "cumulative_conversion", "cumulative_clearance",
+    "cumulative_reserve_use", "substrate_balance_residual",
+    "waste_balance_residual", "total_balance_residual",
+    "reserve_balance_residual", "sensor_sampled", "synthetic_sensor_fault",
+)
+TRANSPORT_THEORY_AXES = (
+    "interface_state", "core_state", "interface_core_gradient",
+    "boundary_exchange_flux", "intercompartment_flux", "loss_flux",
+    "cumulative_net_boundary_exchange", "cumulative_loss", "accounting_residual",
+)
+MECHANICS_THEORY_AXES = (
+    "applied_stress", "elastic_equilibrium_strain",
+)
 ALL_KNOWN_AXES = (
     COMMON_AXES + MECHANICAL_AXES + FAULT_AXES + CONTENTION_AXES + CUE_AXES
     + MECHANICAL_CUE_AXES + SHUNT_AXES
     + GROWTH_SCALING_AXES + SPATIAL_DELIVERY_AXES + GROWTH_MECHANICS_AXES
+    + EXCHANGE_AXES + TRANSPORT_THEORY_AXES + MECHANICS_THEORY_AXES
 )
 BOOLEAN_COLUMNS_BY_KIND = {
     "dimensionless_sensor_failover": frozenset({"fallback_active"}),
@@ -154,10 +176,35 @@ KIND_DEFAULT_AXES = {
     "dimensionless_growth_mechanics_theory": (
         "dimensionless_time", "strain", "cumulative_damage",
     ),
+    "synthetic_exchange_software_fixture": (
+        "dimensionless_time", "substrate", "waste",
+    ),
+    "dimensionless_transport_theory": (
+        "dimensionless_time", "interface_state", "core_state",
+    ),
+    "dimensionless_mechanics_theory": (
+        "dimensionless_time", "applied_stress", "strain",
+    ),
 }
 
 
-def _read_trajectory(path, expected, *, boolean_columns=frozenset(), unit_labels=None):
+EXCHANGE_POWER_SOURCES = frozenset({"wall", "backup", "none"})
+EXCHANGE_STRICT_BOOLEAN_COLUMNS = frozenset({"sensor_sampled", "synthetic_sensor_fault"})
+EXCHANGE_NULLABLE_FLOAT_COLUMNS = frozenset({"sensor_reading", "oracle_sensor_residual"})
+EXCHANGE_NUMERIC_AXES = tuple(
+    name for name in EXCHANGE_AXES if name not in EXCHANGE_STRICT_BOOLEAN_COLUMNS
+)
+EXPECTED_EXCHANGE_COLUMNS = frozenset({
+    "dimensionless_time",
+    *EXCHANGE_AXES,
+    "power_source",
+    "sensor_reading",
+    "oracle_sensor_residual",
+    "software_alarm",
+})
+
+
+def _read_verified_csv_bytes(path, expected):
     if path.is_symlink():
         raise InputError("Trajectory must not be a symlink")
     with path.open("rb") as stream:
@@ -166,6 +213,11 @@ def _read_trajectory(path, expected, *, boolean_columns=frozenset(), unit_labels
         raise InputError("Trajectory CSV exceeds the 12 MB limit")
     if sha256(raw) != expected.get("sha256") or len(raw) != expected.get("size_bytes"):
         raise InputError(f"Trajectory does not match the source receipt: {path.name}")
+    return raw
+
+
+def _read_trajectory(path, expected, *, boolean_columns=frozenset(), unit_labels=None):
+    raw = _read_verified_csv_bytes(path, expected)
     try:
         reader = csv.DictReader(io.StringIO(raw.decode("utf-8"), newline=""))
         columns = reader.fieldnames or []
@@ -270,6 +322,85 @@ def _load_early_d12_series(root, kind, outputs):
     return series
 
 
+def _load_foundational_series(root, kind, outputs):
+    if kind == "synthetic_exchange_software_fixture":
+        expected = outputs.get("trajectory.csv")
+        if expected is None:
+            raise InputError("Source exchange bundle is missing trajectory.csv")
+        raw = _read_verified_csv_bytes(root / "trajectory.csv", expected)
+        try:
+            reader = csv.DictReader(io.StringIO(raw.decode("utf-8"), newline=""))
+            columns = reader.fieldnames or []
+            if len(columns) != len(set(columns)) or not EXPECTED_EXCHANGE_COLUMNS.issubset(columns):
+                raise InputError(
+                    "Exchange trajectory needs unique columns containing all 18 expected fields"
+                )
+            rows = []
+            previous = -1.0
+            for row in reader:
+                if len(rows) >= MAX_TRAJECTORY_ROWS or None in row:
+                    raise InputError("Trajectory has too many rows or malformed columns")
+                if any(text is None for text in row.values()):
+                    raise InputError("Trajectory has a missing field")
+                if row["power_source"] not in EXCHANGE_POWER_SOURCES:
+                    raise InputError(
+                        f"Exchange trajectory power_source is invalid: {row['power_source']!r}"
+                    )
+                if row["software_alarm"] not in {"", "True", "False"}:
+                    raise InputError(
+                        "Exchange trajectory software_alarm must be empty, True, or False"
+                    )
+                for col in EXCHANGE_NULLABLE_FLOAT_COLUMNS:
+                    text = row[col]
+                    if text != "":
+                        value = float(text)
+                        if not math.isfinite(value):
+                            raise InputError("Trajectory values must be finite")
+                values = {}
+                for col in ("dimensionless_time", *EXCHANGE_NUMERIC_AXES):
+                    value = float(row[col])
+                    if not math.isfinite(value):
+                        raise InputError("Trajectory values must be finite")
+                    values[col] = value
+                for col in EXCHANGE_STRICT_BOOLEAN_COLUMNS:
+                    text = row[col]
+                    if text == "True":
+                        values[col] = 1.0
+                    elif text == "False":
+                        values[col] = 0.0
+                    else:
+                        raise InputError(f"Trajectory boolean flag {col} must be True or False")
+                if values["dimensionless_time"] <= previous:
+                    raise InputError("Trajectory times must be strictly increasing")
+                previous = values["dimensionless_time"]
+                rows.append(values)
+        except InputError:
+            raise
+        except (UnicodeError, csv.Error, TypeError, ValueError, OverflowError):
+            raise InputError("Trajectory must be bounded UTF-8 exchange CSV") from None
+        if len(rows) < 2:
+            raise InputError("Trajectory needs at least two samples")
+        return [{
+            "name": "exchange_fixture",
+            "rows": rows,
+            "columns": ["dimensionless_time", *EXCHANGE_AXES],
+            "raw": raw,
+        }]
+
+    if kind == "dimensionless_transport_theory":
+        expected = outputs.get("transport_trajectory.csv")
+        if expected is None:
+            raise InputError("Source transport bundle is missing transport_trajectory.csv")
+        raw, rows, columns = _read_trajectory(root / "transport_trajectory.csv", expected)
+        return [{"name": "two_compartment", "rows": rows, "columns": columns, "raw": raw}]
+
+    expected = outputs.get("mechanics_trajectory.csv")
+    if expected is None:
+        raise InputError("Source mechanics bundle is missing mechanics_trajectory.csv")
+    raw, rows, columns = _read_trajectory(root / "mechanics_trajectory.csv", expected)
+    return [{"name": "kelvin_voigt_wall", "rows": rows, "columns": columns, "raw": raw}]
+
+
 def load_twin_bundle(directory):
     root = Path(directory)
     checked = verify_bundle(root, strict=True)
@@ -282,12 +413,15 @@ def load_twin_bundle(directory):
             "sensor-failover, common-cause-fault, multi-unit-contention, "
             "transition-demand, station-observability, cue-divergence, "
             "mechanical-cue, shunt-redistribution, growth-scaling, "
-            "spatial-delivery, or growth-mechanics twin bundle"
+            "spatial-delivery, growth-mechanics, exchange-fixture, "
+            "transport-theory, or mechanics-theory twin bundle"
         )
     receipt, receipt_raw = read_json(root / "receipt.json")
     metadata = receipt.get("metadata", {})
     outputs = receipt.get("outputs", {})
-    if kind in EARLY_D12_KINDS:
+    if kind in FOUNDATIONAL_TRAJECTORY_KINDS:
+        series = _load_foundational_series(root, kind, outputs)
+    elif kind in EARLY_D12_KINDS:
         series = _load_early_d12_series(root, kind, outputs)
     else:
         variants = metadata.get("n_variants")
