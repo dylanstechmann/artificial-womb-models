@@ -44,7 +44,9 @@ from .multi_unit_contention import _run_experiment as run_multi_unit_contention
 from .transition_demand import transition_demand
 from .station_observability import station_observability
 from .kosaka_source import audit_kosaka_source
+from .baldauf_source import audit_baldauf_source
 from .bryant_source import audit_bryant_source
+from .canga_source import audit_canga_source
 from .castaldi_source import audit_castaldi_source
 from .loza_source import audit_loza_source
 from .machrafi_source import audit_machrafi_source
@@ -261,6 +263,16 @@ def main(argv=None) -> int:
         help="Audit pinned Bryant et al. (2025, PMC12817888) pritelivir human placental perfusion Tables 1-3 JATS XML offline")
     bryant.add_argument("--source", type=Path, required=True)
     bryant.add_argument("--out", type=Path, required=True)
+    baldauf = commands.add_parser(
+        "audit-baldauf-source",
+        help="Audit pinned Baldauf et al. (2026, PMC13672080) human fetal brain MRI & placental pathology Tables 1-3 JATS XML offline")
+    baldauf.add_argument("--source", type=Path, required=True)
+    baldauf.add_argument("--out", type=Path, required=True)
+    canga = commands.add_parser(
+        "audit-canga-source",
+        help="Audit pinned Canga et al. (2026, PMC13409101) human intrahepatic umbilical-portal anastomosis & LO-FGR Tables 1-5 JATS XML offline")
+    canga.add_argument("--source", type=Path, required=True)
+    canga.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -683,6 +695,10 @@ def main(argv=None) -> int:
             receipt = audit_schoenmakers_source(args.source, args.out)
         elif args.command == "audit-bryant-source":
             receipt = audit_bryant_source(args.source, args.out)
+        elif args.command == "audit-baldauf-source":
+            receipt = audit_baldauf_source(args.source, args.out)
+        elif args.command == "audit-canga-source":
+            receipt = audit_canga_source(args.source, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":

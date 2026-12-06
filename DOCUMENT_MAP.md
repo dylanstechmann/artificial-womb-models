@@ -62,6 +62,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [DEC_2026_MECHANOBIOLOGY_PERFUSION_AND_AP_AUDIT_2026-12-06.md](DEC_2026_MECHANOBIOLOGY_PERFUSION_AND_AP_AUDIT_2026-12-06.md) | Late-2026 audit: Mikoshiba et al. 2026 (PMC13801654) anisotropic compression/AVE mechanobiology, Loza et al. 2026 (PMC13505339) n=5 human placental perfusion Table 1 audit, and Dec 2026 AP/embryo addendum |
 | [CASTALDI_2025_EXTEND_CORD_TRACTION_AUDIT_2026-12-06.md](CASTALDI_2025_EXTEND_CORD_TRACTION_AUDIT_2026-12-06.md) | Castaldi, Davey, Flake et al. 2025 (PMC12696492): CHOP EXTEND umbilical-cord-traction 56-cell forensic audit (4 statistical catches) plus 2025 OA perfusion screen |
 | [PERFUSION_2025_FORENSIC_AUDITS_AND_MATRIX_2026-12-06.md](PERFUSION_2025_FORENSIC_AUDITS_AND_MATRIX_2026-12-06.md) | Schoenmakers et al. 2025 (PMC12304831, 354 cells) & Bryant et al. 2025 (PMC12817888, 198 cells) human placental perfusion forensic audits plus 6-study comparability matrix (2020–2026) |
+| [HUMAN_FETAL_PLACENTAL_VASCULAR_AUDITS_2026-12-06.md](HUMAN_FETAL_PLACENTAL_VASCULAR_AUDITS_2026-12-06.md) | Baldauf et al. 2026 (PMC13672080, 282 cells) & Çanga et al. 2026 (PMC13409101, 334 cells) human fetal MRI and umbilical-portal shunting forensic audits plus 4-study T35 synthesis |
 
 ## Interface, boundary and early-exchange questions
 

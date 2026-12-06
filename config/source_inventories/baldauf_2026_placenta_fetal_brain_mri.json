@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "source_id": "baldauf_2026_pmc13672080",
+  "citation": "Baldauf C, Rosas V, Zamiara P, Reynolds WT, Wang S, Tran N, Ceschin R, Wilson ML, et al. Placental hypoplasia and vascular malperfusion are associated with reduced brain volumes in fetal congenital heart disease. Pediatric Research. 2026-01-07.",
+  "doi": "10.1038/s41390-025-04698-3",
+  "pmid": "41501411",
+  "pmcid": "PMC13672080",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_human_invivo",
+  "species": "Homo sapiens",
+  "interval": "24-38 wk fetal brain MRI (mean 32.8 +/- 3.0 wk) and delivery placental pathology (mean 38.7 +/- 1.5 wk); N = 121 (76 CHD, 45 Non-CHD)",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/baldauf-2026-placenta-brain-mri-2026-12-06/PMC13672080.fullTextXML.xml",
+    "size_bytes": 147283,
+    "sha256": "ea4fbba1452bd17b5a72e8c3d0643108a551c58b0a0b21d33952d33ac0cb1dd7",
+    "redistributed_in_git": false
+  },
+  "audit_module": "src/wombmodels/baldauf_source.py",
+  "audit_cli": "wombmodels audit-baldauf-source --source artifacts/baldauf-2026-placenta-brain-mri-2026-12-06/PMC13672080.fullTextXML.xml --out <new-dir>",
+  "audited_cells": {
+    "table1": 145,
+    "table2": 60,
+    "table3": 77,
+    "total": 282
+  },
+  "forensic_catches": [
+    "15 of 33 Table 3 regression beta cells omit the decimal point after a leading minus sign (e.g., '-172 x 10^4', '-229 x 10^4', '-288 x 10^4', '-0371'), inflating reported fetal ICV losses by 100x-1,000x into physically impossible -1.01 L to -2.88 L values vs Results prose (-2.51 x 10^4, -2.1 x 10^4 mm^3).",
+    "Discussion-vs-Results/Table 3 interaction sign inversion: Results confirms Any placental lesion lowered ICV in Non-CHD and was not seen in CHD (matching Table 3 Main -2.29 x 10^4 vs Interaction +2.95 x 10^4, p = 0.037), whereas Discussion attributes the significant interaction to diminished compensation in CHD.",
+    "Complete single-site and MRI-scanner control confounding (p < 0.001): CHLA (3T Philips Ingenia) supplied 55/76 (72%) CHD vs 0/45 (0%) Non-CHD; UPMC (3T Siemens Skyra) supplied 21/76 (28%) CHD vs 45/45 (100%) Non-CHD.",
+    "Clinically-referred Non-CHD control selection bias: 67% (30/45) Non-CHD vs 61% (46/76) CHD have placental pathology, 42% Non-CHD hypoplasia, 29% Non-CHD maternal hypertension; MVM (14) + FVM (15) - Any VM (28) = 1 dual-lesion Non-CHD case (0 in CHD).",
+    "Verbatim XML editorial defects: Methods states 'median with interquartile range for categorical variables' and Results prints truncated 'lacental weight'."
+  ],
+  "relevance": "G3 / U04 / U05 / T35: human in-vivo 3rd-trimester fetal MRI evidence linking placental hypoplasia and vascular malperfusion to reduced intracranial brain volume, bounded by severe site/scanner confounding, control pathology selection, and Table 3 typesetting corruption."
+}
