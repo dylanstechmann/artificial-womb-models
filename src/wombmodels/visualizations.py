@@ -46,6 +46,11 @@ MULTI_MODE_TWO_UNIT_KINDS = {
 FIXED_TWO_WORLD_LOCAL_KINDS = {
     "dimensionless_station_observability",
 }
+EARLY_D12_KINDS = {
+    "dimensionless_growth_scaling_theory",
+    "dimensionless_spatial_delivery_theory",
+    "dimensionless_growth_mechanics_theory",
+}
 SOURCE_KINDS = (
     SINGLE_WORLD_KINDS
     | MULTI_WORLD_KINDS
@@ -53,6 +58,7 @@ SOURCE_KINDS = (
     | CONTENTION_KINDS
     | MULTI_MODE_TWO_UNIT_KINDS
     | FIXED_TWO_WORLD_LOCAL_KINDS
+    | EARLY_D12_KINDS
 )
 COMMON_AXES = (
     "dimensionless_time", "size", "capacity_margin", "request_fraction",
@@ -84,9 +90,19 @@ SHUNT_AXES = (
     "visceral_maturation", "organ_asymmetry", "parenchymal_mass",
     "edema_mass", "apparent_mass", "edema_fraction",
 )
+GROWTH_SCALING_AXES = ("capacity", "demand", "tissue_stock")
+SPATIAL_DELIVERY_AXES = (
+    "compartment_1", "compartment_2", "compartment_3",
+    "compartment_4", "compartment_5", "compartment_6",
+)
+GROWTH_MECHANICS_AXES = (
+    "load", "stiffness", "equilibrium_strain",
+    "strain", "safety_margin", "cumulative_damage",
+)
 ALL_KNOWN_AXES = (
     COMMON_AXES + MECHANICAL_AXES + FAULT_AXES + CONTENTION_AXES + CUE_AXES
     + MECHANICAL_CUE_AXES + SHUNT_AXES
+    + GROWTH_SCALING_AXES + SPATIAL_DELIVERY_AXES + GROWTH_MECHANICS_AXES
 )
 BOOLEAN_COLUMNS_BY_KIND = {
     "dimensionless_sensor_failover": frozenset({"fallback_active"}),
@@ -128,6 +144,15 @@ KIND_DEFAULT_AXES = {
     ),
     "dimensionless_shunt_redistribution": (
         "primary_maturation", "visceral_maturation", "edema_fraction",
+    ),
+    "dimensionless_growth_scaling_theory": (
+        "dimensionless_time", "delivered_flux", "tissue_stock",
+    ),
+    "dimensionless_spatial_delivery_theory": (
+        "dimensionless_time", "compartment_1", "compartment_3",
+    ),
+    "dimensionless_growth_mechanics_theory": (
+        "dimensionless_time", "strain", "cumulative_damage",
     ),
 }
 
@@ -187,6 +212,64 @@ def _read_trajectory(path, expected, *, boolean_columns=frozenset(), unit_labels
     return raw, rows, numeric_columns
 
 
+def _load_early_d12_series(root, kind, outputs):
+    if kind == "dimensionless_growth_scaling_theory":
+        expected = outputs.get("trajectory.csv")
+        if expected is None:
+            raise InputError("Source growth-scaling bundle is missing trajectory.csv")
+        raw, rows, columns = _read_trajectory(root / "trajectory.csv", expected)
+        if ("tissue_stock_configured" not in columns
+                or "tissue_stock_witness" not in columns
+                or "tissue_stock" in columns):
+            raise InputError(
+                "Source growth-scaling trajectory must declare tissue_stock_configured "
+                "and tissue_stock_witness without tissue_stock"
+            )
+        dropped = {"tissue_stock_configured", "tissue_stock_witness"}
+        shared_columns = [col for col in columns if col not in dropped] + ["tissue_stock"]
+        series = []
+        for trace_name, source_col in (
+            ("configured", "tissue_stock_configured"),
+            ("witness", "tissue_stock_witness"),
+        ):
+            trace_rows = []
+            for row in rows:
+                entry = {key: value for key, value in row.items() if key not in dropped}
+                entry["tissue_stock"] = row[source_col]
+                trace_rows.append(entry)
+            series.append({"name": trace_name, "rows": trace_rows,
+                           "columns": shared_columns, "raw": raw})
+        return series
+
+    if kind == "dimensionless_spatial_delivery_theory":
+        required = (("configured", "configured_trajectory.csv"),
+                    ("witness", "witness_trajectory.csv"))
+        series = []
+        for trace_name, filename in required:
+            expected = outputs.get(filename)
+            if expected is None:
+                raise InputError(f"Source spatial-delivery bundle is missing {filename}")
+            raw, rows, columns = _read_trajectory(root / filename, expected)
+            series.append({"name": trace_name, "rows": rows, "columns": columns, "raw": raw})
+        return series
+
+    series = []
+    for filename, expected in sorted(outputs.items()):
+        if not filename.startswith("trajectory_") or not filename.endswith(".csv"):
+            continue
+        name = filename[len("trajectory_"):-len(".csv")]
+        if not name:
+            raise InputError("Trajectory variant name must not be empty")
+        raw, rows, columns = _read_trajectory(root / filename, expected)
+        series.append({"name": name, "rows": rows, "columns": columns, "raw": raw})
+    if len(series) != 3 or {item["name"] for item in series} != {"paced", "fixed_stiffness", "damage_witness"}:
+        raise InputError(
+            "Source growth-mechanics bundle must declare paced, fixed_stiffness, "
+            "and damage_witness trajectories"
+        )
+    return series
+
+
 def load_twin_bundle(directory):
     root = Path(directory)
     checked = verify_bundle(root, strict=True)
@@ -198,78 +281,83 @@ def load_twin_bundle(directory):
             "3D visualization requires a whole-path, mechanical, reciprocal, "
             "sensor-failover, common-cause-fault, multi-unit-contention, "
             "transition-demand, station-observability, cue-divergence, "
-            "mechanical-cue, or shunt-redistribution twin bundle"
+            "mechanical-cue, shunt-redistribution, growth-scaling, "
+            "spatial-delivery, or growth-mechanics twin bundle"
         )
     receipt, receipt_raw = read_json(root / "receipt.json")
     metadata = receipt.get("metadata", {})
-    variants = metadata.get("n_variants")
-    if isinstance(variants, bool) or not isinstance(variants, int) or not 2 <= variants <= MAX_VARIANTS:
-        raise InputError("Source receipt has an invalid variant count")
-    series_limit = MAX_SERIES
-    if kind in MULTI_WORLD_KINDS:
-        worlds = metadata.get("n_worlds")
-        if isinstance(worlds, bool) or not isinstance(worlds, int) or not 1 <= worlds <= MAX_WORLDS:
-            raise InputError("Source receipt has an invalid world count")
-        expected_series = variants * worlds
-    elif kind in MULTI_MODE_KINDS:
-        modes = metadata.get("n_modes")
-        if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= MAX_MODES:
-            raise InputError("Source receipt has an invalid mode count")
-        expected_series = variants * modes
-    elif kind in CONTENTION_KINDS:
-        modes = metadata.get("n_modes")
-        if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= 2:
-            raise InputError("Source receipt has an invalid mode count")
-        cfg, _ = read_json(root / "source_config.json")
-        exp = cfg.get("contention_experiment") if isinstance(cfg, dict) else None
-        cfg_modes = exp.get("modes") if isinstance(exp, dict) else None
-        faults = exp.get("unit_a_faults") if isinstance(exp, dict) else None
-        if (not isinstance(cfg_modes, list) or len(cfg_modes) != modes
-                or len(set(cfg_modes)) != len(cfg_modes)
-                or not set(cfg_modes).issubset({"isolated", "shared"})
-                or not isinstance(faults, list) or len(faults) > 8):
-            raise InputError("Source contention configuration has invalid modes or faults")
-        expected_series = 0
-        if "isolated" in cfg_modes:
-            expected_series += variants * 2
-        if "shared" in cfg_modes:
-            fault_kinds = set()
-            for item in faults:
-                if not isinstance(item, dict) or not isinstance(item.get("kind"), str) or not item["kind"]:
-                    raise InputError("Source contention configuration has invalid fault kind")
-                fault_kinds.add(item["kind"])
-            expected_series += variants * len(fault_kinds) * 2
-        series_limit = MAX_CONTENTION_SERIES
-    elif kind in MULTI_MODE_TWO_UNIT_KINDS:
-        modes = metadata.get("n_modes")
-        if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= MAX_MODES:
-            raise InputError("Source receipt has an invalid mode count")
-        expected_series = variants * modes * 2
-    elif kind in FIXED_TWO_WORLD_LOCAL_KINDS:
-        expected_series = variants * 2
+    outputs = receipt.get("outputs", {})
+    if kind in EARLY_D12_KINDS:
+        series = _load_early_d12_series(root, kind, outputs)
     else:
-        expected_series = variants
-    if not 2 <= expected_series <= series_limit:
-        raise InputError(f"Source receipt exceeds the {series_limit}-series 3D visualization limit")
-    prefix = "unit_b_local_" if kind in FIXED_TWO_WORLD_LOCAL_KINDS else "trajectory_"
-    boolean_columns = BOOLEAN_COLUMNS_BY_KIND.get(kind, frozenset())
-    unit_labels = UNIT_LABEL_BY_KIND.get(kind)
-    series = []
-    for filename, expected in sorted(receipt.get("outputs", {}).items()):
-        if not filename.startswith(prefix) or not filename.endswith(".csv"):
-            continue
-        name = filename[len(prefix):-len(".csv")]
-        if not name:
-            raise InputError("Trajectory variant name must not be empty")
-        raw, rows, columns = _read_trajectory(
-            root / filename,
-            expected,
-            boolean_columns=boolean_columns,
-            unit_labels=unit_labels,
-        )
-        series.append({"name": name, "rows": rows, "columns": columns, "raw": raw})
-    if len(series) != expected_series:
-        raise InputError("Source trajectory count does not match its receipt")
+        variants = metadata.get("n_variants")
+        if isinstance(variants, bool) or not isinstance(variants, int) or not 2 <= variants <= MAX_VARIANTS:
+            raise InputError("Source receipt has an invalid variant count")
+        series_limit = MAX_SERIES
+        if kind in MULTI_WORLD_KINDS:
+            worlds = metadata.get("n_worlds")
+            if isinstance(worlds, bool) or not isinstance(worlds, int) or not 1 <= worlds <= MAX_WORLDS:
+                raise InputError("Source receipt has an invalid world count")
+            expected_series = variants * worlds
+        elif kind in MULTI_MODE_KINDS:
+            modes = metadata.get("n_modes")
+            if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= MAX_MODES:
+                raise InputError("Source receipt has an invalid mode count")
+            expected_series = variants * modes
+        elif kind in CONTENTION_KINDS:
+            modes = metadata.get("n_modes")
+            if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= 2:
+                raise InputError("Source receipt has an invalid mode count")
+            cfg, _ = read_json(root / "source_config.json")
+            exp = cfg.get("contention_experiment") if isinstance(cfg, dict) else None
+            cfg_modes = exp.get("modes") if isinstance(exp, dict) else None
+            faults = exp.get("unit_a_faults") if isinstance(exp, dict) else None
+            if (not isinstance(cfg_modes, list) or len(cfg_modes) != modes
+                    or len(set(cfg_modes)) != len(cfg_modes)
+                    or not set(cfg_modes).issubset({"isolated", "shared"})
+                    or not isinstance(faults, list) or len(faults) > 8):
+                raise InputError("Source contention configuration has invalid modes or faults")
+            expected_series = 0
+            if "isolated" in cfg_modes:
+                expected_series += variants * 2
+            if "shared" in cfg_modes:
+                fault_kinds = set()
+                for item in faults:
+                    if not isinstance(item, dict) or not isinstance(item.get("kind"), str) or not item["kind"]:
+                        raise InputError("Source contention configuration has invalid fault kind")
+                    fault_kinds.add(item["kind"])
+                expected_series += variants * len(fault_kinds) * 2
+            series_limit = MAX_CONTENTION_SERIES
+        elif kind in MULTI_MODE_TWO_UNIT_KINDS:
+            modes = metadata.get("n_modes")
+            if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= MAX_MODES:
+                raise InputError("Source receipt has an invalid mode count")
+            expected_series = variants * modes * 2
+        elif kind in FIXED_TWO_WORLD_LOCAL_KINDS:
+            expected_series = variants * 2
+        else:
+            expected_series = variants
+        if not 2 <= expected_series <= series_limit:
+            raise InputError(f"Source receipt exceeds the {series_limit}-series 3D visualization limit")
+        prefix = "unit_b_local_" if kind in FIXED_TWO_WORLD_LOCAL_KINDS else "trajectory_"
+        boolean_columns = BOOLEAN_COLUMNS_BY_KIND.get(kind, frozenset())
+        unit_labels = UNIT_LABEL_BY_KIND.get(kind)
+        series = []
+        for filename, expected in sorted(outputs.items()):
+            if not filename.startswith(prefix) or not filename.endswith(".csv"):
+                continue
+            name = filename[len(prefix):-len(".csv")]
+            if not name:
+                raise InputError("Trajectory variant name must not be empty")
+            raw, rows, columns = _read_trajectory(
+                root / filename,
+                expected,
+                boolean_columns=boolean_columns,
+                unit_labels=unit_labels,
+            )
+            series.append({"name": name, "rows": rows, "columns": columns, "raw": raw})
+        if len(series) != expected_series:
+            raise InputError("Source trajectory count does not match its receipt")
     axes = [name for name in ALL_KNOWN_AXES
             if all(name in item["columns"] for item in series)]
     if len(axes) < 3:
