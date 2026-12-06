@@ -56,6 +56,8 @@ from .naseh_source import audit_naseh_source
 from .schoenmakers_source import audit_schoenmakers_source
 from .cao_source import audit_cao_source
 from .jernej_source import audit_jernej_source
+from .binder_source import audit_binder_source
+from .wu_source import audit_wu_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
 from .measurement_ledger import measurement_ledger
@@ -297,6 +299,16 @@ def main(argv=None) -> int:
         help="Audit pinned Jernej et al. (2026, PMC12956549) <=600 g SGA vs AGA neonatal & Bayley-III Tables 1-3 JATS XML offline")
     jernej.add_argument("--source", "--xml", dest="source", type=Path, required=True)
     jernej.add_argument("--out", type=Path, required=True)
+    binder = commands.add_parser(
+        "audit-binder-source",
+        help="Audit pinned Binder et al. (2025/2026, PMC13524817) extremely preterm FFM/FM & 1-3 yr Bayley-III Tables 1-3 JATS XML offline")
+    binder.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    binder.add_argument("--out", type=Path, required=True)
+    wu = commands.add_parser(
+        "audit-wu-source",
+        help="Audit pinned Wu et al. (2026, PMC13605464) extremely preterm longitudinal MCA Doppler Tables 1-3 & A1-A2 JATS XML offline")
+    wu.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    wu.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -731,6 +743,10 @@ def main(argv=None) -> int:
             receipt = audit_cao_source(args.source, args.out)
         elif args.command == "audit-jernej-source":
             receipt = audit_jernej_source(args.source, args.out)
+        elif args.command == "audit-binder-source":
+            receipt = audit_binder_source(args.source, args.out)
+        elif args.command == "audit-wu-source":
+            receipt = audit_wu_source(args.source, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":

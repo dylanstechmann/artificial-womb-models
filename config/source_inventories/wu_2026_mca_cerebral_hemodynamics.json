@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "wu_2026_pmc13605464",
+  "citation": "Wu WH, Juan YT, Lin SY, Chiang MC, Lai MY, Wu IH, Chu SM, Lien R, Hsu KH. The Longitudinal Physiological Reference Values of Middle Cerebral Artery Blood Flow Velocity in Extremely Preterm Infants: A Study Utilizing Multimodal Cerebral Hemodynamic Monitors. Children. 2026;13(9):1135 (epub 2026-08-25).",
+  "doi": "10.3390/children13091135",
+  "pmid": "42794156",
+  "pmcid": "PMC13605464",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_human_invivo",
+  "species": "Homo sapiens",
+  "interval": "Extremely preterm human infants <=28+6 wk GA or 500-1000 g BW (Chang Gung Memorial Hospital, Sep 2022-Aug 2024; 40 infants, 318 serial left-MCA Doppler exams -> 194 physiologically stable datasets across <=24 to >=39 wk PMA)",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/wu-2026-mca-cerebral-hemodynamics-2026-12-06/PMC13605464.fullTextXML.xml",
+    "size_bytes": 108045,
+    "sha256": "b89ec047d60a2b6c2eac61adb159e5e6117f1684f54d3068fcec4099a75dbb4b",
+    "redistributed_in_git": false
+  },
+  "audit_module": "src/wombmodels/wu_source.py",
+  "audit_report": "T35_LEAN_MASS_AND_CEREBRAL_HEMODYNAMICS_AUDITS_2026-12-06.md",
+  "audit_cli": "wombmodels audit-wu-source --source artifacts/wu-2026-mca-cerebral-hemodynamics-2026-12-06/PMC13605464.fullTextXML.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 2,
+    "table1_tbody": 30,
+    "table2_thead": 20,
+    "table2_tbody": 50,
+    "table3_thead": 20,
+    "table3_tbody": 50,
+    "table_a1_thead": 5,
+    "table_a1_tbody": 25,
+    "table_a2_thead": 5,
+    "table_a2_tbody": 20,
+    "thead_total": 52,
+    "tbody_total": 175,
+    "total": 227
+  },
+  "forensic_catches": [
+    "Undisclosed 194 -> 190 dataset drop between Table 2 (9 PMA strata sum n = 194) and Table 3 (9 concurrent-weight strata sum n = 190; 4 datasets = 2.1% silently omitted).",
+    "Results-vs-Table-A1 GEE discrepancies: Results prints concurrent-weight PSV beta = 1.00 and MV beta = 0.40 vs Table A1 1.01 and 0.41; Table A1 header omits '(per week)' on PMA beta; Table A1 EDV concurrent-weight prints European comma decimal '0,01 (-0.01-0.03)' cloning PI directly below despite EDV rising 8.7 -> 16.1 cm/s; MV PMA prints '0.62 (0.06 -1.17)'.",
+    "Asymmetric Wald CI on concurrent-weight PSV: Table A1 '1.01 (0.42-1.53)' has midpoint 0.975 (half-widths 0.59 vs 0.52; asymmetry 0.07).",
+    "Degenerate RI 95% CIs: Table A1 prints '0.01 (-0.01-0.01)' in both PMA (p = 0.08) and concurrent-weight (p = 0.14) models (point estimate equals upper bound).",
+    "Table 2 37-38 wk (n = 10) ratio-of-means RI outlier (+0.091: (62.2 - 13.0)/62.2 = 0.791 vs printed 0.7 +/- 0.1; all other 17 strata within +/-0.043), explicitly framed with Jensen's-inequality / mean-of-ratios caveat.",
+    "Observation-level selection tension between Table A2 ('no major neonatal morbidities') and Table 1 (27.5% PDA ligation, 27.5% bacteremia, 10% SIP, 5% IVH >= 2, 10% ROP, 12.5% mortality), FTOE missing parentheses ('SpO2 - rcSO2/SpO2'), and Forster et al. [14] Table A2 EDV '13.0 +/- 5.5 cm/s' verified genuine in PubMed PMID 28845537 (not copy-paste)."
+  ],
+  "relevance": "G4 / G5 / T35: longitudinal human extremely-preterm left-MCA Doppler reference (40 infants, 194 stable datasets) demonstrating that velocity channels (PSV, MV) track maturation strongly while dimensionless resistance ratios (PI, RI) and systemic mean BP do not, reinforcing T35 multimodal monitoring requirements alongside Cao 2025."
+}

@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-06",
+  "scope": "Bounded metadata-only Open-Access addendum screening five non-EXTEND artificial-placenta hardware, neonatal hemolysis, human-trial ethics, and fetal-sheep MRI shunting studies via Europe PMC REST metadata (no raw XMLs downloaded or redistributed)",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "audit_report": "T35_LEAN_MASS_AND_CEREBRAL_HEMODYNAMICS_AUDITS_2026-12-06.md",
+  "candidates": [
+    {
+      "citation": "Blauvelt DG, Higgins NC, Hesek A, De BN, Wright N, Nithianandam P, Blaha C, Moyer J, Chui BW, Baltazar FJ, Roy S. A silicon membrane microfluidic oxygenator for use as an artificial placenta with minimal anticoagulation. Bioengineering & Translational Medicine. 2025;10(5):e70037 (epub 2025-07-12).",
+      "doi": "10.1002/btm2.70037",
+      "pmid": "41030286",
+      "pmcid": "PMC12478335",
+      "license": "CC BY 4.0",
+      "source_class": "peer_reviewed_animal",
+      "species": "Sus scrofa (neonatal swine 6-hour acute in vivo test)",
+      "interval": "Acute 6-hour neonatal swine bench/in-vivo oxygenator testing (UCSF Shuvo Roy silicon-membrane AP group)",
+      "status": "metadata_screen_only",
+      "key_qualifications": [
+        "Generation 2 stacked silicon-membrane microfluidic oxygenator achieved 1.51 +/- 0.25 vol% O2 transfer (mean +/- SE) under minimal anticoagulation (ACT 120-180 s) across a 6-hour neonatal swine run.",
+        "Acute 6-hour swine hemocompatibility/gas-transfer test only (not multi-week fetal lamb survival or human gestational efficacy); first author is Blauvelt (UCSF Roy group, preceding the 2026 Kading/Roy ASAIO J paper)."
+      ]
+    },
+    {
+      "citation": "de Boer A, Krom A, Kalaai R, de Vries M, Hogeveen M, Obermann-Borst SA, Vermeulen M, van der Hout-van der Jagt MB, van Haren JS, Andriessen P, de Vries MC, Geurtzen R, Verweij EJT. Stakeholder Perspectives on the Design of First-In-Human Trials for Artificial Amnion and Placenta Technology: A Qualitative Study. BJOG. 2025;132(11):1574-1583 (epub 2025-04-29).",
+      "doi": "10.1111/1471-0528.18189",
+      "pmid": "40302112",
+      "pmcid": "PMC12411662",
+      "license": "CC BY 4.0",
+      "source_class": "other",
+      "species": "Homo sapiens (qualitative stakeholder interviews: 15 parents, 46 perinatal HCPs)",
+      "interval": "Qualitative trial-design study (Dutch Toward Individualised care of the Youngest / AquaWomb consortium)",
+      "status": "metadata_screen_only",
+      "key_qualifications": [
+        "Eight focus-group and five individual interviews across 15 parents and 46 healthcare professionals establishing six trial-design themes including animal-model optimization, population selection, explicit stop/success criteria, and long-term follow-up.",
+        "Qualitative governance/ethics study only; provides no preclinical or clinical efficacy evidence."
+      ]
+    },
+    {
+      "citation": "Heyer J, Volmering S, Hoyos-Banchon C, Koc S, Jeremiah L, Steinseifer U, Orlikowsky T, Jansen SV, Clauser JC, Schoberer M. In vitro investigation of elevated hemolysis susceptibility in neonatal blood. Frontiers in Pediatrics. 2025;13:1616084 (epub 2025-08-26).",
+      "doi": "10.3389/fped.2025.1616084",
+      "pmid": "40933703",
+      "pmcid": "PMC12417390",
+      "license": "CC BY 4.0",
+      "source_class": "peer_reviewed_human_invitro",
+      "species": "Homo sapiens (term C-section placental/umbilical cord blood) vs Sus scrofa (abattoir porcine blood)",
+      "interval": "In vitro standardized pump-loop hemolysis comparison (RWTH Aachen artificial-placenta group)",
+      "status": "metadata_screen_only",
+      "key_qualifications": [
+        "Under dynamic shear, human neonatal blood showed significantly higher hemolysis (NIH = 0.165 +/- 0.082 g/100 L) than standardized porcine analog blood (NIH = 0.101 +/- 0.038 g/100 L; p < 0.05), despite lower static-reference hemolysis (0.025 +/- 0.018 vs 0.055 +/- 0.038 g/100 L).",
+        "Directly qualifies G3 translational risk: standardized porcine bench blood underestimates human neonatal erythrocyte shear hemolysis in artificial-placenta circuits."
+      ]
+    },
+    {
+      "citation": "Heyer J, Schubert F, Seitz AL, Steinle Y, Arens J, Orlikowsky T, Steinseifer U, Schmitz-Rode T, Jansen SV, Schoberer M. A Volume-Adjustable Artificial Womb for Extremely Preterm Infants. Transplant International. 2024;37:12947 (epub 2024-07-09).",
+      "doi": "10.3389/ti.2024.12947",
+      "pmid": "39119064",
+      "pmcid": "PMC11306982",
+      "license": "CC BY 4.0",
+      "source_class": "other",
+      "species": "non-biological physical bench chamber (RWTH Aachen AP/AW hardware)",
+      "interval": "7-day in vitro thermal, pressure, volume-adjustment (3.6-7.0 L), and filtration/disinfection bench tests",
+      "status": "metadata_screen_only",
+      "key_qualifications": [
+        "Double-chamber artificial-womb prototype demonstrating 36.8 +/- 0.3 deg C temperature stability without pressure loss over 7 days, inner-sac adjustment from 3.6 to 7.0 L, and filtration/disinfection intended to avoid phospholipid washout.",
+        "Non-biological 7-day bench hardware characterization only; no animal or human biological validation."
+      ]
+    },
+    {
+      "citation": "Morrison JL, Williams GK, Cho SKS, Meakin AS, Holman SL, Quinn M, Wiese MD, Macgowan CK, Seed M, Darby JRT. Fetal Tadalafil Exposure Increases Pulmonary Blood Flow and Reduces Right to Left Heart Shunting through the Foramen Ovale. Neonatology. 2026;123(5):604-614 (epub 2026-04-16).",
+      "doi": "10.1159/000552021",
+      "pmid": "41989957",
+      "pmcid": "PMC13252918",
+      "license": "CC BY-NC 4.0",
+      "source_class": "peer_reviewed_animal",
+      "species": "Ovis aries (normally grown fetal sheep, n = 9)",
+      "interval": "116-117 dGA catheterization; 119-123 dGA phase-contrast MRI & T2 oximetry before/after fetal tadalafil infusion",
+      "status": "metadata_screen_only",
+      "key_qualifications": [
+        "Paired fetal-sheep MRI shunting study showing fetal tadalafil preserved RV/LV output while raising pulmonary blood flow, reducing ductus arteriosus and foramen ovale right-to-left shunting, narrowing ascending-aorta-to-MPA oxygenation gradient, and maintaining cerebral O2 delivery via increased carotid blood flow.",
+        "Directly reinforces T35 shunt-redistribution observability: ventricular outputs remained unchanged while internal shunt fractions and regional oxygenation shifted materially (acute late-gestation ovine MRI under anesthesia; CC BY-NC 4.0)."
+      ]
+    }
+  ]
+}
