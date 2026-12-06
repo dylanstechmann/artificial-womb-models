@@ -112,3 +112,33 @@ jobs:
           wombmodels verify-bundle --bundle artifacts/t29-view-ci --strict
           wombmodels visualize-twin --bundle artifacts/t32-ci --out artifacts/t32-view-ci
           wombmodels verify-bundle --bundle artifacts/t32-view-ci --strict
+      - name: Wave 6 30-kind rerun-bundle (100% D12) and 11-kind visualize-twin CI checks
+        run: |
+          wombmodels rerun-bundle --bundle artifacts/platform-ci --out artifacts/platform-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/platform-reproduction-ci --strict
+          cp -r artifacts/platform-ci artifacts/relocated/renamed-platform
+          rm -rf artifacts/platform-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-platform --out artifacts/relocated/platform-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/platform-reproduction-ci --strict
+          cmp artifacts/platform-reproduction-ci/reproduction_report.json artifacts/relocated/platform-reproduction-ci/reproduction_report.json
+          cmp artifacts/platform-reproduction-ci/receipt.json artifacts/relocated/platform-reproduction-ci/receipt.json
+          wombmodels rerun-bundle --bundle artifacts/evidence-ci --out artifacts/evidence-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/evidence-reproduction-ci --strict
+          cp -r artifacts/evidence-ci artifacts/relocated/renamed-evidence
+          rm -rf artifacts/evidence-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-evidence --out artifacts/relocated/evidence-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/evidence-reproduction-ci --strict
+          cmp artifacts/evidence-reproduction-ci/reproduction_report.json artifacts/relocated/evidence-reproduction-ci/reproduction_report.json
+          cmp artifacts/evidence-reproduction-ci/receipt.json artifacts/relocated/evidence-reproduction-ci/receipt.json
+          wombmodels validate-observations --dataset examples/observation_intake_fixture.json --out artifacts/obs-ci
+          wombmodels rerun-bundle --bundle artifacts/obs-ci --out artifacts/obs-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/obs-reproduction-ci --strict
+          cp -r artifacts/obs-ci artifacts/relocated/renamed-obs
+          rm -rf artifacts/obs-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-obs --out artifacts/relocated/obs-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/obs-reproduction-ci --strict
+          cmp artifacts/obs-reproduction-ci/reproduction_report.json artifacts/relocated/obs-reproduction-ci/reproduction_report.json
+          cmp artifacts/obs-reproduction-ci/receipt.json artifacts/relocated/obs-reproduction-ci/receipt.json
+          wombmodels multi-unit-contention-model --config examples/multi_unit_contention_fixture.json --out artifacts/t30-ci
+          wombmodels visualize-twin --bundle artifacts/t30-ci --out artifacts/t30-view-ci
+          wombmodels verify-bundle --bundle artifacts/t30-view-ci --strict

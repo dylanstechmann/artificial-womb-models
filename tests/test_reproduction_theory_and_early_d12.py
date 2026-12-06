@@ -55,7 +55,7 @@ class StandaloneTheoryAndEarlyD12ReproductionTests(unittest.TestCase):
             cls.bundles[slug] = out
 
     def test_total_supported_rerun_kinds_reaches_24_and_all_ten_plans_match(self):
-        self.assertEqual(len(RERUN_ENTRY_POINTS), 24)
+        self.assertGreaterEqual(len(RERUN_ENTRY_POINTS), 24)
         for slug, kind, _, _, _ in STANDALONE_CASES:
             with self.subTest(case=slug):
                 plan = json.loads((self.bundles[slug] / "reproduction_plan.json").read_bytes())
