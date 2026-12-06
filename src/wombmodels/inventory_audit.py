@@ -57,7 +57,10 @@ INV_COLUMNS = (
 
 _DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>)\]]+")
 _PMCID_RE = re.compile(r"\bPMC\d{5,}\b")
+_MD_LINK_RE = re.compile(r"\]\(([^)#\s]+\.md)\)")
 _FORBIDDEN_APPROVAL_STATES = {"approved", "accepted", "complete", "promoted", "verified"}
+_ALLOWED_BIO_CLINICAL_GATE_STATES = {"not_established", "unassessed"}
+_DOCMAP_UNLISTED = {"README.md", "DOCUMENT_MAP.md"}
 
 
 def _require_safe_file(path: Path, root: Path, label: str) -> Path:
@@ -133,6 +136,139 @@ def _audit_evidence_md_table(text: str) -> dict:
     }
 
 
+def _audit_document_map(repo_root: Path, manifest_files: dict[str, dict]) -> dict:
+    """Read-only completeness check on DOCUMENT_MAP.md when present in repo_root."""
+    doc_map_path = repo_root / "DOCUMENT_MAP.md"
+    if not doc_map_path.exists() and not doc_map_path.is_symlink():
+        return {"status": "not_present_in_root"}
+    _require_safe_file(doc_map_path, repo_root, "DOCUMENT_MAP.md")
+    with doc_map_path.open("rb") as fh:
+        raw = fh.read(MAX_MARKDOWN_BYTES + 1)
+    if len(raw) > MAX_MARKDOWN_BYTES:
+        raise InputError("DOCUMENT_MAP.md exceeds bounded audit limit")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise InputError("DOCUMENT_MAP.md must be valid UTF-8") from exc
+    manifest_files["DOCUMENT_MAP.md"] = {"sha256": sha256(raw), "size_bytes": len(raw)}
+
+    linked = _MD_LINK_RE.findall(text)
+    root_docs = sorted(
+        p.name
+        for p in repo_root.glob("*.md")
+        if p.name not in _DOCMAP_UNLISTED and not p.is_symlink() and p.is_file()
+    )
+    missing_from_map = [name for name in root_docs if name not in linked]
+    duplicate_links = sorted({name for name in linked if linked.count(name) > 1})
+    broken_links = sorted({
+        name
+        for name in linked
+        if (repo_root / name).is_symlink() or not (repo_root / name).is_file()
+    })
+    return {
+        "status": "audited",
+        "root_markdown_count": len(root_docs),
+        "linked_count": len(linked),
+        "missing_from_map": missing_from_map,
+        "duplicate_links": duplicate_links,
+        "broken_links": broken_links,
+        "clean": not missing_from_map and not duplicate_links and not broken_links,
+    }
+
+
+def _audit_roadmap_tracked_pins(repo_root: Path, manifest_files: dict[str, dict]) -> dict:
+    """Read-only audit of tracked (non-artifacts/) roadmap.json SHA-256 pins and bio/clinical gates."""
+    roadmap_path = repo_root / "config" / "program" / "roadmap.json"
+    if not roadmap_path.exists() and not roadmap_path.is_symlink():
+        return {"status": "not_present_in_root"}
+    _require_safe_file(roadmap_path, repo_root, "config/program/roadmap.json")
+    register, raw = read_json(roadmap_path)
+    manifest_files["config/program/roadmap.json"] = {"sha256": sha256(raw), "size_bytes": len(raw)}
+
+    gates = register.get("gates")
+    if not isinstance(gates, list):
+        raise InputError("config/program/roadmap.json must contain a gates list")
+    bio_clinical_checked = 0
+    bio_clinical_advanced = 0
+    for gate in gates:
+        if not isinstance(gate, dict):
+            raise InputError("Roadmap gate entry must be an object")
+        domain = gate.get("domain")
+        if domain in {"biological", "clinical"}:
+            bio_clinical_checked += 1
+            status = gate.get("status")
+            if status not in _ALLOWED_BIO_CLINICAL_GATE_STATES:
+                bio_clinical_advanced += 1
+                raise InputError(
+                    f"Biological/clinical gate {gate.get('id')} declares non-baseline status: {status!r}"
+                )
+
+    tracked_matched = 0
+    tracked_mismatches: list[dict] = []
+    untracked_skipped = 0
+    resolved_root = repo_root.resolve()
+    for section in ("achievements", "milestones", "tasks", "decisions"):
+        items = register.get(section, [])
+        if not isinstance(items, list):
+            raise InputError(f"Roadmap section {section} must be a list")
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            item_id = str(item.get("id", ""))
+            for ev in item.get("evidence", []):
+                if not isinstance(ev, dict):
+                    continue
+                rel_path = ev.get("path")
+                expected_sha = ev.get("sha256")
+                if not isinstance(rel_path, str) or not rel_path:
+                    raise InputError(f"Roadmap evidence entry for {item_id} has invalid path")
+                if rel_path.startswith("artifacts/"):
+                    untracked_skipped += 1
+                    continue
+                rel_obj = Path(rel_path)
+                if rel_obj.is_absolute() or ".." in rel_obj.parts:
+                    raise InputError(f"Roadmap tracked pin path escapes repo root: {rel_path}")
+                target = repo_root / rel_obj
+                if target.is_symlink():
+                    raise InputError(f"Roadmap tracked pin must not be a symlink: {rel_path}")
+                try:
+                    target.resolve().relative_to(resolved_root)
+                except ValueError as exc:
+                    raise InputError(f"Roadmap tracked pin escapes audited root: {rel_path}") from exc
+                if not target.is_file():
+                    tracked_mismatches.append({
+                        "item_id": item_id,
+                        "path": rel_path,
+                        "expected_sha256": expected_sha,
+                        "observed_sha256": None,
+                        "status": "missing",
+                    })
+                    continue
+                observed_sha = sha256(target.read_bytes())
+                if observed_sha == expected_sha:
+                    tracked_matched += 1
+                else:
+                    tracked_mismatches.append({
+                        "item_id": item_id,
+                        "path": rel_path,
+                        "expected_sha256": expected_sha,
+                        "observed_sha256": observed_sha,
+                        "status": "hash_mismatch",
+                    })
+
+    tracked_checked = tracked_matched + len(tracked_mismatches)
+    return {
+        "status": "audited",
+        "tracked_pins_checked": tracked_checked,
+        "tracked_pins_matched": tracked_matched,
+        "tracked_pin_mismatches": tracked_mismatches,
+        "all_tracked_match": len(tracked_mismatches) == 0,
+        "untracked_artifact_pins_skipped": untracked_skipped,
+        "biological_clinical_gates_checked": bio_clinical_checked,
+        "biological_gates_advanced": bio_clinical_advanced,
+    }
+
+
 def audit_inventory(root: Path, output: Path) -> dict:
     """Audit all tracked observation cards, source inventories, evidence.json, and EVIDENCE.md."""
     repo_root = Path(root)
@@ -160,11 +296,14 @@ def audit_inventory(root: Path, output: Path) -> dict:
     total_non_null_units = 0
     all_species: dict[str, int] = {}
     all_source_kinds: dict[str, int] = {}
+    all_corpus_dois: set[str] = set()
+    all_corpus_pmcids: set[str] = set()
 
     for p in obs_paths:
         _require_safe_file(p, repo_root, f"observation dataset {p.name}")
         data, raw = read_json(p)
         validated = validate_dataset(data)
+        _collect_identifiers(data, all_corpus_dois, all_corpus_pmcids)
         rel = f"config/observations/{p.name}"
         digest = sha256(raw)
         manifest_files[rel] = {"sha256": digest, "size_bytes": len(raw)}
@@ -244,6 +383,8 @@ def audit_inventory(root: Path, output: Path) -> dict:
         _collect_identifiers(data, row_dois, row_pmcids)
         unique_dois |= row_dois
         unique_pmcids |= row_pmcids
+        all_corpus_dois |= row_dois
+        all_corpus_pmcids |= row_pmcids
 
         inv_rows.append({
             "file": p.name,
@@ -267,7 +408,8 @@ def audit_inventory(root: Path, output: Path) -> dict:
     perf_csv_paths = sorted(p for p in perf_dir.iterdir() if p.suffix == ".csv")
     for p in perf_json_paths:
         _require_safe_file(p, repo_root, f"perfusion observation manifest {p.name}")
-        _, raw = read_json(p)
+        perf_data, raw = read_json(p)
+        _collect_identifiers(perf_data, all_corpus_dois, all_corpus_pmcids)
         manifest_files[f"config/perfusion_observations/{p.name}"] = {
             "sha256": sha256(raw), "size_bytes": len(raw),
         }
@@ -302,6 +444,10 @@ def audit_inventory(root: Path, output: Path) -> dict:
     manifest_files["EVIDENCE.md"] = {"sha256": sha256(ev_md_raw), "size_bytes": len(ev_md_raw)}
     ev_md_hygiene = _audit_evidence_md_table(ev_md_text)
 
+    # 6. Optional read-only governance checks (DOCUMENT_MAP.md + tracked roadmap.json pins)
+    doc_map_audit = _audit_document_map(repo_root, manifest_files)
+    roadmap_audit = _audit_roadmap_tracked_pins(repo_root, manifest_files)
+
     manifest_obj = {
         "schema_version": 1,
         "audited_file_count": len(manifest_files),
@@ -329,6 +475,8 @@ def audit_inventory(root: Path, output: Path) -> dict:
             "source_inventories_legacy_cycle": legacy_cycle_count,
             "unique_dois_indexed_in_inventories": len(unique_dois),
             "unique_pmcids_indexed_in_inventories": len(unique_pmcids),
+            "unique_dois_across_all_tracked_evidence": len(all_corpus_dois),
+            "unique_pmcids_across_all_tracked_evidence": len(all_corpus_pmcids),
             "perfusion_observation_jsons": len(perf_json_paths),
             "perfusion_observation_csvs": len(perf_csv_paths),
             "evidence_json_sources": len(ev_validated.get("sources", [])),
@@ -341,6 +489,10 @@ def audit_inventory(root: Path, output: Path) -> dict:
             "reviewed_on": ev_validated.get("reviewed_on"),
             "all_human_transitions_not_reported": all_human_transitions_unreported,
             "evidence_md_table_hygiene": ev_md_hygiene,
+        },
+        "governance_checks": {
+            "document_map": doc_map_audit,
+            "roadmap_tracked_pins": roadmap_audit,
         },
         "limits": [
             "Read-only structural and schema audit of tracked repository evidence files only; untracked artifacts/ are never consulted.",
@@ -380,7 +532,31 @@ def audit_inventory(root: Path, output: Path) -> dict:
     ]
     for orphan in ev_md_hygiene["orphaned_pipe_rows"]:
         lines.append(f"  - Line `{orphan['line']}`: `{orphan['snippet']}`")
+    lines.extend(["", "## Governance & tracked-pin checks", ""])
+    if doc_map_audit.get("status") == "audited":
+        lines.append(
+            f"- **`DOCUMENT_MAP.md` coverage:** `clean = {doc_map_audit['clean']}` "
+            f"(`{doc_map_audit['root_markdown_count']}` root docs, `{doc_map_audit['linked_count']}` links, "
+            f"`{len(doc_map_audit['missing_from_map'])}` missing, "
+            f"`{len(doc_map_audit['duplicate_links'])}` duplicate, "
+            f"`{len(doc_map_audit['broken_links'])}` broken)"
+        )
+    else:
+        lines.append("- **`DOCUMENT_MAP.md` coverage:** `not_present_in_root`")
+    if roadmap_audit.get("status") == "audited":
+        lines.append(
+            f"- **`config/program/roadmap.json` tracked pins:** "
+            f"`{roadmap_audit['tracked_pins_matched']}/{roadmap_audit['tracked_pins_checked']}` matched "
+            f"(`all_tracked_match = {roadmap_audit['all_tracked_match']}`, "
+            f"`{roadmap_audit['untracked_artifact_pins_skipped']}` untracked `artifacts/` pins skipped); "
+            f"biological/clinical gates checked `{roadmap_audit['biological_clinical_gates_checked']}` "
+            f"(`biological_gates_advanced = {roadmap_audit['biological_gates_advanced']}`)"
+        )
+    else:
+        lines.append("- **`config/program/roadmap.json` tracked pins:** `not_present_in_root`")
     lines.extend([
+        f"- **Cross-surface identifiers (observations + inventories + perfusion):** "
+        f"`{len(all_corpus_dois)}` unique DOIs, `{len(all_corpus_pmcids)}` unique PMCIDs",
         "",
         "## Observation cards by species",
         "",

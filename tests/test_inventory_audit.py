@@ -151,6 +151,92 @@ class InventoryAuditTests(unittest.TestCase):
                 checked["limits"],
             )
 
+    def test_governance_checks_validate_document_map_roadmap_pins_and_cross_surface_ids(self):
+        counts = self.report["counts"]
+        self.assertGreaterEqual(
+            counts["unique_dois_across_all_tracked_evidence"],
+            counts["unique_dois_indexed_in_inventories"],
+        )
+        self.assertGreaterEqual(
+            counts["unique_pmcids_across_all_tracked_evidence"],
+            counts["unique_pmcids_indexed_in_inventories"],
+        )
+        gov = self.report["governance_checks"]
+        doc_map = gov["document_map"]
+        self.assertEqual(doc_map["status"], "audited")
+        self.assertTrue(doc_map["clean"], doc_map)
+        self.assertEqual(doc_map["missing_from_map"], [])
+        self.assertEqual(doc_map["duplicate_links"], [])
+        self.assertEqual(doc_map["broken_links"], [])
+
+        roadmap = gov["roadmap_tracked_pins"]
+        self.assertEqual(roadmap["status"], "audited")
+        self.assertGreaterEqual(roadmap["tracked_pins_checked"], 89)
+        self.assertEqual(roadmap["tracked_pins_matched"], roadmap["tracked_pins_checked"])
+        self.assertTrue(roadmap["all_tracked_match"])
+        self.assertEqual(roadmap["tracked_pin_mismatches"], [])
+        self.assertGreaterEqual(roadmap["untracked_artifact_pins_skipped"], 9)
+        self.assertEqual(roadmap["biological_clinical_gates_checked"], 6)
+        self.assertEqual(roadmap["biological_gates_advanced"], 0)
+        self.assertFalse(self.report["artifacts_directory_consulted"])
+
+    def test_minimal_tree_omits_optional_governance_files_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "minimal"
+            _copy_tracked_evidence_tree(repo)
+            out = Path(tmp) / "out"
+            audit_inventory(repo, out)
+            rep = json.loads((out / "inventory_audit_report.json").read_bytes())
+            self.assertEqual(rep["governance_checks"]["document_map"], {"status": "not_present_in_root"})
+            self.assertEqual(rep["governance_checks"]["roadmap_tracked_pins"], {"status": "not_present_in_root"})
+
+    def test_governance_checks_detect_unindexed_doc_mutated_pin_and_reject_gate_advancement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            _copy_tracked_evidence_tree(repo)
+            (repo / "DOCUMENT_MAP.md").write_text(
+                "# Map\n\n| Doc |\n| --- |\n| [EVIDENCE.md](EVIDENCE.md) |\n",
+                encoding="utf-8",
+            )
+            (repo / "ORPHAN_ROOT_NOTE.md").write_text("# Orphan\n", encoding="utf-8")
+            (repo / "config" / "program").mkdir(parents=True)
+            roadmap = {
+                "gates": [
+                    {"id": "G2", "domain": "biological", "status": "not_established"},
+                    {"id": "G5", "domain": "clinical", "status": "unassessed"},
+                ],
+                "achievements": [
+                    {
+                        "id": "A01",
+                        "evidence": [
+                            {"path": "EVIDENCE.md", "sha256": "0" * 64},
+                            {"path": "artifacts/ignored/fake.json", "sha256": "f" * 64},
+                        ],
+                    }
+                ],
+            }
+            (repo / "config" / "program" / "roadmap.json").write_text(json.dumps(roadmap), encoding="utf-8")
+            out = Path(tmp) / "out"
+            audit_inventory(repo, out)
+            rep = json.loads((out / "inventory_audit_report.json").read_bytes())
+            dm = rep["governance_checks"]["document_map"]
+            self.assertFalse(dm["clean"])
+            self.assertEqual(dm["missing_from_map"], ["ORPHAN_ROOT_NOTE.md"])
+            rm = rep["governance_checks"]["roadmap_tracked_pins"]
+            self.assertFalse(rm["all_tracked_match"])
+            self.assertEqual(rm["tracked_pins_checked"], 1)
+            self.assertEqual(rm["tracked_pins_matched"], 0)
+            self.assertEqual(rm["untracked_artifact_pins_skipped"], 1)
+            self.assertEqual(rm["tracked_pin_mismatches"][0]["status"], "hash_mismatch")
+
+            # Unauthorized biological gate advancement must raise InputError without publishing
+            roadmap["gates"][0]["status"] = "established"
+            (repo / "config" / "program" / "roadmap.json").write_text(json.dumps(roadmap), encoding="utf-8")
+            bad_out = Path(tmp) / "bad-gate"
+            with self.assertRaisesRegex(InputError, "non-baseline status"):
+                audit_inventory(repo, bad_out)
+            self.assertFalse(bad_out.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
