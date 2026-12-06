@@ -466,11 +466,13 @@ def _audit_source_inventory_refs(
             if not raw_ref:
                 raise InputError(f"Source inventory {inv_rel} field {field_path} must not be empty")
             lower_ref = raw_ref.lower()
-            if lower_ref.startswith(("http://", "https://")) or raw_ref.startswith("artifacts/"):
+            if lower_ref.startswith(("http://", "https://")):
                 continue
             rel_obj = Path(raw_ref)
             if rel_obj.is_absolute() or ".." in rel_obj.parts:
                 raise InputError(f"Source inventory {inv_rel} ref escapes repo root: {raw_ref}")
+            if rel_obj.parts and rel_obj.parts[0] == "artifacts":
+                continue
             target = repo_root / rel_obj
             if target.is_symlink():
                 raise InputError(f"Source inventory {inv_rel} ref must not be a symlink: {rel_obj.as_posix()}")
@@ -594,9 +596,6 @@ def _audit_markdown_links(repo_root: Path) -> dict:
             lower_target = target.lower()
             if lower_target.startswith(("http://", "https://", "mailto:", "file://")):
                 continue
-            no_dot = target[2:] if target.startswith("./") else target
-            if no_dot == "artifacts" or no_dot.startswith("artifacts/"):
-                continue
 
             if Path(target).is_absolute():
                 checked_links += 1
@@ -608,7 +607,12 @@ def _audit_markdown_links(repo_root: Path) -> dict:
                 continue
 
             norm_rel = os.path.normpath((doc_rel_dir / target).as_posix())
-            if norm_rel == "artifacts" or norm_rel.startswith("artifacts/"):
+            target_parts = Path(target).parts
+            has_traversal_after_artifacts = (
+                "artifacts" in target_parts
+                and ".." in target_parts[target_parts.index("artifacts") + 1 :]
+            )
+            if (norm_rel == "artifacts" or norm_rel.startswith("artifacts/")) and not has_traversal_after_artifacts:
                 continue
 
             checked_links += 1

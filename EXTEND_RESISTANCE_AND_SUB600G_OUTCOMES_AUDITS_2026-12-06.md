@@ -63,7 +63,7 @@ Wave 9 audits two open-access (`CC BY 4.0`) peer-reviewed primary studies that c
 3. **1:1 Sex-Matching Discordance & AGA Male Rounding Error:**
    Methods states SGA patients were matched `1:1` to AGA controls by gestational age, sex, and birth year, yet Table 2 prints `49 (48%)` SGA males vs `53 (52%)` AGA males (`4` discordant pairs), and `53/103 = 51.46%` rounds to `51%`, not `52%`.
 4. **Table 3 Summary-Statistic Mislabeling & 15-Point Bayley-III Norm Shift:**
-   Table 3 footnote declares *"Data are shown as n (%), median (IQR); Neurodevelopmental data is based on German norms"*, yet German Cognition, Language, and Motor rows print `mean ± SD` (`78 ± 15.8` vs `91 ± 20.5`; `74 ± 14.3` vs `83 ± 16.5`; `77 ± 18.1` vs `85 ± 17.5`) while American norms print `median (IQR)` (`93 (80–104)` vs `103 (93–110)`, `+15.0` Cognition, `+15.0` Language, and `+14.0` Motor points higher in SGA).
+   Table 3 footnote declares *"Data are shown as n (%), median (IQR); Neurodevelopmental data is based on German norms"*, yet German Cognition, Language, and Motor rows print `mean ± SD` (`78 ± 15.8` vs `91 ± 20.5`; `74 ± 20.4` vs `83 ± 23.2`; `77 ± 16.9` vs `85 ± 17.6`) while American norms print `median (IQR)` (`93 (80–104)` vs `103 (93–110)`, `+15.0` Cognition, `+15.0` Language, and `+14.0` Motor points higher in SGA).
 5. **Results Prose Table Mis-Citation & Cerebral Palsy Rounding Error:**
    Results cites survival as `(p < 0.001; Table 1)` when survival is tabulated in **Table 2**, and prints `6 AGA (10%)` for cerebral palsy whereas `6/67 = 8.96%` (rounds to `9%`).
 6. **Long-Term Survivor Attrition & Omitted `Supplementary Table S1`:**

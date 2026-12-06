@@ -431,6 +431,21 @@ class InventoryAuditTests(unittest.TestCase):
                 audit_inventory(repo_missing, out_nonstring)
             self.assertFalse(out_nonstring.exists())
 
+            # 4. artifacts/../ traversal must not bypass parent-traversal guard
+            inv_path.write_text(
+                json.dumps({
+                    "review_status": "candidate",
+                    "human_review": "pending",
+                    "evidence_md_promoted": False,
+                    "audit_report": "artifacts/../etc/passwd",
+                }),
+                encoding="utf-8",
+            )
+            out_art_trav = Path(tmp) / "out_art_trav"
+            with self.assertRaises(InputError):
+                audit_inventory(repo_missing, out_art_trav)
+            self.assertFalse(out_art_trav.exists())
+
     def test_non_redistribution_flags_tracked_dir_artifacts_and_ignores_artifacts_and_tmp(self):
         with tempfile.TemporaryDirectory() as tmp:
             # 1. Injected .xml / .xlsx in docs/ and src/ -> clean=False, relative paths listed
@@ -508,6 +523,20 @@ class InventoryAuditTests(unittest.TestCase):
             self.assertEqual(ml_ok["status"], "audited")
             self.assertTrue(ml_ok["clean"], ml_ok)
             self.assertEqual(ml_ok["broken_links"], [])
+
+            # 3. artifacts/../etc/passwd traversal in markdown link must be flagged
+            (repo_ok / "GUIDE.md").write_text(
+                "# Guide\n\nEscape [passwd](artifacts/../etc/passwd).\n",
+                encoding="utf-8",
+            )
+            out_art_esc = Path(tmp) / "out_art_esc"
+            audit_inventory(repo_ok, out_art_esc)
+            rep_art_esc = json.loads((out_art_esc / "inventory_audit_report.json").read_bytes())
+            ml_art_esc = rep_art_esc["governance_checks"]["markdown_links"]
+            self.assertEqual(ml_art_esc["status"], "audited")
+            self.assertFalse(ml_art_esc["clean"])
+            self.assertTrue(ml_art_esc["broken_links"])
+            self.assertIn("artifacts/../etc/passwd", json.dumps(ml_art_esc["broken_links"]))
 
     def test_cli_readme_parity_detects_drift_and_missing_command_reference_section(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -107,7 +107,7 @@ def _parse_count_pct(literal: str) -> tuple[int, int] | None:
 
 def _load_pinned_xml(source_path: Path) -> bytes:
     path = Path(source_path)
-    if path.is_symlink():
+    if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
         raise InputError("Source XML must not be a symlink")
     if not path.is_file():
         raise InputError(f"Source XML does not exist: {path}")
@@ -192,10 +192,10 @@ def _extract_table_sections(
 
 def audit_jernej_source(source_path: Path, output: Path) -> dict:
     """Audit the pinned Jernej et al. (2026, PMC12956549) JATS XML offline."""
-    raw = _load_pinned_xml(source_path)
     out_path = Path(output)
     if out_path.exists() or out_path.is_symlink():
         raise InputError(f"Output already exists: {out_path}")
+    raw = _load_pinned_xml(source_path)
     try:
         root = ET.fromstring(raw)
     except ET.ParseError as exc:

@@ -180,3 +180,21 @@ jobs:
           wombmodels visualize-twin --bundle artifacts/t22-w8-ci --out artifacts/t22-w8-view-ci
           wombmodels verify-bundle --bundle artifacts/t22-w8-view-ci --strict
           python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['schemas']['clean'] is True; assert gov['schemas']['schema_count'] == 4; assert gov['schemas']['enum_mismatches'] == []; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert rep['artifacts_directory_consulted'] is False"
+      - name: Wave 9 17-kind visualize-twin (100% trajectory models) and audit-inventory v4 governance CI checks
+        run: |
+          wombmodels simulate --config examples/exchange_fixture.json --out artifacts/exchange-w9-ci
+          wombmodels verify-bundle --bundle artifacts/exchange-w9-ci --strict
+          wombmodels visualize-twin --bundle artifacts/exchange-w9-ci --out artifacts/exchange-w9-view-ci
+          wombmodels verify-bundle --bundle artifacts/exchange-w9-view-ci --strict
+          wombmodels transport-model --config examples/transport_fixture.json --out artifacts/transport-w9-ci
+          wombmodels verify-bundle --bundle artifacts/transport-w9-ci --strict
+          wombmodels visualize-twin --bundle artifacts/transport-w9-ci --out artifacts/transport-w9-view-ci
+          wombmodels verify-bundle --bundle artifacts/transport-w9-view-ci --strict
+          wombmodels mechanics-model --config examples/mechanics_fixture.json --out artifacts/mechanics-w9-ci
+          wombmodels verify-bundle --bundle artifacts/mechanics-w9-ci --strict
+          wombmodels visualize-twin --bundle artifacts/mechanics-w9-ci --out artifacts/mechanics-w9-view-ci
+          wombmodels verify-bundle --bundle artifacts/mechanics-w9-view-ci --strict
+          wombmodels audit-inventory --root . --out artifacts/inventory-audit-w9-ci
+          wombmodels verify-bundle --bundle artifacts/inventory-audit-w9-ci --strict
+          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-w9-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['source_inventory_refs']['clean'] is True; assert gov['non_redistribution']['clean'] is True; assert gov['markdown_links']['clean'] is True; assert gov['cli_readme_parity']['clean'] is True; assert gov['schemas']['clean'] is True; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert rep['artifacts_directory_consulted'] is False"
+          echo "CI_WAVE9_SMOKE_OK"

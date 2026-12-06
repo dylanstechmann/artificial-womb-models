@@ -86,9 +86,11 @@ class JernejSourceAuditTests(unittest.TestCase):
             fake.write_bytes(b"<article/>")
             out = Path(tmp) / "existing"
             out.mkdir()
-            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
                 main(["audit-jernej-source", "--source", str(fake), "--out", str(out)])
             self.assertEqual(raised.exception.code, 2)
+            self.assertIn("Output already exists", stderr.getvalue())
 
     @requires_local_evidence("jernej-2026-sub600g-sga-outcomes-2026-12-06")
     def test_extracts_all_252_cells_and_flags_all_7_forensic_catches(self):
