@@ -41,7 +41,7 @@ The [program status workflow](config/program/README.md) checks pinned local evid
 
 The [machine concept schematic](config/schematics/ectogenesis_platform_v1.json) renders the automation-first platform layout (containment, fluidics, monitoring/control and robotic servicing with human override) as a standalone SVG/HTML page via `python -m wombmodels.schematics --config config/schematics/ectogenesis_platform_v1.json --out <new-dir>`. It is a concept layout for planning and criticism, not a build specification.
 
-`visualize-twin` turns a verified whole-path, mechanical, reciprocal, cue-divergence, mechanical-cue, or shunt-redistribution twin bundle into a self-contained 3D trajectory viewer. Open its `index.html` in a browser to select three observables, toggle variants or `(world, variant)` traces, rotate and zoom. Under **Inspect samples**, choose a visible trace and enter a sample number to read its values and mark the corresponding point, including points between the hover targets. Use `trajectory.svg` for a static preview without JavaScript. The viewer works offline with no external libraries or network requests. Each axis is scaled independently and shows dimensionless software quantities.
+`visualize-twin` turns a verified whole-path, mechanical, reciprocal, sensor-failover, common-cause-fault, transition-demand, station-observability, cue-divergence, mechanical-cue, or shunt-redistribution twin bundle (10 supported twin families) into a self-contained 3D trajectory viewer. Open its `index.html` in a browser to select three observables, toggle variants or `(mode/world, variant)` traces, rotate and zoom. Under **Inspect samples**, choose a visible trace and enter a sample number to read its values and mark the corresponding point, including points between the hover targets. Use `trajectory.svg` for a static preview without JavaScript. The viewer works offline with no external libraries or network requests. Each axis is scaled independently and shows dimensionless software quantities.
 
 ### In silico design and modeling
 
@@ -121,6 +121,7 @@ The `wombmodels` command has one subcommand per row. Fixture-driven commands run
 | `audit-minns-source` | Audit pinned Minns et al. 2026 (PMC13669406) fetal-sheep MRI hyperoxia/shunting JATS XML (28 Table 1 cells) offline; no model fit | a pinned Europe PMC JATS XML (not redistributed here; CC BY 4.0) |
 | `audit-machrafi-source` | Audit pinned Machrafi et al. 2026 (PMC13607996 + S4.xlsx) N=88 first-trimester human paired umbilical-vein Doppler dataset and H43 formula-defect check offline; no model fit | a pinned Europe PMC JATS XML and S4.xlsx workbook (not redistributed here; CC BY 4.0) |
 | `audit-loza-source` | Audit pinned Loza et al. 2026 (PMC13505339) n=5 individual term human ex-vivo placental perfusion Table 1 (30 cells, 7->5+2 disposition, maternal sampling asymmetry) offline; no model fit | a pinned NCBI PMC JATS XML (not redistributed here; CC BY-NC 4.0) |
+| `audit-castaldi-source` | Audit pinned Castaldi et al. 2025 (PMC12696492) CHOP EXTEND ovine umbilical cord-traction JATS XML (56 Table 1 cells, N=3 lambs / 29 trials, 95% CI vs range and p-value/ANOVA catches) offline; no model fit | a pinned Europe PMC JATS XML (not redistributed here; CC BY 4.0) |
 | `audit-inventory` | Deterministic read-only 90-day audit rollup validating all tracked observation cards, source inventories, perfusion manifests, `config/evidence.json`, and `EVIDENCE.md` Markdown table hygiene without consulting `artifacts/` | tracked repository root (`--root .`) |
 | `transport-identifiability` | Construct dimensionless core-only and equilibrium observation ambiguities; no empirical fit | `examples/transport_identifiability_fixture.json` |
 | `growth-scaling-model` | Run the dimensionless growth-paced capacity-scaling exchange fixture; no empirical fit | `examples/growth_scaling_fixture.json` |
@@ -151,7 +152,7 @@ The `wombmodels` command has one subcommand per row. Fixture-driven commands run
 | `platform-requirements-model` | Turn the published acquisition specification into the dimensionless capability worksheet; prices stay unknown | `examples/platform_requirements_fixture.json` and an `acquisition-spec-model` bundle (`--spec`) |
 | `spatial-delivery-model` | Run the dimensionless spatial internal-delivery identifiability fixture; no empirical fit | `examples/spatial_delivery_fixture.json` |
 | `whole-path-twin` | Run the dimensionless whole-path system twin across interface variants; no empirical fit | `examples/whole_path_twin_fixture.json` |
-| `visualize-twin` | Publish an offline interactive 3D trajectory viewer and static SVG | a verified whole-path, mechanical, reciprocal, cue-divergence, mechanical-cue, or shunt-redistribution twin bundle (`--bundle`) |
+| `visualize-twin` | Publish an offline interactive 3D trajectory viewer and static SVG (10 supported twin families) | a verified whole-path, mechanical, reciprocal, sensor-failover, common-cause-fault, transition-demand, station-observability, cue-divergence, mechanical-cue, or shunt-redistribution twin bundle (`--bundle`) |
 | `simulate` | Run a dimensionless, nonphysiologic exchange fixture | `examples/exchange_fixture.json` |
 | `identifiability-report` | Analyze dimensionless input/conversion identifiability from a synthetic trajectory | `examples/exchange_fixture.json` and the `simulate` trajectory |
 | `design-sweep` | Compare bounded seeded cadence/noise, monitor-fault and event-timing profiles | `examples/exchange_fixture.json` |
@@ -162,7 +163,7 @@ The `wombmodels` command has one subcommand per row. Fixture-driven commands run
 | `verify-mechanics` | Check dimensionless mechanics against a closed-form piecewise-load reference | `examples/mechanics_fixture.json` |
 | `verify-transport-matrix` | Check transport Euler convergence across seven dimensionless rate regimes | `examples/transport_fixture.json` |
 | `verify-bundle` | Verify a published bundle's receipt, files, parent ancestry and declared dependencies | any published bundle directory |
-| `rerun-bundle` | Bounded offline exact-byte rerun and receipt-backed reproduction report (14 supported bundle kinds) | `synthetic_exchange_software_fixture`, `synthetic_exchange_observability_diagnostic`, core D12 twins/faults (`T21`, `T23`, `T24`, `T27–T31`), or `T32–T35` (`dimensionless_station_observability`, `dimensionless_cue_divergence`, `dimensionless_mechanical_cue`, `dimensionless_shunt_redistribution`) bundles (`--bundle`) |
+| `rerun-bundle` | Bounded offline exact-byte rerun and receipt-backed reproduction report (24 supported bundle kinds) | `synthetic_exchange_software_fixture`, `synthetic_exchange_observability_diagnostic`, theory/verification (`transport-model`, `mechanics-model`, `verify-transport`, `verify-mechanics`, `verify-transport-matrix`, `transport-identifiability`, `collection-accounting`), early/core D12 (`T19–T24`, `T27–T31`), or `T32–T35` (`dimensionless_station_observability`, `dimensionless_cue_divergence`, `dimensionless_mechanical_cue`, `dimensionless_shunt_redistribution`) bundles (`--bundle`) |
 
 ### Source audits and intake notes
 
@@ -405,9 +406,9 @@ mutation for each supported kind.
 
 ### Bounded offline reruns
 
-`wombmodels rerun-bundle --bundle DIRECTORY --out NEW_DIRECTORY` supports exactly
+`wombmodels rerun-bundle --bundle DIRECTORY --out NEW_DIRECTORY` originally introduced M5 exact-byte reruns for
 `synthetic_exchange_software_fixture` and
-`synthetic_exchange_observability_diagnostic`. Their reproduction plans declare
+`synthetic_exchange_observability_diagnostic` and now spans **24** standalone trusted package bundle kinds (adding the 7 theory/verification kinds, the 11 early/core D12 kinds `T19–T24` and `T27–T31`, and `T32–T35`). Their reproduction plans declare
 an entry point, exact inputs and staging map, fixed trusted-runner template, and
 the `synthetic_bundle_reproduction_check` report kind. The harness strictly
 verifies the source and required ancestry, checks the complete plan and all
@@ -418,7 +419,7 @@ code, or uses a shell.
 Execution uses `python -I -B`, a scrubbed environment, temporary working
 directory, 120-second timeout, and at most 64 KiB of retained stdout and stderr
 per stream. Only stream hashes and capture counts are reported, not process
-text. This is a bounded offline deterministic mechanism for two trusted package
+text. This is a bounded offline deterministic mechanism for fixed trusted package
 entry points, **not** a general untrusted-code sandbox.
 
 The report compares the complete expected and actual inventories, including the

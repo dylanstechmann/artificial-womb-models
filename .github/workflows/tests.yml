@@ -85,3 +85,30 @@ jobs:
           wombmodels verify-bundle --bundle artifacts/relocated/acq-reproduction-ci --strict
           cmp artifacts/acq-reproduction-ci/reproduction_report.json artifacts/relocated/acq-reproduction-ci/reproduction_report.json
           cmp artifacts/acq-reproduction-ci/receipt.json artifacts/relocated/acq-reproduction-ci/receipt.json
+      - name: Wave 5 24-kind rerun-bundle and 10-kind visualize-twin CI checks
+        run: |
+          wombmodels growth-scaling-model --config examples/growth_scaling_fixture.json --out artifacts/t19-ci
+          wombmodels verify-bundle --bundle artifacts/t19-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/t19-ci --out artifacts/t19-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/t19-reproduction-ci --strict
+          cp -r artifacts/t19-ci artifacts/relocated/renamed-t19
+          rm -rf artifacts/t19-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-t19 --out artifacts/relocated/t19-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/t19-reproduction-ci --strict
+          cmp artifacts/t19-reproduction-ci/reproduction_report.json artifacts/relocated/t19-reproduction-ci/reproduction_report.json
+          cmp artifacts/t19-reproduction-ci/receipt.json artifacts/relocated/t19-reproduction-ci/receipt.json
+          wombmodels verify-transport --config examples/transport_fixture.json --out artifacts/vt-ci
+          wombmodels verify-bundle --bundle artifacts/vt-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/vt-ci --out artifacts/vt-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/vt-reproduction-ci --strict
+          cp -r artifacts/vt-ci artifacts/relocated/renamed-vt
+          rm -rf artifacts/vt-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-vt --out artifacts/relocated/vt-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/vt-reproduction-ci --strict
+          cmp artifacts/vt-reproduction-ci/reproduction_report.json artifacts/relocated/vt-reproduction-ci/reproduction_report.json
+          cmp artifacts/vt-reproduction-ci/receipt.json artifacts/relocated/vt-reproduction-ci/receipt.json
+          wombmodels common-cause-fault-model --config examples/common_cause_fault_fixture.json --out artifacts/t29-ci
+          wombmodels visualize-twin --bundle artifacts/t29-ci --out artifacts/t29-view-ci
+          wombmodels verify-bundle --bundle artifacts/t29-view-ci --strict
+          wombmodels visualize-twin --bundle artifacts/t32-ci --out artifacts/t32-view-ci
+          wombmodels verify-bundle --bundle artifacts/t32-view-ci --strict
