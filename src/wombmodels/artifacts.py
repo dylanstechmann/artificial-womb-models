@@ -167,6 +167,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels verify-transport --config <input_config.json> --out <new-dir>",
         "dimensionless_transport_parameter_matrix_numerical_verification":
             "wombmodels verify-transport-matrix --config <input_config.json> --out <new-dir>",
+        "dimensionless_transport_regime_matrix_verification":
+            "wombmodels verify-transport-matrix --config <input_config.json> --out <new-dir>",
         "dimensionless_mechanics_numerical_verification":
             "wombmodels verify-mechanics --config <input_config.json> --out <new-dir>",
         "dimensionless_growth_scaling_theory":
@@ -216,6 +218,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels settlement-contribution --scenario <scenario.json> --occupancy-fixture <habitat_occupancy_fixture.json> --farm-water-fixture <habitat_farm_water_fixture.json> --bundle-out <new-dir>",
         "machine_schematic":
             "python -m wombmodels.schematics --config <layout.json> --out <new-dir>",
+        "research_program_status":
+            "python -m wombmodels.program_status --register <input_register.json> --root <project-root> --out <new-dir>",
         "synthetic_bundle_reproduction_check":
             "wombmodels verify-bundle --bundle <reproduction-report-bundle> --strict",
     }.get(kind)
