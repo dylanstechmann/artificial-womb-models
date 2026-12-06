@@ -44,10 +44,12 @@ from .multi_unit_contention import _run_experiment as run_multi_unit_contention
 from .transition_demand import transition_demand
 from .station_observability import station_observability
 from .kosaka_source import audit_kosaka_source
+from .bryant_source import audit_bryant_source
 from .castaldi_source import audit_castaldi_source
 from .loza_source import audit_loza_source
 from .machrafi_source import audit_machrafi_source
 from .minns_source import audit_minns_source
+from .schoenmakers_source import audit_schoenmakers_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
 from .measurement_ledger import measurement_ledger
@@ -249,6 +251,16 @@ def main(argv=None) -> int:
         help="Audit pinned Castaldi, Davey, Flake et al. (2025, PMC12696492) CHOP EXTEND cord-traction Table 1 JATS XML offline")
     castaldi.add_argument("--source", type=Path, required=True)
     castaldi.add_argument("--out", type=Path, required=True)
+    schoenmakers = commands.add_parser(
+        "audit-schoenmakers-source",
+        help="Audit pinned Schoenmakers et al. (2025, PMC12304831) betamethasone human placental perfusion Tables 1-3 JATS XML offline")
+    schoenmakers.add_argument("--source", type=Path, required=True)
+    schoenmakers.add_argument("--out", type=Path, required=True)
+    bryant = commands.add_parser(
+        "audit-bryant-source",
+        help="Audit pinned Bryant et al. (2025, PMC12817888) pritelivir human placental perfusion Tables 1-3 JATS XML offline")
+    bryant.add_argument("--source", type=Path, required=True)
+    bryant.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -667,6 +679,10 @@ def main(argv=None) -> int:
             receipt = audit_loza_source(args.source, args.out)
         elif args.command == "audit-castaldi-source":
             receipt = audit_castaldi_source(args.source, args.out)
+        elif args.command == "audit-schoenmakers-source":
+            receipt = audit_schoenmakers_source(args.source, args.out)
+        elif args.command == "audit-bryant-source":
+            receipt = audit_bryant_source(args.source, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":

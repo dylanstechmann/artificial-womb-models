@@ -1,0 +1,129 @@
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from wombmodels.artifacts import InputError
+from wombmodels.bundle_verification import verify_bundle
+from wombmodels.cli import main
+from wombmodels.observations import observation_report
+from wombmodels.schoenmakers_source import (
+    SOURCE_BYTES,
+    SOURCE_PATH,
+    SOURCE_SHA256,
+    audit_schoenmakers_source,
+)
+
+from tests.local_evidence import requires_local_evidence
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCAL_XML = ROOT / SOURCE_PATH
+
+
+class SchoenmakersSourceAuditTests(unittest.TestCase):
+    def test_missing_xml_rejected_without_publishing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "audit"
+            with self.assertRaisesRegex(InputError, "does not exist"):
+                audit_schoenmakers_source(Path(tmp) / "missing.xml", out)
+            self.assertFalse(out.exists())
+
+    def test_tampered_xml_hash_rejected_without_publishing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "fake.xml"
+            fake.write_bytes(b"<article>tampered</article>")
+            out = Path(tmp) / "audit"
+            with self.assertRaisesRegex(InputError, "does not match pinned"):
+                audit_schoenmakers_source(fake, out)
+            self.assertFalse(out.exists())
+
+    def test_symlink_xml_rejected_without_publishing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "target.xml"
+            target.write_bytes(b"<article/>")
+            link = Path(tmp) / "link.xml"
+            link.symlink_to(target)
+            out = Path(tmp) / "audit"
+            with self.assertRaisesRegex(InputError, "symlink"):
+                audit_schoenmakers_source(link, out)
+            self.assertFalse(out.exists())
+
+    def test_cli_exits_two_on_existing_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "fake.xml"
+            fake.write_bytes(b"<article/>")
+            out = Path(tmp) / "existing"
+            out.mkdir()
+            with self.assertRaises(SystemExit) as raised:
+                main(["audit-schoenmakers-source", "--source", str(fake), "--out", str(out)])
+            self.assertEqual(raised.exception.code, 2)
+
+    @requires_local_evidence("schoenmakers-2025-betamethasone-perfusion-2026-12-06")
+    def test_extracts_all_354_cells_and_flags_table1_bmi_and_table3_confounding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "audit"
+            receipt = audit_schoenmakers_source(LOCAL_XML, out)
+            self.assertEqual(receipt["bundle_kind"], "published_endpoint_source_audit")
+            self.assertEqual(receipt["metadata"]["source_sha256"], SOURCE_SHA256)
+            self.assertEqual(receipt["metadata"]["n_endpoints"], 354)
+            self.assertEqual(receipt["metadata"]["n_reported_unit_ids"], 8)
+            self.assertFalse(receipt["metadata"]["model_calibration_performed"])
+
+            report = json.loads((out / "schoenmakers_audit_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["source_bytes"], SOURCE_BYTES)
+            self.assertEqual(report["table_cell_counts"], {"table1": 56, "table2": 100, "table3": 198, "total": 354})
+            self.assertEqual(report["observation_count"], 16)
+            self.assertEqual(report["cohort_coverage_count"], 2)
+            self.assertEqual(report["contradictions_detected"], 3)
+            by_id = {row["check_id"]: row["status"] for row in report["forensic_checks"]}
+            self.assertEqual(by_id["table1_bmi_row_sum_25_30"], "contradiction")
+            self.assertEqual(by_id["table1_bmi_row_sum_ge40"], "contradiction")
+            self.assertEqual(by_id["table1_eope_bmi_max_vs_buckets"], "contradiction")
+            self.assertEqual(by_id["table1_blood_samples_sum"], "reconciles")
+            self.assertEqual(by_id["table3_perfusion_group_confounding"], "confounded_zero_eope_perfused")
+            self.assertEqual(by_id["table3_missing_disc_weight_placenta8"], "explicit_missing")
+            self.assertEqual(by_id["results_disposition_and_perfusion_attrition"], "attrition_unreported_in_table3")
+
+    @requires_local_evidence("schoenmakers-2025-betamethasone-perfusion-2026-12-06")
+    def test_emitted_dataset_validates_through_observation_report_with_source_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            audit_out = Path(tmp) / "audit"
+            val_out = Path(tmp) / "validated"
+            audit_schoenmakers_source(LOCAL_XML, audit_out)
+            receipt = observation_report(audit_out / "input_dataset.json", val_out, source_root=ROOT)
+            self.assertEqual(receipt["metadata"]["source_file_verification_status"], "complete")
+            self.assertEqual(receipt["metadata"]["n_cohort_coverage_records"], 2)
+            self.assertTrue(verify_bundle(val_out, strict=True)["bytes_verified"])
+
+    @requires_local_evidence("schoenmakers-2025-betamethasone-perfusion-2026-12-06")
+    def test_deterministic_publication_and_strict_relocation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = Path(tmp) / "a"
+            second = Path(tmp) / "b"
+            moved = Path(tmp) / "relocated"
+            audit_schoenmakers_source(LOCAL_XML, first)
+            audit_schoenmakers_source(LOCAL_XML, second)
+            self.assertEqual(
+                (first / "schoenmakers_audit_report.json").read_bytes(),
+                (second / "schoenmakers_audit_report.json").read_bytes(),
+            )
+            self.assertEqual((first / "receipt.json").read_bytes(), (second / "receipt.json").read_bytes())
+            shutil.copytree(first, moved)
+            checked = verify_bundle(moved, strict=True)
+            self.assertTrue(checked["bytes_verified"], checked["errors"])
+            self.assertIn("audit-schoenmakers-source", checked["rerun_command"])
+
+    @requires_local_evidence("schoenmakers-2025-betamethasone-perfusion-2026-12-06")
+    def test_cli_round_trip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "cli-audit"
+            self.assertEqual(
+                main(["audit-schoenmakers-source", "--source", str(LOCAL_XML), "--out", str(out)]),
+                0,
+            )
+            self.assertTrue(verify_bundle(out, strict=True)["bytes_verified"])
+
+
+if __name__ == "__main__":
+    unittest.main()

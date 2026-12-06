@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "evidence_md_promoted": false,
+  "article": {
+    "citation": "Schoenmakers S, Li L, Kluivers ACM, et al. Pharmacokinetics of betamethasone in pre-eclampsia: An in vivo and ex vivo study. British Journal of Clinical Pharmacology. 2025-03-13.",
+    "doi": "10.1002/bcp.70035",
+    "pmid": "40083164",
+    "pmcid": "PMC12304831",
+    "license": "CC BY-NC 4.0"
+  },
+  "local_source_file": {
+    "relative_path": "artifacts/schoenmakers-2025-betamethasone-perfusion-2026-12-06/PMC12304831.fullTextXML.xml",
+    "size_bytes": 138713,
+    "sha256": "d18261cbcbc95359b7cde182c41bda8c838ca5f72147bb87e1147f170429c65d",
+    "redistributed_in_git": false
+  },
+  "audit_command": "wombmodels audit-schoenmakers-source --source artifacts/schoenmakers-2025-betamethasone-perfusion-2026-12-06/PMC12304831.fullTextXML.xml --out <new-dir>",
+  "audit_summary": {
+    "tables_extracted": 3,
+    "total_tbody_cells": 354,
+    "table_cells": {
+      "table1": 56,
+      "table2": 100,
+      "table3": 198
+    },
+    "candidate_observations": 16,
+    "cohort_coverage_blocks": 2,
+    "forensic_catches": [
+      "Table 1 Distribution of BMI hard arithmetic contradiction: 25-30 kg/m2 sums 6 + 2 = 8 vs printed Total 9; >=40 kg/m2 sums 2 + 1 = 3 vs printed Total 2.",
+      "Table 1 Early-onset PE (n = 5) range contradiction: printed BMI median (range) is 26.8 (23.7-35.3) kg/m2 (max 35.3), yet prints 0 in 31-39 kg/m2 and 1 (20%) in >=40 kg/m2.",
+      "Table 3 complete perfusion confounding: only 3/8 placentas (#1-#3, all term male normotensive controls at 39+0..39+3 weeks with 0 betamethasone doses) underwent ex-vivo cotyledon perfusion; 0/4 early-onset PE placentas (#4-#7, all female preterm 24+0..29+4 weeks) were perfused (explants/qPCR only).",
+      "Ex-vivo perfusion QC attrition: 3/5 (60%) passed QC (2/5 = 40% excluded without Table 3 rows); Placenta #8 prints literal 'missing' for placental disc weight (g); in-vivo PK enrolled 30 (2 withdrew -> 28; 202 samples -> 8 excluded -> 194)."
+    ]
+  },
+  "limits": [
+    "No raw per-placenta perfusion concentration time-series, reservoir volumes, sample-removal volumes, cotyledon weights, or closed mass-balance recoveries in JATS XML; dimensional transport fitting ineligible.",
+    "Candidate audit awaiting independent human review; not promoted to EVIDENCE.md; no biological gate moved."
+  ]
+}
