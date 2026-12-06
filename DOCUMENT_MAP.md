@@ -94,6 +94,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [AGUILERA_CASTREJON_2021_E11_HANDOFF_2026-10-10.md](AGUILERA_CASTREJON_2021_E11_HANDOFF_2026-10-10.md) | Aguilera-Castrejon et al. 2021: E11 handoff qualification |
 | [GUO_PUBLIC_DATA_SCREEN_2026-10-10.md](GUO_PUBLIC_DATA_SCREEN_2026-10-10.md) | Guo et al. 2026: public-data accession and code screen |
 | [GSE263528_HUMAN_BLASTOID_ENDOMETRIAL_ASSEMBLOID_METADATA_SCREEN_2026-10-11.md](GSE263528_HUMAN_BLASTOID_ENDOMETRIAL_ASSEMBLOID_METADATA_SCREEN_2026-10-11.md) | GSE263528 human blastoid/endometrial assembloid metadata screen |
+| [LATE_2026_PREPRINT_AND_GSE263528_REVIEW_PACKET_2026-12-06.md](LATE_2026_PREPRINT_AND_GSE263528_REVIEW_PACKET_2026-12-06.md) | Human-review packet: GSE263528 → Bi et al. (2026) linkage resolution and Nov 2026 continuous mouse ex utero preprint attrition screen |
 | [LI_2026_HUMAN_IMPLANTATION_FAILURE_MODEL_SOURCE_SCREEN_2026-10-11.md](LI_2026_HUMAN_IMPLANTATION_FAILURE_MODEL_SOURCE_SCREEN_2026-10-11.md) | Li et al. 2026: human implantation-failure model source screen |
 | [MOLE_2026_HUMAN_IMPLANTATION_SOURCE_SCREEN_2026-10-11.md](MOLE_2026_HUMAN_IMPLANTATION_SOURCE_SCREEN_2026-10-11.md) | Molè et al. 2026: human implantation-interface source screen |
 | [SONG_2026_HUMAN_POSTIMPLANTATION_COCULTURE_SOURCE_SCREEN_2026-10-11.md](SONG_2026_HUMAN_POSTIMPLANTATION_COCULTURE_SOURCE_SCREEN_2026-10-11.md) | Song et al. 2026: human post-implantation co-culture source screen |

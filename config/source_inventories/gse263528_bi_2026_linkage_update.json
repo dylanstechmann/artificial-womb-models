@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "supersedes_historical_inventory": false,
+  "historical_inventory_path": "config/source_inventories/gse263528_human_embryo_endometrial_assembloid.json",
+  "geo_series": "GSE263528",
+  "bioproject": "PRJNA1097989",
+  "live_geo_sra_recheck_2026_12_06": {
+    "series_last_update_date": "2026-08-22",
+    "pubmed_relation_in_geo_series": false,
+    "ncbi_sra_esearch_count": 0,
+    "sampled_srx_status": {
+      "SRX24196546": "suppressed_empty_runs",
+      "SRX33425832": "suppressed_empty_runs"
+    }
+  },
+  "matched_publication": {
+    "citation": "Bi Y, Tu Z, Zhang X, Hu J, Chen C, Xu Y, Zheng Y, Song Y, Chen Y, Lin T, Wang H, Che X, Li J, Huang G, Gao S, Wang Y. A three-dimensional human co-culture system reveals reciprocal embryo-endometrial adaptation at implantation onset. Nature Cell Biology. 2026-10-27 (Nov 2026 issue).",
+    "doi": "10.1038/s41556-026-02106-4",
+    "pmid": "42946776",
+    "pmcid": null,
+    "is_open_access_in_europepmc": false,
+    "match_basis": [
+      "Contributors match across Yan Bi, Zhifen Tu, Xinbao Zhang, Yixuan Wang, Jindian Hu, and Che Chen (confirming the 2026-10-11 separation from Song et al.'s Xinwen Zhang).",
+      "Verbatim match between NCBI GEO Series summary and PubMed/Europe PMC abstract regarding SDC1+MMP7+ co-culture-induced trophoblast subsets, decidualized stromal CSF3 signaling, enhanced decidualization, and glandular hypersecretory transition."
+    ],
+    "unresolved_limits": [
+      "Publisher full text is paywalled; embryo counts, exclusion denominators, and GSM-to-embryo sample mapping remain unreviewed.",
+      "Model covers human implantation onset only; does not establish vascularized placental exchange, post-day-14 continuity, or gestation.",
+      "No observations are promoted to EVIDENCE.md without human review."
+    ]
+  },
+  "review_packet": "LATE_2026_PREPRINT_AND_GSE263528_REVIEW_PACKET_2026-12-06.md"
+}
