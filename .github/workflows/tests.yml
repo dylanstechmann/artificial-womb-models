@@ -165,3 +165,18 @@ jobs:
           cmp artifacts/occupancy-reproduction-ci/reproduction_report.json artifacts/relocated/occupancy-reproduction-ci/reproduction_report.json
           cmp artifacts/occupancy-reproduction-ci/receipt.json artifacts/relocated/occupancy-reproduction-ci/receipt.json
           python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert rep['artifacts_directory_consulted'] is False"
+      - name: Wave 8 14-family visualize-twin (100% D12 trajectory) and schema-parity governance CI checks
+        run: |
+          wombmodels growth-scaling-model --config examples/growth_scaling_fixture.json --out artifacts/t19-w8-ci
+          wombmodels verify-bundle --bundle artifacts/t19-w8-ci --strict
+          wombmodels visualize-twin --bundle artifacts/t19-w8-ci --out artifacts/t19-w8-view-ci
+          wombmodels verify-bundle --bundle artifacts/t19-w8-view-ci --strict
+          wombmodels spatial-delivery-model --config examples/spatial_delivery_fixture.json --out artifacts/t20-w8-ci
+          wombmodels verify-bundle --bundle artifacts/t20-w8-ci --strict
+          wombmodels visualize-twin --bundle artifacts/t20-w8-ci --out artifacts/t20-w8-view-ci
+          wombmodels verify-bundle --bundle artifacts/t20-w8-view-ci --strict
+          wombmodels growth-mechanics-model --config examples/growth_mechanics_fixture.json --out artifacts/t22-w8-ci
+          wombmodels verify-bundle --bundle artifacts/t22-w8-ci --strict
+          wombmodels visualize-twin --bundle artifacts/t22-w8-ci --out artifacts/t22-w8-view-ci
+          wombmodels verify-bundle --bundle artifacts/t22-w8-view-ci --strict
+          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['schemas']['clean'] is True; assert gov['schemas']['schema_count'] == 4; assert gov['schemas']['enum_mismatches'] == []; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert rep['artifacts_directory_consulted'] is False"
