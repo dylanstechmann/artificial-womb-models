@@ -268,6 +268,26 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             {"source_config.json": "config.json",
              "source_trajectory.csv": "simulation/trajectory.csv",
              "source_receipt.json": "simulation/receipt.json"}),
+        "dimensionless_transport_theory": (
+            "transport-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_mechanics_theory": (
+            "mechanics-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_transport_numerical_verification": (
+            "verify-transport/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_mechanics_numerical_verification": (
+            "verify-mechanics/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_transport_parameter_matrix_numerical_verification": (
+            "verify-transport-matrix/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_transport_identifiability": (
+            "transport-identifiability/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_collection_accounting": (
+            "collection-accounting/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_growth_scaling_theory": (
+            "growth-scaling-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_spatial_delivery_theory": (
+            "spatial-delivery-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_growth_mechanics_theory": (
+            "growth-mechanics-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
         "dimensionless_whole_path_twin": (
             "whole-path-twin/1", ["input_config.json"], {"input_config.json": "config.json"}),
         "dimensionless_mechanical_twin": (

@@ -42,6 +42,16 @@ from wombmodels.bundle_verification import verify_bundle
 RERUN_ENTRY_POINTS = {
     "synthetic_exchange_software_fixture": "simulate/1",
     "synthetic_exchange_observability_diagnostic": "identifiability/1",
+    "dimensionless_transport_theory": "transport-model/1",
+    "dimensionless_mechanics_theory": "mechanics-model/1",
+    "dimensionless_transport_numerical_verification": "verify-transport/1",
+    "dimensionless_mechanics_numerical_verification": "verify-mechanics/1",
+    "dimensionless_transport_parameter_matrix_numerical_verification": "verify-transport-matrix/1",
+    "dimensionless_transport_identifiability": "transport-identifiability/1",
+    "dimensionless_collection_accounting": "collection-accounting/1",
+    "dimensionless_growth_scaling_theory": "growth-scaling-model/1",
+    "dimensionless_spatial_delivery_theory": "spatial-delivery-model/1",
+    "dimensionless_growth_mechanics_theory": "growth-mechanics-model/1",
     "dimensionless_whole_path_twin": "whole-path-twin/1",
     "dimensionless_mechanical_twin": "mechanical-twin-model/1",
     "dimensionless_acquisition_spec": "acquisition-spec-model/1",
@@ -69,6 +79,16 @@ _DECLARED_INPUTS = {
         "source_trajectory.csv",
         "source_receipt.json",
     ],
+    "dimensionless_transport_theory": ["input_config.json"],
+    "dimensionless_mechanics_theory": ["input_config.json"],
+    "dimensionless_transport_numerical_verification": ["input_config.json"],
+    "dimensionless_mechanics_numerical_verification": ["input_config.json"],
+    "dimensionless_transport_parameter_matrix_numerical_verification": ["input_config.json"],
+    "dimensionless_transport_identifiability": ["input_config.json"],
+    "dimensionless_collection_accounting": ["input_config.json"],
+    "dimensionless_growth_scaling_theory": ["input_config.json"],
+    "dimensionless_spatial_delivery_theory": ["input_config.json"],
+    "dimensionless_growth_mechanics_theory": ["input_config.json"],
     "dimensionless_whole_path_twin": ["input_config.json"],
     "dimensionless_mechanical_twin": ["input_config.json"],
     "dimensionless_acquisition_spec": ["input_config.json"],
@@ -89,6 +109,16 @@ _INPUT_MAPPINGS = {
         "source_trajectory.csv": "simulation/trajectory.csv",
         "source_receipt.json": "simulation/receipt.json",
     },
+    "dimensionless_transport_theory": {"input_config.json": "config.json"},
+    "dimensionless_mechanics_theory": {"input_config.json": "config.json"},
+    "dimensionless_transport_numerical_verification": {"input_config.json": "config.json"},
+    "dimensionless_mechanics_numerical_verification": {"input_config.json": "config.json"},
+    "dimensionless_transport_parameter_matrix_numerical_verification": {"input_config.json": "config.json"},
+    "dimensionless_transport_identifiability": {"input_config.json": "config.json"},
+    "dimensionless_collection_accounting": {"input_config.json": "config.json"},
+    "dimensionless_growth_scaling_theory": {"input_config.json": "config.json"},
+    "dimensionless_spatial_delivery_theory": {"input_config.json": "config.json"},
+    "dimensionless_growth_mechanics_theory": {"input_config.json": "config.json"},
     "dimensionless_whole_path_twin": {"input_config.json": "config.json"},
     "dimensionless_mechanical_twin": {"input_config.json": "config.json"},
     "dimensionless_acquisition_spec": {"input_config.json": "config.json"},
@@ -110,6 +140,58 @@ _EXPECTED_DECLARED_OUTPUTS = {
     "synthetic_exchange_observability_diagnostic": {
         "source_manifest.json", "source_config.json", "source_trajectory.csv", "source_receipt.json",
         "observability_report.json", "interval_design.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_transport_theory": {
+        "input_config.json", "transport_report.json", "transport_trajectory.csv",
+        "well_mixed_reference.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_mechanics_theory": {
+        "input_config.json", "mechanics_report.json", "mechanics_trajectory.csv",
+        "elastic_reference.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_transport_numerical_verification": {
+        "input_config.json", "finest_step_trajectory.csv", "numerical_verification_report.json",
+        "transport_convergence.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_mechanics_numerical_verification": {
+        "input_config.json", "mechanics_boundary_errors.csv", "mechanics_pointwise_errors.csv",
+        "mechanics_verification_report.json", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_transport_parameter_matrix_numerical_verification": {
+        "input_config.json", "REPORT.md", "reproduction_plan.json",
+        "transport_configured_baseline_finest_errors.csv",
+        "transport_exchange_only_finest_errors.csv",
+        "transport_high_mixing_finest_errors.csv",
+        "transport_matrix_convergence.csv",
+        "transport_matrix_report.json",
+        "transport_matrix_scenario_configs.json",
+        "transport_near_degenerate_finest_errors.csv",
+        "transport_transfer_only_finest_errors.csv",
+        "transport_unequal_coupled_finest_errors.csv",
+        "transport_zero_dynamics_finest_errors.csv",
+    },
+    "dimensionless_transport_identifiability": {
+        "input_config.json", "doubled_stationary_config.json", "equilibrium_contrasts.csv",
+        "observation_contrasts.csv", "stationary_config.json", "swapped_config.json",
+        "transport_identifiability_report.json", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_collection_accounting": {
+        "input_config.json", "accounting_report.json", "allocation_witnesses.csv",
+        "observations.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_growth_scaling_theory": {
+        "input_config.json", "growth_scaling_report.json", "trajectory.csv",
+        "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_spatial_delivery_theory": {
+        "input_config.json", "configured_trajectory.csv", "receipt_summary.csv",
+        "spatial_delivery_report.json", "witness_trajectory.csv",
+        "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_growth_mechanics_theory": {
+        "input_config.json", "growth_mechanics_report.json",
+        "trajectory_damage_witness.csv", "trajectory_fixed_stiffness.csv",
+        "trajectory_paced.csv", "REPORT.md", "reproduction_plan.json",
     },
     "dimensionless_acquisition_spec": {
         "input_config.json", "acquisition_spec_report.json", "channel_requirements.csv",
@@ -198,6 +280,46 @@ _METADATA_FIELDS = {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "config_sha256", "trajectory_sha256", "parent_receipt_sha256", "parent_receipt_file",
     },
+    "dimensionless_transport_theory": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "input_sha256",
+    },
+    "dimensionless_mechanics_theory": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "input_sha256",
+    },
+    "dimensionless_transport_numerical_verification": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_refinement_levels", "n_total_timepoints",
+    },
+    "dimensionless_mechanics_numerical_verification": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_timepoints", "n_load_boundaries", "verification_passed",
+    },
+    "dimensionless_transport_parameter_matrix_numerical_verification": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_scenarios", "n_refinement_levels", "n_total_timepoints",
+    },
+    "dimensionless_transport_identifiability": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "structural_counterexample",
+    },
+    "dimensionless_collection_accounting": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "parameter_fitting_performed",
+    },
+    "dimensionless_growth_scaling_theory": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "structural_counterexample",
+    },
+    "dimensionless_spatial_delivery_theory": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "structural_counterexample",
+    },
+    "dimensionless_growth_mechanics_theory": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "structural_counterexample",
+    },
     "dimensionless_whole_path_twin": {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "n_variants", "n_intervals",
@@ -252,6 +374,37 @@ _LIMITATION_FIELDS = {
         "physiologically_calibrated", "biological_assay_performed", "human_gestation_prediction",
     ),
     "synthetic_exchange_observability_diagnostic": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_transport_theory": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_mechanics_theory": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_transport_numerical_verification": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_mechanics_numerical_verification": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_transport_parameter_matrix_numerical_verification": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_transport_identifiability": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_collection_accounting": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "parameter_fitting_performed",
+    ),
+    "dimensionless_growth_scaling_theory": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_spatial_delivery_theory": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_growth_mechanics_theory": (
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
     ),
     "dimensionless_whole_path_twin": (
@@ -507,6 +660,28 @@ def _expected_outputs_for_bundle(kind: str, inputs: dict[str, bytes], metadata: 
             _validated_variants(config, metadata)
             if type(metadata.get("n_required_channels")) is not int or metadata["n_required_channels"] < 0:
                 raise InputError("Source receipt n_required_channels is invalid")
+        elif kind in {"dimensionless_transport_theory", "dimensionless_mechanics_theory"}:
+            if metadata.get("input_sha256") != sha256(inputs["input_config.json"]):
+                raise InputError("Source receipt metadata input_sha256 does not bind input_config.json")
+        elif kind in {
+            "dimensionless_transport_identifiability",
+            "dimensionless_growth_scaling_theory",
+            "dimensionless_spatial_delivery_theory",
+            "dimensionless_growth_mechanics_theory",
+        }:
+            if metadata.get("structural_counterexample") is not True:
+                raise InputError("Source receipt structural_counterexample must be literal true")
+        elif kind == "dimensionless_transport_numerical_verification":
+            if any(type(metadata.get(f)) is not int or metadata[f] <= 0 for f in ("n_refinement_levels", "n_total_timepoints")):
+                raise InputError("Source receipt numerical verification counts are invalid")
+        elif kind == "dimensionless_mechanics_numerical_verification":
+            if any(type(metadata.get(f)) is not int or metadata[f] <= 0 for f in ("n_timepoints", "n_load_boundaries")):
+                raise InputError("Source receipt mechanics verification counts are invalid")
+            if type(metadata.get("verification_passed")) is not bool:
+                raise InputError("Source receipt verification_passed must be boolean")
+        elif kind == "dimensionless_transport_parameter_matrix_numerical_verification":
+            if any(type(metadata.get(f)) is not int or metadata[f] <= 0 for f in ("n_scenarios", "n_refinement_levels", "n_total_timepoints")):
+                raise InputError("Source receipt matrix verification counts are invalid")
         return _EXPECTED_DECLARED_OUTPUTS[kind]
 
     cfg_name = _DECLARED_INPUTS[kind][0]
@@ -981,6 +1156,36 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "identifiability/1":
             from wombmodels.identifiability import analyze
             analyze(args.staged / "config.json", args.staged / "simulation" / "trajectory.csv", args.out)
+        elif args.entry_point == "transport-model/1":
+            from wombmodels.developmental_models import simulate_transport
+            simulate_transport(args.staged / "config.json", args.out)
+        elif args.entry_point == "mechanics-model/1":
+            from wombmodels.developmental_models import simulate_mechanics
+            simulate_mechanics(args.staged / "config.json", args.out)
+        elif args.entry_point == "verify-transport/1":
+            from wombmodels.numerical_verification import verify_transport_accuracy
+            verify_transport_accuracy(args.staged / "config.json", args.out)
+        elif args.entry_point == "verify-mechanics/1":
+            from wombmodels.numerical_verification import verify_mechanics_accuracy
+            verify_mechanics_accuracy(args.staged / "config.json", args.out)
+        elif args.entry_point == "verify-transport-matrix/1":
+            from wombmodels.numerical_verification import verify_transport_matrix
+            verify_transport_matrix(args.staged / "config.json", args.out)
+        elif args.entry_point == "transport-identifiability/1":
+            from wombmodels.transport_identifiability import transport_identifiability
+            transport_identifiability(args.staged / "config.json", args.out)
+        elif args.entry_point == "collection-accounting/1":
+            from wombmodels.collection_accounting import collection_accounting
+            collection_accounting(args.staged / "config.json", args.out)
+        elif args.entry_point == "growth-scaling-model/1":
+            from wombmodels.growth_scaling import growth_scaling
+            growth_scaling(args.staged / "config.json", args.out)
+        elif args.entry_point == "spatial-delivery-model/1":
+            from wombmodels.spatial_delivery import spatial_delivery
+            spatial_delivery(args.staged / "config.json", args.out)
+        elif args.entry_point == "growth-mechanics-model/1":
+            from wombmodels.growth_mechanics import growth_mechanics
+            growth_mechanics(args.staged / "config.json", args.out)
         elif args.entry_point == "whole-path-twin/1":
             from wombmodels.whole_path_twin import whole_path_twin
             whole_path_twin(args.staged / "config.json", args.out)
