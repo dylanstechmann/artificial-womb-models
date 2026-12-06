@@ -29,6 +29,7 @@ if __package__ in {None, ""}:
 from wombmodels import __version__
 from wombmodels.artifacts import (
     InputError,
+    decode_json,
     implementation_hashes,
     json_bytes,
     publish_bundle,
@@ -64,6 +65,12 @@ RERUN_ENTRY_POINTS = {
     "dimensionless_cue_divergence": "cue-divergence/1",
     "dimensionless_mechanical_cue": "mechanical-cue/1",
     "dimensionless_shunt_redistribution": "shunt-redistribution/1",
+    "dimensionless_platform_requirements": "platform-requirements-model/1",
+    "synthetic_exchange_design_sweep": "design-sweep/1",
+    "reviewed_evidence_map": "evidence-report/1",
+    "developmental_observation_intake": "validate-observations/1",
+    "specimen_phenotype_intake": "validate-phenotypes/1",
+    "machine_schematic": "schematics/1",
 }
 REPRODUCTION_BUNDLE_KIND = "synthetic_bundle_reproduction_check"  # SECRETS-GUARD-IGNORE: public schema identifier, not a credential
 RERUN_TIMEOUT_SECONDS = 120
@@ -101,6 +108,12 @@ _DECLARED_INPUTS = {
     "dimensionless_cue_divergence": ["source_config.json"],
     "dimensionless_mechanical_cue": ["source_config.json"],
     "dimensionless_shunt_redistribution": ["source_config.json"],
+    "dimensionless_platform_requirements": ["input_config.json", "consumed_spec_report.json"],
+    "synthetic_exchange_design_sweep": ["input_config.json", "sweep_plan.json"],
+    "reviewed_evidence_map": ["input_ledger.json"],
+    "developmental_observation_intake": ["input_dataset.json"],
+    "specimen_phenotype_intake": ["input_phenotypes.json"],
+    "machine_schematic": ["layout_snapshot.json"],
 }
 _INPUT_MAPPINGS = {
     "synthetic_exchange_software_fixture": {"input_config.json": "config.json"},
@@ -131,6 +144,18 @@ _INPUT_MAPPINGS = {
     "dimensionless_cue_divergence": {"source_config.json": "config.json"},
     "dimensionless_mechanical_cue": {"source_config.json": "config.json"},
     "dimensionless_shunt_redistribution": {"source_config.json": "config.json"},
+    "dimensionless_platform_requirements": {
+        "input_config.json": "config.json",
+        "consumed_spec_report.json": "spec/acquisition_spec_report.json",
+    },
+    "synthetic_exchange_design_sweep": {
+        "input_config.json": "config.json",
+        "sweep_plan.json": "sweep_plan.json",
+    },
+    "reviewed_evidence_map": {"input_ledger.json": "ledger.json"},
+    "developmental_observation_intake": {"input_dataset.json": "dataset.json"},
+    "specimen_phenotype_intake": {"input_phenotypes.json": "dataset.json"},
+    "machine_schematic": {"layout_snapshot.json": "layout.json"},
 }
 _EXPECTED_DECLARED_OUTPUTS = {
     "synthetic_exchange_software_fixture": {
@@ -197,6 +222,34 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "input_config.json", "acquisition_spec_report.json", "channel_requirements.csv",
         "noise_floor_sweep.csv", "pairwise_first_separated.csv", "units_per_cohort.csv",
         "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_platform_requirements": {
+        "input_config.json", "consumed_spec_report.json", "line_items.csv",
+        "non_requirements.csv", "route_comparison.csv", "platform_requirements_report.json",
+        "REPORT.md", "reproduction_plan.json",
+    },
+    "synthetic_exchange_design_sweep": {
+        "input_config.json", "sweep_plan.json", "design_sweep_report.json",
+        "design_sweep.csv", "design_summaries.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "reviewed_evidence_map": {
+        "input_ledger.json", "evidence_report.json", "claims.csv", "stage_map.csv",
+        "requirements.csv", "transitions.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "developmental_observation_intake": {
+        "input_dataset.json", "observation_intake_report.json", "observation_records.csv",
+        "functional_contexts.csv", "interval_groups.csv", "transitions.csv",
+        "measurement_pairs.csv", "source_files.csv", "unit_members.csv",
+        "shared_unit_membership.csv", "source_interval_checks.csv", "cohort_coverage.csv",
+        "cohort_dispositions.csv", "cohort_coverage_checks.csv", "source_scopes.csv",
+        "REPORT.md", "reproduction_plan.json",
+    },
+    "specimen_phenotype_intake": {
+        "input_phenotypes.json", "phenotype_report.json", "phenotype_outcomes.csv",
+        "endpoint_groups.csv", "hierarchy.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "machine_schematic": {
+        "layout_snapshot.json", "schematic.svg", "index.html", "reproduction_plan.json",
     },
 }
 _VARIANT_ONLY_OUTPUT_SPECS = {
@@ -368,6 +421,29 @@ _METADATA_FIELDS = {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "n_variants", "n_worlds", "qualification_status", "procurement_authorized",
     },
+    "dimensionless_platform_requirements": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_line_items", "n_non_requirements", "n_routes",
+    },
+    "synthetic_exchange_design_sweep": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "source_config_sha256", "replicates_per_design", "n_synthetic_runs",
+    },
+    "reviewed_evidence_map": {
+        "reviewed_on", "biological_assay_performed", "complete_human_gestation_demonstrated",
+    },
+    "developmental_observation_intake": {
+        "dataset_id", "source_revision_id", "source_review_status",
+        "n_cohort_coverage_records", "source_file_verification_status",
+        "biological_assay_performed",
+    },
+    "specimen_phenotype_intake": {
+        "source_review_status", "contains_synthetic_fixture",
+        "biological_assay_performed", "effect_estimation",
+    },
+    "machine_schematic": {
+        "title", "components", "connections", "asserts_biological_capability",
+    },
 }
 _LIMITATION_FIELDS = {
     "synthetic_exchange_software_fixture": (
@@ -446,6 +522,24 @@ _LIMITATION_FIELDS = {
     "dimensionless_shunt_redistribution": (
         "biological_measurements", "physiologically_calibrated",
         "human_gestation_prediction", "procurement_authorized",
+    ),
+    "dimensionless_platform_requirements": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "synthetic_exchange_design_sweep": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "reviewed_evidence_map": (
+        "biological_assay_performed", "complete_human_gestation_demonstrated",
+    ),
+    "developmental_observation_intake": (
+        "biological_assay_performed",
+    ),
+    "specimen_phenotype_intake": (
+        "biological_assay_performed",
+    ),
+    "machine_schematic": (
+        "asserts_biological_capability",
     ),
 }
 _PUBLICATION_CONTRACT = "Exclusive directory; atomic files; receipt published last."
@@ -801,6 +895,27 @@ def _load_rerun_source(bundle: Path) -> dict:
         cfg_name = _DECLARED_INPUTS[kind][0]
         if receipt.get("input_sha256") != sha256(inputs[cfg_name]):
             raise InputError("Bundle receipt does not bind its declared source configuration")
+    if kind == "synthetic_exchange_design_sweep":
+        replicates = metadata.get("replicates_per_design")
+        if isinstance(replicates, bool) or not isinstance(replicates, int) or not 1 <= replicates <= 20:
+            raise InputError("Design sweep metadata has an invalid replicates_per_design")
+        if metadata.get("source_config_sha256") != sha256(inputs["input_config.json"]):
+            raise InputError("Design sweep metadata does not bind its declared configuration")
+        sweep_plan = decode_json(inputs["sweep_plan.json"])
+        if (not isinstance(sweep_plan, dict)
+                or isinstance(sweep_plan.get("replicates_per_design"), bool)
+                or sweep_plan.get("replicates_per_design") != replicates):
+            raise InputError("Design sweep plan replicates_per_design disagrees with receipt metadata")
+    elif kind == "developmental_observation_intake":
+        if metadata.get("source_file_verification_status") != "not_requested":
+            raise InputError("Observation intake bundles verified against external --source-root files cannot be rerun standalone")
+    elif kind == "specimen_phenotype_intake":
+        if metadata.get("effect_estimation") != "not_performed":
+            raise InputError("Phenotype intake receipt must keep effect_estimation as not_performed")
+        pheno_report = decode_json(_read_declared_input(root, receipt, "phenotype_report.json"))
+        sfv = pheno_report.get("source_file_verification") if isinstance(pheno_report, dict) else None
+        if not isinstance(sfv, dict) or sfv.get("status") != "not_requested":
+            raise InputError("Phenotype intake bundles verified against external --source-root files cannot be rerun standalone")
     implementation, implementation_match = _implementation_comparison(receipt)
     return {
         "root": root,
@@ -1222,6 +1337,28 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "shunt-redistribution/1":
             from wombmodels.shunt_redistribution import shunt_redistribution
             shunt_redistribution(args.staged / "config.json", args.out)
+        elif args.entry_point == "platform-requirements-model/1":
+            from wombmodels.platform_requirements import platform_requirements
+            platform_requirements(args.staged / "config.json", args.staged / "spec", args.out)
+        elif args.entry_point == "design-sweep/1":
+            from wombmodels.design_sweep import sweep
+            sweep_plan, _ = read_json(args.staged / "sweep_plan.json")
+            replicates = sweep_plan.get("replicates_per_design") if isinstance(sweep_plan, dict) else None
+            if isinstance(replicates, bool) or not isinstance(replicates, int) or not 1 <= replicates <= 20:
+                raise InputError("Staged design sweep plan has invalid replicates_per_design")
+            sweep(args.staged / "config.json", args.out, replicates=replicates)
+        elif args.entry_point == "evidence-report/1":
+            from wombmodels.evidence import evidence_report
+            evidence_report(args.staged / "ledger.json", args.out)
+        elif args.entry_point == "validate-observations/1":
+            from wombmodels.observations import observation_report
+            observation_report(args.staged / "dataset.json", args.out, source_root=None)
+        elif args.entry_point == "validate-phenotypes/1":
+            from wombmodels.phenotype_intake import phenotype_report
+            phenotype_report(args.staged / "dataset.json", args.out, source_root=None)
+        elif args.entry_point == "schematics/1":
+            from wombmodels.schematics import publish_schematic
+            publish_schematic(args.staged / "layout.json", args.out)
         else:
             raise InputError(f"Unsupported rerun entry point: {args.entry_point}")
     except (InputError, OSError):

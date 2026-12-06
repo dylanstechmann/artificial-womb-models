@@ -132,6 +132,12 @@ class ReproductionTests(unittest.TestCase):
             "dimensionless_cue_divergence": "cue-divergence/1",
             "dimensionless_mechanical_cue": "mechanical-cue/1",
             "dimensionless_shunt_redistribution": "shunt-redistribution/1",
+            "dimensionless_platform_requirements": "platform-requirements-model/1",
+            "synthetic_exchange_design_sweep": "design-sweep/1",
+            "reviewed_evidence_map": "evidence-report/1",
+            "developmental_observation_intake": "validate-observations/1",
+            "specimen_phenotype_intake": "validate-phenotypes/1",
+            "machine_schematic": "schematics/1",
         })
         self.assertEqual(REPRODUCTION_BUNDLE_KIND, "synthetic_bundle_reproduction_check")
         self.assertEqual(RERUN_TIMEOUT_SECONDS, 120)
@@ -274,7 +280,7 @@ class ReproductionTests(unittest.TestCase):
                 rerun_bundle(self.simulation, self.root / "tamper-report")
             target.write_bytes(original)
             receipt = self.receipt(self.simulation)
-            receipt["bundle_kind"] = "synthetic_exchange_design_sweep"
+            receipt["bundle_kind"] = "dimensionless_twin_3d_visualization"
             (self.simulation / "receipt.json").write_bytes(json_bytes(receipt))
             with self.assertRaisesRegex(InputError, "not supported"):
                 rerun_bundle(self.simulation, self.root / "unsupported-report")

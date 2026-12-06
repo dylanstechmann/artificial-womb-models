@@ -214,6 +214,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels habitat-occupancy-rollup <interface-input.json> --out <new-dir>",
         "dimensionless_settlement_perfusion_bridge":
             "wombmodels settlement-contribution --scenario <scenario.json> --occupancy-fixture <habitat_occupancy_fixture.json> --farm-water-fixture <habitat_farm_water_fixture.json> --bundle-out <new-dir>",
+        "machine_schematic":
+            "python -m wombmodels.schematics --config <layout.json> --out <new-dir>",
         "synthetic_bundle_reproduction_check":
             "wombmodels verify-bundle --bundle <reproduction-report-bundle> --strict",
     }.get(kind)
@@ -252,7 +254,11 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
         "limits": [
             "Matching hashes establish bundle integrity only, not numerical correctness, "
             "parameter identifiability or biological validity.",
-            ("Source audit/intake preserves reported units; it does not establish measurement validity, rights, analysis eligibility or predict human gestation."
+            ("Concept layout only; not a build specification or evidence of biological capability."
+             if kind == "machine_schematic" else
+             "Reviewed evidence ledger only; preserves species/stage boundaries and establishes no complete human gestation."
+             if kind == "reviewed_evidence_map" else
+             "Source audit/intake preserves reported units; it does not establish measurement validity, rights, analysis eligibility or predict human gestation."
              if kind in {"developmental_observation_intake", "published_endpoint_source_audit", "functional_readout_source_audit", "native_placental_source_recovery", "human_placental_perfusion_observation_audit", "niche_mechanics_development_source_audit", "yolk_sac_functional_source_audit", "developmental_boundary_source_linkage_audit", "early_interface_source_linkage_audit", "specimen_phenotype_intake", "evidence_inventory_audit"} else
              "Every value in these fixtures is dimensionless. Nothing here predicts human gestation."),
             "Verification never reruns the model. A rerun needs the recorded package version and "
@@ -312,6 +318,23 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "mechanical-cue/1", ["source_config.json"], {"source_config.json": "config.json"}),
         "dimensionless_shunt_redistribution": (
             "shunt-redistribution/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_platform_requirements": (
+            "platform-requirements-model/1",
+            ["input_config.json", "consumed_spec_report.json"],
+            {"input_config.json": "config.json",
+             "consumed_spec_report.json": "spec/acquisition_spec_report.json"}),
+        "synthetic_exchange_design_sweep": (
+            "design-sweep/1",
+            ["input_config.json", "sweep_plan.json"],
+            {"input_config.json": "config.json", "sweep_plan.json": "sweep_plan.json"}),
+        "reviewed_evidence_map": (
+            "evidence-report/1", ["input_ledger.json"], {"input_ledger.json": "ledger.json"}),
+        "developmental_observation_intake": (
+            "validate-observations/1", ["input_dataset.json"], {"input_dataset.json": "dataset.json"}),
+        "specimen_phenotype_intake": (
+            "validate-phenotypes/1", ["input_phenotypes.json"], {"input_phenotypes.json": "dataset.json"}),
+        "machine_schematic": (
+            "schematics/1", ["layout_snapshot.json"], {"layout_snapshot.json": "layout.json"}),
     }
     if kind in rerun_contracts:
         entry_point, inputs, input_mapping = rerun_contracts[kind]
