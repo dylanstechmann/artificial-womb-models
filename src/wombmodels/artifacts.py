@@ -266,6 +266,22 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             {"source_config.json": "config.json",
              "source_trajectory.csv": "simulation/trajectory.csv",
              "source_receipt.json": "simulation/receipt.json"}),
+        "dimensionless_whole_path_twin": (
+            "whole-path-twin/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_mechanical_twin": (
+            "mechanical-twin-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_acquisition_spec": (
+            "acquisition-spec-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_reciprocal_twin": (
+            "reciprocal-twin-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_sensor_failover": (
+            "sensor-failover-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_common_cause_fault": (
+            "common-cause-fault-model/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_multi_unit_contention": (
+            "multi-unit-contention-model/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_transition_demand": (
+            "transition-demand-model/1", ["source_config.json"], {"source_config.json": "config.json"}),
         "dimensionless_station_observability": (
             "station-observability/1", ["source_config.json"], {"source_config.json": "config.json"}),
         "dimensionless_cue_divergence": (
