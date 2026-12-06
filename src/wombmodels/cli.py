@@ -54,6 +54,8 @@ from .machrafi_source import audit_machrafi_source
 from .minns_source import audit_minns_source
 from .naseh_source import audit_naseh_source
 from .schoenmakers_source import audit_schoenmakers_source
+from .cao_source import audit_cao_source
+from .jernej_source import audit_jernej_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
 from .measurement_ledger import measurement_ledger
@@ -285,6 +287,16 @@ def main(argv=None) -> int:
         help="Audit pinned Naseh et al. (2026, PMC13221281) 22-23 wk human periviable ETT & umbilical access Tables 1-4 JATS XML offline")
     naseh.add_argument("--source", type=Path, required=True)
     naseh.add_argument("--out", type=Path, required=True)
+    cao = commands.add_parser(
+        "audit-cao-source",
+        help="Audit pinned Cao et al. (2025, PMC12137034) CHOP EXTEND circuit-resistance clamping Table 1 JATS XML offline")
+    cao.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    cao.add_argument("--out", type=Path, required=True)
+    jernej = commands.add_parser(
+        "audit-jernej-source",
+        help="Audit pinned Jernej et al. (2026, PMC12956549) <=600 g SGA vs AGA neonatal & Bayley-III Tables 1-3 JATS XML offline")
+    jernej.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    jernej.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -715,6 +727,10 @@ def main(argv=None) -> int:
             receipt = audit_hoyos_banchon_source(args.source, args.out)
         elif args.command == "audit-naseh-source":
             receipt = audit_naseh_source(args.source, args.out)
+        elif args.command == "audit-cao-source":
+            receipt = audit_cao_source(args.source, args.out)
+        elif args.command == "audit-jernej-source":
+            receipt = audit_jernej_source(args.source, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":

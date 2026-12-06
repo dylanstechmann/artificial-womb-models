@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "cao_2025_pmc12137034",
+  "citation": "Cao H, Davey MG, Young K, Tian Z, Kosaka S, Varela MF, Flake AW, Rychik J. Experimental Impact of Increasing Circuit Resistance in the Artificial Womb. Prenatal Diagnosis. 2025;45(6):795-804.",
+  "doi": "10.1002/pd.6802",
+  "pmid": "40261201",
+  "pmcid": "PMC12137034",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_animal",
+  "species": "Ovis aries",
+  "interval": "CHOP EXTEND fetal lambs (90-95 dGA inclusion; 91-93 dGA cannulation; runs 4-26 d; post_selection_only N=7 with undisclosed pre-Day-3 denominator)",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/cao-2025-extend-circuit-resistance-2026-12-06/PMC12137034.fullTextXML.xml",
+    "size_bytes": 74755,
+    "sha256": "050099e45633a22074b1694d8323a9115c233f219ee3b23bc59b1e819b101b5d",
+    "redistributed_in_git": false
+  },
+  "audit_module": "src/wombmodels/cao_source.py",
+  "audit_report": "EXTEND_RESISTANCE_AND_SUB600G_OUTCOMES_AUDITS_2026-12-06.md",
+  "audit_cli": "wombmodels audit-cao-source --source artifacts/cao-2025-extend-circuit-resistance-2026-12-06/PMC12137034.fullTextXML.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 9,
+    "table1_tbody": 72,
+    "total": 81
+  },
+  "forensic_catches": [
+    "All 5 numeric Table 1 rows (n = 7 lambs) match recomputed sample mean +/- SD (n - 1) to 2 decimal places: GA 94.00 +/- 1.15 d, study day 2.14 +/- 0.90 d, study weight 0.90 +/- 0.05 kg, cannulation weight 0.86 +/- 0.05 kg, length of run 16.43 +/- 8.02 d (range 4-26 d).",
+    "Post-selection cohort only (undisclosed all-start denominator prior to >=3 d survival rule; cohort_window_status='unresolved', disposition_completeness='partial'): 4/7 lambs (#2, #3, #4, #6) were studied on Day 1 or Day 2 despite the >=3 d rule, 2/7 (#2 at 7 d, #4 at 4 d) died prematurely of cord spasm/bleeding, and 0/7 reached the 28-day protocol target.",
+    "Empirical T35 shunt-redistribution & flat-HR masking: auto-Hoffman flow drops (253 -> 223 -> 199 mL/min/kg) cut CCO (556 -> 522 -> 482 mL/min/kg) and RVCO (347 -> 312 -> 295 mL/min/kg) while LVCO held until 200 mL/min/kg (209 -> 210 -> 187), MCA PI stayed flat (0.66-0.73), and HR did not change.",
+    "Supporting Information S1 (Tables S1 & S2) is linked only as external PD-45-795-s001.docx (omitted from JATS XML; raw data not yet public); JATS XML preserves prose typos ('2Increase', 'State 2225', 'State 3200', 'State 4300'); single unblinded sonographer (HC); Vitara Biomedical patents/options/employment/consulting COI."
+  ],
+  "relevance": "G3 / T35: empirical CHOP EXTEND ovine circuit-resistance clamping study demonstrating selective RVCO/DA flow drop vs preserved LVCO, flat MCA PI brain-sparing, and unchanged heart rate under acute resistance increases, plus post-selection cohort truncation."
+}

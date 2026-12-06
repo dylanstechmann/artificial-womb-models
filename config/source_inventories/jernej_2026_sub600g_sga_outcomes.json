@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "jernej_2026_pmc12956549",
+  "citation": "Jernej R, Fuiko R, Binder J, Kiss H, Klebermass-Schrehof K, Grill A, Berger A, Goeral K. Impact of being small for gestational age in neonates born below 600 g birth weight. Pediatric Research. 2026;99(2):567-572.",
+  "doi": "10.1038/s41390-025-04202-x",
+  "pmid": "40550891",
+  "pmcid": "PMC12956549",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_human_invivo",
+  "species": "Homo sapiens",
+  "interval": "Inborn neonates >=22+0 wk GA and <=600 g birth weight through NICU discharge and 2-3 yr Bayley-III follow-up (Vienna cohort: 186 NICU -> 112 <10th pct -> 103 matched SGA vs 103 AGA)",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/jernej-2026-sub600g-sga-outcomes-2026-12-06/PMC12956549.fullTextXML.xml",
+    "size_bytes": 99608,
+    "sha256": "a4a64721c4801333e32bbec2ad629995ccf5b1c58a896a67b27140783bdf633c",
+    "redistributed_in_git": false
+  },
+  "audit_module": "src/wombmodels/jernej_source.py",
+  "audit_report": "EXTEND_RESISTANCE_AND_SUB600G_OUTCOMES_AUDITS_2026-12-06.md",
+  "audit_cli": "wombmodels audit-jernej-source --source artifacts/jernej-2026-sub600g-sga-outcomes-2026-12-06/PMC12956549.fullTextXML.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 4,
+    "table1_tbody": 60,
+    "table2_thead": 4,
+    "table2_tbody": 122,
+    "table3_thead": 4,
+    "table3_tbody": 58,
+    "thead_total": 12,
+    "tbody_total": 240,
+    "total": 252
+  },
+  "forensic_catches": [
+    "Hard FGR follow-up impossibility (38 > 37): Results states 37/74 (50%) FGR infants survived to discharge, yet Long-term outcome states 'Within FGR patients, 39% (15/38) had favourable outcome and 15% presented with severe impairment' (conflating total SGA Bayley-III n = 38 with the FGR subset whose maximum survivors is 37, plus non-integer 15% * 38 = 5.7).",
+    "Fourteen undisclosed percentage-denominator / rounding mismatches across Tables 1-2 (7 in Table 1, 7 in Table 2), including +6.0 pp AGA BPD inflation ('22 (31%)' vs 22/88 = 25.00%, implied denominator ~71.0) and +13.0 pp SGA foetal distress ('35 (47%)' vs 35/103 = 33.98%, implied ~74.5).",
+    "1:1 sex-matching discordance & AGA rounding error: Methods requires 1:1 matching by GA, sex, and birth year, yet Table 2 prints 49 (48%) SGA males vs 53 (52%) AGA males (4 discordant pairs; 53/103 = 51.46% rounds to 51%, not 52%).",
+    "Table 3 summary-statistic mislabeling & 15-point Bayley-III norm shift: footnote declares 'n (%), median (IQR); ... based on German norms', yet German Cognition/Language/Motor print mean +/- SD (78 +/- 15.8 vs 91 +/- 20.5) while American norms print median (IQR) (93 (80-104) vs 103 (93-110), +14 to +15 points higher in SGA); Results also mis-cites Table 1 for Table 2 survival and rounds 6/67 AGA CP (8.96%) to 10%, while 20/58 (34.5%) SGA and 21/88 (23.9%) AGA survivors lack Bayley-III follow-up and Supplementary Table S1 is absent from XML.",
+    "Weight-vs-GA survival paradox (G4/G5): at matched GA (25+5 wk), SGA survival is 58/103 (56%) vs AGA 88/103 (85%), whereas inside 501-600 g (overlapping Naseh 2026's 536 +/- 92 g), AGA survival drops to 6/14 (43%, median GA 23+4 wk) vs ~77% ('34% higher') in SGA (median GA 26+2 wk)."
+  ],
+  "relevance": "G4 / G5: human in-vivo <=600 g SGA vs GA-matched AGA birth, NICU morbidity, and 2-3 yr Bayley-III neurodevelopmental outcomes (103 matched pairs, 62 continuous observations, 6 cohort-coverage frames) demonstrating severe survival/morbidity penalties of SGA at matched GA vs the 501-600 g GA-driven survival paradox."
+}
