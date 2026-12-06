@@ -63,6 +63,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [CASTALDI_2025_EXTEND_CORD_TRACTION_AUDIT_2026-12-06.md](CASTALDI_2025_EXTEND_CORD_TRACTION_AUDIT_2026-12-06.md) | Castaldi, Davey, Flake et al. 2025 (PMC12696492): CHOP EXTEND umbilical-cord-traction 56-cell forensic audit (4 statistical catches) plus 2025 OA perfusion screen |
 | [PERFUSION_2025_FORENSIC_AUDITS_AND_MATRIX_2026-12-06.md](PERFUSION_2025_FORENSIC_AUDITS_AND_MATRIX_2026-12-06.md) | Schoenmakers et al. 2025 (PMC12304831, 354 cells) & Bryant et al. 2025 (PMC12817888, 198 cells) human placental perfusion forensic audits plus 6-study comparability matrix (2020–2026) |
 | [HUMAN_FETAL_PLACENTAL_VASCULAR_AUDITS_2026-12-06.md](HUMAN_FETAL_PLACENTAL_VASCULAR_AUDITS_2026-12-06.md) | Baldauf et al. 2026 (PMC13672080, 282 cells) & Çanga et al. 2026 (PMC13409101, 334 cells) human fetal MRI and umbilical-portal shunting forensic audits plus 4-study T35 synthesis |
+| [AP_CANNULATION_AND_PERIVIABLE_BASELINE_AUDITS_2026-12-06.md](AP_CANNULATION_AND_PERIVIABLE_BASELINE_AUDITS_2026-12-06.md) | Hoyos Banchon et al. 2025 (PMC12583208, 120 cells) & Naseh et al. 2026 (PMC13221281, 155 cells) umbilical-ECMO cannulation and 22–23 wk periviable baseline forensic audits plus 5-study G3/G4/G5 synthesis |
 
 ## Interface, boundary and early-exchange questions
 

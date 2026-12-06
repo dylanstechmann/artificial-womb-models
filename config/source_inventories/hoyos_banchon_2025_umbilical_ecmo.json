@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "source_id": "hoyos_banchon_2025_pmc12583208",
+  "citation": "Hoyos Banchon C, Heyer J, van Haren JS, Orlikowsky T, Steinseifer U, Jansen SV, Schoberer M. Reperfused human umbilical cords as an ex vivo model for ECMO cannulation in artificial placenta technology. Frontiers in Bioengineering and Biotechnology. 2025;13:1663442.",
+  "doi": "10.3389/fbioe.2025.1663442",
+  "pmid": "41194980",
+  "pmcid": "PMC12583208",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_human_invitro",
+  "species": "Homo sapiens",
+  "interval": "Term cesarean human umbilical cords (37.00-39.71 wk GA, mean birth weight 3,343.3 g); 67 harvested -> 15 validation (14 pressure-measured)",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/hoyos-banchon-2025-umbilical-ecmo-2026-12-06/PMC12583208.fullTextXML.xml",
+    "size_bytes": 88894,
+    "sha256": "858dff05b9797e9b9d31c2165b363287470b78bfbfc65619db7dbd59ce3de9bb",
+    "redistributed_in_git": false
+  },
+  "audit_module": "src/wombmodels/hoyos_banchon_source.py",
+  "audit_cli": "wombmodels audit-hoyos-banchon-source --source artifacts/hoyos-banchon-2025-umbilical-ecmo-2026-12-06/PMC12583208.fullTextXML.xml --out <new-dir>",
+  "audited_cells": {
+    "table1": 120,
+    "total": 120
+  },
+  "forensic_catches": [
+    "Exact pressure-drop additivity (Delta_pV + Delta_pA == Delta_pTotal) verified on 14/14 measured cords (#1-10, #12-15; range 52-211 mmHg, mean 116.5 mmHg); VA (n=5, mean Delta_pTotal 145.0, Delta_pA 80.2 mmHg) vs VAA (n=9, mean Delta_pTotal 100.7, Delta_pA 34.7 mmHg, -57% arterial drop).",
+    "All-start attrition: 67 harvested -> 20 (<15 cm) + 2 (maternal infection) + 2 (handling mistakes) + 28 (preliminary training) = 15 (22.4%) included in validation, 14 (20.9%) pressure-measured; secondary ECMO cannulation on 15 cords yielded 5 VAA (33%, 7.5% of 67) + 5 VA (33%) + 5 failed (33%).",
+    "Cord #11 (2,970 g, 37.00 wk, F, VAA) has literal missing pressures ('--', '--', '') matching Results ('In one experiment (No. 11), the pressure measurement failed'); Cord #8 (39.27 wk) and Cord #15 (38.83 wk) deviate from exact n/7 week fractions by >0.015.",
+    "Results prints minimum VAA cannulation time 2.5 min (max 9.4 min) whereas Discussion prints fastest cannulation time 2.45 min against a 3 min threshold; term-cord birth weights (mean 3,343.3 g, ~6.2x the 536 g 22-23 wk baseline) and supraphysiological circuit pressure drops (52-211 mmHg) bound periviable extrapolation."
+  ],
+  "relevance": "G3 / U05 / T35: first individual-cord human ex-vivo umbilical ECMO cannulation pressure-loss dataset (15 cords, 14 interface_sides pairs) establishing high all-start attrition (5/67 full VAA) and supraphysiological resistance in term cords."
+}

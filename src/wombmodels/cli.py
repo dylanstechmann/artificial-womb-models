@@ -48,9 +48,11 @@ from .baldauf_source import audit_baldauf_source
 from .bryant_source import audit_bryant_source
 from .canga_source import audit_canga_source
 from .castaldi_source import audit_castaldi_source
+from .hoyos_banchon_source import audit_hoyos_banchon_source
 from .loza_source import audit_loza_source
 from .machrafi_source import audit_machrafi_source
 from .minns_source import audit_minns_source
+from .naseh_source import audit_naseh_source
 from .schoenmakers_source import audit_schoenmakers_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
@@ -273,6 +275,16 @@ def main(argv=None) -> int:
         help="Audit pinned Canga et al. (2026, PMC13409101) human intrahepatic umbilical-portal anastomosis & LO-FGR Tables 1-5 JATS XML offline")
     canga.add_argument("--source", type=Path, required=True)
     canga.add_argument("--out", type=Path, required=True)
+    hoyos_banchon = commands.add_parser(
+        "audit-hoyos-banchon-source",
+        help="Audit pinned Hoyos Banchon et al. (2025, PMC12583208) ex vivo human umbilical cord ECMO cannulation Table 1 JATS XML offline")
+    hoyos_banchon.add_argument("--source", type=Path, required=True)
+    hoyos_banchon.add_argument("--out", type=Path, required=True)
+    naseh = commands.add_parser(
+        "audit-naseh-source",
+        help="Audit pinned Naseh et al. (2026, PMC13221281) 22-23 wk human periviable ETT & umbilical access Tables 1-4 JATS XML offline")
+    naseh.add_argument("--source", type=Path, required=True)
+    naseh.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -699,6 +711,10 @@ def main(argv=None) -> int:
             receipt = audit_baldauf_source(args.source, args.out)
         elif args.command == "audit-canga-source":
             receipt = audit_canga_source(args.source, args.out)
+        elif args.command == "audit-hoyos-banchon-source":
+            receipt = audit_hoyos_banchon_source(args.source, args.out)
+        elif args.command == "audit-naseh-source":
+            receipt = audit_naseh_source(args.source, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":
