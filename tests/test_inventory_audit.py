@@ -199,7 +199,41 @@ class InventoryAuditTests(unittest.TestCase):
         for name in schemas["schemas_checked"]:
             self.assertIn(f"schemas/{name}", manifest["files"])
 
+        refs = gov["source_inventory_refs"]
+        self.assertEqual(refs["status"], "audited")
+        self.assertTrue(refs["clean"], refs)
+        self.assertEqual(refs["missing_refs"], [])
+        self.assertGreater(refs["checked_refs"], 0)
+
+        non_redist = gov["non_redistribution"]
+        self.assertEqual(non_redist["status"], "audited")
+        self.assertTrue(non_redist["clean"], non_redist)
+        self.assertEqual(non_redist["forbidden_files"], [])
+        self.assertGreater(non_redist["scanned_files"], 0)
+
+        md_links = gov["markdown_links"]
+        self.assertEqual(md_links["status"], "audited")
+        self.assertTrue(md_links["clean"], md_links)
+        self.assertEqual(md_links["broken_links"], [])
+        self.assertGreater(md_links["checked_docs"], 0)
+        self.assertGreater(md_links["checked_links"], 0)
+
+        cli_parity = gov["cli_readme_parity"]
+        self.assertEqual(cli_parity["status"], "audited")
+        self.assertTrue(cli_parity["clean"], cli_parity)
+        self.assertEqual(cli_parity["missing_from_readme"], [])
+        self.assertEqual(cli_parity["extra_in_readme"], [])
+        self.assertGreaterEqual(cli_parity["cli_command_count"], 67)
+        self.assertEqual(cli_parity["readme_command_count"], cli_parity["cli_command_count"])
+
         self.assertFalse(self.report["artifacts_directory_consulted"])
+
+    def _assert_no_host_paths_in_bundle(self, bundle_dir: Path, *forbidden_roots: Path):
+        for p in sorted(bundle_dir.iterdir()):
+            if p.is_file():
+                raw = p.read_bytes()
+                for root_path in forbidden_roots:
+                    self.assertNotIn(str(root_path).encode("utf-8"), raw, p.name)
 
     def test_minimal_tree_omits_optional_governance_files_cleanly(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -208,9 +242,44 @@ class InventoryAuditTests(unittest.TestCase):
             out = Path(tmp) / "out"
             audit_inventory(repo, out)
             rep = json.loads((out / "inventory_audit_report.json").read_bytes())
-            self.assertEqual(rep["governance_checks"]["document_map"], {"status": "not_present_in_root"})
-            self.assertEqual(rep["governance_checks"]["roadmap_tracked_pins"], {"status": "not_present_in_root"})
-            self.assertEqual(rep["governance_checks"]["schemas"], {"status": "not_present_in_root"})
+            gov = rep["governance_checks"]
+            self.assertEqual(gov["document_map"], {"status": "not_present_in_root"})
+            self.assertEqual(gov["roadmap_tracked_pins"], {"status": "not_present_in_root"})
+            self.assertEqual(gov["schemas"], {"status": "not_present_in_root"})
+            self.assertEqual(gov["cli_readme_parity"], {"status": "not_present_in_root"})
+            self.assertEqual(gov["non_redistribution"]["status"], "audited")
+            self.assertTrue(gov["non_redistribution"]["clean"], gov["non_redistribution"])
+            self.assertEqual(gov["source_inventory_refs"]["status"], "audited")
+            self.assertEqual(gov["markdown_links"]["status"], "audited")
+            self.assertFalse(gov["markdown_links"]["clean"], gov["markdown_links"])
+            self.assertTrue(gov["markdown_links"]["broken_links"], gov["markdown_links"])
+            self._assert_no_host_paths_in_bundle(out, repo, ROOT)
+
+            # Minimal tree with a self-contained inventory stays clean across all active checks.
+            repo_clean = Path(tmp) / "minimal_clean"
+            _copy_tracked_evidence_tree(repo_clean)
+            (repo_clean / "EVIDENCE.md").write_text("# Evidence\n", encoding="utf-8")
+            for p in list((repo_clean / "config" / "source_inventories").glob("*.json")):
+                p.unlink()
+            (repo_clean / "config" / "source_inventories" / "minimal_candidate.json").write_text(
+                json.dumps({
+                    "review_status": "candidate",
+                    "human_review": "pending",
+                    "evidence_md_promoted": False,
+                    "audit_report": "EVIDENCE.md",
+                    "assessment_path": "artifacts/untracked_ignored.json",
+                }),
+                encoding="utf-8",
+            )
+            out_clean = Path(tmp) / "out_clean"
+            audit_inventory(repo_clean, out_clean)
+            rep_clean = json.loads((out_clean / "inventory_audit_report.json").read_bytes())
+            gov_clean = rep_clean["governance_checks"]
+            self.assertEqual(gov_clean["cli_readme_parity"], {"status": "not_present_in_root"})
+            self.assertTrue(gov_clean["non_redistribution"]["clean"], gov_clean["non_redistribution"])
+            self.assertTrue(gov_clean["source_inventory_refs"]["clean"], gov_clean["source_inventory_refs"])
+            self.assertTrue(gov_clean["markdown_links"]["clean"], gov_clean["markdown_links"])
+            self._assert_no_host_paths_in_bundle(out_clean, repo_clean, ROOT)
 
     def test_governance_checks_detect_unindexed_doc_mutated_pin_and_reject_gate_advancement(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -303,6 +372,179 @@ class InventoryAuditTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "non-symlink"):
                 audit_inventory(repo3, out3)
             self.assertFalse(out3.exists())
+
+    def test_source_inventory_refs_reports_missing_relative_and_rejects_traversal_or_non_string(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Missing relative audit_report -> clean=False, missing_refs non-empty, no host path leak
+            repo_missing = Path(tmp) / "repo_missing"
+            _copy_tracked_evidence_tree(repo_missing)
+            for p in list((repo_missing / "config" / "source_inventories").glob("*.json")):
+                p.unlink()
+            inv_path = repo_missing / "config" / "source_inventories" / "test_candidate.json"
+            inv_path.write_text(
+                json.dumps({
+                    "review_status": "candidate",
+                    "human_review": "pending",
+                    "evidence_md_promoted": False,
+                    "audit_report": "docs/missing_audit_report.md",
+                }),
+                encoding="utf-8",
+            )
+            out_missing = Path(tmp) / "out_missing"
+            audit_inventory(repo_missing, out_missing)
+            rep_missing = json.loads((out_missing / "inventory_audit_report.json").read_bytes())
+            refs = rep_missing["governance_checks"]["source_inventory_refs"]
+            self.assertEqual(refs["status"], "audited")
+            self.assertFalse(refs["clean"])
+            self.assertEqual(refs["checked_refs"], 1)
+            self.assertEqual(len(refs["missing_refs"]), 1)
+            self.assertIn("docs/missing_audit_report.md", json.dumps(refs["missing_refs"]))
+            self._assert_no_host_paths_in_bundle(out_missing, repo_missing, ROOT)
+
+            # 2. Parent traversal (..) raises InputError before publishing
+            inv_path.write_text(
+                json.dumps({
+                    "review_status": "candidate",
+                    "human_review": "pending",
+                    "evidence_md_promoted": False,
+                    "audit_report": "../outside.md",
+                }),
+                encoding="utf-8",
+            )
+            out_traversal = Path(tmp) / "out_traversal"
+            with self.assertRaises(InputError):
+                audit_inventory(repo_missing, out_traversal)
+            self.assertFalse(out_traversal.exists())
+
+            # 3. Non-string path reference raises InputError before publishing
+            inv_path.write_text(
+                json.dumps({
+                    "review_status": "candidate",
+                    "human_review": "pending",
+                    "evidence_md_promoted": False,
+                    "audit_report": 123,
+                }),
+                encoding="utf-8",
+            )
+            out_nonstring = Path(tmp) / "out_nonstring"
+            with self.assertRaises(InputError):
+                audit_inventory(repo_missing, out_nonstring)
+            self.assertFalse(out_nonstring.exists())
+
+    def test_non_redistribution_flags_tracked_dir_artifacts_and_ignores_artifacts_and_tmp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Injected .xml / .xlsx in docs/ and src/ -> clean=False, relative paths listed
+            repo_bad = Path(tmp) / "repo_bad"
+            _copy_tracked_evidence_tree(repo_bad)
+            (repo_bad / "docs").mkdir()
+            (repo_bad / "docs" / "leaked.xml").write_text("<jats/>\n", encoding="utf-8")
+            (repo_bad / "src").mkdir()
+            (repo_bad / "src" / "sheet.xlsx").write_bytes(b"PK\x03\x04")
+            out_bad = Path(tmp) / "out_bad"
+            audit_inventory(repo_bad, out_bad)
+            rep_bad = json.loads((out_bad / "inventory_audit_report.json").read_bytes())
+            nr_bad = rep_bad["governance_checks"]["non_redistribution"]
+            self.assertEqual(nr_bad["status"], "audited")
+            self.assertFalse(nr_bad["clean"])
+            self.assertEqual(sorted(nr_bad["forbidden_files"]), ["docs/leaked.xml", "src/sheet.xlsx"])
+            self._assert_no_host_paths_in_bundle(out_bad, repo_bad, ROOT)
+
+            # 2. artifacts/foo.xml and tmp/bar.pdf are ignored -> clean=True
+            repo_ignored = Path(tmp) / "repo_ignored"
+            _copy_tracked_evidence_tree(repo_ignored)
+            (repo_ignored / "artifacts").mkdir()
+            (repo_ignored / "artifacts" / "foo.xml").write_text("<jats/>\n", encoding="utf-8")
+            (repo_ignored / "tmp").mkdir()
+            (repo_ignored / "tmp" / "bar.pdf").write_bytes(b"%PDF-1.4\n")
+            out_ignored = Path(tmp) / "out_ignored"
+            audit_inventory(repo_ignored, out_ignored)
+            rep_ignored = json.loads((out_ignored / "inventory_audit_report.json").read_bytes())
+            nr_ignored = rep_ignored["governance_checks"]["non_redistribution"]
+            self.assertEqual(nr_ignored["status"], "audited")
+            self.assertTrue(nr_ignored["clean"], nr_ignored)
+            self.assertEqual(nr_ignored["forbidden_files"], [])
+            self.assertFalse(rep_ignored["artifacts_directory_consulted"])
+
+    def test_markdown_links_flags_broken_relative_links_and_ignores_fenced_artifacts_and_https(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Broken relative link in docs/note.md -> clean=False, broken_links non-empty
+            repo_broken = Path(tmp) / "repo_broken"
+            _copy_tracked_evidence_tree(repo_broken)
+            (repo_broken / "EVIDENCE.md").write_text("# Evidence\n", encoding="utf-8")
+            (repo_broken / "docs").mkdir()
+            (repo_broken / "docs" / "note.md").write_text(
+                "# Note\n\nSee [missing target](does_not_exist.md).\n",
+                encoding="utf-8",
+            )
+            out_broken = Path(tmp) / "out_broken"
+            audit_inventory(repo_broken, out_broken)
+            rep_broken = json.loads((out_broken / "inventory_audit_report.json").read_bytes())
+            ml_broken = rep_broken["governance_checks"]["markdown_links"]
+            self.assertEqual(ml_broken["status"], "audited")
+            self.assertFalse(ml_broken["clean"])
+            self.assertEqual(len(ml_broken["broken_links"]), 1, ml_broken["broken_links"])
+            self.assertIn("does_not_exist.md", json.dumps(ml_broken["broken_links"]))
+            self._assert_no_host_paths_in_bundle(out_broken, repo_broken, ROOT)
+
+            # 2. Fenced code blocks, artifacts/, and https:// links are ignored -> clean=True
+            repo_ok = Path(tmp) / "repo_ok"
+            _copy_tracked_evidence_tree(repo_ok)
+            (repo_ok / "EVIDENCE.md").write_text("# Evidence\n", encoding="utf-8")
+            (repo_ok / "GUIDE.md").write_text(
+                "# Guide\n\n"
+                "```markdown\n"
+                "[ignored in fence](nonexistent_in_fence.md)\n"
+                "```\n\n"
+                "Also `[inline code](nonexistent_inline.md)` and "
+                "[artifact](artifacts/ignored.xml) and "
+                "[remote](https://example.com/missing) and "
+                "[ledger](EVIDENCE.md).\n",
+                encoding="utf-8",
+            )
+            out_ok = Path(tmp) / "out_ok"
+            audit_inventory(repo_ok, out_ok)
+            rep_ok = json.loads((out_ok / "inventory_audit_report.json").read_bytes())
+            ml_ok = rep_ok["governance_checks"]["markdown_links"]
+            self.assertEqual(ml_ok["status"], "audited")
+            self.assertTrue(ml_ok["clean"], ml_ok)
+            self.assertEqual(ml_ok["broken_links"], [])
+
+    def test_cli_readme_parity_detects_drift_and_missing_command_reference_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Missing and extra rows in README.md -> clean=False
+            repo_drift = Path(tmp) / "repo_drift"
+            _copy_tracked_evidence_tree(repo_drift)
+            readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
+            drifted_lines = [
+                line for line in readme_text.splitlines(keepends=True)
+                if not line.startswith("| `simulate` |")
+            ]
+            drifted = "".join(drifted_lines).replace(
+                "### Source audits and intake notes",
+                "| `bogus-phantom-command` | Phantom command | none |\n\n### Source audits and intake notes",
+                1,
+            )
+            (repo_drift / "README.md").write_text(drifted, encoding="utf-8")
+            out_drift = Path(tmp) / "out_drift"
+            audit_inventory(repo_drift, out_drift)
+            rep_drift = json.loads((out_drift / "inventory_audit_report.json").read_bytes())
+            parity_drift = rep_drift["governance_checks"]["cli_readme_parity"]
+            self.assertEqual(parity_drift["status"], "audited")
+            self.assertFalse(parity_drift["clean"])
+            self.assertIn("simulate", parity_drift["missing_from_readme"])
+            self.assertIn("bogus-phantom-command", parity_drift["extra_in_readme"])
+            self._assert_no_host_paths_in_bundle(out_drift, repo_drift, ROOT)
+
+            # 2. README.md missing ### Command reference section -> clean=False, no ValueError
+            repo_no_sec = Path(tmp) / "repo_no_sec"
+            _copy_tracked_evidence_tree(repo_no_sec)
+            (repo_no_sec / "README.md").write_text("# Incomplete README\n\nNo table.\n", encoding="utf-8")
+            out_no_sec = Path(tmp) / "out_no_sec"
+            audit_inventory(repo_no_sec, out_no_sec)
+            rep_no_sec = json.loads((out_no_sec / "inventory_audit_report.json").read_bytes())
+            parity_no_sec = rep_no_sec["governance_checks"]["cli_readme_parity"]
+            self.assertEqual(parity_no_sec["status"], "audited")
+            self.assertFalse(parity_no_sec["clean"])
 
 
 if __name__ == "__main__":

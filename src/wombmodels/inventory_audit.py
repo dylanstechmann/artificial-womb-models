@@ -22,6 +22,9 @@ readiness only — never scientific acceptance or biological gate movement.
 """
 from __future__ import annotations
 
+import contextlib
+import io
+import os
 import re
 from pathlib import Path
 
@@ -81,9 +84,33 @@ INV_COLUMNS = (
 _DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"'<>)\]]+")
 _PMCID_RE = re.compile(r"\bPMC\d{5,}\b")
 _MD_LINK_RE = re.compile(r"\]\(([^)#\s]+\.md)\)")
+_ANY_MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\n]+)\)")
+_FENCE_BLOCK_RE = re.compile(r"```.*?```", re.DOTALL)
+_INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+_README_CMD_ROW_RE = re.compile(r"^\| `([a-z0-9-]+)` \|", re.MULTILINE)
+_CLI_HELP_CMDS_RE = re.compile(r"\{([a-z0-9-]+(?:,[a-z0-9-]+)+)\}")
 _FORBIDDEN_APPROVAL_STATES = {"approved", "accepted", "complete", "promoted", "verified"}
 _ALLOWED_BIO_CLINICAL_GATE_STATES = {"not_established", "unassessed"}
 _DOCMAP_UNLISTED = {"README.md", "DOCUMENT_MAP.md"}
+
+SOURCE_INVENTORY_REF_KEYS = frozenset({
+    "report_path",
+    "assessment_path",
+    "candidate_path",
+    "candidate_file",
+    "table_path",
+    "audit_doc",
+    "audit_report",
+    "summary_doc",
+    "audit_module",
+    "review_packet",
+    "availability_crosswalk",
+    "crosswalk_note",
+    "historical_inventory_path",
+})
+FORBIDDEN_REDISTRIBUTION_EXTENSIONS = frozenset({".xml", ".xlsx", ".xls", ".docx", ".pdf", ".zip"})
+_TRACKED_NON_REDIST_DIRS = ("config", "docs", "examples", "schemas", "scripts", "src", "tests", ".github")
+_SKIP_WALK_DIRS = frozenset({"__pycache__", "artifacts", "tmp", ".venv", ".git", ".claude", ".pytest_cache"})
 
 SCHEMA_FILENAMES = (
     "cohort-coverage.schema.json",
@@ -401,6 +428,306 @@ def _audit_schemas(repo_root: Path, manifest_files: dict[str, dict]) -> dict:
     }
 
 
+def _collect_inventory_ref_entries(
+    obj: object,
+    prefix: str,
+    out: list[tuple[str, str, object]],
+) -> None:
+    if isinstance(obj, dict):
+        for key in sorted(obj):
+            val = obj[key]
+            field_path = f"{prefix}.{key}" if prefix else key
+            if key in SOURCE_INVENTORY_REF_KEYS:
+                out.append((key, field_path, val))
+            _collect_inventory_ref_entries(val, field_path, out)
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj):
+            _collect_inventory_ref_entries(item, f"{prefix}[{idx}]", out)
+
+
+def _audit_source_inventory_refs(
+    repo_root: Path,
+    inv_records: list[tuple[str, dict]],
+) -> dict:
+    """Audit internal relative path references declared across config/source_inventories/*.json."""
+    resolved_root = repo_root.resolve()
+    checked_refs = 0
+    missing_refs: list[dict] = []
+
+    for inv_rel, data in sorted(inv_records, key=lambda item: item[0]):
+        entries: list[tuple[str, str, object]] = []
+        _collect_inventory_ref_entries(data, "", entries)
+        for key, field_path, val in entries:
+            if val is None:
+                continue
+            if not isinstance(val, str):
+                raise InputError(f"Source inventory {inv_rel} field {field_path} must be a string path")
+            raw_ref = val.strip()
+            if not raw_ref:
+                raise InputError(f"Source inventory {inv_rel} field {field_path} must not be empty")
+            lower_ref = raw_ref.lower()
+            if lower_ref.startswith(("http://", "https://")) or raw_ref.startswith("artifacts/"):
+                continue
+            rel_obj = Path(raw_ref)
+            if rel_obj.is_absolute() or ".." in rel_obj.parts:
+                raise InputError(f"Source inventory {inv_rel} ref escapes repo root: {raw_ref}")
+            target = repo_root / rel_obj
+            if target.is_symlink():
+                raise InputError(f"Source inventory {inv_rel} ref must not be a symlink: {rel_obj.as_posix()}")
+            try:
+                target.resolve().relative_to(resolved_root)
+            except ValueError as exc:
+                raise InputError(
+                    f"Source inventory {inv_rel} ref escapes audited root: {rel_obj.as_posix()}"
+                ) from exc
+            checked_refs += 1
+            if not target.is_file():
+                missing_refs.append({
+                    "inventory": inv_rel,
+                    "key": key,
+                    "field_path": field_path,
+                    "path": rel_obj.as_posix(),
+                })
+
+    missing_refs.sort(key=lambda item: (item["inventory"], item["field_path"], item["path"]))
+    return {
+        "status": "audited",
+        "checked_refs": checked_refs,
+        "missing_refs": missing_refs,
+        "clean": len(missing_refs) == 0,
+    }
+
+
+def _audit_non_redistribution(repo_root: Path) -> dict:
+    """Scan top-level regular files and tracked directories for forbidden binary/XML extensions."""
+    scanned_files = 0
+    forbidden_files: list[str] = []
+
+    for entry in sorted(repo_root.iterdir(), key=lambda p: p.name):
+        if entry.is_symlink() or not entry.is_file():
+            continue
+        scanned_files += 1
+        if entry.suffix.lower() in FORBIDDEN_REDISTRIBUTION_EXTENSIONS:
+            forbidden_files.append(entry.name)
+
+    for subdir_name in sorted(_TRACKED_NON_REDIST_DIRS):
+        subdir = repo_root / subdir_name
+        if subdir.is_symlink() or not subdir.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(subdir, topdown=True, followlinks=False):
+            dir_obj = Path(dirpath)
+            dirnames[:] = sorted(
+                d
+                for d in dirnames
+                if d not in _SKIP_WALK_DIRS
+                and not d.endswith(".egg-info")
+                and not (dir_obj / d).is_symlink()
+            )
+            for fname in sorted(filenames):
+                fpath = dir_obj / fname
+                if fpath.is_symlink() or not fpath.is_file():
+                    continue
+                scanned_files += 1
+                if fpath.suffix.lower() in FORBIDDEN_REDISTRIBUTION_EXTENSIONS:
+                    forbidden_files.append(fpath.relative_to(repo_root).as_posix())
+
+    forbidden_files.sort()
+    return {
+        "status": "audited",
+        "scanned_files": scanned_files,
+        "forbidden_extensions": sorted(FORBIDDEN_REDISTRIBUTION_EXTENSIONS),
+        "forbidden_files": forbidden_files,
+        "clean": len(forbidden_files) == 0,
+    }
+
+
+def _parse_md_link_target(raw_target: str) -> str:
+    target = raw_target.strip()
+    if target.startswith("<") and ">" in target:
+        target = target[1:target.index(">")].strip()
+    else:
+        title_match = re.match(r'^(\S+?)\s+(?:"[^"]*"|\'[^\']*\')\s*$', target)
+        if title_match:
+            target = title_match.group(1)
+    return target.split("#", 1)[0].strip()
+
+
+def _audit_markdown_links(repo_root: Path) -> dict:
+    """Read-only verification of relative Markdown links across root *.md and docs/*.md."""
+    resolved_root = repo_root.resolve()
+    doc_candidates: dict[str, Path] = {}
+
+    for p in sorted(repo_root.glob("*.md"), key=lambda item: item.name):
+        if p.is_file() or p.is_symlink():
+            doc_candidates[p.name] = p
+
+    docs_dir = repo_root / "docs"
+    if docs_dir.exists() or docs_dir.is_symlink():
+        _require_safe_dir(docs_dir, repo_root, "docs")
+        for p in sorted(docs_dir.glob("*.md"), key=lambda item: item.name):
+            if p.is_file() or p.is_symlink():
+                doc_candidates[f"docs/{p.name}"] = p
+
+    checked_docs = 0
+    checked_links = 0
+    broken_links: list[dict] = []
+
+    for doc_rel in sorted(doc_candidates):
+        doc_path = _require_safe_file(doc_candidates[doc_rel], repo_root, doc_rel)
+        with doc_path.open("rb") as fh:
+            raw = fh.read(MAX_MARKDOWN_BYTES + 1)
+        if len(raw) > MAX_MARKDOWN_BYTES:
+            raise InputError(f"{doc_rel} exceeds bounded audit limit")
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise InputError(f"{doc_rel} must be valid UTF-8") from exc
+        checked_docs += 1
+
+        stripped = _INLINE_CODE_RE.sub("", _FENCE_BLOCK_RE.sub("", text))
+        doc_rel_dir = Path(doc_rel).parent
+
+        for match in _ANY_MD_LINK_RE.finditer(stripped):
+            target = _parse_md_link_target(match.group(1))
+            if not target:
+                continue
+            lower_target = target.lower()
+            if lower_target.startswith(("http://", "https://", "mailto:", "file://")):
+                continue
+            no_dot = target[2:] if target.startswith("./") else target
+            if no_dot == "artifacts" or no_dot.startswith("artifacts/"):
+                continue
+
+            if Path(target).is_absolute():
+                checked_links += 1
+                broken_links.append({
+                    "doc": doc_rel,
+                    "target": Path(target).name or "<absolute>",
+                    "reason": "absolute_path",
+                })
+                continue
+
+            norm_rel = os.path.normpath((doc_rel_dir / target).as_posix())
+            if norm_rel == "artifacts" or norm_rel.startswith("artifacts/"):
+                continue
+
+            checked_links += 1
+            if norm_rel == ".." or norm_rel.startswith("../"):
+                broken_links.append({
+                    "doc": doc_rel,
+                    "target": target,
+                    "reason": "escapes_repo_root",
+                })
+                continue
+
+            cur = repo_root
+            symlink_hit = False
+            if norm_rel != ".":
+                for part in Path(norm_rel).parts:
+                    cur = cur / part
+                    if cur.is_symlink():
+                        symlink_hit = True
+                        break
+            if symlink_hit:
+                broken_links.append({
+                    "doc": doc_rel,
+                    "target": target,
+                    "reason": "symlink_target",
+                })
+                continue
+
+            candidate = doc_path.parent / target
+            try:
+                candidate.resolve().relative_to(resolved_root)
+            except ValueError:
+                broken_links.append({
+                    "doc": doc_rel,
+                    "target": target,
+                    "reason": "escapes_repo_root",
+                })
+                continue
+
+            if not candidate.exists():
+                broken_links.append({
+                    "doc": doc_rel,
+                    "target": target,
+                    "reason": "missing_target",
+                })
+
+    broken_links.sort(key=lambda item: (item["doc"], item["target"], item["reason"]))
+    return {
+        "status": "audited",
+        "checked_docs": checked_docs,
+        "checked_links": checked_links,
+        "broken_links": broken_links,
+        "clean": len(broken_links) == 0,
+    }
+
+
+def _audit_cli_readme_parity(repo_root: Path) -> dict:
+    """Read-only parity check between live CLI commands and README.md Command reference."""
+    readme_path = repo_root / "README.md"
+    if not readme_path.exists() and not readme_path.is_symlink():
+        return {"status": "not_present_in_root"}
+    _require_safe_file(readme_path, repo_root, "README.md")
+    with readme_path.open("rb") as fh:
+        raw = fh.read(MAX_MARKDOWN_BYTES + 1)
+    if len(raw) > MAX_MARKDOWN_BYTES:
+        raise InputError("README.md exceeds bounded audit limit")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise InputError("README.md must be valid UTF-8") from exc
+
+    # Lazy import prevents circular import with cli.py top-level import of audit_inventory.
+    from .cli import main as cli_main
+
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            cli_main(["--help"])
+    except SystemExit:
+        pass
+    match = _CLI_HELP_CMDS_RE.search(buf.getvalue())
+    if match is None:
+        raise InputError("Could not extract CLI command list from --help")
+    cli_commands = sorted(set(match.group(1).split(",")))
+
+    start_heading = "### Command reference"
+    end_heading = "### Source audits and intake notes"
+    start_idx = text.find(start_heading)
+    end_idx = text.find(end_heading)
+    if start_idx == -1 or end_idx == -1 or end_idx <= start_idx:
+        return {
+            "status": "audited",
+            "clean": False,
+            "error": "missing_command_reference_section",
+            "cli_command_count": len(cli_commands),
+            "readme_command_count": 0,
+            "missing_from_readme": cli_commands,
+            "extra_in_readme": [],
+        }
+
+    reference = text[start_idx:end_idx]
+    documented = sorted(set(_README_CMD_ROW_RE.findall(reference)))
+    documented_set = set(documented)
+    cli_set = set(cli_commands)
+
+    missing_from_readme = sorted(
+        cmd for cmd in cli_set if cmd not in documented_set or f"| `{cmd}` |" not in reference
+    )
+    extra_in_readme = sorted(documented_set - cli_set)
+
+    return {
+        "status": "audited",
+        "cli_command_count": len(cli_set),
+        "readme_command_count": len(documented_set),
+        "missing_from_readme": missing_from_readme,
+        "extra_in_readme": extra_in_readme,
+        "clean": not missing_from_readme and not extra_in_readme,
+    }
+
+
 def audit_inventory(root: Path, output: Path) -> dict:
     """Audit all tracked observation cards, source inventories, evidence.json, and EVIDENCE.md."""
     repo_root = Path(root)
@@ -476,6 +803,7 @@ def audit_inventory(root: Path, output: Path) -> dict:
 
     # 2. Audit every tracked source inventory under config/source_inventories/*.json (+ CSV sidecars)
     inv_rows: list[dict] = []
+    inv_records: list[tuple[str, dict]] = []
     inv_json_paths = sorted(p for p in inv_dir.iterdir() if p.suffix == ".json")
     inv_csv_paths = sorted(p for p in inv_dir.iterdir() if p.suffix == ".csv")
     if not inv_json_paths:
@@ -492,6 +820,7 @@ def audit_inventory(root: Path, output: Path) -> dict:
         rel = f"config/source_inventories/{p.name}"
         digest = sha256(raw)
         manifest_files[rel] = {"sha256": digest, "size_bytes": len(raw)}
+        inv_records.append((rel, data))
 
         hr = data.get("human_review")
         rs = data.get("review_status")
@@ -576,10 +905,14 @@ def audit_inventory(root: Path, output: Path) -> dict:
     manifest_files["EVIDENCE.md"] = {"sha256": sha256(ev_md_raw), "size_bytes": len(ev_md_raw)}
     ev_md_hygiene = _audit_evidence_md_table(ev_md_text)
 
-    # 6. Optional read-only governance checks (DOCUMENT_MAP.md + tracked roadmap.json pins + schemas/*.json)
+    # 6. Optional read-only governance checks (DOCUMENT_MAP.md + tracked roadmap.json pins + schemas/*.json + v4 contracts)
     doc_map_audit = _audit_document_map(repo_root, manifest_files)
     roadmap_audit = _audit_roadmap_tracked_pins(repo_root, manifest_files)
     schemas_audit = _audit_schemas(repo_root, manifest_files)
+    source_inventory_refs_audit = _audit_source_inventory_refs(repo_root, inv_records)
+    non_redistribution_audit = _audit_non_redistribution(repo_root)
+    markdown_links_audit = _audit_markdown_links(repo_root)
+    cli_readme_parity_audit = _audit_cli_readme_parity(repo_root)
 
     manifest_obj = {
         "schema_version": 1,
@@ -627,6 +960,10 @@ def audit_inventory(root: Path, output: Path) -> dict:
             "document_map": doc_map_audit,
             "roadmap_tracked_pins": roadmap_audit,
             "schemas": schemas_audit,
+            "source_inventory_refs": source_inventory_refs_audit,
+            "non_redistribution": non_redistribution_audit,
+            "markdown_links": markdown_links_audit,
+            "cli_readme_parity": cli_readme_parity_audit,
         },
         "limits": [
             "Read-only structural and schema audit of tracked repository evidence files only; untracked artifacts/ are never consulted.",
@@ -697,6 +1034,32 @@ def audit_inventory(root: Path, output: Path) -> dict:
         )
     else:
         lines.append("- **`schemas/*.json` enum parity:** `not_present_in_root`")
+    lines.append(
+        f"- **Source inventory internal refs:** `clean = {source_inventory_refs_audit['clean']}` "
+        f"(`{source_inventory_refs_audit['checked_refs']}` refs checked, "
+        f"`{len(source_inventory_refs_audit['missing_refs'])}` missing)"
+    )
+    lines.append(
+        f"- **Non-redistribution scan (tracked directories only):** `clean = {non_redistribution_audit['clean']}` "
+        f"(`{non_redistribution_audit['scanned_files']}` files scanned, "
+        f"`{len(non_redistribution_audit['forbidden_files'])}` forbidden)"
+    )
+    lines.append(
+        f"- **Markdown relative links (root + `docs/*.md`):** `clean = {markdown_links_audit['clean']}` "
+        f"(`{markdown_links_audit['checked_docs']}` docs, "
+        f"`{markdown_links_audit['checked_links']}` links checked, "
+        f"`{len(markdown_links_audit['broken_links'])}` broken)"
+    )
+    if cli_readme_parity_audit.get("status") == "audited":
+        lines.append(
+            f"- **CLI / `README.md` command parity:** `clean = {cli_readme_parity_audit['clean']}` "
+            f"(`{cli_readme_parity_audit['cli_command_count']}` CLI commands, "
+            f"`{cli_readme_parity_audit['readme_command_count']}` documented, "
+            f"`{len(cli_readme_parity_audit['missing_from_readme'])}` missing, "
+            f"`{len(cli_readme_parity_audit['extra_in_readme'])}` extra)"
+        )
+    else:
+        lines.append("- **CLI / `README.md` command parity:** `not_present_in_root`")
     lines.extend([
         f"- **Cross-surface identifiers (observations + inventories + perfusion):** "
         f"`{len(all_corpus_dois)}` unique DOIs, `{len(all_corpus_pmcids)}` unique PMCIDs",
