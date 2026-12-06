@@ -120,6 +120,8 @@ The `wombmodels` command has one subcommand per row. Fixture-driven commands run
 | `audit-kosaka-source` | Audit pinned Kosaka et al. 2025 (PMC13608272) EXTEND heparin-free JATS XML (107 cells, Tables 1–4) offline; no model fit | a pinned Europe PMC JATS XML (not redistributed here; CC BY-NC-ND 4.0) |
 | `audit-minns-source` | Audit pinned Minns et al. 2026 (PMC13669406) fetal-sheep MRI hyperoxia/shunting JATS XML (28 Table 1 cells) offline; no model fit | a pinned Europe PMC JATS XML (not redistributed here; CC BY 4.0) |
 | `audit-machrafi-source` | Audit pinned Machrafi et al. 2026 (PMC13607996 + S4.xlsx) N=88 first-trimester human paired umbilical-vein Doppler dataset and H43 formula-defect check offline; no model fit | a pinned Europe PMC JATS XML and S4.xlsx workbook (not redistributed here; CC BY 4.0) |
+| `audit-loza-source` | Audit pinned Loza et al. 2026 (PMC13505339) n=5 individual term human ex-vivo placental perfusion Table 1 (30 cells, 7->5+2 disposition, maternal sampling asymmetry) offline; no model fit | a pinned NCBI PMC JATS XML (not redistributed here; CC BY-NC 4.0) |
+| `audit-inventory` | Deterministic read-only 90-day audit rollup validating all tracked observation cards, source inventories, perfusion manifests, `config/evidence.json`, and `EVIDENCE.md` Markdown table hygiene without consulting `artifacts/` | tracked repository root (`--root .`) |
 | `transport-identifiability` | Construct dimensionless core-only and equilibrium observation ambiguities; no empirical fit | `examples/transport_identifiability_fixture.json` |
 | `growth-scaling-model` | Run the dimensionless growth-paced capacity-scaling exchange fixture; no empirical fit | `examples/growth_scaling_fixture.json` |
 | `growth-mechanics-model` | Run the dimensionless growth-accommodation wall fixture; no empirical fit | `examples/growth_mechanics_fixture.json` |
@@ -160,7 +162,7 @@ The `wombmodels` command has one subcommand per row. Fixture-driven commands run
 | `verify-mechanics` | Check dimensionless mechanics against a closed-form piecewise-load reference | `examples/mechanics_fixture.json` |
 | `verify-transport-matrix` | Check transport Euler convergence across seven dimensionless rate regimes | `examples/transport_fixture.json` |
 | `verify-bundle` | Verify a published bundle's receipt, files, parent ancestry and declared dependencies | any published bundle directory |
-| `rerun-bundle` | Bounded offline exact-byte rerun and receipt-backed reproduction report | `synthetic_exchange_software_fixture`, `synthetic_exchange_observability_diagnostic`, or T32–T35 (`dimensionless_station_observability`, `dimensionless_cue_divergence`, `dimensionless_mechanical_cue`, `dimensionless_shunt_redistribution`) bundles (`--bundle`) |
+| `rerun-bundle` | Bounded offline exact-byte rerun and receipt-backed reproduction report (14 supported bundle kinds) | `synthetic_exchange_software_fixture`, `synthetic_exchange_observability_diagnostic`, core D12 twins/faults (`T21`, `T23`, `T24`, `T27–T31`), or `T32–T35` (`dimensionless_station_observability`, `dimensionless_cue_divergence`, `dimensionless_mechanical_cue`, `dimensionless_shunt_redistribution`) bundles (`--bundle`) |
 
 ### Source audits and intake notes
 

@@ -63,3 +63,25 @@ jobs:
           wombmodels mechanical-cue-model --config examples/mechanical_cue_fixture.json --out artifacts/t34-ci
           wombmodels measurement-ledger --platform artifacts/platform-ci --t32 artifacts/t32-ci --t33 artifacts/t33-ci --t34 artifacts/t34-ci --t35 artifacts/relocated/renamed-shunt --out artifacts/measurement-ledger-ci
           wombmodels verify-bundle --bundle artifacts/measurement-ledger-ci --strict
+      - name: Wave 4 D12 ladder rerun parity and tracked audit-inventory CI checks
+        run: |
+          wombmodels audit-inventory --root . --out artifacts/inventory-audit-ci
+          wombmodels verify-bundle --bundle artifacts/inventory-audit-ci --strict
+          wombmodels whole-path-twin --config examples/whole_path_twin_fixture.json --out artifacts/t21-ci
+          wombmodels verify-bundle --bundle artifacts/t21-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/t21-ci --out artifacts/t21-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/t21-reproduction-ci --strict
+          cp -r artifacts/t21-ci artifacts/relocated/renamed-t21
+          rm -rf artifacts/t21-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-t21 --out artifacts/relocated/t21-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/t21-reproduction-ci --strict
+          cmp artifacts/t21-reproduction-ci/reproduction_report.json artifacts/relocated/t21-reproduction-ci/reproduction_report.json
+          cmp artifacts/t21-reproduction-ci/receipt.json artifacts/relocated/t21-reproduction-ci/receipt.json
+          wombmodels rerun-bundle --bundle artifacts/acq-ci --out artifacts/acq-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/acq-reproduction-ci --strict
+          cp -r artifacts/acq-ci artifacts/relocated/renamed-acq
+          rm -rf artifacts/acq-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-acq --out artifacts/relocated/acq-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/acq-reproduction-ci --strict
+          cmp artifacts/acq-reproduction-ci/reproduction_report.json artifacts/relocated/acq-reproduction-ci/reproduction_report.json
+          cmp artifacts/acq-reproduction-ci/receipt.json artifacts/relocated/acq-reproduction-ci/receipt.json
