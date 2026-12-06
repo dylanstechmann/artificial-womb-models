@@ -46,6 +46,7 @@ from .station_observability import station_observability
 from .kosaka_source import audit_kosaka_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
+from .shunt_redistribution import shunt_redistribution
 from .roelofsen_source import audit_roelofsen_source
 from .guo_source import audit_guo_source
 from .yolk_sac_source import audit_yolk_sac_source
@@ -226,6 +227,11 @@ def main(argv=None) -> int:
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
     mech_cue.add_argument("--config", type=Path, required=True)
     mech_cue.add_argument("--out", type=Path, required=True)
+    shunt = commands.add_parser(
+        "shunt-redistribution-model",
+        help="Run the vascular shunt-redistribution and edema-masking counterexample")
+    shunt.add_argument("--config", type=Path, required=True)
+    shunt.add_argument("--out", type=Path, required=True)
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
@@ -614,6 +620,8 @@ def main(argv=None) -> int:
             receipt = audit_kosaka_source(args.source, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
+        elif args.command == "shunt-redistribution-model":
+            receipt = shunt_redistribution(args.config, args.out)
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":

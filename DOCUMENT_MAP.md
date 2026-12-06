@@ -36,6 +36,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [STATION_OBSERVABILITY_QUALIFICATION_2026-11-15.md](STATION_OBSERVABILITY_QUALIFICATION_2026-11-15.md) | T32: delay-matched shared-station observability counterexample and operational measurement addendum |
 | [CUE_DIVERGENCE_QUALIFICATION_2026-12-06.md](CUE_DIVERGENCE_QUALIFICATION_2026-12-06.md) | T33: stage-gated developmental-cue and tissue-use divergence counterexample and operational measurement addendum |
 | [MECHANICAL_CUE_QUALIFICATION_2026-12-06.md](MECHANICAL_CUE_QUALIFICATION_2026-12-06.md) | T34: anisotropic mechanical boundary-cueing and axis-polarity counterexample and operational measurement addendum |
+| [SHUNT_REDISTRIBUTION_QUALIFICATION_2026-12-06.md](SHUNT_REDISTRIBUTION_QUALIFICATION_2026-12-06.md) | T35: vascular shunt-redistribution and edema-masking counterexample and operational measurement addendum |
 | [T05_SEQUENCING_CHALLENGE_2026-10-17.md](T05_SEQUENCING_CHALLENGE_2026-10-17.md) | Defer the independent reviewer and prioritize whole-system in silico design (D10) |
 | [THEORETICAL_MODELS.md](THEORETICAL_MODELS.md) | Theoretical modules and the future measured-data contract |
 | [METHODS.md](METHODS.md) | Methods and output interpretation: equations, boundaries and the reproducibility contract |

@@ -199,6 +199,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels cue-divergence-model --config <config.json> --out <new-dir>",
         "dimensionless_mechanical_cue":
             "wombmodels mechanical-cue-model --config <config.json> --out <new-dir>",
+        "dimensionless_shunt_redistribution":
+            "wombmodels shunt-redistribution-model --config <config.json> --out <new-dir>",
         "dimensionless_habitat_support_interface":
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_multichannel_stress":
