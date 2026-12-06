@@ -71,6 +71,8 @@ RERUN_ENTRY_POINTS = {
     "developmental_observation_intake": "validate-observations/1",
     "specimen_phenotype_intake": "validate-phenotypes/1",
     "machine_schematic": "schematics/1",
+    "dimensionless_settlement_perfusion_bridge": "settlement-contribution/1",
+    "dimensionless_habitat_occupancy_rollup": "habitat-occupancy-rollup/1",
 }
 REPRODUCTION_BUNDLE_KIND = "synthetic_bundle_reproduction_check"  # SECRETS-GUARD-IGNORE: public schema identifier, not a credential
 RERUN_TIMEOUT_SECONDS = 120
@@ -114,6 +116,12 @@ _DECLARED_INPUTS = {
     "developmental_observation_intake": ["input_dataset.json"],
     "specimen_phenotype_intake": ["input_phenotypes.json"],
     "machine_schematic": ["layout_snapshot.json"],
+    "dimensionless_settlement_perfusion_bridge": [
+        "input_scenario.json",
+        "input_occupancy_fixture.json",
+        "input_farm_water_fixture.json",
+    ],
+    "dimensionless_habitat_occupancy_rollup": ["input_interface.json"],
 }
 _INPUT_MAPPINGS = {
     "synthetic_exchange_software_fixture": {"input_config.json": "config.json"},
@@ -156,6 +164,12 @@ _INPUT_MAPPINGS = {
     "developmental_observation_intake": {"input_dataset.json": "dataset.json"},
     "specimen_phenotype_intake": {"input_phenotypes.json": "dataset.json"},
     "machine_schematic": {"layout_snapshot.json": "layout.json"},
+    "dimensionless_settlement_perfusion_bridge": {
+        "input_scenario.json": "scenario.json",
+        "input_occupancy_fixture.json": "habitat_occupancy_fixture.json",
+        "input_farm_water_fixture.json": "habitat_farm_water_fixture.json",
+    },
+    "dimensionless_habitat_occupancy_rollup": {"input_interface.json": "interface.json"},
 }
 _EXPECTED_DECLARED_OUTPUTS = {
     "synthetic_exchange_software_fixture": {
@@ -250,6 +264,15 @@ _EXPECTED_DECLARED_OUTPUTS = {
     },
     "machine_schematic": {
         "layout_snapshot.json", "schematic.svg", "index.html", "reproduction_plan.json",
+    },
+    "dimensionless_settlement_perfusion_bridge": {
+        "input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json",
+        "contribution.json", "settlement_bridge_summary.json", "settlement_bridge_fixtures.csv",
+        "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_habitat_occupancy_rollup": {
+        "input_interface.json", "habitat_occupancy_summary.json", "habitat_occupancy_sites.csv",
+        "habitat_occupancy_cases.csv", "REPORT.md", "reproduction_plan.json",
     },
 }
 _VARIANT_ONLY_OUTPUT_SPECS = {
@@ -444,6 +467,27 @@ _METADATA_FIELDS = {
     "machine_schematic": {
         "title", "components", "connections", "asserts_biological_capability",
     },
+    "dimensionless_settlement_perfusion_bridge": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "life_support_validation", "culture_chamber_specification", "real_habitat_coupling",
+        "readiness_or_safety_score_emitted", "sustainability", "scenario_id", "scenario_sha256",
+        "contribution_sha256", "contribution_bytes", "repo", "zone_id", "site",
+        "occupancy_fixture_sha256", "farm_water_fixture_sha256",
+        "per_fixture_missing_channels", "per_fixture_undeclared_field_cases",
+        "per_fixture_channel_uncertainty",
+    },
+    "dimensionless_habitat_occupancy_rollup": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "life_support_validation", "culture_chamber_specification", "real_habitat_coupling",
+        "readiness_or_safety_score_emitted", "undeclared_marker_policy",
+        "n_sites", "n_autonomy_cases", "n_occupancy_cases", "source_schema",
+    },
+}
+_OPTIONAL_METADATA_FIELDS = {
+    "dimensionless_habitat_occupancy_rollup": {
+        "per_site_missing_channels",
+        "per_site_undeclared_field_cases",
+    },
 }
 _LIMITATION_FIELDS = {
     "synthetic_exchange_software_fixture": (
@@ -540,6 +584,16 @@ _LIMITATION_FIELDS = {
     ),
     "machine_schematic": (
         "asserts_biological_capability",
+    ),
+    "dimensionless_settlement_perfusion_bridge": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "life_support_validation", "culture_chamber_specification", "real_habitat_coupling",
+        "readiness_or_safety_score_emitted",
+    ),
+    "dimensionless_habitat_occupancy_rollup": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "life_support_validation", "culture_chamber_specification", "real_habitat_coupling",
+        "readiness_or_safety_score_emitted",
     ),
 }
 _PUBLICATION_CONTRACT = "Exclusive directory; atomic files; receipt published last."
@@ -858,7 +912,9 @@ def _load_rerun_source(bundle: Path) -> dict:
     metadata = receipt.get("metadata")
     if not isinstance(metadata, dict):
         raise InputError("Source receipt metadata must be an object")
-    if (set(metadata) != _METADATA_FIELDS[kind]
+    required_meta = _METADATA_FIELDS[kind]
+    optional_meta = _OPTIONAL_METADATA_FIELDS.get(kind, set())
+    if (not (required_meta <= set(metadata) <= (required_meta | optional_meta))
             or receipt.get("publication_contract") != _PUBLICATION_CONTRACT):
         raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
     if kind in _EXPECTED_DECLARED_OUTPUTS and set(outputs) != _EXPECTED_DECLARED_OUTPUTS[kind]:
@@ -916,6 +972,26 @@ def _load_rerun_source(bundle: Path) -> dict:
         sfv = pheno_report.get("source_file_verification") if isinstance(pheno_report, dict) else None
         if not isinstance(sfv, dict) or sfv.get("status") != "not_requested":
             raise InputError("Phenotype intake bundles verified against external --source-root files cannot be rerun standalone")
+    elif kind == "dimensionless_settlement_perfusion_bridge":
+        from wombmodels.settlement import GENERATED_BY_COMMAND
+        if metadata.get("sustainability") != "not_assessed":
+            raise InputError("Settlement bridge receipt must keep sustainability as not_assessed")
+        if (metadata.get("scenario_sha256") != sha256(inputs["input_scenario.json"])
+                or metadata.get("occupancy_fixture_sha256") != sha256(inputs["input_occupancy_fixture.json"])
+                or metadata.get("farm_water_fixture_sha256") != sha256(inputs["input_farm_water_fixture.json"])):
+            raise InputError("Settlement bridge metadata hashes do not bind its declared inputs")
+        contrib = decode_json(_read_declared_input(root, receipt, "contribution.json"))
+        if not isinstance(contrib, dict) or contrib.get("generated_by") != GENERATED_BY_COMMAND:
+            raise InputError("Settlement bridge bundles with non-default generated_by strings cannot be rerun standalone")
+        bridge_summary = decode_json(_read_declared_input(root, receipt, "settlement_bridge_summary.json"))
+        fixtures_meta = bridge_summary.get("fixtures") if isinstance(bridge_summary, dict) else None
+        if (not isinstance(fixtures_meta, list) or len(fixtures_meta) != 2
+                or fixtures_meta[0].get("fixture_name") != "habitat_occupancy_fixture.json"
+                or fixtures_meta[1].get("fixture_name") != "habitat_farm_water_fixture.json"):
+            raise InputError("Settlement bridge bundles with non-canonical fixture filenames cannot be rerun standalone")
+    elif kind == "dimensionless_habitat_occupancy_rollup":
+        if metadata.get("undeclared_marker_policy") != "explicit":
+            raise InputError("Habitat occupancy rollup receipt must keep undeclared_marker_policy as explicit")
     implementation, implementation_match = _implementation_comparison(receipt)
     return {
         "root": root,
@@ -1359,6 +1435,17 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "schematics/1":
             from wombmodels.schematics import publish_schematic
             publish_schematic(args.staged / "layout.json", args.out)
+        elif args.entry_point == "settlement-contribution/1":
+            from wombmodels.settlement import emit_settlement_contribution
+            emit_settlement_contribution(
+                args.staged / "scenario.json",
+                args.staged / "habitat_occupancy_fixture.json",
+                args.staged / "habitat_farm_water_fixture.json",
+                bundle_out=args.out,
+            )
+        elif args.entry_point == "habitat-occupancy-rollup/1":
+            from wombmodels.habitat_occupancy import habitat_occupancy_rollup
+            habitat_occupancy_rollup(args.staged / "interface.json", args.out)
         else:
             raise InputError(f"Unsupported rerun entry point: {args.entry_point}")
     except (InputError, OSError):

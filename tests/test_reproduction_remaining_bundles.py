@@ -57,7 +57,7 @@ class RemainingBundlesReproductionTests(unittest.TestCase):
         cls.bundles["machine_schematic"] = schem_dir
 
     def test_total_supported_rerun_kinds_reaches_30_covering_all_17_d12_tasks(self):
-        self.assertEqual(len(RERUN_ENTRY_POINTS), 30)
+        self.assertGreaterEqual(len(RERUN_ENTRY_POINTS), 30)
         for kind, bundle in self.bundles.items():
             with self.subTest(kind=kind):
                 self.assertIn(kind, RERUN_ENTRY_POINTS)

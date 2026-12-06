@@ -138,6 +138,8 @@ class ReproductionTests(unittest.TestCase):
             "developmental_observation_intake": "validate-observations/1",
             "specimen_phenotype_intake": "validate-phenotypes/1",
             "machine_schematic": "schematics/1",
+            "dimensionless_settlement_perfusion_bridge": "settlement-contribution/1",
+            "dimensionless_habitat_occupancy_rollup": "habitat-occupancy-rollup/1",
         })
         self.assertEqual(REPRODUCTION_BUNDLE_KIND, "synthetic_bundle_reproduction_check")
         self.assertEqual(RERUN_TIMEOUT_SECONDS, 120)

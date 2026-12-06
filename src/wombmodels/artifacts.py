@@ -335,6 +335,16 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "validate-phenotypes/1", ["input_phenotypes.json"], {"input_phenotypes.json": "dataset.json"}),
         "machine_schematic": (
             "schematics/1", ["layout_snapshot.json"], {"layout_snapshot.json": "layout.json"}),
+        "dimensionless_settlement_perfusion_bridge": (
+            "settlement-contribution/1",
+            ["input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json"],
+            {"input_scenario.json": "scenario.json",
+             "input_occupancy_fixture.json": "habitat_occupancy_fixture.json",
+             "input_farm_water_fixture.json": "habitat_farm_water_fixture.json"}),
+        "dimensionless_habitat_occupancy_rollup": (
+            "habitat-occupancy-rollup/1",
+            ["input_interface.json"],
+            {"input_interface.json": "interface.json"}),
     }
     if kind in rerun_contracts:
         entry_point, inputs, input_mapping = rerun_contracts[kind]
