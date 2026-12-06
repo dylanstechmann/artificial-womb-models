@@ -43,6 +43,7 @@ from .common_cause_fault import common_cause_fault
 from .multi_unit_contention import _run_experiment as run_multi_unit_contention
 from .transition_demand import transition_demand
 from .station_observability import station_observability
+from .cue_divergence import cue_divergence
 from .roelofsen_source import audit_roelofsen_source
 from .guo_source import audit_guo_source
 from .yolk_sac_source import audit_yolk_sac_source
@@ -208,6 +209,11 @@ def main(argv=None) -> int:
         help="Run the delay-matched shared-station observability counterexample")
     station.add_argument("--config", type=Path, required=True)
     station.add_argument("--out", type=Path, required=True)
+    cue = commands.add_parser(
+        "cue-divergence-model",
+        help="Run the stage-gated developmental-cue and tissue-use divergence counterexample")
+    cue.add_argument("--config", type=Path, required=True)
+    cue.add_argument("--out", type=Path, required=True)
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
@@ -590,6 +596,8 @@ def main(argv=None) -> int:
             receipt = transition_demand(args.config, args.out)
         elif args.command == "station-observability-model":
             receipt = station_observability(args.config, args.out)
+        elif args.command == "cue-divergence-model":
+            receipt = cue_divergence(args.config, args.out)
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":

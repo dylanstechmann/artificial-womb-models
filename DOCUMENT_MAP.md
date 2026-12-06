@@ -34,6 +34,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [MULTI_UNIT_CONTENTION_QUALIFICATION_2026-11-12.md](MULTI_UNIT_CONTENTION_QUALIFICATION_2026-11-12.md) | T30: multi-unit shared-service contention and boundary-blindness qualification |
 | [TRANSITION_DEMAND_QUALIFICATION_2026-11-13.md](TRANSITION_DEMAND_QUALIFICATION_2026-11-13.md) | T31: concurrent transition demand and shared-station contention qualification |
 | [STATION_OBSERVABILITY_QUALIFICATION_2026-11-15.md](STATION_OBSERVABILITY_QUALIFICATION_2026-11-15.md) | T32: delay-matched shared-station observability counterexample and operational measurement addendum |
+| [CUE_DIVERGENCE_QUALIFICATION_2026-12-06.md](CUE_DIVERGENCE_QUALIFICATION_2026-12-06.md) | T33: stage-gated developmental-cue and tissue-use divergence counterexample and operational measurement addendum |
 | [T05_SEQUENCING_CHALLENGE_2026-10-17.md](T05_SEQUENCING_CHALLENGE_2026-10-17.md) | Defer the independent reviewer and prioritize whole-system in silico design (D10) |
 | [THEORETICAL_MODELS.md](THEORETICAL_MODELS.md) | Theoretical modules and the future measured-data contract |
 | [METHODS.md](METHODS.md) | Methods and output interpretation: equations, boundaries and the reproducibility contract |
@@ -119,5 +120,6 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [MATHIESEN_PERFUSION_AVAILABILITY_CROSSWALK_2026-10-10.md](MATHIESEN_PERFUSION_AVAILABILITY_CROSSWALK_2026-10-10.md) | Mathiesen 2020: source availability crosswalk |
 | [MATHIESEN_PERFUSION_QUALIFICATION_2026-10-10.md](MATHIESEN_PERFUSION_QUALIFICATION_2026-10-10.md) | Mathiesen et al.: term placental perfusion qualification |
 | [OLLIVIER_2026_ACICLOVIR_PERFUSION_SOURCE_SCREEN_2026-11-12.md](OLLIVIER_2026_ACICLOVIR_PERFUSION_SOURCE_SCREEN_2026-11-12.md) | Ollivier et al. 2026: aciclovir/antipyrine perfusion source-cell audit and observation intake |
+| [RECENT_LITERATURE_SCREEN_2026-12-06.md](RECENT_LITERATURE_SCREEN_2026-12-06.md) | Recent literature and research-group screen (2026-12-06): 21 verified DOIs, GSE263528/Bi et al. linkage resolution, ClinicalTrials.gov v2 screen |
 | [SCHALKWIJK_2016_DOLUTEGRAVIR_ACCESS_SCREEN_2026-10-10.md](SCHALKWIJK_2016_DOLUTEGRAVIR_ACCESS_SCREEN_2026-10-10.md) | Schalkwijk 2016: dolutegravir perfusion access screen |
 | [SPIESS_2023_PERFUSION_SUPPLEMENT_SCREEN_2026-10-10.md](SPIESS_2023_PERFUSION_SUPPLEMENT_SCREEN_2026-10-10.md) | Spiess et al. 2023: placental-perfusion supplement screen |

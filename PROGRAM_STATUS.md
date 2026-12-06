@@ -1,6 +1,6 @@
 # Program progress against the plan
 
-Assessment date: 2026-11-15. Generated from config/program/roadmap.json.
+Assessment date: 2026-12-06. Generated from config/program/roadmap.json.
 
 Owned equipment supporting at least one successful human gestation from embryos supplied upstream, without human surrogates, with independently assessed development and continuing health. One or a few concurrent gestations counts as success; up to ten concurrent gestations sharing one actual birth date is an aspiration, not a completion requirement. Seek the earliest achievable outcome, preferably within two to three years of 2026-10-11 or sooner (2028-10-11 to 2029-10-11). Five years is a comparison scenario; ten years may be tolerable. No supported completion forecast or success guarantee is asserted; longitudinal outcomes continue after birth. AI/robot care, education and development goals are tracked in a separate private repository and are out of scope here.
 
@@ -118,6 +118,7 @@ This view checks pinned local evidence and task dependencies. It never advances 
 | T30 Multi-unit shared-service contention experiment | G2 | no | 10 | none |
 | T31 Concurrent transition demand experiment | G3 | no | 10 | none |
 | T32 Shared-station observability counterexample and measurement addendum | G3 | no | 10 | none |
+| T33 Stage-gated developmental-cue and tissue-use divergence counterexample | G2 | no | 10 | none |
 
 ## Uncertainties
 
@@ -227,5 +228,9 @@ This view checks pinned local evidence and task dependencies. It never advances 
 | T32 | src/wombmodels/station_observability.py | matches |
 | T32 | examples/station_observability_fixture.json | matches |
 | T32 | tests/test_station_observability.py | matches |
+| T33 | CUE_DIVERGENCE_QUALIFICATION_2026-12-06.md | matches |
+| T33 | src/wombmodels/cue_divergence.py | matches |
+| T33 | examples/cue_divergence_fixture.json | matches |
+| T33 | tests/test_cue_divergence.py | matches |
 
 For the next work cycle, read PROGRAM_PLAN.md and the original task acceptance conditions. Match each claimed result to its gate and uncertainty. Hold a branch after two cycles with no usable new information. Do not contact authors or other people. No new process or automation is started by this status command.

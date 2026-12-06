@@ -129,7 +129,7 @@
       "title": "Bounded local compute calibration"
     }
   ],
-  "assessment_date": "2026-11-15",
+  "assessment_date": "2026-12-06",
   "constraints": {
     "account_capacity_verified": false,
     "aspirational_concurrent_gestations": 10,
@@ -183,7 +183,7 @@
     },
     {
       "date": "2026-10-11",
-      "decision": "Replace service/sequential access interpretation with owned equipment,ten concurrent gestations and common actual birth date; assume100+upstreamembryos; add computer↔lab/bench discovery and AI/robot parenting/stature/skills tracks.",
+      "decision": "Replace service/sequential access interpretation with owned equipment,ten concurrent gestations and common actual birth date; assume100+upstreamembryos; add computer\u2194lab/bench discovery and AI/robot parenting/stature/skills tracks.",
       "guarantee": "Requested100%guarantee is unsupported; define actual completion evidence without substituting partial outcomes.",
       "id": "D02",
       "review": "Read-only AI scope and technical-loop review plus bounded primary robotics/education sources; independent specialist review pending.",
@@ -230,7 +230,7 @@
       "decision": "Complete T14 as an outcome-measurement contract: distinguish technical support exit from civil birth event; use a frozen timezone and independent readiness for each unit; do not infer timing distribution or force date alignment.",
       "id": "D08",
       "review": "Planning only; location, legal event mapping, readiness standard and observed ten-unit outcomes remain unresolved. No biological gate advances.",
-      "trigger": "T14 acceptance requires an evaluable event/timezone/readiness record and target-miss rule for the owner’s common-date outcome."
+      "trigger": "T14 acceptance requires an evaluable event/timezone/readiness record and target-miss rule for the owner\u2019s common-date outcome."
     },
     {
       "date": "2026-10-12",
@@ -341,6 +341,19 @@
       "decision": "Complete T32 delay-matched shared-station observability counterexample; require independently calibrated station operational state and active-unit occupancy to distinguish queueing from outage, and reject a coarse busy-or-outage flag as insufficient. Keep the operational addendum alongside T24/T25 without mutating their frozen architecture-discrimination specification; all prices remain null and no procurement or gate movement is authorized.",
       "id": "D20",
       "rationale": "T31 established that unit-local channels cannot attribute delay cause. T32 constructs identical B demand, wait, service, overshoot, boundary, wall and internal trajectories under queue-only and outage-only worlds, proving non-identifiability even with internal per-unit D/M/P channels while identifying the two independent station-side observations that separate the worlds."
+    },
+    {
+      "id": "D21",
+      "date": "2026-12-06",
+      "affected_items": [
+        "T23",
+        "T26",
+        "T33",
+        "U04",
+        "G2"
+      ],
+      "decision": "Complete T33 stage-gated developmental-cue and tissue-use divergence counterexample; require paired calibrated time-resolved cue monitoring and an independent same-unit lineage maturation readout alongside T24/T25 without mutating T24/T25, and reject cumulative cue dosing and T24 scalar channels alone as insufficient. Keep all prices null and advance no biological or clinical gate.",
+      "rationale": "U04 and recent 2026 developmental cue-timing/mechanobiology literature highlight that environmental/signaling cues and intrinsic tissue-use conversion can decouple organ maturation from bulk delivery and scalar progression. T33 proves in silico that matched_baseline, cue_mistimed and tissue_use_impaired share bit-for-bit identical T21/T23/T24 trajectories and exact cumulative cue dose, that neither cue_level alone nor lineage_maturation alone separates all three worlds, and that only the paired observation resolves all 3/3 pairs."
     }
   ],
   "gate_policy": "Explicit integrator declarations only. Reporting checks pinned bytes and full task dependencies, never advances biological/clinical gates or asserts a success guarantee. G4-to-G5 is program policy; preparation and applicable execution planning run in parallel. Service access or sequential results do not complete the owner target.",
@@ -1073,7 +1086,7 @@
         "Existing job tools and accepted task receipts",
         "Available account/hardware usage"
       ],
-      "result": "Five representative local task types completed in 0.967892 seconds combined subprocess wall time (0.154572–0.230441 seconds each); all expected outputs and malformed-input behavior were accepted, and both bundles passed strict byte-integrity verification. ChatGPT/Codex usage and sum-agent-hours were unavailable and remain unestimated. No measured local compute bottleneck; scheduler, GPU and long job deferred pending a named eligible workload. No biological or hardware capability is established.",
+      "result": "Five representative local task types completed in 0.967892 seconds combined subprocess wall time (0.154572\u20130.230441 seconds each); all expected outputs and malformed-input behavior were accepted, and both bundles passed strict byte-integrity verification. ChatGPT/Codex usage and sum-agent-hours were unavailable and remain unestimated. No measured local compute bottleneck; scheduler, GPU and long job deferred pending a named eligible workload. No biological or hardware capability is established.",
       "status": "complete",
       "stop_rule": "No scheduler, GPU purchase or long run without named eligible question; checkpoint cap/partial work.",
       "title": "Early compute calibration and conditional job design",
@@ -1907,6 +1920,51 @@
       "stop_rule": "Artificially dimensionless offline software only. Do not treat the counterexample or addendum as a transition procedure, neonatal readiness criterion, hardware reliability result, physical capacity qualification or procurement authorization. Do not mutate T24/T25, contact any person or advance G1/G2/G3 or any biological/clinical gate.",
       "title": "Shared-station observability counterexample and measurement addendum",
       "uncertainty_id": "U10"
+    },
+    {
+      "id": "T33",
+      "title": "Stage-gated developmental-cue and tissue-use divergence counterexample",
+      "domain": "software",
+      "gate_id": "G2",
+      "uncertainty_id": "U04",
+      "status": "complete",
+      "horizon": "completed 2026-12-06 under the D12 physical-world modeling agenda (registered by D21)",
+      "agent_hour_cap": 10,
+      "depends_on": [
+        "T23",
+        "T26"
+      ],
+      "inputs": [
+        "T21/T23 unmodified whole-path fluidic and mechanical twin trajectories",
+        "T24/T25 frozen architecture-discrimination specification (not mutated)",
+        "RECENT_LITERATURE_SCREEN_2026-12-06.md (conceptual cue-timing and tissue-use motivation only; no physiological calibration)"
+      ],
+      "acceptance": "Publish a dimensionless cue-divergence module (src/wombmodels/cue_divergence.py, examples/cue_divergence_fixture.json, CLI cue-divergence-model, bundle kind dimensionless_cue_divergence) evaluating matched_baseline, cue_mistimed and tissue_use_impaired worlds across all three unmodified T21/T23 interface variants; verify bit-for-bit T21/T23/T24 invariance, exact cumulative cue dose conservation, single-channel non-identifiability of cue_level alone and lineage_maturation alone, 3/3 pairwise separation under paired (cue_level, lineage_maturation), analytic closed-form RK4 agreement, and a non-mutating unpriced operational measurement addendum.",
+      "decision_consequence": "Qualifies that T24's three-channel architecture-discrimination specification and lumped cumulative cue dosing cannot detect stage-gated cue mistiming or intrinsic tissue-use impairment, and that neither time-resolved cue monitoring alone nor an independent maturation readout alone separates all three worlds; paired stage-indexed cue and independent maturation observation is required alongside T24/T25. Establishes no biological measurement, physiological calibration, procurement or gate advancement.",
+      "result": "Completed the bounded software counterexample across living_interface, staged and synthetic variants with competence window [10.0, 20.0), cue amplitude 1.0, overlap fraction 0.4, maturation rate 0.25 and decay 0.02. Terminal baseline maturation is 0.760418839989/0.506945893326/0.253472946663, while cue_mistimed and tissue_use_impaired are bit-for-bit identical at 0.304167535996/0.202778357330/0.101389178665 (max linear-scaling error <= 2.78e-16). All T21/T23/T24 local series are bit-for-bit identical across all three worlds and cumulative cue dose is exactly 10.0 across all three worlds. Paired (cue_level, lineage_maturation) separates 3/3 world pairs on every variant; all prices remain null and no biological/clinical gate advances.",
+      "stop_rule": "Artificially dimensionless offline software only. Do not treat the counterexample or addendum as a biological assay, physiological oxygen/signaling setpoint, tissue-use calibration or procurement authorization. Do not mutate T24/T25, contact any person or advance G1/G2/G3 or any biological/clinical gate.",
+      "evidence": [
+        {
+          "path": "CUE_DIVERGENCE_QUALIFICATION_2026-12-06.md",
+          "sha256": "5cfd73db1e7182261bc8dc52a58dbbed686dcf6769c90e188b15b29a48b1a47e",
+          "note": "Qualification record for T33 stage-gated developmental-cue and tissue-use divergence counterexample"
+        },
+        {
+          "path": "src/wombmodels/cue_divergence.py",
+          "sha256": "1a6f2457d32ca8c86e58199d7da44edcd07c67b391cb29e8b52728fffad777ba",
+          "note": "Dimensionless cue-divergence module reusing unmodified T21/T23 twin trajectories"
+        },
+        {
+          "path": "examples/cue_divergence_fixture.json",
+          "sha256": "e86492b0ca6b0c6903752b5a600a7c74d7452179e49adafdee1d45dda4b2b2fc",
+          "note": "Canonical three-variant, three-world stage-gated cue-timing and tissue-use fixture"
+        },
+        {
+          "path": "tests/test_cue_divergence.py",
+          "sha256": "fd945158edc946c79deca85a99dd48bf311a76c98785c44c52149544121be5e9",
+          "note": "Twenty-one regression tests for counterexample invariance, conservation, separation, analytic RK4 convergence, input guards, determinism, CLI and strict verification"
+        }
+      ]
     }
   ],
   "uncertainties": [
@@ -1963,7 +2021,7 @@
       "id": "U08",
       "next_decision": "Keep current compute allocation. Reopen only for a named accepted workload with a measured runtime/resume need or usage data showing a real account constraint; prioritize source-linked observations, independent review and physical measurement capability.",
       "question": "Which accepted tasks benefit from agent capacity or additional hardware, and what resources are actually available?",
-      "status": "Five local software task types took 0.154572–0.230441 seconds per process (0.967892 seconds combined). No account usage or sum-agent-hour telemetry was exposed. The owner’s 24–48 AI-hours/week remains an unverified planning estimate; physical measurement and independent-review capacity remain unidentified.",
+      "status": "Five local software task types took 0.154572\u20130.230441 seconds per process (0.967892 seconds combined). No account usage or sum-agent-hour telemetry was exposed. The owner\u2019s 24\u201348 AI-hours/week remains an unverified planning estimate; physical measurement and independent-review capacity remain unidentified.",
       "title": "Useful compute and resource limits"
     },
     {
@@ -1996,7 +2054,7 @@
     },
     {
       "id": "U13",
-      "next_decision": "Turn a named observation requirement into a facility/staff/instrument capability specification before quote or purchase; keep computer↔physical feedback as an open prerequisite.",
+      "next_decision": "Turn a named observation requirement into a facility/staff/instrument capability specification before quote or purchase; keep computer\u2194physical feedback as an open prerequisite.",
       "question": "Which actual measurement/lab/bench resources permit a prediction-to-observation redesign iteration?",
       "status": "Workspace provides offline source and software analysis only. No accessible physical measurement facility, instrument feed, qualified operator, independent reviewer or committed funding is identified here; this does not establish absence outside the workspace.",
       "title": "Physical discovery feedback"
