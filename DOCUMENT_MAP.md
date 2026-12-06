@@ -16,6 +16,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [PROGRAM_STATUS.md](PROGRAM_STATUS.md) | Progress view of that plan, generated from `config/program/roadmap.json` |
 | [ROADMAP.md](ROADMAP.md) | Development roadmap: cycle-by-cycle numerical, uncertainty and verification history |
 | [INTEGRATED_PORTFOLIO_REVIEW_2026-11-13.md](INTEGRATED_PORTFOLIO_REVIEW_2026-11-13.md) | Held first-month integrated portfolio and resource review (T09); exposes the T05 dependency, planning only |
+| [INTEGRATED_PORTFOLIO_REVIEW_2026-12-06.md](INTEGRATED_PORTFOLIO_REVIEW_2026-12-06.md) | Held second-month integrated portfolio and resource review (T09, D24); summarizes T32–T35 and late-2026 source audits, prepares 2027-01-09 ninety-day audit |
 | [RESEARCH_PROGRAM.md](RESEARCH_PROGRAM.md) | Research program: from separate demonstrations to testable ectogenesis questions |
 | [FEASIBILITY_STRATEGY.md](FEASIBILITY_STRATEGY.md) | Making the embryo-to-birth concept testable |
 

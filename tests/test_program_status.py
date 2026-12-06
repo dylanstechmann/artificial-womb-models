@@ -105,6 +105,12 @@ class ProgramStatusTests(unittest.TestCase):
         self.assertEqual(mech_cue["depends_on"], ["T23", "T26", "T33"])
         self.assertTrue(valid["T34"])
         self.assertFalse(next(t for t in report["tasks"] if t["id"] == "T34")["eligible_to_start"])
+        shunt_red = next(item for item in self.register["tasks"] if item["id"] == "T35")
+        self.assertEqual(shunt_red["status"], "complete")
+        self.assertEqual(shunt_red["domain"], "software")
+        self.assertEqual(shunt_red["depends_on"], ["T23", "T26", "T33"])
+        self.assertTrue(valid["T35"])
+        self.assertFalse(next(t for t in report["tasks"] if t["id"] == "T35")["eligible_to_start"])
         for row in report["tasks"]:
             if row["eligible_to_start"]:
                 self.assertEqual(row["declared_status"], "ready")
@@ -129,7 +135,7 @@ class ProgramStatusTests(unittest.TestCase):
         completed = {
             "T01", "T02", "T03", "T04", "T07", "T08", "T12", "T13",
             "T14", "T16", "T17", "T18", "T19", "T20", "T21", "T22",
-            "T23", "T24", "T25", "T26", "T27", "T28", "T29", "T30", "T31", "T32", "T33", "T34",
+            "T23", "T24", "T25", "T26", "T27", "T28", "T29", "T30", "T31", "T32", "T33", "T34", "T35",
         }
         self.assertEqual({item["id"] for item in register["tasks"]
                           if item["status"] == "complete"}, completed)

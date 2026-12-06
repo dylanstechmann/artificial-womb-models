@@ -120,6 +120,7 @@ This view checks pinned local evidence and task dependencies. It never advances 
 | T32 Shared-station observability counterexample and measurement addendum | G3 | no | 10 | none |
 | T33 Stage-gated developmental-cue and tissue-use divergence counterexample | G2 | no | 10 | none |
 | T34 Anisotropic mechanical boundary-cueing and axis-polarity counterexample | G2 | no | 10 | none |
+| T35 Vascular shunt-redistribution and edema-masking counterexample | G3 | no | 10 | none |
 
 ## Uncertainties
 
@@ -237,5 +238,9 @@ This view checks pinned local evidence and task dependencies. It never advances 
 | T34 | src/wombmodels/mechanical_cue.py | matches |
 | T34 | examples/mechanical_cue_fixture.json | matches |
 | T34 | tests/test_mechanical_cue.py | matches |
+| T35 | SHUNT_REDISTRIBUTION_QUALIFICATION_2026-12-06.md | matches |
+| T35 | src/wombmodels/shunt_redistribution.py | matches |
+| T35 | examples/shunt_redistribution_fixture.json | matches |
+| T35 | tests/test_shunt_redistribution.py | matches |
 
 For the next work cycle, read PROGRAM_PLAN.md and the original task acceptance conditions. Match each claimed result to its gate and uncertainty. Hold a branch after two cycles with no usable new information. Do not contact authors or other people. No new process or automation is started by this status command.
