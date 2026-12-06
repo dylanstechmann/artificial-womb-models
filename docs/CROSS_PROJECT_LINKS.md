@@ -51,6 +51,15 @@ bookkeeping.
   bytes are imported, and no perfusion setpoint or device control is defined
   here.
 
+## base-editing-hub
+
+- Shared CRISPR, DNA base-editing, prime-editing, and pre-implantation/IVF
+  genetics reference ([`applications/artificial-wombs-and-ivf.md`](https://github.com/dylanstechmann/base-editing-hub/blob/main/applications/artificial-wombs-and-ivf.md),
+  successor hub to `base-editing-evidence`). Covers PGT selection vs editing
+  trade-offs, DSB chromosomal risk vs embryo GOTI SNV benchmarks, and mosaicism
+  literature. Link-only; no editing protocol, guide, or runtime coupling enters
+  this repository's ectogenesis models.
+
 ## Boundaries
 
 - No cross-project pipeline is executed, no sibling repository is read at
