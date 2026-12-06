@@ -27,7 +27,30 @@ from pathlib import Path
 
 from .artifacts import InputError, csv_bytes, json_bytes, publish_bundle, read_json, sha256
 from .evidence import validate_ledger
-from .observations import validate_dataset
+from .observations import (
+    ASSESSMENT_CONTEXTS,
+    COHORT_WINDOW_STATUSES,
+    COUNTED_ENTITIES,
+    COVERAGE_CATEGORIES,
+    COVERAGE_VALUE_STATUSES,
+    DISPOSITION_COMPLETENESS,
+    EVIDENCE_STATUSES,
+    FUNCTIONAL_EVIDENCE_CLASSES,
+    FUNCTIONAL_PROCESSES,
+    MEASUREMENT_PAIR_LINKAGE_BASES,
+    MEASUREMENT_PAIR_TYPES,
+    MEASUREMENT_ROLES,
+    MODEL_KINDS,
+    REPLICATE_ROLES,
+    REVIEW_STATES,
+    SOURCE_DECLARATION_STATES,
+    SOURCE_KINDS,
+    SPECIES,
+    STAGE_TRACKS,
+    UNIT_KINDS,
+    validate_dataset,
+)
+from .phenotype_intake import OUTCOMES, POPULATIONS
 
 RESULT_KIND = "evidence_inventory_audit"
 MAX_MARKDOWN_BYTES = 2_000_000
@@ -61,6 +84,55 @@ _MD_LINK_RE = re.compile(r"\]\(([^)#\s]+\.md)\)")
 _FORBIDDEN_APPROVAL_STATES = {"approved", "accepted", "complete", "promoted", "verified"}
 _ALLOWED_BIO_CLINICAL_GATE_STATES = {"not_established", "unassessed"}
 _DOCMAP_UNLISTED = {"README.md", "DOCUMENT_MAP.md"}
+
+SCHEMA_FILENAMES = (
+    "cohort-coverage.schema.json",
+    "developmental-observation.schema.json",
+    "observation-dataset.schema.json",
+    "phenotype-intake.schema.json",
+)
+
+_SCHEMA_ENUM_EXPECTATIONS: tuple[tuple[str, tuple[str, ...], frozenset[str] | set[str]], ...] = (
+    ("cohort-coverage.schema.json", ("properties", "group_label_status", "enum"), {"reported", "not_reported", "ambiguous"}),
+    ("cohort-coverage.schema.json", ("properties", "counted_entity_kind", "enum"), COUNTED_ENTITIES),
+    ("cohort-coverage.schema.json", ("properties", "denominator", "properties", "value_status", "enum"), COVERAGE_VALUE_STATUSES),
+    ("cohort-coverage.schema.json", ("properties", "declarations", "items", "properties", "category", "enum"), COVERAGE_CATEGORIES),
+    ("cohort-coverage.schema.json", ("properties", "declarations", "items", "properties", "scope", "enum"), {"within_denominator", "outside_denominator", "unresolved"}),
+    ("cohort-coverage.schema.json", ("properties", "declarations", "items", "properties", "quantity_kind", "enum"), {"count", "percentage", "other"}),
+    ("cohort-coverage.schema.json", ("properties", "declarations", "items", "properties", "value_status", "enum"), COVERAGE_VALUE_STATUSES),
+    ("cohort-coverage.schema.json", ("properties", "cohort_window_status", "enum"), COHORT_WINDOW_STATUSES),
+    ("cohort-coverage.schema.json", ("properties", "disposition_completeness", "enum"), DISPOSITION_COMPLETENESS),
+    ("cohort-coverage.schema.json", ("properties", "categories_mutually_exclusive", "enum"), SOURCE_DECLARATION_STATES),
+    ("cohort-coverage.schema.json", ("properties", "categories_exhaustive", "enum"), SOURCE_DECLARATION_STATES),
+    ("developmental-observation.schema.json", ("properties", "evidence_status", "enum"), EVIDENCE_STATUSES),
+    ("developmental-observation.schema.json", ("properties", "species", "enum"), SPECIES),
+    ("developmental-observation.schema.json", ("properties", "stage_track", "enum"), STAGE_TRACKS),
+    ("developmental-observation.schema.json", ("properties", "model_system", "properties", "kind", "enum"), MODEL_KINDS),
+    ("developmental-observation.schema.json", ("properties", "assay", "properties", "measurement_role", "enum"), MEASUREMENT_ROLES),
+    ("developmental-observation.schema.json", ("properties", "assay", "properties", "functional_evidence_class", "enum"), FUNCTIONAL_EVIDENCE_CLASSES),
+    ("developmental-observation.schema.json", ("properties", "assay", "properties", "functional_context", "properties", "process", "enum"), FUNCTIONAL_PROCESSES),
+    ("developmental-observation.schema.json", ("properties", "assay", "properties", "functional_context", "properties", "assessment_context", "enum"), ASSESSMENT_CONTEXTS),
+    ("developmental-observation.schema.json", ("properties", "independent_unit", "properties", "kind", "enum"), UNIT_KINDS),
+    ("developmental-observation.schema.json", ("properties", "independent_unit", "properties", "members", "items", "properties", "kind", "enum"), UNIT_KINDS - {"sample_pool", "not_reported"}),
+    ("developmental-observation.schema.json", ("properties", "observation", "properties", "replicate_role", "enum"), REPLICATE_ROLES),
+    ("developmental-observation.schema.json", ("properties", "observation", "properties", "summary_statistic", "properties", "kind", "enum"), {"median_iqr", "mean_sd", "reported_plus_minus"}),
+    ("developmental-observation.schema.json", ("properties", "observation", "properties", "summary_statistic", "properties", "plus_minus_type", "enum"), {"standard_deviation", "standard_error", "confidence_interval", "measurement_uncertainty", "not_reported"}),
+    ("observation-dataset.schema.json", ("properties", "source_revision", "properties", "source_kind", "enum"), SOURCE_KINDS),
+    ("observation-dataset.schema.json", ("properties", "source_revision", "properties", "review_status", "enum"), REVIEW_STATES),
+    ("observation-dataset.schema.json", ("properties", "artifacts", "items", "properties", "developmental_scope", "properties", "species", "enum"), SPECIES),
+    ("observation-dataset.schema.json", ("properties", "artifacts", "items", "properties", "developmental_scope", "properties", "stage_tracks", "items", "enum"), STAGE_TRACKS),
+    ("observation-dataset.schema.json", ("properties", "artifacts", "items", "properties", "source_resolution", "properties", "version_type", "enum"), {"published_version", "accepted_manuscript", "author_manuscript", "preprint", "repository_record", "unknown"}),
+    ("observation-dataset.schema.json", ("properties", "artifacts", "items", "properties", "source_resolution", "properties", "access_status", "enum"), {"full_text_free_to_read", "metadata_only", "restricted", "unknown"}),
+    ("observation-dataset.schema.json", ("properties", "artifacts", "items", "properties", "source_resolution", "properties", "oa_subset_status", "enum"), {"included", "not_included", "not_checked", "not_applicable"}),
+    ("observation-dataset.schema.json", ("properties", "artifacts", "items", "properties", "source_resolution", "properties", "reuse_status", "enum"), {"explicit_license", "not_confirmed", "permission_required", "public_domain"}),
+    ("observation-dataset.schema.json", ("properties", "transitions", "items", "properties", "continuity_status", "enum"), {"demonstrated", "contradicted", "not_reported"}),
+    ("observation-dataset.schema.json", ("properties", "measurement_pairs", "items", "properties", "pair_type", "enum"), MEASUREMENT_PAIR_TYPES),
+    ("observation-dataset.schema.json", ("properties", "measurement_pairs", "items", "properties", "linkage_basis", "enum"), MEASUREMENT_PAIR_LINKAGE_BASES),
+    ("phenotype-intake.schema.json", ("$defs", "condition", "properties", "role", "enum"), {"comparator", "exposure", "other"}),
+    ("phenotype-intake.schema.json", ("$defs", "outcome", "properties", "status", "enum"), OUTCOMES),
+    ("phenotype-intake.schema.json", ("$defs", "cohort", "properties", "population", "enum"), POPULATIONS),
+    ("phenotype-intake.schema.json", ("$defs", "cohort", "properties", "selection_frame", "enum"), {"reported_complete", "partial", "not_reported"}),
+)
 
 
 def _require_safe_file(path: Path, root: Path, label: str) -> Path:
@@ -269,6 +341,66 @@ def _audit_roadmap_tracked_pins(repo_root: Path, manifest_files: dict[str, dict]
     }
 
 
+def _resolve_schema_path(doc: dict, path: tuple[str, ...]):
+    cur: object = doc
+    for part in path:
+        if not isinstance(cur, dict) or part not in cur:
+            return None
+        cur = cur[part]
+    return cur
+
+
+def _audit_schemas(repo_root: Path, manifest_files: dict[str, dict]) -> dict:
+    """Read-only hash and 1:1 runtime enum parity audit across schemas/*.json when present."""
+    schemas_dir = repo_root / "schemas"
+    if not schemas_dir.exists() and not schemas_dir.is_symlink():
+        return {"status": "not_present_in_root"}
+    _require_safe_dir(schemas_dir, repo_root, "schemas")
+
+    parsed_schemas: dict[str, dict] = {}
+    for name in SCHEMA_FILENAMES:
+        schema_path = _require_safe_file(schemas_dir / name, repo_root, f"schemas/{name}")
+        data, raw = read_json(schema_path)
+        manifest_files[f"schemas/{name}"] = {"sha256": sha256(raw), "size_bytes": len(raw)}
+        parsed_schemas[name] = data
+
+    enum_mismatches: list[dict] = []
+    for schema_name, path_tuple, expected_values in _SCHEMA_ENUM_EXPECTATIONS:
+        field_path = ".".join(path_tuple)
+        expected_set = set(expected_values)
+        raw_enum = _resolve_schema_path(parsed_schemas[schema_name], path_tuple)
+        if not isinstance(raw_enum, list) or not all(isinstance(item, str) for item in raw_enum):
+            enum_mismatches.append({
+                "schema": schema_name,
+                "field": field_path,
+                "missing_in_schema": sorted(expected_set),
+                "extra_in_schema": [],
+                "error": "missing_or_invalid_enum_list",
+            })
+            continue
+        actual_set = set(raw_enum)
+        if actual_set != expected_set or len(raw_enum) != len(actual_set):
+            entry = {
+                "schema": schema_name,
+                "field": field_path,
+                "missing_in_schema": sorted(expected_set - actual_set),
+                "extra_in_schema": sorted(actual_set - expected_set),
+            }
+            if len(raw_enum) != len(actual_set):
+                entry["error"] = "duplicate_enum_values"
+            enum_mismatches.append(entry)
+
+    enum_mismatches.sort(key=lambda item: (item["schema"], item["field"]))
+    return {
+        "status": "audited",
+        "schema_count": len(SCHEMA_FILENAMES),
+        "schemas_checked": list(SCHEMA_FILENAMES),
+        "enum_surfaces_checked": len(_SCHEMA_ENUM_EXPECTATIONS),
+        "enum_mismatches": enum_mismatches,
+        "clean": len(enum_mismatches) == 0,
+    }
+
+
 def audit_inventory(root: Path, output: Path) -> dict:
     """Audit all tracked observation cards, source inventories, evidence.json, and EVIDENCE.md."""
     repo_root = Path(root)
@@ -444,9 +576,10 @@ def audit_inventory(root: Path, output: Path) -> dict:
     manifest_files["EVIDENCE.md"] = {"sha256": sha256(ev_md_raw), "size_bytes": len(ev_md_raw)}
     ev_md_hygiene = _audit_evidence_md_table(ev_md_text)
 
-    # 6. Optional read-only governance checks (DOCUMENT_MAP.md + tracked roadmap.json pins)
+    # 6. Optional read-only governance checks (DOCUMENT_MAP.md + tracked roadmap.json pins + schemas/*.json)
     doc_map_audit = _audit_document_map(repo_root, manifest_files)
     roadmap_audit = _audit_roadmap_tracked_pins(repo_root, manifest_files)
+    schemas_audit = _audit_schemas(repo_root, manifest_files)
 
     manifest_obj = {
         "schema_version": 1,
@@ -493,6 +626,7 @@ def audit_inventory(root: Path, output: Path) -> dict:
         "governance_checks": {
             "document_map": doc_map_audit,
             "roadmap_tracked_pins": roadmap_audit,
+            "schemas": schemas_audit,
         },
         "limits": [
             "Read-only structural and schema audit of tracked repository evidence files only; untracked artifacts/ are never consulted.",
@@ -554,6 +688,15 @@ def audit_inventory(root: Path, output: Path) -> dict:
         )
     else:
         lines.append("- **`config/program/roadmap.json` tracked pins:** `not_present_in_root`")
+    if schemas_audit.get("status") == "audited":
+        lines.append(
+            f"- **`schemas/*.json` enum parity:** `clean = {schemas_audit['clean']}` "
+            f"(`{schemas_audit['schema_count']}` schemas, "
+            f"`{schemas_audit['enum_surfaces_checked']}` enum surfaces checked, "
+            f"`{len(schemas_audit['enum_mismatches'])}` mismatches)"
+        )
+    else:
+        lines.append("- **`schemas/*.json` enum parity:** `not_present_in_root`")
     lines.extend([
         f"- **Cross-surface identifiers (observations + inventories + perfusion):** "
         f"`{len(all_corpus_dois)}` unique DOIs, `{len(all_corpus_pmcids)}` unique PMCIDs",

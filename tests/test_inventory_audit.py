@@ -178,6 +178,27 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertGreaterEqual(roadmap["untracked_artifact_pins_skipped"], 9)
         self.assertEqual(roadmap["biological_clinical_gates_checked"], 6)
         self.assertEqual(roadmap["biological_gates_advanced"], 0)
+
+        schemas = gov["schemas"]
+        self.assertEqual(schemas["status"], "audited")
+        self.assertEqual(schemas["schema_count"], 4)
+        self.assertEqual(
+            schemas["schemas_checked"],
+            [
+                "cohort-coverage.schema.json",
+                "developmental-observation.schema.json",
+                "observation-dataset.schema.json",
+                "phenotype-intake.schema.json",
+            ],
+        )
+        self.assertEqual(schemas["enum_surfaces_checked"], 39)
+        self.assertEqual(schemas["enum_mismatches"], [])
+        self.assertTrue(schemas["clean"], schemas)
+
+        manifest = json.loads((self.out / "inventory_audit_manifest.json").read_bytes())
+        for name in schemas["schemas_checked"]:
+            self.assertIn(f"schemas/{name}", manifest["files"])
+
         self.assertFalse(self.report["artifacts_directory_consulted"])
 
     def test_minimal_tree_omits_optional_governance_files_cleanly(self):
@@ -189,6 +210,7 @@ class InventoryAuditTests(unittest.TestCase):
             rep = json.loads((out / "inventory_audit_report.json").read_bytes())
             self.assertEqual(rep["governance_checks"]["document_map"], {"status": "not_present_in_root"})
             self.assertEqual(rep["governance_checks"]["roadmap_tracked_pins"], {"status": "not_present_in_root"})
+            self.assertEqual(rep["governance_checks"]["schemas"], {"status": "not_present_in_root"})
 
     def test_governance_checks_detect_unindexed_doc_mutated_pin_and_reject_gate_advancement(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -236,6 +258,51 @@ class InventoryAuditTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "non-baseline status"):
                 audit_inventory(repo, bad_out)
             self.assertFalse(bad_out.exists())
+
+    def test_schemas_audit_detects_enum_drift_and_rejects_symlink_or_malformed_schema_without_publishing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Enum drift in copied schemas/ is reported cleanly
+            repo1 = Path(tmp) / "repo_drift"
+            _copy_tracked_evidence_tree(repo1)
+            shutil.copytree(ROOT / "schemas", repo1 / "schemas")
+            dev_obs_path = repo1 / "schemas" / "developmental-observation.schema.json"
+            dev_obs = json.loads(dev_obs_path.read_text(encoding="utf-8"))
+            dev_obs["properties"]["species"]["enum"].append("unregistered_drift_species")
+            dev_obs_path.write_text(json.dumps(dev_obs, indent=2), encoding="utf-8")
+
+            out1 = Path(tmp) / "out_drift"
+            audit_inventory(repo1, out1)
+            rep1 = json.loads((out1 / "inventory_audit_report.json").read_bytes())
+            schemas1 = rep1["governance_checks"]["schemas"]
+            self.assertEqual(schemas1["status"], "audited")
+            self.assertFalse(schemas1["clean"])
+            self.assertEqual(len(schemas1["enum_mismatches"]), 1)
+            self.assertEqual(schemas1["enum_mismatches"][0]["schema"], "developmental-observation.schema.json")
+            self.assertEqual(schemas1["enum_mismatches"][0]["extra_in_schema"], ["unregistered_drift_species"])
+
+            # 2. Malformed schema JSON raises InputError without publishing
+            repo2 = Path(tmp) / "repo_malformed"
+            _copy_tracked_evidence_tree(repo2)
+            shutil.copytree(ROOT / "schemas", repo2 / "schemas")
+            (repo2 / "schemas" / "phenotype-intake.schema.json").write_text("{not valid json", encoding="utf-8")
+            out2 = Path(tmp) / "out_malformed"
+            with self.assertRaises(InputError):
+                audit_inventory(repo2, out2)
+            self.assertFalse(out2.exists())
+
+            # 3. Symlinked schema file raises InputError without publishing
+            repo3 = Path(tmp) / "repo_symlink"
+            _copy_tracked_evidence_tree(repo3)
+            shutil.copytree(ROOT / "schemas", repo3 / "schemas")
+            target_schema = repo3 / "schemas" / "cohort-coverage.schema.json"
+            ext_schema = Path(tmp) / "outside_schema.json"
+            ext_schema.write_bytes(target_schema.read_bytes())
+            target_schema.unlink()
+            os.symlink(ext_schema, target_schema)
+            out3 = Path(tmp) / "out_symlink"
+            with self.assertRaisesRegex(InputError, "non-symlink"):
+                audit_inventory(repo3, out3)
+            self.assertFalse(out3.exists())
 
 
 if __name__ == "__main__":
