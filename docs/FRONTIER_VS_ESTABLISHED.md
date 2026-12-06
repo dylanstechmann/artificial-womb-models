@@ -1,6 +1,6 @@
 # Frontier versus established
 
-**Date:** 2026-11-28
+**Date:** 2026-12-06
 
 This boundary separates reproduced software behavior from biological evidence and the long-term research ambition. It records local, AI-assisted software validation; it is not an independent scientific review.
 
@@ -103,3 +103,18 @@ Fresh Python 3.12.3 validation:
 - `PYTHONPATH=src python3 -B -m unittest discover -s tests -p test_habitat_interface.py -v`: **25 tests passed**.
 - `python3 -B scripts/clean_checkout_tests.py`: **855 tests**, **207 expected local-evidence skips**, no failures.
 - Fixture run summary `support_interface_summary.json` SHA-256: `e02321e549dbccbaa2e5aeec17994d63614287e250d63aea3ab7d96b3925fd09`.
+
+## Update — T33–T35 discriminators, late-2026 source audits, measurement ledger & viewer/rerun parity (2026-12-06, agent-run)
+
+Three dimensionless competing-failure counterexample modules (**T33** `cue-divergence-model`, **T34** `mechanical-cue-model`, **T35** `shunt-redistribution-model`) closed the in silico T18 competing-failure register alongside T32 under Decision **D24** (which freezes further unmotivated dimensionless toy modules). `visualize-twin` now renders multi-world T33/T34/T35 bundles offline, and `rerun-bundle` reproduces T32–T35 bundles byte-for-byte in scrubbed isolated subprocesses while keeping M5 `simulate/1` and `identifiability/1` contracts and `0/1/2` exit codes unchanged. A pure verification and consolidation rollup (`wombmodels measurement-ledger`, bundle kind `dimensionless_measurement_ledger`, zero new physics) strictly verifies five upstream receipt-backed bundles (`T25` + `T32–T35`), confirms none mutates `T24/T25` or computes prices, and emits one consolidated 12-required / 13-excluded-or-insufficient unpriced measurement-capability ledger (`all_prices_null = true`, `procurement_authorized = false`).
+
+Three offline SHA-256-pinned primary-source audit modules (`audit-kosaka-source` for Kosaka et al. 2025 `PMC13608272`, `audit-minns-source` for Minns et al. 2026 `PMC13669406`, and `audit-machrafi-source` for Machrafi et al. 2026 `PMC13607996` + `S4.xlsx` `N = 88` first-trimester human paired umbilical-vein Doppler, exposing spreadsheet bug `H43 = D43-E36`), candidate review packets (`GSE263528` → Bi et al. 2026, Nov 2026 mouse *ex utero* preprints, late-2026 OA/CFD metadata screens), the Month-2 held portfolio review (`INTEGRATED_PORTFOLIO_REVIEW_2026-12-06.md`), and the unsent v2 T06 draft (`UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md`) were added as AI-assisted candidate records. All raw XML/XLSX source bytes remain in untracked local `artifacts/` and are never committed to Git; `EVIDENCE.md` remains untouched pending human review.
+
+Fresh Python 3.12.3 validation (with bytecode disabled and `ResourceWarning` treated as an error):
+
+- `PYTHONPATH=src python3 -B -W error::ResourceWarning -m unittest discover -s tests`: **1,098 tests passed** (`231.173s`, 0 skips in the local-evidence-equipped working tree).
+- `python3 -B scripts/clean_checkout_tests.py`: **1,098 tests** (`86.972s`), **219 expected `@requires_local_evidence` skips**, **879 non-skipped tests**, and no failures.
+- `.github/workflows/tests.yml` was extended additively for T35 `visualize-twin`, fresh and relocated `rerun-bundle` exact-byte `cmp` checks, and end-to-end `T24 → T25 + T32–T35 → measurement-ledger` strict verification; the exact 19-command shell pipeline passed locally (`CI_WAVE3_SMOKE_OK`). **GitHub Actions was not run**; local execution does not establish remote CI success.
+- Canonical `measurement-ledger` bundle (`artifacts/measurement-ledger-2026-12-06/`): `verify-bundle --strict` passed (`bytes_verified: true`, 6/6 outputs); `measurement_ledger_report.json` SHA-256 `cc8ef31cfb8ef49f3e39815029227b0d60c90ca5a3a9c710461b98aa82b8f471`.
+
+Established: local software determinism, receipt/file integrity, arithmetic source-cell auditing, and strict unpriced ledger consolidation only. **No biological validation, physiological calibration, clinical readiness, hardware quotation, procurement authorization, or human gestation prediction is established, and no biological or clinical gate (`G1`–`G8`) has moved.**

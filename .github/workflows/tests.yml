@@ -41,3 +41,25 @@ jobs:
           cmp artifacts/exchange-reproduction-ci/receipt.json artifacts/relocated/exchange-reproduction-ci/receipt.json
           cmp artifacts/identifiability-reproduction-ci/reproduction_report.json artifacts/relocated/identifiability-reproduction-ci/reproduction_report.json
           cmp artifacts/identifiability-reproduction-ci/receipt.json artifacts/relocated/identifiability-reproduction-ci/receipt.json
+      - name: T35 viewer, relocated rerun parity, and consolidated measurement-ledger CI checks
+        run: |
+          wombmodels shunt-redistribution-model --config examples/shunt_redistribution_fixture.json --out artifacts/shunt-ci
+          wombmodels verify-bundle --bundle artifacts/shunt-ci --strict
+          wombmodels visualize-twin --bundle artifacts/shunt-ci --out artifacts/shunt-view-ci
+          wombmodels verify-bundle --bundle artifacts/shunt-view-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/shunt-ci --out artifacts/shunt-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/shunt-reproduction-ci --strict
+          cp -r artifacts/shunt-ci artifacts/relocated/renamed-shunt
+          rm -rf artifacts/shunt-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/renamed-shunt --strict
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-shunt --out artifacts/relocated/shunt-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/shunt-reproduction-ci --strict
+          cmp artifacts/shunt-reproduction-ci/reproduction_report.json artifacts/relocated/shunt-reproduction-ci/reproduction_report.json
+          cmp artifacts/shunt-reproduction-ci/receipt.json artifacts/relocated/shunt-reproduction-ci/receipt.json
+          wombmodels acquisition-spec-model --config examples/acquisition_spec_fixture.json --out artifacts/acq-ci
+          wombmodels platform-requirements-model --config examples/platform_requirements_fixture.json --spec artifacts/acq-ci --out artifacts/platform-ci
+          wombmodels station-observability-model --config examples/station_observability_fixture.json --out artifacts/t32-ci
+          wombmodels cue-divergence-model --config examples/cue_divergence_fixture.json --out artifacts/t33-ci
+          wombmodels mechanical-cue-model --config examples/mechanical_cue_fixture.json --out artifacts/t34-ci
+          wombmodels measurement-ledger --platform artifacts/platform-ci --t32 artifacts/t32-ci --t33 artifacts/t33-ci --t34 artifacts/t34-ci --t35 artifacts/relocated/renamed-shunt --out artifacts/measurement-ledger-ci
+          wombmodels verify-bundle --bundle artifacts/measurement-ledger-ci --strict
