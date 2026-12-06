@@ -1,0 +1,156 @@
+"""Tests for the unified deterministic 90-day evidence & candidate-inventory audit rollup."""
+import csv
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from wombmodels.artifacts import InputError
+from wombmodels.bundle_verification import (
+    DIMENSIONLESS_BUNDLE_KINDS,
+    KNOWN_BUNDLE_KINDS,
+    verify_bundle,
+)
+from wombmodels.cli import main
+from wombmodels.inventory_audit import RESULT_KIND, audit_inventory
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _copy_tracked_evidence_tree(dest: Path):
+    """Build a minimal isolated repo root containing only the tracked evidence surfaces."""
+    shutil.copytree(ROOT / "config" / "observations", dest / "config" / "observations")
+    shutil.copytree(ROOT / "config" / "source_inventories", dest / "config" / "source_inventories")
+    shutil.copytree(ROOT / "config" / "perfusion_observations", dest / "config" / "perfusion_observations")
+    shutil.copy2(ROOT / "config" / "evidence.json", dest / "config" / "evidence.json")
+    shutil.copy2(ROOT / "EVIDENCE.md", dest / "EVIDENCE.md")
+
+
+class InventoryAuditTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.out = Path(cls.temp.name) / "audit"
+        cls.receipt = audit_inventory(ROOT, cls.out)
+        cls.report = json.loads((cls.out / "inventory_audit_report.json").read_bytes())
+
+    def test_bundle_kind_is_known_and_not_labeled_dimensionless(self):
+        self.assertIn(RESULT_KIND, KNOWN_BUNDLE_KINDS)
+        self.assertNotIn(RESULT_KIND, DIMENSIONLESS_BUNDLE_KINDS)
+
+    def test_audits_full_tracked_evidence_corpus_with_no_artifacts_dependency(self):
+        counts = self.report["counts"]
+        self.assertEqual(counts["observation_cards_valid"], 34)
+        self.assertEqual(counts["total_observations"], 1714)
+        self.assertEqual(counts["total_measurement_pairs"], 17)
+        self.assertEqual(counts["total_cohort_coverage_records"], 248)
+        self.assertGreaterEqual(counts["source_inventory_jsons"], 37)
+        self.assertEqual(counts["perfusion_observation_jsons"], 4)
+        self.assertEqual(counts["evidence_json_sources"], 5)
+        self.assertEqual(counts["evidence_json_claims"], 8)
+        self.assertEqual(counts["evidence_json_human_transitions"], 5)
+        self.assertTrue(self.report["evidence_ledger_summary"]["all_human_transitions_not_reported"])
+        self.assertFalse(self.report["biological_validation_claim"])
+        self.assertFalse(self.report["evidence_md_modified"])
+        self.assertFalse(self.report["artifacts_directory_consulted"])
+        self.assertEqual(self.report["scientific_review"], "not_established_by_this_tool")
+
+        with (self.out / "observation_cards_summary.csv").open(encoding="utf-8", newline="") as fh:
+            obs_csv = list(csv.DictReader(fh))
+        self.assertEqual(len(obs_csv), 34)
+        with (self.out / "source_inventories_summary.csv").open(encoding="utf-8", newline="") as fh:
+            inv_csv = list(csv.DictReader(fh))
+        self.assertEqual(len(inv_csv), counts["source_inventory_jsons"])
+
+    def test_detects_preexisting_evidence_md_orphaned_table_rows_read_only(self):
+        hygiene = self.report["evidence_ledger_summary"]["evidence_md_table_hygiene"]
+        self.assertEqual(hygiene["primary_table_start_line"], 5)
+        self.assertEqual(hygiene["primary_table_end_line"], 32)
+        self.assertEqual(hygiene["orphaned_pipe_row_count"], 2)
+        self.assertEqual([r["line"] for r in hygiene["orphaned_pipe_rows"]], [71, 72])
+        self.assertFalse(hygiene["clean_single_table"])
+
+    def test_clean_evidence_md_reports_zero_orphaned_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            _copy_tracked_evidence_tree(repo)
+            (repo / "EVIDENCE.md").write_text(
+                "# Evidence ledger\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nProse.\n",
+                encoding="utf-8",
+            )
+            out = Path(tmp) / "out"
+            audit_inventory(repo, out)
+            rep = json.loads((out / "inventory_audit_report.json").read_bytes())
+            hygiene = rep["evidence_ledger_summary"]["evidence_md_table_hygiene"]
+            self.assertEqual(hygiene["orphaned_pipe_row_count"], 0)
+            self.assertTrue(hygiene["clean_single_table"])
+
+    def test_rejects_falsely_promoted_candidate_inventory_without_publishing(self):
+        for field, bad_val in (("human_review", "approved"), ("evidence_md_promoted", True)):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                repo = Path(tmp) / "repo"
+                _copy_tracked_evidence_tree(repo)
+                target = repo / "config" / "source_inventories" / "loza_2026_human_placental_perfusion.json"
+                data = json.loads(target.read_text(encoding="utf-8"))
+                data[field] = bad_val
+                target.write_text(json.dumps(data, indent=2), encoding="utf-8")
+                out = Path(tmp) / "out"
+                with self.assertRaises(InputError):
+                    audit_inventory(repo, out)
+                self.assertFalse(out.exists())
+
+    def test_rejects_corrupt_observation_card_and_symlink_inventory_without_publishing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo1"
+            _copy_tracked_evidence_tree(repo)
+            bad_obs = repo / "config" / "observations" / "song_2026_postimplantation_survival_candidate.json"
+            bad_obs.write_text('{"schema_version": 999}', encoding="utf-8")
+            out1 = Path(tmp) / "out1"
+            with self.assertRaises(InputError):
+                audit_inventory(repo, out1)
+            self.assertFalse(out1.exists())
+
+            repo2 = Path(tmp) / "repo2"
+            _copy_tracked_evidence_tree(repo2)
+            ext = Path(tmp) / "outside.json"
+            ext.write_text("{}", encoding="utf-8")
+            os.symlink(ext, repo2 / "config" / "source_inventories" / "zz_link.json")
+            out2 = Path(tmp) / "out2"
+            with self.assertRaisesRegex(InputError, "non-symlink"):
+                audit_inventory(repo2, out2)
+            self.assertFalse(out2.exists())
+
+    def test_deterministic_publication_no_host_paths_and_exclusive_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            o1, o2 = Path(tmp) / "o1", Path(tmp) / "o2"
+            audit_inventory(ROOT, o1)
+            audit_inventory(ROOT, o2)
+            for name in sorted(p.name for p in o1.iterdir()):
+                raw1 = (o1 / name).read_bytes()
+                self.assertEqual(raw1, (o2 / name).read_bytes(), name)
+                self.assertNotIn(str(ROOT).encode("utf-8"), raw1, name)
+            with self.assertRaisesRegex(InputError, "already exists"):
+                audit_inventory(ROOT, o1)
+
+    def test_cli_round_trip_and_strict_relocation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "cli-audit"
+            rc = main(["audit-inventory", "--root", str(ROOT), "--out", str(out)])
+            self.assertEqual(rc, 0)
+            moved = Path(tmp) / "relocated"
+            shutil.copytree(out, moved)
+            shutil.rmtree(out)
+            checked = verify_bundle(moved, strict=True)
+            self.assertTrue(checked["bytes_verified"], checked["errors"])
+            self.assertIn("audit-inventory", checked["rerun_command"])
+            self.assertTrue(
+                any("does not establish" in line for line in checked["limits"]),
+                checked["limits"],
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -39,6 +39,7 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "synthetic_exchange_design_sweep",
     "reviewed_evidence_ledger_report",
     "reviewed_evidence_map",
+    "evidence_inventory_audit",
     "developmental_observation_dataset_report",
     "developmental_observation_intake",
     "specimen_phenotype_intake",

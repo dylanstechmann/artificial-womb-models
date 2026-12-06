@@ -135,6 +135,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point identifiability/1 --staged <staged-input-directory> --out <new-output-directory>",
         "synthetic_exchange_design_sweep": "wombmodels design-sweep --config <config.json> --out <new-dir>",
         "reviewed_evidence_ledger_report": "wombmodels evidence-report --ledger <evidence.json> --out <new-dir>",
+        "evidence_inventory_audit": "wombmodels audit-inventory --root <repo-root> --out <new-dir>",
         "developmental_observation_dataset_report":
             "wombmodels validate-observations --dataset <dataset.json> --out <new-dir>",
         "developmental_observation_intake":
@@ -241,6 +242,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    else ["input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json"]
                    if kind == "dimensionless_settlement_perfusion_bridge"
                    else ["upstream_receipts_manifest.json"] if kind == "dimensionless_measurement_ledger"
+                   else ["inventory_audit_manifest.json"] if kind == "evidence_inventory_audit"
                    else ["input_interface.json"] if "input_interface.json" in files
                    else ["source_config.json"] if "source_config.json" in files else []),
         "parent_bundle_receipt": parent,
@@ -251,7 +253,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "Matching hashes establish bundle integrity only, not numerical correctness, "
             "parameter identifiability or biological validity.",
             ("Source audit/intake preserves reported units; it does not establish measurement validity, rights, analysis eligibility or predict human gestation."
-             if kind in {"developmental_observation_intake", "published_endpoint_source_audit", "functional_readout_source_audit", "native_placental_source_recovery", "human_placental_perfusion_observation_audit", "niche_mechanics_development_source_audit", "yolk_sac_functional_source_audit", "developmental_boundary_source_linkage_audit", "early_interface_source_linkage_audit", "specimen_phenotype_intake"} else
+             if kind in {"developmental_observation_intake", "published_endpoint_source_audit", "functional_readout_source_audit", "native_placental_source_recovery", "human_placental_perfusion_observation_audit", "niche_mechanics_development_source_audit", "yolk_sac_functional_source_audit", "developmental_boundary_source_linkage_audit", "early_interface_source_linkage_audit", "specimen_phenotype_intake", "evidence_inventory_audit"} else
              "Every value in these fixtures is dimensionless. Nothing here predicts human gestation."),
             "Verification never reruns the model. A rerun needs the recorded package version and "
             "the exact inputs listed above.",

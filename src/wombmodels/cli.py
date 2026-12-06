@@ -50,6 +50,7 @@ from .minns_source import audit_minns_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
 from .measurement_ledger import measurement_ledger
+from .inventory_audit import audit_inventory
 from .shunt_redistribution import shunt_redistribution
 from .roelofsen_source import audit_roelofsen_source
 from .guo_source import audit_guo_source
@@ -261,6 +262,11 @@ def main(argv=None) -> int:
     ledger.add_argument("--t34", type=Path, required=True)
     ledger.add_argument("--t35", type=Path, required=True)
     ledger.add_argument("--out", type=Path, required=True)
+    inv_audit = commands.add_parser(
+        "audit-inventory",
+        help="Deterministic read-only audit of all tracked observation cards, source inventories, evidence.json, and EVIDENCE.md table hygiene")
+    inv_audit.add_argument("--root", type=Path, default=Path("."))
+    inv_audit.add_argument("--out", type=Path, required=True)
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
@@ -666,6 +672,8 @@ def main(argv=None) -> int:
                 t35_dir=args.t35,
                 output=args.out,
             )
+        elif args.command == "audit-inventory":
+            receipt = audit_inventory(args.root, args.out)
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":
