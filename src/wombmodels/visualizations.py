@@ -496,7 +496,7 @@ def _read_dimensional_trajectory(path, expected):
             raise InputError(f"Dimensional trajectory declares unmapped unit column(s): {', '.join(unknown)}")
         rows = []
         excluded_nullable = set()
-        previous = -1.0
+        previous = None
         for row in reader:
             if len(rows) >= MAX_TRAJECTORY_ROWS or None in row:
                 raise InputError("Dimensional trajectory has too many rows or malformed columns")
@@ -511,8 +511,8 @@ def _read_dimensional_trajectory(path, expected):
                 if not math.isfinite(value):
                     raise InputError(f"Dimensional trajectory value must be finite: {name}")
                 values[name] = value
-            if values["time_s"] <= previous:
-                raise InputError("Dimensional trajectory times must be strictly increasing")
+            if values["time_s"] < 0.0 or (previous is not None and values["time_s"] <= previous):
+                raise InputError("Dimensional trajectory times must be nonnegative and strictly increasing")
             previous = values["time_s"]
             rows.append(values)
     except InputError:

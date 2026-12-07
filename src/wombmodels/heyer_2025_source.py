@@ -100,7 +100,7 @@ def _betacf(a: float, b: float, x: float) -> float:
         d = 1e-30
     d = 1.0 / d
     h = d
-    for m in range(1, 200):
+    for m in range(1, 500):
         m2 = 2 * m
         for aa in (
             m * (b - m) * x / ((qam + m2) * (a + m2)),
@@ -122,13 +122,33 @@ def _betacf(a: float, b: float, x: float) -> float:
 
 def two_tailed_t_pvalue(t_stat: float, df: float) -> float:
     """Exact two-tailed Student-t p-value via regularized incomplete beta function."""
-    x = df / (df + t_stat * t_stat)
+    if not (math.isfinite(t_stat) and math.isfinite(df)) or df <= 0.0:
+        raise InputError(f"two_tailed_t_pvalue requires finite t_stat and df > 0 (got t={t_stat!r}, df={df!r})")
+    abs_t = abs(t_stat)
+    if abs_t == 0.0:
+        return 1.0
+    scaled = abs_t / math.sqrt(df)
+    if scaled >= 1e150:
+        return 0.0
+    u = scaled * scaled
+    x = 1.0 / (1.0 + u)
+    one_minus_x = u / (1.0 + u)
+    if one_minus_x == 0.0:
+        return 1.0
+    if x == 0.0:
+        return 0.0
     a, b = df / 2.0, 0.5
     lbeta = math.lgamma(a) + math.lgamma(b) - math.lgamma(a + b)
-    bt = math.exp(a * math.log(x) + b * math.log(1.0 - x) - lbeta)
+    log_x = math.log1p(-one_minus_x) if one_minus_x < 0.5 else math.log(x)
+    log_bt = a * log_x + b * math.log(one_minus_x) - lbeta
+    if log_bt < -745.0:
+        return 0.0 if x < (a + 1.0) / (a + b + 2.0) else 1.0
+    bt = math.exp(log_bt)
     if x < (a + 1.0) / (a + b + 2.0):
-        return bt * _betacf(a, b, x) / a
-    return 1.0 - bt * _betacf(b, a, 1.0 - x) / b
+        p_val = bt * _betacf(a, b, x) / a
+    else:
+        p_val = 1.0 - bt * _betacf(b, a, one_minus_x) / b
+    return min(1.0, max(0.0, p_val))
 
 
 def _summary_ttests(m1: float, s1: float, n1: int, m2: float, s2: float, n2: int) -> dict:
@@ -215,7 +235,6 @@ def audit_heyer_2025_source(source_xml: Path, out_dir: Path) -> dict:
     eq1_node = root.find('.//disp-formula[@id="disp-formula1"]')
     if eq1_node is None:
         raise InputError("Expected Equation 1 (disp-formula1) missing from PMC12417390 XML")
-    eq1_xml = ET.tostring(eq1_node, encoding="unicode")
 
     # Parse published summary stats directly from Results text
     neo_m = re.search(
@@ -251,7 +270,20 @@ def audit_heyer_2025_source(source_xml: Path, out_dir: Path) -> dict:
     neo_one_circuit = sum(1 for r in t1_body if r[1] == "1")
     neo_static_yes = sum(1 for r in t1_body if r[2] == "Yes")
     neo_static_no = sum(1 for r in t1_body if r[2] == "No")
-    por_total, por_excluded, por_included = 9, 2, 7
+    por_count_m = re.search(
+        r"(\d+) experiments with porcine blood have been performed, from which (\d+) were excluded.*?"
+        r"resulted in n = (\d+) experiments",
+        full_text,
+    )
+    if not por_count_m:
+        raise InputError("Expected porcine cohort counts missing from PMC12417390 XML")
+    por_total, por_excluded, por_included = (
+        int(por_count_m.group(1)),
+        int(por_count_m.group(2)),
+        int(por_count_m.group(3)),
+    )
+    if por_total - por_excluded != por_included:
+        raise InputError("Parsed porcine counts are internally inconsistent")
 
     # 1. Exact Welch and Student t-tests on published summary stats
     nih_tests = _summary_ttests(neo_nih_mean, neo_nih_sd, neo_included, por_nih_mean, por_nih_sd, por_included)
@@ -268,19 +300,32 @@ def audit_heyer_2025_source(source_xml: Path, out_dir: Path) -> dict:
     )
     equal_n_claim = "The same number of experiments from individual donors were performed with porcine and neonatal blood" in full_text
 
-    # 3. Eq 1 denominator '* 1000' unit error check
-    eq1_denom_has_1000 = "<ns0:mn>1000</ns0:mn>" in eq1_xml or ">1000<" in eq1_xml
-    # Plug in reported dpfHb (mg/dL = g/100L), V=55 mL, Hct=30%, Q=70 mL/min, dT=180 min (60->240 min)
-    neo_nih_from_dpf_no_1000 = round((neo_dpf_mean * 55.0 * 0.70) / (70.0 * 180.0), 4)
-    por_nih_from_dpf_no_1000 = round((por_dpf_mean * 55.0 * 0.70) / (70.0 * 180.0), 4)
-    neo_nih_with_printed_1000 = round(neo_nih_from_dpf_no_1000 / 1000.0, 7)
+    # 3. Eq 1 denominator '* 1000' unit error check (inspect outer MathML <mfrac> denominator directly)
+    eq1_mfracs = [el for el in eq1_node.iter() if el.tag.endswith("}mfrac") or el.tag == "mfrac"]
+    if not eq1_mfracs or len(list(eq1_mfracs[0])) < 2:
+        raise InputError("Expected outer MathML <mfrac> missing from Equation 1")
+    eq1_outer_denom_text = "".join(list(eq1_mfracs[0])[1].itertext())
+    eq1_denom_has_1000 = "1000" in eq1_outer_denom_text and "Q" in eq1_outer_denom_text
 
-    # 4. Blood draw priming volume depletion: 5 x 1 mL out of 55 mL = 9.091% (9.1%)
-    priming_vol_ml = 55.0
-    sample_count = 5
-    sample_vol_ml = 1.0
+    # 4. Blood draw priming volume depletion parsed directly from XML
+    prime_m = re.search(r"priming volume of (\d+(?:\.\d+)?)\s*ml", full_text, re.I)
+    sample_m = re.search(
+        r"Samples of (\d+(?:\.\d+)?)\s*ml were taken at (0 min, 60 min, 90 min, 120 min and 240 min)",
+        full_text,
+    )
+    if not (prime_m and sample_m):
+        raise InputError("Expected priming volume or sampling schedule missing from PMC12417390 XML")
+    priming_vol_ml = float(prime_m.group(1))
+    sample_vol_ml = float(sample_m.group(1))
+    sample_times_min = [int(t) for t in re.findall(r"(\d+)\s*min", sample_m.group(2))]
+    sample_count = len(sample_times_min)
     total_drawn_ml = sample_count * sample_vol_ml
     depletion_pct = round(100.0 * total_drawn_ml / priming_vol_ml, 3)
+
+    # Plug in reported dpfHb (mg/dL = g/100L), V=priming_vol_ml, Hct=30%, Q=70 mL/min, dT=180 min (60->240 min)
+    neo_nih_from_dpf_no_1000 = round((neo_dpf_mean * priming_vol_ml * 0.70) / (70.0 * 180.0), 4)
+    por_nih_from_dpf_no_1000 = round((por_dpf_mean * priming_vol_ml * 0.70) / (70.0 * 180.0), 4)
+    neo_nih_with_printed_1000 = round(neo_nih_from_dpf_no_1000 / 1000.0, 7)
 
     # 6-8. Specific textual catches
     porcine_additives_present = "1.6 ml L−1 of gentamicin" in full_text and "1.8 ml L−1 of 50% glucose" in full_text

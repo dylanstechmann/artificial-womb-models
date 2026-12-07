@@ -174,6 +174,33 @@ class DimensionalVisualizationTests(unittest.TestCase):
                 publish_visualization(bad_src, bad_out)
             self.assertFalse(bad_out.exists())
 
+            # 3. Partially-empty pH_surrogate ("" at t=0, finite later) is safely excluded
+            partial_cfg = json.loads((ROOT / "examples/ovine_support_extensions_fixture.json").read_text(encoding="utf-8"))
+            partial_cfg["initial_content"]["venous_co2_mL_per_dL"] = 0.0
+            partial_cfg_path = root / "partial_ph.json"
+            partial_cfg_path.write_text(json.dumps(partial_cfg), encoding="utf-8")
+            partial_src = root / "partial-src"
+            ovine_support_extensions(partial_cfg_path, partial_src)
+            partial_out = root / "partial-view"
+            publish_visualization(partial_src, partial_out)
+            self.assertTrue(verify_bundle(partial_out, strict=True)["bytes_verified"])
+            partial_rep = json.loads((partial_out / "visualization_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(partial_rep["excluded_nullable_axes"], ["pH_surrogate"])
+            self.assertNotIn("pH_surrogate", partial_rep["axes"])
+
+            # 4. Negative time_s (e.g. -0.5) must fail closed without publishing
+            neg_src = root / "neg-time"
+            shutil.copytree(src, neg_src)
+            neg_lines = (neg_src / "trajectory.csv").read_text(encoding="utf-8").splitlines()
+            neg_row1 = neg_lines[1].split(",")
+            neg_row1[0] = "-0.5"
+            neg_lines[1] = ",".join(neg_row1)
+            _rehash_file(neg_src, "trajectory.csv", ("\n".join(neg_lines) + "\n").encode("utf-8"))
+            neg_out = root / "neg-time-view"
+            with self.assertRaisesRegex(InputError, "nonnegative"):
+                publish_visualization(neg_src, neg_out)
+            self.assertFalse(neg_out.exists())
+
     def test_multi_csv_dimensional_bundle_supported_and_tampered_metadata_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

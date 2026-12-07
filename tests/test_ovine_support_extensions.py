@@ -311,6 +311,42 @@ class OvineSupportExtensionsTests(unittest.TestCase):
                     t37.ovine_support_extensions(cfg_path, out)
                 self.assertFalse(out.exists())
 
+    def test_sub_epsilon_nonzero_resistance_perturbation_fails_closed_and_boundary_windows_match_analytic(self):
+        # Sub-2*KNOT_EPSILON_S nonzero perturbations must fail closed rather than silently dropping.
+        for start_s, end_s in (
+            (0.0, 5e-13),
+            (0.2, 0.2 + 5e-13),
+            (0.4 - 5e-13, 0.4),
+        ):
+            with self.subTest(window=(start_s, end_s)):
+                cfg = fixture()
+                cfg["resistance_perturbation"] = {
+                    "start_s": start_s,
+                    "end_s": end_s,
+                    "delta_umbilical_resistance_mmHg_s_per_mL": 5.0,
+                }
+                with self.assertRaisesRegex(InputError, "end_s > start_s"):
+                    t37._validate(cfg)
+
+        # Boundary-coincident windows [0, dur], [0, 0.2], [0.2, dur] match piecewise analytic solution.
+        for start_s, end_s in ((0.0, 0.35), (0.0, 0.2), (0.2, 0.35)):
+            with self.subTest(analytic_window=(start_s, end_s)):
+                cfg = smooth_piecewise_analytic_config()
+                cfg["resistance_perturbation"] = {
+                    "start_s": start_s,
+                    "end_s": end_s,
+                    "delta_umbilical_resistance_mmHg_s_per_mL": 4.0,
+                }
+                params = t37._validate(cfg)
+                out = t37._integrate(params, substeps=16)
+                exact = t37.piecewise_constant_compliance_analytic(0.35, params)
+                self.assertLess(abs(out["rows"][-1]["arterial_volume_mL"] - exact["arterial_volume_mL"]), 1e-11)
+                self.assertAlmostEqual(
+                    out["rows"][-1]["umbilical_resistance_mmHg_s_per_mL"],
+                    exact["umbilical_resistance_mmHg_s_per_mL"],
+                    places=12,
+                )
+
     def test_cli_round_trip_strict_verify_and_fresh_relocated_exact_replay(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

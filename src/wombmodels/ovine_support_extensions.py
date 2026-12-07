@@ -397,8 +397,10 @@ def _validate(config: dict) -> dict:
         0.0,
         1e6,
     )
-    if pert_delta > 0.0 and pert_end <= pert_start:
-        raise InputError("Nonzero resistance perturbation requires end_s > start_s")
+    if pert_delta > 0.0 and pert_end - pert_start <= 2.0 * KNOT_EPSILON_S:
+        raise InputError(
+            "Nonzero resistance perturbation requires end_s > start_s + 2 * KNOT_EPSILON_S"
+        )
     resistance_perturbation = {
         "start_s": pert_start,
         "end_s": pert_end,

@@ -15,6 +15,7 @@ from wombmodels.heyer_2025_source import (
     SOURCE_PATH,
     SOURCE_SHA256,
     audit_heyer_2025_source,
+    two_tailed_t_pvalue,
 )
 from wombmodels.observations import observation_report
 
@@ -66,6 +67,20 @@ class Heyer2025SourceAuditTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "symlink"):
                 audit_heyer_2025_source(link, out)
             self.assertFalse(out.exists())
+
+    def test_two_tailed_t_pvalue_handles_zero_tiny_huge_and_invalid_inputs(self):
+        self.assertEqual(two_tailed_t_pvalue(0.0, 10.0), 1.0)
+        self.assertAlmostEqual(two_tailed_t_pvalue(1e-9, 10.0), 1.0, places=8)
+        self.assertAlmostEqual(two_tailed_t_pvalue(-1e-12, 10.0), 1.0, places=10)
+        self.assertAlmostEqual(two_tailed_t_pvalue(2.07273, 11.8256), 0.0607327868, places=8)
+        self.assertAlmostEqual(two_tailed_t_pvalue(-2.07273, 11.8256), 0.0607327868, places=8)
+        self.assertAlmostEqual(two_tailed_t_pvalue(1.0, 1e6), 0.3173107503, places=6)
+        self.assertLess(two_tailed_t_pvalue(50.0, 10.0), 1e-12)
+        self.assertEqual(two_tailed_t_pvalue(1e160, 10.0), 0.0)
+        for bad_t, bad_df in ((0.0, 0.0), (1.0, -5.0), (float("nan"), 10.0), (float("inf"), 10.0), (1.0, float("nan"))):
+            with self.subTest(bad=(bad_t, bad_df)):
+                with self.assertRaises(InputError):
+                    two_tailed_t_pvalue(bad_t, bad_df)
 
     def test_cli_exits_two_on_existing_destination(self):
         with tempfile.TemporaryDirectory() as tmp:

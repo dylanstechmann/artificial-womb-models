@@ -2194,7 +2194,7 @@
         {
           "note": "Additive T37 synthetic dimensional ovine partial-support extensions numerical core",
           "path": "src/wombmodels/ovine_support_extensions.py",
-          "sha256": "e7d0fa4b7b81539addb3680cbcd116e09c90ea788f84ea59da56c0727e7b5d21"
+          "sha256": "ab3941b744598ae422ce0ae8cb5c06dc2ae7f92f97fa529eebc3925324125dc5"
         },
         {
           "note": "Canonical invented T37 dimensional extensions fixture",
@@ -2204,7 +2204,7 @@
         {
           "note": "Focused T37 numerical, piecewise analytic/4th-order RK4, T36-reduction, CO2 bisection, fail-closed, CLI, and fresh/relocated replay tests",
           "path": "tests/test_ovine_support_extensions.py",
-          "sha256": "292f72842ec69693a6b912b28d7fcd014c049f85ec96e8b5233ca5709e34bfe5"
+          "sha256": "f7789d82082cf0142215b1b24421c06cd3d6280961612a713b1501476362d989"
         }
       ],
       "gate_id": "G3",
