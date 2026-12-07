@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-07",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "bioprinted_trophoblast_2025_pmc12432263",
+  "citation": "Richards C, Chen H, O'Rourke M, Bannister A, Owen G, Volkerling A, Ghosh A, Gorrie CA, Gallego-Ortega D, Bottomley AL, Padula MP, McGrath KC, Cole L, Hansbro PM, McClements L. Matrix directs trophoblast differentiation in a bioprinted organoid model of early placental development. Nature Communications. 2025;16:8267.",
+  "doi": "10.1038/s41467-025-62996-0",
+  "pmid": "40940337",
+  "pmcid": "PMC12432263",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_human_invitro",
+  "species": "Homo sapiens (ACH-3P choriocarcinoma hybrid line & CT29 male Okae TSC line)",
+  "interval": "In-vitro avascular trophoblast organoid culture (days 1-28) in Matrigel vs 1.1 kPa synthetic PEG matrix (G2 placental-organoid context)",
+  "local_artifact_pins": {
+    "xml": {
+      "relative_path": "artifacts/bioprinted-trophoblast-2025-natcommun-2026-12-07/PMC12432263.fullTextXML.xml",
+      "size_bytes": 214395,
+      "sha256": "7e9cbb7f348dbf4e883fa64b49482ff5f43e5d4b5d3ce446d7239410a9bb4c49",
+      "redistributed_in_git": false
+    },
+    "moesm8": {
+      "relative_path": "artifacts/bioprinted-trophoblast-2025-natcommun-2026-12-07/41467_2025_62996_MOESM8_ESM.xlsx",
+      "size_bytes": 47087,
+      "sha256": "55bbea55a7bf921bac2dce8ccd908f4c13688df0a8180ef933ededa1d4fd2046",
+      "redistributed_in_git": false
+    }
+  },
+  "audit_module": "src/wombmodels/bioprinted_trophoblast_source.py",
+  "audit_report": "NON_EXTEND_AP_AND_G1_G2_FORENSIC_AUDITS_2026-12-07.md",
+  "audit_cli": "wombmodels audit-bioprinted-trophoblast-source --xml artifacts/bioprinted-trophoblast-2025-natcommun-2026-12-07/PMC12432263.fullTextXML.xml --workbook artifacts/bioprinted-trophoblast-2025-natcommun-2026-12-07/41467_2025_62996_MOESM8_ESM.xlsx --out <new-dir>",
+  "audited_cells": {
+    "moesm8_sheets": 29,
+    "moesm8_populated_cells": 1442
+  },
+  "forensic_catches": [
+    "Hard Fig. 4d vs Fig. 4e Metformin Day 12 mismatch: row 19 (Metformin rep 3) prints 0.802484 in Fig. 4d (D19) vs 0.676458 in Fig. 4e (B19) (-15.70% drop, shifting Metformin Day 12 mean from 0.8087 to 0.7667 while the other 17 rows match bit-for-bit).",
+    "11 exact log2(5000) = 12.28771238 LOD floor imputed cells in Fig. 3d proteomics (SCD Matrigel 3/3, HLA-G Matrigel 3/3, SYCY2 Matrigel 2/3, SYCY2 Bioprint 3/3), producing zero-variance Student's t-tests (SCD p = 0.0033, HLA-G p < 0.0001).",
+    "Fig. 1f vs Supplementary Fig. 1g Day 11 Bioprint Alamar Blue replicates 2 and 3 disagree by -1 each (2409 -> 2408, 2811 -> 2810), while Supp. Fig. 1g Day 1 Matrigel records two zero replicates (78.75, 0, 0).",
+    "Three panels have n = 1 per condition (Fig. 2a scRNA-seq proportions, Fig. 4f CRP ELISA, Supp. Fig. 3e TNFa CRP ELISA), and Fig. 4b/4c/4d/4f Control & 20 ng/mL TNFa replicates are reused verbatim in Supp. Fig. 3a/3b/3d/3e.",
+    "Primary figures (Figs. 1-5) use the ACH-3P choriocarcinoma hybrid (12-wk trophoblast x AC1-1 choriocarcinoma, requiring azaserine/hypoxanthine selection); primary-like CT29 Okae TSCs (Fig. 6) are growth-restricted in blank 1.1 kPa PEG (Fig. 6d metric 14.80 vs Matrigel 43.35) and require peptide-rich PEG.",
+    "Fig. 6d caption defines efficiency as an inverted ratio ('number of cells seeded per unit/number of organoids'), and Fig. 6e Matrigel Size has uneven column counts (TOM 14, STB-DM 17, EVT-DM 29) vs n = 10/group in Matrigel Count.",
+    "Bioprinted ACH-3P viability (48.00% +/- 7.2%) is nearly half of Matrigel (92.93% +/- 1.9%, p = 0.0038 vs Results p = 0.004); editorial typos include '1.238 proteins', '****p < 0.001', 'p*<0.05', 'media ± IQR', and trailing-space sheet 'Figure 2l '.",
+    "G2 avascular organoid scope only (no vascular perfusion, no embryo proper, male cell lines only; 0 biological or clinical gate changes)."
+  ],
+  "relevance": "G2 early placental organoid and matrix-engineering context: demonstrates PEG matrix tuning and polarity inversion in trophoblast organoids while highlighting choriocarcinoma-hybrid translation limits to CT29 TSCs and concrete MOESM8 Source Data discrepancies."
+}

@@ -58,6 +58,10 @@ from .cao_source import audit_cao_source
 from .jernej_source import audit_jernej_source
 from .binder_source import audit_binder_source
 from .wu_source import audit_wu_source
+from .heyer_2024_source import audit_heyer_2024_source
+from .heyer_2025_source import audit_heyer_2025_source
+from .nanog_embryo_source import audit_nanog_embryo_source
+from .bioprinted_trophoblast_source import audit_bioprinted_trophoblast_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
 from .measurement_ledger import measurement_ledger
@@ -320,6 +324,30 @@ def main(argv=None) -> int:
         help="Audit pinned Wu et al. (2026, PMC13605464) extremely preterm longitudinal MCA Doppler Tables 1-3 & A1-A2 JATS XML offline")
     wu.add_argument("--source", "--xml", dest="source", type=Path, required=True)
     wu.add_argument("--out", type=Path, required=True)
+    heyer24 = commands.add_parser(
+        "audit-heyer-2024-source",
+        help="Audit pinned Heyer et al. (2024, PMC11306982) RWTH Aachen LFC volume-adjustable chamber Tables 1-4 JATS XML offline")
+    heyer24.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    heyer24.add_argument("--out", type=Path, required=True)
+    heyer25 = commands.add_parser(
+        "audit-heyer-2025-source",
+        help="Audit pinned Heyer et al. (2025, PMC12417390) RWTH Aachen neonatal vs porcine blood-pump hemolysis Table 1 & Eq 1 JATS XML offline")
+    heyer25.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    heyer25.add_argument("--out", type=Path, required=True)
+    nanog26 = commands.add_parser(
+        "audit-nanog-embryo-source",
+        help="Audit pinned Bower et al. (2026, Nature, PMC13716833) human NANOG base-editing XML + MOESM9/10/16 workbooks offline")
+    nanog26.add_argument("--xml", type=Path, required=True)
+    nanog26.add_argument("--moesm9", type=Path, required=True)
+    nanog26.add_argument("--moesm10", type=Path, required=True)
+    nanog26.add_argument("--moesm16", type=Path, required=True)
+    nanog26.add_argument("--out", type=Path, required=True)
+    troph25 = commands.add_parser(
+        "audit-bioprinted-trophoblast-source",
+        help="Audit pinned Richards et al. (2025, Nat Commun, PMC12432263) bioprinted trophoblast organoid XML + 29-sheet MOESM8 workbook offline")
+    troph25.add_argument("--xml", type=Path, required=True)
+    troph25.add_argument("--workbook", type=Path, required=True)
+    troph25.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -770,6 +798,14 @@ def main(argv=None) -> int:
             receipt = audit_binder_source(args.source, args.out)
         elif args.command == "audit-wu-source":
             receipt = audit_wu_source(args.source, args.out)
+        elif args.command == "audit-heyer-2024-source":
+            receipt = audit_heyer_2024_source(args.source, args.out)
+        elif args.command == "audit-heyer-2025-source":
+            receipt = audit_heyer_2025_source(args.source, args.out)
+        elif args.command == "audit-nanog-embryo-source":
+            receipt = audit_nanog_embryo_source(args.xml, args.moesm9, args.moesm10, args.moesm16, args.out)
+        elif args.command == "audit-bioprinted-trophoblast-source":
+            receipt = audit_bioprinted_trophoblast_source(args.xml, args.workbook, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":

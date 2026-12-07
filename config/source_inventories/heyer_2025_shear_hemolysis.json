@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-07",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "heyer_2025_pmc12417390",
+  "citation": "Heyer J, Volmering S, Hoyos-Banchon C, Koc S, Jeremiah L, Steinseifer U, Orlikowsky T, Jansen SV, Clauser JC, Schoberer M. In vitro investigation of elevated hemolysis susceptibility in neonatal blood. Frontiers in Pediatrics. 2025;13:1616084.",
+  "doi": "10.3389/fped.2025.1616084",
+  "pmid": "40933703",
+  "pmcid": "PMC12417390",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_human_invitro",
+  "species": "Homo sapiens (term cesarean umbilical/placental blood) vs Sus scrofa (abattoir blood)",
+  "interval": "In-vitro 240-min miniaturized 55 mL DP3 blood-pump hemolysis test (60-240 min NIH window; 70 mL/min, 110 mmHg off-label worst-case operating point)",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/heyer-2025-shear-hemolysis-2026-12-07/PMC12417390.fullTextXML.xml",
+    "size_bytes": 78177,
+    "sha256": "573306fbe20a00eda0c106c6e17413c8d81c80a2e9ec3c8cf0f5311dc4030d66",
+    "redistributed_in_git": false
+  },
+  "audit_module": "src/wombmodels/heyer_2025_source.py",
+  "audit_report": "NON_EXTEND_AP_AND_G1_G2_FORENSIC_AUDITS_2026-12-07.md",
+  "audit_cli": "wombmodels audit-heyer-2025-source --source artifacts/heyer-2025-shear-hemolysis-2026-12-07/PMC12417390.fullTextXML.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 3,
+    "table1_tbody": 30,
+    "thead_total": 3,
+    "tbody_total": 30,
+    "total": 33
+  },
+  "forensic_catches": [
+    "One-tailed vs two-tailed t-test significance collapse: neonatal NIH 0.165 +/- 0.082 (n = 9) vs porcine 0.101 +/- 0.038 (n = 7) yields Welch t = 2.07273 (df = 11.8256, 1-tail p = 0.03037, 2-tail p = 0.06073) and Student t = 1.90137 (df = 14, 1-tail p = 0.03902, 2-tail p = 0.07804); neither two-tailed test reaches p < 0.05 despite a two-sided equality H0, and published p = 0.03 matches ONLY 1-tailed Welch.",
+    "Contradictory porcine exclusion reasons between consecutive Results paragraphs (both non-linear fHb vs 1 static-ref non-linearity + 1 circuit mixing failure at '240 min^-1') and Methods equal-donor claim despite 10 neonatal vs 9 porcine initiated (9 vs 7 analyzed).",
+    "Equation 1 denominator '* 1000' unit typo: printed formula divides by 1000, creating a 1,000x error for the paper's own mg/dL, mL, mL/min, min units (without /1000, reported dpfHb reproduces neonatal 0.1660 vs 0.165 and porcine 0.1013 vs 0.101 g/100L).",
+    "Uncompensated 9.1% (5/55 mL) blood-draw priming-volume depletion across five 1 mL samples (0, 60, 90, 120, 240 min) while Eq. 1 holds V = 55 mL constant.",
+    "Unequal parallel-circuit averaging & Table 1 static-ref shortfall: only 3/9 neonatal runs averaged 2 circuits and 6/9 had a static ref (#3, #8, #9 = No), whereas porcine always averaged 2 circuits + 1 static ref, shrinking porcine variance and confounding the 2x neonatal SD claim.",
+    "Protocol additive/collection asymmetry: porcine blood received heparin + gentamicin + 50% glucose + 100 mL/L saline; term C-section neonatal blood (hand-pressed, pooled or separate) received heparin only.",
+    "Biological and standard errors: Introduction inaccurately states 'neonatal red blood cells have a nucleus' and cites nonexistent 'ASTM 1843' vs 'ASTM 1841-19' in Methods.",
+    "Pressure drop inconsistency ('110 mmHg ± 10 mmHg' then '100 mmHg') and editorial typos ('Medos, Stadt, Germany', '0.9 NaCL', 'g 100l^-1', '240 min^-1').",
+    "Term cesarean cord/placental blood tested at an off-label low-flow/high-pressure DP3 pump point rather than 24-wk EPI blood or pumpless AP circuits; no per-donor raw rows published; 0 biological gate changes."
+  ],
+  "relevance": "Non-EXTEND AP hemolysis testing context (RWTH Aachen): cautions against uncritically extrapolating adult porcine ASTM F1841 hemolysis models to neonatal/AP circuits while showing that the paper's headline p = 0.03 relies on a one-tailed Welch test under asymmetric circuit replication."
+}

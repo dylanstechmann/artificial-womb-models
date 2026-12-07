@@ -68,6 +68,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [AP_CANNULATION_AND_PERIVIABLE_BASELINE_AUDITS_2026-12-06.md](AP_CANNULATION_AND_PERIVIABLE_BASELINE_AUDITS_2026-12-06.md) | Hoyos Banchon et al. 2025 (PMC12583208, 120 cells) & Naseh et al. 2026 (PMC13221281, 155 cells) umbilical-ECMO cannulation and 22–23 wk periviable baseline forensic audits plus 5-study G3/G4/G5 synthesis |
 | [EXTEND_RESISTANCE_AND_SUB600G_OUTCOMES_AUDITS_2026-12-06.md](EXTEND_RESISTANCE_AND_SUB600G_OUTCOMES_AUDITS_2026-12-06.md) | Cao et al. 2025 (PMC12137034, 81 cells) & Jernej et al. 2026 (PMC12956549, 252 cells) EXTEND circuit-resistance and <=600 g SGA/AGA outcomes forensic audits plus 6-study CHOP EXTEND trilogy & human baseline synthesis |
 | [T35_LEAN_MASS_AND_CEREBRAL_HEMODYNAMICS_AUDITS_2026-12-06.md](T35_LEAN_MASS_AND_CEREBRAL_HEMODYNAMICS_AUDITS_2026-12-06.md) | Binder et al. 2025/2026 (PMC13524817, 273 cells) & Wu et al. 2026 (PMC13605464, 227 cells) lean-mass and cerebral MCA hemodynamic forensic audits plus 5-study non-EXTEND AP & fetal-sheep OA metadata addendum |
+| [NON_EXTEND_AP_AND_G1_G2_FORENSIC_AUDITS_2026-12-07.md](NON_EXTEND_AP_AND_G1_G2_FORENSIC_AUDITS_2026-12-07.md) | Wave 12C CC BY 4.0 forensic audits: RWTH Aachen Heyer 2024 (PMC11306982, 188 cells) & Heyer 2025 (PMC12417390, 33 cells); G1/G2 Bower 2026 NANOG Nature (PMC13716833, MOESM9 178 + MOESM10/16) & Richards 2025 bioprinted trophoblast Nat Commun (PMC12432263, MOESM8 1,442 cells) |
 
 ## Interface, boundary and early-exchange questions
 

@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-07",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "nanog_2026_pmc13716833",
+  "citation": "Bower OJ, R. Orsi AE, McMahon R, Staneva D, Blagrove JR, Singh K, Simon CS, McCarthy A, Garcia P, Shaikly V, Taranissi M, Wilding M, Serhal P, Odia RA, Vasilic M, Choudhary M, Papathanasiou A, Elder K, Snell P, Christie L, Arbab M, Liu DR, Herbert M, Harasimov K, Niakan KK. Base editing reveals an essential role for NANOG in human embryogenesis. Nature. 2026;658:1281-1288.",
+  "doi": "10.1038/s41586-026-10792-1",
+  "pmid": "42350792",
+  "pmcid": "PMC13716833",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_human_invitro",
+  "species": "Homo sapiens (day-6 preimplantation blastocysts & hESCs; mouse comparator)",
+  "interval": "ICSI ABE8e NANOG exon-1 splice-donor base editing through day-6 human blastocyst (G1 lineage-specification context; 5.7 MB MOESM12 intentionally excluded)",
+  "local_artifact_pins": {
+    "xml": {
+      "relative_path": "artifacts/nanog-embryo-2026-nature-2026-12-07/PMC13716833.fullTextXML.xml",
+      "size_bytes": 216969,
+      "sha256": "324e3c6fd810b938767f65bab0052a4554489a1d3369d317ad5ffd2f7dc6dae5",
+      "redistributed_in_git": false
+    },
+    "moesm9": {
+      "relative_path": "artifacts/nanog-embryo-2026-nature-2026-12-07/41586_2026_10792_MOESM9_ESM.xlsx",
+      "size_bytes": 21589,
+      "sha256": "12696345b0a50a61d89f2229033775f71724d64bd491efd18b249b765537238b",
+      "redistributed_in_git": false
+    },
+    "moesm10": {
+      "relative_path": "artifacts/nanog-embryo-2026-nature-2026-12-07/41586_2026_10792_MOESM10_ESM.xlsx",
+      "size_bytes": 135123,
+      "sha256": "4227f8cbd27e01ea50d6f5f5d5f597c844422e81f1a64f960fa5fb5dc37adb7f",
+      "redistributed_in_git": false
+    },
+    "moesm16": {
+      "relative_path": "artifacts/nanog-embryo-2026-nature-2026-12-07/41586_2026_10792_MOESM16_ESM.xlsx",
+      "size_bytes": 22052,
+      "sha256": "3169ddfb966232b3d531b565a4d2f3f4f3dea1e58b39b5a9ca922d4a786b0562",
+      "redistributed_in_git": false
+    }
+  },
+  "audit_module": "src/wombmodels/nanog_embryo_source.py",
+  "audit_report": "NON_EXTEND_AP_AND_G1_G2_FORENSIC_AUDITS_2026-12-07.md",
+  "audit_cli": "wombmodels audit-nanog-embryo-source --xml artifacts/nanog-embryo-2026-nature-2026-12-07/PMC13716833.fullTextXML.xml --moesm9 artifacts/nanog-embryo-2026-nature-2026-12-07/41586_2026_10792_MOESM9_ESM.xlsx --moesm10 artifacts/nanog-embryo-2026-nature-2026-12-07/41586_2026_10792_MOESM10_ESM.xlsx --moesm16 artifacts/nanog-embryo-2026-nature-2026-12-07/41586_2026_10792_MOESM16_ESM.xlsx --out <new-dir>",
+  "audited_cells": {
+    "moesm9_total": 178,
+    "moesm10_total": 17959,
+    "moesm16_total": 111,
+    "all_workbooks_total": 18248
+  },
+  "forensic_catches": [
+    "All 5 Fig. 1e-i embryo cell-count panels (n = 8 Control vs n = 7 NANOG-targeted) have two-tailed p > 0.05 under BOTH Welch and Student t-tests, including NANOG+ count (Welch p = 0.06566 = 0.0657, Student p = 0.06848).",
+    "Control Embryo #5 has 0 ICM cells yet Fig. 1j encodes 0/0 as 0% NANOG+ and 0% GATA4+ (sum 0%), distorting % NANOG+ Welch p by 6.18x (6.2x: 0.02187 vs 0.00354) and % GATA4+ Welch p in the opposite direction by 2.64x (2.6x: 0.00134 vs 0.00354).",
+    "Methods declares unpaired two-tailed Student's t-test and mean +/- s.d., directly contradicting Fig. 1e-i caption's two-tailed Welch's t-test and mean +/- s.e.m. (and Fig. 1i mislabels GATA4+ primitive endoderm as 'primitive ectoderm').",
+    "Extended Data Fig. 3i vs 4c misnumbering (main text cites 3i inside a mouse-zygote figure while MOESM16 holds the 16 arrested human embryos under comma-typo sheet 'Extended Fig, 4c') plus verbatim duplication of MOESM10 Fig. 2d in MOESM16 'Extended Fig, 4e' (formulas only on 1/10 rows).",
+    "Unassigned DAPI nuclei omitted from lineage sums: 13/15 embryos have Total > GATA3+ + ICM (58 unassigned nuclei: 1.85% Control, 3.52% NANOG-targeted, up to 14.6% in NANOG #7); ICM == NANOG+ + GATA4+ holds 15/15.",
+    "MOESM10 Fig. 2a/2b blastocyst mosaicism and scRNA-seq attrition: only 3/12 blastocysts (#4, #7, #8) are uniformly homozygous across biopsies, Blastocyst #12 lysed (0 cells), and internal AAVS1 controls comprise only 42 cells from 2 embryos.",
+    "MOESM10 Fig. 2e bulk RNA-seq off-target recomputation (1,772 raw loci): A>G mean delta +1.31% (text 1.2%), C>G +1.99% (text 1.6%), with treated-only locus counts rising +19.3% (A>G) and +59.3% (C>G) in hESCs.",
+    "G1 preimplantation scope only (day-6 blastocysts; MOESM12 5.7 MB intentionally excluded; 0 biological or clinical gate changes)."
+  ],
+  "relevance": "G1 preimplantation human lineage-specification context: demonstrates mouse-vs-human divergence in NANOG/FGF4/PrE coupling while exposing non-significant count panels and 0/0 denominator distortion in Fig. 1 Source Data."
+}
