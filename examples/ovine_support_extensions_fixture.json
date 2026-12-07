@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "fixture_notice": "Explicitly synthetic dimensional Ovis aries late-gestation partial-fetal-support extensions software fixture (circuit-resistance perturbation, synthetic CO2 bicarbonate/buffer partitioning, cerebral/visceral branch split, and fetal shunt fraction); every number is invented for numerical conditioning, not a physiological target; no biological measurements, calibration, human prediction, clinical setpoints or machine control.",
+  "species": "Ovis aries",
+  "scope": "synthetic_late_gestation_partial_fetal_support",
+  "biological_measurements": false,
+  "physiologically_calibrated": false,
+  "human_gestation_prediction": false,
+  "clinical_setpoints": false,
+  "units": {
+    "time": "s",
+    "blood_volume": "mL",
+    "pressure": "mmHg",
+    "resistance": "mmHg_s_per_mL",
+    "compliance": "mL_per_mmHg",
+    "blood_flow": "mL_per_s",
+    "gas_content": "mL_gas_per_dL",
+    "gas_inventory": "mL_gas",
+    "gas_rate": "mL_gas_per_s",
+    "hemoglobin": "g_per_dL",
+    "fraction": "dimensionless_fraction"
+  },
+  "time": {"duration_s": 0.4, "output_step_s": 0.1, "substeps_per_output": 2},
+  "hemodynamics": {
+    "arterial": {
+      "initial_volume_mL": 120.0,
+      "unstressed_volume_mL": 90.0,
+      "compliance_mL_per_mmHg": 1.0,
+      "compliance_volume_growth": 0.02,
+      "reference_volume_mL": 120.0
+    },
+    "venous": {
+      "initial_volume_mL": 500.0,
+      "unstressed_volume_mL": 400.0,
+      "compliance_mL_per_mmHg": 4.0,
+      "compliance_volume_growth": 0.01,
+      "reference_volume_mL": 500.0
+    },
+    "umbilical_resistance_mmHg_s_per_mL": 10.0,
+    "cardiac_resistance_mmHg_s_per_mL": 20.0,
+    "device_pressure_mmHg": 5.0,
+    "cardiac_pressure_mmHg": 45.0,
+    "fixed_umbilical_circuit_volume_mL": 25.0
+  },
+  "resistance_perturbation": {
+    "start_s": 0.12,
+    "end_s": 0.28,
+    "delta_umbilical_resistance_mmHg_s_per_mL": 5.0
+  },
+  "systemic_branches": {
+    "cerebral_resistance_mmHg_s_per_mL": 15.0,
+    "visceral_resistance_mmHg_s_per_mL": 7.5,
+    "cerebral_o2_consumption_fraction": 0.4,
+    "cerebral_co2_production_fraction": 0.4
+  },
+  "fetal_shunt": {
+    "shunt_fraction": 0.2
+  },
+  "initial_content": {
+    "arterial_o2_mL_per_dL": 3.343292682926829,
+    "venous_o2_mL_per_dL": 1.9746,
+    "arterial_co2_mL_per_dL": 15.490909090909092,
+    "venous_co2_mL_per_dL": 16.2
+  },
+  "oxygen": {
+    "hemoglobin_g_per_dL": 4.0,
+    "p50_mmHg": 20.0,
+    "hill_exponent": 2.0,
+    "alpha_dissolved_mL_per_dL_per_mmHg": 0.003,
+    "inversion": {
+      "max_po2_mmHg": 200.0,
+      "po2_tolerance_mmHg": 1e-8,
+      "content_tolerance_mL_per_dL": 1e-9,
+      "max_iterations": 100
+    }
+  },
+  "co2": {
+    "solubility_mL_per_dL_per_mmHg": 0.06,
+    "bicarbonate_capacity_mL_per_dL": 18.0,
+    "bicarbonate_half_saturation_mmHg": 15.0,
+    "inversion": {
+      "max_pco2_mmHg": 200.0,
+      "pco2_tolerance_mmHg": 1e-10,
+      "content_tolerance_mL_per_dL": 1e-9,
+      "max_iterations": 100
+    }
+  },
+  "metabolism": {
+    "fetal_o2_consumption_mL_per_s": 0.0008,
+    "fetal_co2_production_mL_per_s": 0.0006,
+    "placental_o2_consumption_mL_per_s": 0.0002,
+    "placental_co2_production_mL_per_s": 0.00015
+  },
+  "device": {
+    "po2_mmHg": 80.0,
+    "pco2_mmHg": 0.0,
+    "o2_transfer_coefficient_mL_per_s_per_mmHg": 0.00001,
+    "co2_removal_coefficient_mL_per_s_per_mmHg": 0.00001,
+    "max_o2_transfer_mL_per_s": 0.001,
+    "max_co2_removal_mL_per_s": 0.0005
+  },
+  "diagnostics": {"pH_reference": 7.4, "pco2_reference_mmHg": 40.0},
+  "tolerances": {"blood_conservation_mL": 1e-8, "gas_conservation_mL": 1e-8}
+}

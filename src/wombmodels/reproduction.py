@@ -37,7 +37,7 @@ from wombmodels.artifacts import (
     reproduction_plan,
     sha256,
 )
-from wombmodels.bundle_verification import verify_bundle
+from wombmodels.bundle_verification import DIMENSIONAL_BUNDLE_KINDS, verify_bundle
 
 
 RERUN_ENTRY_POINTS = {
@@ -66,6 +66,7 @@ RERUN_ENTRY_POINTS = {
     "dimensionless_mechanical_cue": "mechanical-cue/1",
     "dimensionless_shunt_redistribution": "shunt-redistribution/1",
     "dimensional_ovine_partial_fetal_support": "ovine-partial-support/1",
+    "dimensional_ovine_support_extensions": "ovine-support-extensions/1",
     "dimensionless_platform_requirements": "platform-requirements-model/1",
     "synthetic_exchange_design_sweep": "design-sweep/1",
     "reviewed_evidence_map": "evidence-report/1",
@@ -112,6 +113,7 @@ _DECLARED_INPUTS = {
     "dimensionless_mechanical_cue": ["source_config.json"],
     "dimensionless_shunt_redistribution": ["source_config.json"],
     "dimensional_ovine_partial_fetal_support": ["input_config.json"],
+    "dimensional_ovine_support_extensions": ["input_config.json"],
     "dimensionless_platform_requirements": ["input_config.json", "consumed_spec_report.json"],
     "synthetic_exchange_design_sweep": ["input_config.json", "sweep_plan.json"],
     "reviewed_evidence_map": ["input_ledger.json"],
@@ -155,6 +157,7 @@ _INPUT_MAPPINGS = {
     "dimensionless_mechanical_cue": {"source_config.json": "config.json"},
     "dimensionless_shunt_redistribution": {"source_config.json": "config.json"},
     "dimensional_ovine_partial_fetal_support": {"input_config.json": "config.json"},
+    "dimensional_ovine_support_extensions": {"input_config.json": "config.json"},
     "dimensionless_platform_requirements": {
         "input_config.json": "config.json",
         "consumed_spec_report.json": "spec/acquisition_spec_report.json",
@@ -280,6 +283,10 @@ _EXPECTED_DECLARED_OUTPUTS = {
     "dimensional_ovine_partial_fetal_support": {
         "input_config.json", "trajectory.csv", "cumulative_ledgers.csv",
         "ovine_partial_support_report.json", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensional_ovine_support_extensions": {
+        "input_config.json", "trajectory.csv", "cumulative_ledgers.csv",
+        "ovine_support_extensions_report.json", "REPORT.md", "reproduction_plan.json",
     },
 }
 _VARIANT_ONLY_OUTPUT_SPECS = {
@@ -456,6 +463,11 @@ _METADATA_FIELDS = {
         "physiologically_calibrated", "human_gestation_prediction", "clinical_setpoints",
         "qualification_status", "fixed_umbilical_circuit_volume_mL",
     },
+    "dimensional_ovine_support_extensions": {
+        "species", "scope", "dimensional_fixture", "biological_measurements",
+        "physiologically_calibrated", "human_gestation_prediction", "clinical_setpoints",
+        "qualification_status", "fixed_umbilical_circuit_volume_mL",
+    },
     "dimensionless_platform_requirements": {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "n_line_items", "n_non_requirements", "n_routes",
@@ -580,6 +592,10 @@ _LIMITATION_FIELDS = {
         "human_gestation_prediction", "procurement_authorized",
     ),
     "dimensional_ovine_partial_fetal_support": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "clinical_setpoints",
+    ),
+    "dimensional_ovine_support_extensions": (
         "biological_measurements", "physiologically_calibrated",
         "human_gestation_prediction", "clinical_setpoints",
     ),
@@ -812,7 +828,7 @@ def _validated_variants(config: dict, metadata: dict) -> list[str]:
 def _validate_qualification_status(kind: str, metadata: dict):
     if "qualification_status" in _METADATA_FIELDS[kind]:
         allowed = ({"dimensional_software_checks_passed"}
-                   if kind == "dimensional_ovine_partial_fetal_support" else {
+                   if kind in DIMENSIONAL_BUNDLE_KINDS else {
                        "dimensionless_software_checks_passed",
                        "dimensionless_software_checks_failed",
                    })
@@ -849,7 +865,7 @@ def _expected_outputs_for_bundle(kind: str, inputs: dict[str, bytes], metadata: 
         elif kind == "dimensionless_transport_parameter_matrix_numerical_verification":
             if any(type(metadata.get(f)) is not int or metadata[f] <= 0 for f in ("n_scenarios", "n_refinement_levels", "n_total_timepoints")):
                 raise InputError("Source receipt matrix verification counts are invalid")
-        elif kind == "dimensional_ovine_partial_fetal_support":
+        elif kind in DIMENSIONAL_BUNDLE_KINDS:
             _validate_qualification_status(kind, metadata)
             circuit_volume = metadata.get("fixed_umbilical_circuit_volume_mL")
             if (metadata.get("species") != "Ovis aries"
@@ -1445,6 +1461,9 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "ovine-partial-support/1":
             from wombmodels.ovine_partial_support import ovine_partial_support
             ovine_partial_support(args.staged / "config.json", args.out)
+        elif args.entry_point == "ovine-support-extensions/1":
+            from wombmodels.ovine_support_extensions import ovine_support_extensions
+            ovine_support_extensions(args.staged / "config.json", args.out)
         elif args.entry_point == "platform-requirements-model/1":
             from wombmodels.platform_requirements import platform_requirements
             platform_requirements(args.staged / "config.json", args.staged / "spec", args.out)

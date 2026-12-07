@@ -413,6 +413,18 @@
       "decision": "Register and complete T36 as the owner-requested synthetic dimensional ovine partial-fetal-support research twin. This is a specific exception to D24's stop-filter against unmotivated dimensionless observers because it introduces an explicit species/unit contract, blood and gas conservation, causal oxygen/CO2/pressure-flow dynamics, analytic and refinement checks, strict verification and exact fresh/relocated replay. Dimensional values remain invented numerical-conditioning inputs and imply no calibration, clinical relevance, human prediction or setpoints; no biological or clinical gate advances.",
       "id": "D25",
       "rationale": "T26 supplies the numerical qualification pattern and T35 supplies the current additive CLI/artifact/reproduction/governance pattern. T36 qualifies a distinct dimensional software contract rather than expanding the dimensionless twin family. The canonical bundle, 20 focused tests and exact replay are inspectable; EVIDENCE.md and all biological evidence claims remain unchanged."
+    },
+    {
+      "affected_items": [
+        "T36",
+        "T37",
+        "U05",
+        "G3"
+      ],
+      "date": "2026-12-07",
+      "decision": "Register Decision D26 and complete additive T37 (ovine_support_extensions.py): unpin shared tests/test_reproduction.py from T36's evidence list while preserving all four dedicated T36 files 100% byte-identical; generalize dimensional bundle handling to DIMENSIONAL_BUNDLE_KINDS; add event-split R_u(t) resistance perturbation with RK4 knot pinning, conserved synthetic bicarbonate/buffer CO2 partitioning with fail-closed bisection inversion, two-branch cerebral/visceral systemic split, synthetic fetal shunt fraction (f_shunt), exact 0.0 reduction to T36 when zeroed, fresh/relocated exact replay (ovine-support-extensions/1), and unit-labeled dimensional visualize-twin (dimensional_twin_3d_visualization) preserving all 17 legacy dimensionless visualization kinds byte-identical. Zero biological or clinical gates advance.",
+      "id": "D26",
+      "rationale": "Pinning shared test harnesses like tests/test_reproduction.py inside individual task evidence lists causes false pin drift whenever additive standalone rerun entry points are registered. Keeping T36's four dedicated files byte-exact while registering T37 additively with four dedicated pins and generalizing DIMENSIONAL_BUNDLE_KINDS preserves auditability without mutating completed numerical baselines."
     }
   ],
   "gate_policy": "Explicit integrator declarations only. Reporting checks pinned bytes and full task dependencies, never advances biological/clinical gates or asserts a success guarantee. G4-to-G5 is program policy; preparation and applicable execution planning run in parallel. Service access or sequential results do not complete the owner target.",
@@ -2148,11 +2160,6 @@
           "note": "Twenty focused numerical, CLI, strict-verification, tamper and fresh/relocated replay tests",
           "path": "tests/test_ovine_partial_support.py",
           "sha256": "eeda4018deca945bd921f4e18d742eb4eec93483510ceed1c8eae4320517fb9c"
-        },
-        {
-          "note": "Expected exact-rerun entry registration for the new dimensional kind",
-          "path": "tests/test_reproduction.py",
-          "sha256": "c5a614d5f900a9647abdfeb4f7c976d6d09b4894cda5a179ba0c2248aeb8e867"
         }
       ],
       "gate_id": "G3",
@@ -2167,6 +2174,51 @@
       "status": "complete",
       "stop_rule": "Synthetic dimensional offline software only. Units and species do not imply biological measurements, calibrated physiology, clinical relevance, human prediction or setpoints. The fixed circuit volume is not hidden storage; the pH surrogate has no feedback. Do not modify legacy numerical implementations, EVIDENCE.md, observation/source inventories, schemas or visualization code; do not advance G1-G8.",
       "title": "Synthetic dimensional ovine partial-fetal-support research twin",
+      "uncertainty_id": "U05"
+    },
+    {
+      "acceptance": "Publish additive src/wombmodels/ovine_support_extensions.py, examples/ovine_support_extensions_fixture.json, OVINE_SUPPORT_EXTENSIONS_QUALIFICATION_2026-12-07.md, and tests/test_ovine_support_extensions.py while preserving all four dedicated T36 files byte-identical; register CLI ovine-support-extensions-model, bundle kind dimensional_ovine_support_extensions (in DIMENSIONAL_BUNDLE_KINDS, disjoint from DIMENSIONLESS_BUNDLE_KINDS), rerun entry ovine-support-extensions/1, and unit-labeled dimensional visualize-twin (dimensional_twin_3d_visualization, preserving 17 dimensionless kinds byte-identical). Verify event-split R_u(t) RK4 knot pinning (4th-order convergence across discontinuous resistance steps), conserved synthetic CO2 bicarbonate/buffer bisection inversion (<=1e-8 mL residual), two-branch cerebral/visceral split plus synthetic fetal shunt fraction (f_shunt), exact numerical reduction to T36 when zeroed, fail-closed validation, strict verification, and fresh/relocated exact replay. Advance zero biological or clinical gates.",
+      "actual_agent_hours": null,
+      "agent_hour_cap": 12,
+      "decision_consequence": "Establishes an additive dimensional numerical extensions fixture and unit-labeled offline 3D visualization contract only. Dimensional values remain invented for numerical conditioning and establish no measured physiology, calibration, clinical relevance, human prediction, setpoints or gate advancement.",
+      "depends_on": [
+        "T36"
+      ],
+      "domain": "software",
+      "evidence": [
+        {
+          "note": "T37 equations, synthetic-value boundary, numerical outcomes, reduction-to-T36 proof, and replay/viewer qualification",
+          "path": "OVINE_SUPPORT_EXTENSIONS_QUALIFICATION_2026-12-07.md",
+          "sha256": "6e00ce5fe1c486343b54de9fdd901a9e2ab877a182fc94e5c50cfa6b1819626b"
+        },
+        {
+          "note": "Additive T37 synthetic dimensional ovine partial-support extensions numerical core",
+          "path": "src/wombmodels/ovine_support_extensions.py",
+          "sha256": "e7d0fa4b7b81539addb3680cbcd116e09c90ea788f84ea59da56c0727e7b5d21"
+        },
+        {
+          "note": "Canonical invented T37 dimensional extensions fixture",
+          "path": "examples/ovine_support_extensions_fixture.json",
+          "sha256": "d9f7400e93dbb53373f33232f0f54813a2af9b54a5a6537595607b4ef19adbc5"
+        },
+        {
+          "note": "Focused T37 numerical, piecewise analytic/4th-order RK4, T36-reduction, CO2 bisection, fail-closed, CLI, and fresh/relocated replay tests",
+          "path": "tests/test_ovine_support_extensions.py",
+          "sha256": "292f72842ec69693a6b912b28d7fcd014c049f85ec96e8b5233ca5709e34bfe5"
+        }
+      ],
+      "gate_id": "G3",
+      "horizon": "completed 2026-12-07 under Decision D26",
+      "id": "T37",
+      "inputs": [
+        "T36 synthetic dimensional ovine partial-support core (preserved byte-identical)",
+        "Decision D26 unpinning shared tests/test_reproduction.py from T36 and generalizing DIMENSIONAL_BUNDLE_KINDS",
+        "Cao et al. (2025, PMC12137034) and Minns et al. (2026, PMC13669406) conceptual motivation only (no physiological fitting)"
+      ],
+      "result": "Completed additive T37 extensions with event-split R_u(t) knot pinning, conserved synthetic CO2 bicarbonate/buffer bisection inversion, cerebral/visceral systemic branch split, synthetic fetal shunt fraction, and unit-labeled dimensional visualize-twin. Zeroed extensions matched T36 with maximum absolute difference 0.0; canonical residuals were <= 2.85e-14 mL across all 7 blood/branch/shunt/gas identities; piecewise constant-compliance RK4 refinement ratios across discontinuous clamping knots were 16.33/16.15/16.11 (final error 1.83e-12 mL); fresh and relocated reruns returned reproduced_exact; dimensional visualize-twin passed strict verification while preserving all 17 legacy dimensionless visualization kinds byte-identical. Zero biological or clinical gates advanced.",
+      "status": "complete",
+      "stop_rule": "Synthetic dimensional offline software only. Units and species do not imply biological measurements, calibrated physiology, clinical relevance, human prediction or setpoints. Keep all four dedicated T36 files and all 17 dimensionless visualization kinds byte-identical; advance zero gates G1-G8.",
+      "title": "Additive dimensional ovine extensions and unit-labeled dimensional 3D viewer",
       "uncertainty_id": "U05"
     }
   ],

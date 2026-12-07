@@ -214,8 +214,8 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertTrue(rm_struct["dag_acyclic"])
         self.assertEqual(rm_struct["duplicate_ids"], [])
         self.assertEqual(rm_struct["errors"], [])
-        self.assertGreaterEqual(rm_struct["unique_ids_checked"], 130)
-        self.assertEqual(rm_struct["tasks_checked"], 36)
+        self.assertGreaterEqual(rm_struct["unique_ids_checked"], 132)
+        self.assertEqual(rm_struct["tasks_checked"], 37)
         self.assertLessEqual(rm_struct["max_agent_hour_cap_observed"], 48)
 
         schemas = gov["schemas"]
@@ -271,7 +271,7 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertTrue(cli_parity["clean"], cli_parity)
         self.assertEqual(cli_parity["missing_from_readme"], [])
         self.assertEqual(cli_parity["extra_in_readme"], [])
-        self.assertEqual(cli_parity["cli_command_count"], 71)
+        self.assertEqual(cli_parity["cli_command_count"], 72)
         self.assertEqual(cli_parity["readme_command_count"], cli_parity["cli_command_count"])
 
         self.assertFalse(self.report["artifacts_directory_consulted"])

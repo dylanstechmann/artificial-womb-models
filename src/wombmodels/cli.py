@@ -64,6 +64,7 @@ from .measurement_ledger import measurement_ledger
 from .inventory_audit import audit_inventory
 from .shunt_redistribution import shunt_redistribution
 from .ovine_partial_support import ovine_partial_support
+from .ovine_support_extensions import ovine_support_extensions
 from .roelofsen_source import audit_roelofsen_source
 from .guo_source import audit_guo_source
 from .yolk_sac_source import audit_yolk_sac_source
@@ -334,6 +335,11 @@ def main(argv=None) -> int:
         help="Run the synthetic dimensional ovine partial-fetal-support oxygen/CO2/pressure-flow fixture; no calibration or setpoints")
     ovine_partial.add_argument("--config", type=Path, required=True)
     ovine_partial.add_argument("--out", type=Path, required=True)
+    ovine_ext = commands.add_parser(
+        "ovine-support-extensions-model",
+        help="Run the T37 synthetic dimensional ovine partial-support extensions fixture (R_u(t) perturbation, synthetic CO2 buffer, cerebral/visceral branches, fetal shunt); no calibration or setpoints")
+    ovine_ext.add_argument("--config", type=Path, required=True)
+    ovine_ext.add_argument("--out", type=Path, required=True)
     ledger = commands.add_parser(
         "measurement-ledger",
         help="Consolidate verified T25 and T32-T35 bundles into one unpriced measurement-capability ledger")
@@ -770,6 +776,8 @@ def main(argv=None) -> int:
             receipt = shunt_redistribution(args.config, args.out)
         elif args.command == "ovine-partial-support-model":
             receipt = ovine_partial_support(args.config, args.out)
+        elif args.command == "ovine-support-extensions-model":
+            receipt = ovine_support_extensions(args.config, args.out)
         elif args.command == "measurement-ledger":
             receipt = measurement_ledger(
                 platform_dir=args.platform,
