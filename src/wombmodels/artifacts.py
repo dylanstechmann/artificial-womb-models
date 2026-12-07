@@ -135,6 +135,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point identifiability/1 --staged <staged-input-directory> --out <new-output-directory>",
         "synthetic_exchange_design_sweep": "wombmodels design-sweep --config <config.json> --out <new-dir>",
         "reviewed_evidence_ledger_report": "wombmodels evidence-report --ledger <evidence.json> --out <new-dir>",
+        "evidence_inventory_audit": "wombmodels audit-inventory --root <repo-root> --out <new-dir>",
         "developmental_observation_dataset_report":
             "wombmodels validate-observations --dataset <dataset.json> --out <new-dir>",
         "developmental_observation_intake":
@@ -166,6 +167,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels verify-transport --config <input_config.json> --out <new-dir>",
         "dimensionless_transport_parameter_matrix_numerical_verification":
             "wombmodels verify-transport-matrix --config <input_config.json> --out <new-dir>",
+        "dimensionless_transport_regime_matrix_verification":
+            "wombmodels verify-transport-matrix --config <input_config.json> --out <new-dir>",
         "dimensionless_mechanics_numerical_verification":
             "wombmodels verify-mechanics --config <input_config.json> --out <new-dir>",
         "dimensionless_growth_scaling_theory":
@@ -195,6 +198,16 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels transition-demand-model --config <config.json> --out <new-dir>",
         "dimensionless_station_observability":
             "wombmodels station-observability-model --config <config.json> --out <new-dir>",
+        "dimensionless_cue_divergence":
+            "wombmodels cue-divergence-model --config <config.json> --out <new-dir>",
+        "dimensionless_mechanical_cue":
+            "wombmodels mechanical-cue-model --config <config.json> --out <new-dir>",
+        "dimensionless_shunt_redistribution":
+            "wombmodels shunt-redistribution-model --config <config.json> --out <new-dir>",
+        "dimensional_ovine_partial_fetal_support":
+            "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point ovine-partial-support/1 --staged <staged-input-directory> --out <new-output-directory>",
+        "dimensionless_measurement_ledger":
+            "wombmodels measurement-ledger --platform <t25-bundle> --t32 <t32-bundle> --t33 <t33-bundle> --t34 <t34-bundle> --t35 <t35-bundle> --out <new-dir>",
         "dimensionless_habitat_support_interface":
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_multichannel_stress":
@@ -203,6 +216,12 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels habitat-duty-sweep <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_occupancy_rollup":
             "wombmodels habitat-occupancy-rollup <interface-input.json> --out <new-dir>",
+        "dimensionless_settlement_perfusion_bridge":
+            "wombmodels settlement-contribution --scenario <scenario.json> --occupancy-fixture <habitat_occupancy_fixture.json> --farm-water-fixture <habitat_farm_water_fixture.json> --bundle-out <new-dir>",
+        "machine_schematic":
+            "python -m wombmodels.schematics --config <layout.json> --out <new-dir>",
+        "research_program_status":
+            "python -m wombmodels.program_status --register <input_register.json> --root <project-root> --out <new-dir>",
         "synthetic_bundle_reproduction_check":
             "wombmodels verify-bundle --bundle <reproduction-report-bundle> --strict",
     }.get(kind)
@@ -226,8 +245,12 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    if kind == "early_interface_source_linkage_audit" else
                    ["input_phenotypes.json", "external source files for optional byte verification (not bundled)"]
                    if kind == "specimen_phenotype_intake" else
-                   ["input_config.json"] if kind in {"dimensionless_transport_identifiability", "dimensionless_collection_accounting"} else
+                   ["input_config.json"] if kind in {"dimensionless_transport_identifiability", "dimensionless_collection_accounting", "dimensional_ovine_partial_fetal_support"} else
                    ["input_dataset.json"] if kind == "developmental_observation_intake"
+                   else ["input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json"]
+                   if kind == "dimensionless_settlement_perfusion_bridge"
+                   else ["upstream_receipts_manifest.json"] if kind == "dimensionless_measurement_ledger"
+                   else ["inventory_audit_manifest.json"] if kind == "evidence_inventory_audit"
                    else ["input_interface.json"] if "input_interface.json" in files
                    else ["source_config.json"] if "source_config.json" in files else []),
         "parent_bundle_receipt": parent,
@@ -237,8 +260,14 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
         "limits": [
             "Matching hashes establish bundle integrity only, not numerical correctness, "
             "parameter identifiability or biological validity.",
-            ("Source audit/intake preserves reported units; it does not establish measurement validity, rights, analysis eligibility or predict human gestation."
-             if kind in {"developmental_observation_intake", "published_endpoint_source_audit", "functional_readout_source_audit", "native_placental_source_recovery", "human_placental_perfusion_observation_audit", "niche_mechanics_development_source_audit", "yolk_sac_functional_source_audit", "developmental_boundary_source_linkage_audit", "early_interface_source_linkage_audit", "specimen_phenotype_intake"} else
+            ("Concept layout only; not a build specification or evidence of biological capability."
+             if kind == "machine_schematic" else
+             "Reviewed evidence ledger only; preserves species/stage boundaries and establishes no complete human gestation."
+             if kind == "reviewed_evidence_map" else
+             "Source audit/intake preserves reported units; it does not establish measurement validity, rights, analysis eligibility or predict human gestation."
+             if kind in {"developmental_observation_intake", "published_endpoint_source_audit", "functional_readout_source_audit", "native_placental_source_recovery", "human_placental_perfusion_observation_audit", "niche_mechanics_development_source_audit", "yolk_sac_functional_source_audit", "developmental_boundary_source_linkage_audit", "early_interface_source_linkage_audit", "specimen_phenotype_intake", "evidence_inventory_audit"} else
+             "This synthetic Ovis aries partial-support fixture uses explicit seconds, mL, mmHg and gas-content units only for dimensional numerical conditioning; units do not imply measurement, physiological calibration, clinical relevance, human prediction or setpoints."
+             if kind == "dimensional_ovine_partial_fetal_support" else
              "Every value in these fixtures is dimensionless. Nothing here predicts human gestation."),
             "Verification never reruns the model. A rerun needs the recorded package version and "
             "the exact inputs listed above.",
@@ -253,6 +282,79 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             {"source_config.json": "config.json",
              "source_trajectory.csv": "simulation/trajectory.csv",
              "source_receipt.json": "simulation/receipt.json"}),
+        "dimensionless_transport_theory": (
+            "transport-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_mechanics_theory": (
+            "mechanics-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_transport_numerical_verification": (
+            "verify-transport/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_mechanics_numerical_verification": (
+            "verify-mechanics/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_transport_parameter_matrix_numerical_verification": (
+            "verify-transport-matrix/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_transport_identifiability": (
+            "transport-identifiability/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_collection_accounting": (
+            "collection-accounting/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_growth_scaling_theory": (
+            "growth-scaling-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_spatial_delivery_theory": (
+            "spatial-delivery-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_growth_mechanics_theory": (
+            "growth-mechanics-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_whole_path_twin": (
+            "whole-path-twin/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_mechanical_twin": (
+            "mechanical-twin-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_acquisition_spec": (
+            "acquisition-spec-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_reciprocal_twin": (
+            "reciprocal-twin-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_sensor_failover": (
+            "sensor-failover-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_common_cause_fault": (
+            "common-cause-fault-model/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_multi_unit_contention": (
+            "multi-unit-contention-model/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_transition_demand": (
+            "transition-demand-model/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_station_observability": (
+            "station-observability/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_cue_divergence": (
+            "cue-divergence/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_mechanical_cue": (
+            "mechanical-cue/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_shunt_redistribution": (
+            "shunt-redistribution/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensional_ovine_partial_fetal_support": (
+            "ovine-partial-support/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensionless_platform_requirements": (
+            "platform-requirements-model/1",
+            ["input_config.json", "consumed_spec_report.json"],
+            {"input_config.json": "config.json",
+             "consumed_spec_report.json": "spec/acquisition_spec_report.json"}),
+        "synthetic_exchange_design_sweep": (
+            "design-sweep/1",
+            ["input_config.json", "sweep_plan.json"],
+            {"input_config.json": "config.json", "sweep_plan.json": "sweep_plan.json"}),
+        "reviewed_evidence_map": (
+            "evidence-report/1", ["input_ledger.json"], {"input_ledger.json": "ledger.json"}),
+        "developmental_observation_intake": (
+            "validate-observations/1", ["input_dataset.json"], {"input_dataset.json": "dataset.json"}),
+        "specimen_phenotype_intake": (
+            "validate-phenotypes/1", ["input_phenotypes.json"], {"input_phenotypes.json": "dataset.json"}),
+        "machine_schematic": (
+            "schematics/1", ["layout_snapshot.json"], {"layout_snapshot.json": "layout.json"}),
+        "dimensionless_settlement_perfusion_bridge": (
+            "settlement-contribution/1",
+            ["input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json"],
+            {"input_scenario.json": "scenario.json",
+             "input_occupancy_fixture.json": "habitat_occupancy_fixture.json",
+             "input_farm_water_fixture.json": "habitat_farm_water_fixture.json"}),
+        "dimensionless_habitat_occupancy_rollup": (
+            "habitat-occupancy-rollup/1",
+            ["input_interface.json"],
+            {"input_interface.json": "interface.json"}),
     }
     if kind in rerun_contracts:
         entry_point, inputs, input_mapping = rerun_contracts[kind]

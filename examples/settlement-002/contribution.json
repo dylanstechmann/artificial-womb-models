@@ -1,0 +1,629 @@
+{
+  "dependencies": [
+    {
+      "on_repo": "habitat-resource-sandbox",
+      "reason": "Link-only producer of the settlement-scenario/2 7-site contract and the synthetic-habitat-support-interface-input/1 document shape consumed by habitat-occupancy-rollup and settlement-multisite; dimensional power, water, and atmosphere coupling remains open work."
+    },
+    {
+      "on_repo": "rural-florida-agriculture",
+      "reason": "Link-only shape reference for farm_water_handoff in examples/habitat_farm_water_fixture.json (report_sha256 remains null; farm minute clock stays separate and is never summed across sites)."
+    },
+    {
+      "on_repo": "organoid-oxygen-lab",
+      "reason": "Bio-lab oxygen transport and diffusion-reaction modeling counterpart for the oxygen_transport_modeling service need (non-clinical research modeling only)."
+    },
+    {
+      "on_repo": "regen-workbench",
+      "reason": "Optional read-only ResearchDesk bridge (wombmodels desk-status) and evidence_desk cataloging counterpart for ectogenesis blueprint discovery without registering synthetic outputs as biological assays."
+    }
+  ],
+  "gates": [
+    "Owner review and approval of synthetic settlement-002 7-site scenario, sensitivity matrix, and artificial-womb-models contribution pending.",
+    "BG-001..015 remain UNRESOLVED (human authority required; constructionBlocked=true, nonHabitable=true).",
+    "Sustainability remains not_assessed across all 7 modeled sites.",
+    "Integrated deep-space-ship remains explicitly deferred pending the five physical ledgers recorded in examples/spaceship-concept-boundary.json.",
+    "Strictly non-clinical dimensionless software modeling only: complete human ectogenesis, surrogacy replacement, reduced congenital defects, physiological calibration, and biological/clinical readiness remain unassessed/undemonstrated.",
+    "Reduced-gravity (0.165 g Moon, 0.38 g Mars) and microgravity (0.0 g orbital-station, satellite-platform) fluid dynamics, multiphase transport, and developmental mechanics remain unmodeled; uncrewed satellite-platform is not_applicable.",
+    "No readiness percentage, biological safety score, cross-site summation, or imputed dimensional resource budget is emitted; missing support channels, undeclared ledger fields, declared per-channel uncertainties, and unlinked farm_water_handoff report_sha256 remain explicit gaps.",
+    "No real habitat coupling, closed-loop hardware control, device specification, or live clinical protocol is established."
+  ],
+  "generated_by": "PYTHONPATH=src python3 -B -m wombmodels settlement-multisite --scenario examples/settlement-002/scenario.json --occupancy-fixture examples/habitat_occupancy_fixture.json --farm-water-fixture examples/habitat_farm_water_fixture.json --out examples/settlement-002/contribution.json --matrix-out examples/settlement-002/site-sensitivity-matrix.json",
+  "repo": "artificial-womb-models",
+  "scenario_id": "settlement-002",
+  "scenario_sha256": "6ea84242c01b3dfdb44ce62723e6de99651c0ccab531f7f120cfd0ea1b35e9ea",
+  "schema": "settlement-contribution/2",
+  "services": [
+    {
+      "counterpart_zone": "medical-research",
+      "description": "Dimensionless 7-site gravity, power-outage, and atmosphere-outage sensitivity matrix plus perfusion/exchange and habitat-occupancy support-interface rollup modeling (synthetic non-clinical research only; mapped 7 sites [1 applicable, 5 limited_envelope, 1 not_applicable] from 6 fixture scenarios, 10 autonomy cases, and 10 occupancy cases across habitat_occupancy_fixture.json and habitat_farm_water_fixture.json, preserving 1 missing-channel scenario(s), 1 undeclared-ledger scenario(s), and 0 declared channel-uncertainty scenario(s) with zero cross-site summation and zero readiness or clinical safety scores).",
+      "direction": "provides",
+      "service_id": "perfusion_life_support_modeling",
+      "status": "derived"
+    },
+    {
+      "counterpart_zone": "life-support",
+      "description": "Needs dimensional site-specific electrical bus and bulk/recycled water utility coupling from life-support across crewed sites beyond the current dimensionless synthetic-habitat-support-interface-input/1 bookkeeping fixtures; real habitat coupling remains open work.",
+      "direction": "needs",
+      "service_id": "power_and_water_utilities",
+      "status": "planned"
+    },
+    {
+      "counterpart_zone": "life-support",
+      "description": "Needs dimensional O2 replenishment and CO2 scrubbing supply from life-support across crewed sites beyond the synthetic oxygen_makeup_enabled context and dimensionless atmosphere crossing markers rolled up from examples/habitat_occupancy_fixture.json.",
+      "direction": "needs",
+      "service_id": "air_revitalization",
+      "status": "planned"
+    },
+    {
+      "counterpart_zone": "bio-lab",
+      "description": "Needs comparative diffusion-reaction oxygen transport modeling from bio-lab to complement artificial-womb-models's dimensionless two-compartment transport and spatial-delivery fixtures across gravity regimes (non-clinical modeling only).",
+      "direction": "needs",
+      "service_id": "oxygen_transport_modeling",
+      "status": "planned"
+    },
+    {
+      "counterpart_zone": "medical-research",
+      "description": "Needs reproducible cross-study evidence cataloging and SHA-256 verification via medical-research (aligned with optional read-only wombmodels desk-status discovery; synthetic outputs are never registered as biological assays).",
+      "direction": "needs",
+      "service_id": "evidence_desk",
+      "status": "evidence_only"
+    }
+  ],
+  "site_profiles": [
+    {
+      "applicability": "applicable",
+      "applicability_note": "Priority 1.0 g terrestrial subsurface reference site for dimensionless perfusion, exchange, and habitat-occupancy support-interface software modeling (strictly non-clinical; all 9 dimensional resources remain not_assessed, BG-001..015 unresolved, and sustainability not_assessed).",
+      "resources": [
+        {
+          "basis": "[earth-subsurface; applicable; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] Power-outage axis=subsurface_wall_power_and_backup_reserve_outage_envelope. Rolled up habitat_occupancy_fixture.json (4 synthetic scenarios; 1 missing-channel site(s): station-missing-channel-undeclared(thermal_crossing); 1 undeclared-ledger scenario(s); 0 declared uncertainty scenario(s)) and habitat_farm_water_fixture.json (2 synthetic scenarios; 0 missing-channel sites; 0 declared uncertainty scenario(s)). All unmet energy_kwh entries are invented dimensionless software quantities (zero cross-site summation), and COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json records wall seconds only; dimensional daily electricity demand is not_assessed.",
+          "direction": "demand",
+          "resource": "electricity_kwh_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-subsurface; applicable; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] Resupply mode=local_and_surface_optional. Rolled up habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared water_l / ledger markers) and habitat_farm_water_fixture.json (farm_water_handoff schema=synthetic-farm-water-handoff/1 reservoir_capacity_l=30.0 report_sha256=null; farm minute clock kept separate and never joined or summed across sites). All water_l, reclaimed_water_l, and unmet_withdrawal_l values are invented dimensionless quantities; dimensional daily water demand is not_assessed (no clinical or perfusion fluid budget).",
+          "direction": "demand",
+          "resource": "water_l_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-subsurface; applicable; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] SYSTEM_DESIGN.md and config/schematics/ectogenesis_platform_v1.json present conceptual functional architectures with unresolved physical dimensions, and platform-requirements-model emits dimensionless capability worksheets only. Site floor area is not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "floor_area_m2",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-subsurface; applicable; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] COMPUTE_CALIBRATION_T07_2026-10-11.md records that researcher and AI-agent hours are unmeasured and unverified, and station-observability-model / habitat-occupancy-rollup produce dimensionless software bookkeeping rather than site staffing schedules. Daily crew hours remain not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "crew_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; COMPUTE_CALIBRATION_T07_2026-10-11.md; examples/station_observability_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-subsurface; applicable; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] config/schematics/ectogenesis_platform_v1.json depicts conceptual robotic servicing with human override, but artificial-womb-models defines no hardware servicing schedule or site robot-hours budget. Daily robot hours remain not_assessed.",
+          "direction": "demand",
+          "resource": "robot_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; config/schematics/ectogenesis_platform_v1.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-subsurface; applicable; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] artificial-womb-models covers offline dimensionless exchange, perfusion evidence, and habitat support-interface bookkeeping only; aerial drone flight minutes are outside repository scope across all 7 sites and remain not_assessed.",
+          "direction": "demand",
+          "resource": "drone_flight_minutes_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; docs/CROSS_PROJECT_LINKS.md",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-subsurface; applicable; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] Atmosphere-outage axis=enclosed_subsurface_scrubber_and_o2_makeup_dependency (scenario atmosphere_mode=terrestrial_subsurface_enclosed, integrated_atmosphere_ledger=true). Rolled-up fixtures declare oxygen_makeup_enabled=true/true and dimensionless atmosphere crossings (habitat_occupancy_fixture.json: 1 active, 1 undeclared; habitat_farm_water_fixture.json: 0 active), while exchange_fixture.json uses dimensionless stocks only. Dimensional O2 mass flow remains not_assessed and never imputed.",
+          "direction": "demand",
+          "resource": "oxygen_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/exchange_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-subsurface; applicable; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] Resupply mode=local_and_surface_optional. habitat_occupancy.py rolls up boolean spare_deliveries_enabled flags (habitat_occupancy_fixture.json: 4 enabled, 3 disabled, 0 undeclared; habitat_farm_water_fixture.json: 1 enabled, 2 disabled, 0 undeclared) without unit masses, and platform-requirements-model leaves prices and material masses unknown. Daily consumables mass remains not_assessed.",
+          "direction": "demand",
+          "resource": "consumables_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-subsurface; applicable; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] habitat_occupancy.py rolls up dimensionless unmet food_kg fields across habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared markers) and habitat_farm_water_fixture.json (3 autonomy cases) with no kcal/kg conversion and no resident dietary model in artificial-womb-models. Daily food kcal demand remains not_assessed.",
+          "direction": "demand",
+          "resource": "food_kcal_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        }
+      ],
+      "site_id": "earth-subsurface"
+    },
+    {
+      "applicability": "limited_envelope",
+      "applicability_note": "1.0 g comparative underwater site in a limited dimensionless modeling envelope: surface-umbilical power/water interruption and pressurized subsea gas-exchange boundaries are unmodeled, and the standalone scenario fixture carries no integrated atmosphere or maintenance ledger (strictly non-clinical; all 9 dimensional resources remain not_assessed).",
+      "resources": [
+        {
+          "basis": "[earth-underwater; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] Power-outage axis=surface_umbilical_power_interruption_envelope. Rolled up habitat_occupancy_fixture.json (4 synthetic scenarios; 1 missing-channel site(s): station-missing-channel-undeclared(thermal_crossing); 1 undeclared-ledger scenario(s); 0 declared uncertainty scenario(s)) and habitat_farm_water_fixture.json (2 synthetic scenarios; 0 missing-channel sites; 0 declared uncertainty scenario(s)). All unmet energy_kwh entries are invented dimensionless software quantities (zero cross-site summation), and COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json records wall seconds only; dimensional daily electricity demand is not_assessed.",
+          "direction": "demand",
+          "resource": "electricity_kwh_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-underwater; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] Resupply mode=surface_umbilical_interruptible. Rolled up habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared water_l / ledger markers) and habitat_farm_water_fixture.json (farm_water_handoff schema=synthetic-farm-water-handoff/1 reservoir_capacity_l=30.0 report_sha256=null; farm minute clock kept separate and never joined or summed across sites). All water_l, reclaimed_water_l, and unmet_withdrawal_l values are invented dimensionless quantities; dimensional daily water demand is not_assessed (no clinical or perfusion fluid budget).",
+          "direction": "demand",
+          "resource": "water_l_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-underwater; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] SYSTEM_DESIGN.md and config/schematics/ectogenesis_platform_v1.json present conceptual functional architectures with unresolved physical dimensions, and platform-requirements-model emits dimensionless capability worksheets only. Site floor area is not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "floor_area_m2",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-underwater; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] COMPUTE_CALIBRATION_T07_2026-10-11.md records that researcher and AI-agent hours are unmeasured and unverified, and station-observability-model / habitat-occupancy-rollup produce dimensionless software bookkeeping rather than site staffing schedules. Daily crew hours remain not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "crew_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; COMPUTE_CALIBRATION_T07_2026-10-11.md; examples/station_observability_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-underwater; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] config/schematics/ectogenesis_platform_v1.json depicts conceptual robotic servicing with human override, but artificial-womb-models defines no hardware servicing schedule or site robot-hours budget. Daily robot hours remain not_assessed.",
+          "direction": "demand",
+          "resource": "robot_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; config/schematics/ectogenesis_platform_v1.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-underwater; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] artificial-womb-models covers offline dimensionless exchange, perfusion evidence, and habitat support-interface bookkeeping only; aerial drone flight minutes are outside repository scope across all 7 sites and remain not_assessed.",
+          "direction": "demand",
+          "resource": "drone_flight_minutes_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; docs/CROSS_PROJECT_LINKS.md",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-underwater; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] Atmosphere-outage axis=pressurized_subsea_umbilical_atmosphere_unintegrated (scenario atmosphere_mode=pressurized_subsea_umbilical, integrated_atmosphere_ledger=false). Rolled-up fixtures declare oxygen_makeup_enabled=true/true and dimensionless atmosphere crossings (habitat_occupancy_fixture.json: 1 active, 1 undeclared; habitat_farm_water_fixture.json: 0 active), while exchange_fixture.json uses dimensionless stocks only. Dimensional O2 mass flow remains not_assessed and never imputed.",
+          "direction": "demand",
+          "resource": "oxygen_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/exchange_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-underwater; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] Resupply mode=surface_umbilical_interruptible. habitat_occupancy.py rolls up boolean spare_deliveries_enabled flags (habitat_occupancy_fixture.json: 4 enabled, 3 disabled, 0 undeclared; habitat_farm_water_fixture.json: 1 enabled, 2 disabled, 0 undeclared) without unit masses, and platform-requirements-model leaves prices and material masses unknown. Daily consumables mass remains not_assessed.",
+          "direction": "demand",
+          "resource": "consumables_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[earth-underwater; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] habitat_occupancy.py rolls up dimensionless unmet food_kg fields across habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared markers) and habitat_farm_water_fixture.json (3 autonomy cases) with no kcal/kg conversion and no resident dietary model in artificial-womb-models. Daily food kcal demand remains not_assessed.",
+          "direction": "demand",
+          "resource": "food_kcal_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        }
+      ],
+      "site_id": "earth-underwater"
+    },
+    {
+      "applicability": "limited_envelope",
+      "applicability_note": "Priority subsurface site at 0.38 g in a limited dimensionless modeling envelope: reduced-gravity fluid dynamics, multiphase gas-liquid transport, hydrostatic scaling, and hypogravity developmental mechanics are unmodeled in artificial-womb-models, alongside pressurized thin-CO2 external atmosphere-outage and infrequent transfer-window boundaries (strictly non-clinical; all 9 dimensional resources remain not_assessed).",
+      "resources": [
+        {
+          "basis": "[mars-subsurface; limited_envelope; 0.38 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.38 g] Power-outage axis=mars_subsurface_generation_and_long_transfer_reserve_envelope. Rolled up habitat_occupancy_fixture.json (4 synthetic scenarios; 1 missing-channel site(s): station-missing-channel-undeclared(thermal_crossing); 1 undeclared-ledger scenario(s); 0 declared uncertainty scenario(s)) and habitat_farm_water_fixture.json (2 synthetic scenarios; 0 missing-channel sites; 0 declared uncertainty scenario(s)). All unmet energy_kwh entries are invented dimensionless software quantities (zero cross-site summation), and COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json records wall seconds only; dimensional daily electricity demand is not_assessed.",
+          "direction": "demand",
+          "resource": "electricity_kwh_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[mars-subsurface; limited_envelope; 0.38 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.38 g] Resupply mode=infrequent_transfer_window. Rolled up habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared water_l / ledger markers) and habitat_farm_water_fixture.json (farm_water_handoff schema=synthetic-farm-water-handoff/1 reservoir_capacity_l=30.0 report_sha256=null; farm minute clock kept separate and never joined or summed across sites). All water_l, reclaimed_water_l, and unmet_withdrawal_l values are invented dimensionless quantities; dimensional daily water demand is not_assessed (no clinical or perfusion fluid budget).",
+          "direction": "demand",
+          "resource": "water_l_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[mars-subsurface; limited_envelope; 0.38 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.38 g] SYSTEM_DESIGN.md and config/schematics/ectogenesis_platform_v1.json present conceptual functional architectures with unresolved physical dimensions, and platform-requirements-model emits dimensionless capability worksheets only. Site floor area is not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "floor_area_m2",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[mars-subsurface; limited_envelope; 0.38 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.38 g] COMPUTE_CALIBRATION_T07_2026-10-11.md records that researcher and AI-agent hours are unmeasured and unverified, and station-observability-model / habitat-occupancy-rollup produce dimensionless software bookkeeping rather than site staffing schedules. Daily crew hours remain not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "crew_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; COMPUTE_CALIBRATION_T07_2026-10-11.md; examples/station_observability_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[mars-subsurface; limited_envelope; 0.38 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.38 g] config/schematics/ectogenesis_platform_v1.json depicts conceptual robotic servicing with human override, but artificial-womb-models defines no hardware servicing schedule or site robot-hours budget. Daily robot hours remain not_assessed.",
+          "direction": "demand",
+          "resource": "robot_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; config/schematics/ectogenesis_platform_v1.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[mars-subsurface; limited_envelope; 0.38 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.38 g] artificial-womb-models covers offline dimensionless exchange, perfusion evidence, and habitat support-interface bookkeeping only; aerial drone flight minutes are outside repository scope across all 7 sites and remain not_assessed.",
+          "direction": "demand",
+          "resource": "drone_flight_minutes_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; docs/CROSS_PROJECT_LINKS.md",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[mars-subsurface; limited_envelope; 0.38 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.38 g] Atmosphere-outage axis=pressurized_thin_co2_external_zero_ambient_o2_boundary (scenario atmosphere_mode=pressurized_thin_co2_external, integrated_atmosphere_ledger=true). Rolled-up fixtures declare oxygen_makeup_enabled=true/true and dimensionless atmosphere crossings (habitat_occupancy_fixture.json: 1 active, 1 undeclared; habitat_farm_water_fixture.json: 0 active), while exchange_fixture.json uses dimensionless stocks only. Dimensional O2 mass flow remains not_assessed and never imputed.",
+          "direction": "demand",
+          "resource": "oxygen_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/exchange_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[mars-subsurface; limited_envelope; 0.38 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.38 g] Resupply mode=infrequent_transfer_window. habitat_occupancy.py rolls up boolean spare_deliveries_enabled flags (habitat_occupancy_fixture.json: 4 enabled, 3 disabled, 0 undeclared; habitat_farm_water_fixture.json: 1 enabled, 2 disabled, 0 undeclared) without unit masses, and platform-requirements-model leaves prices and material masses unknown. Daily consumables mass remains not_assessed.",
+          "direction": "demand",
+          "resource": "consumables_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[mars-subsurface; limited_envelope; 0.38 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.38 g] habitat_occupancy.py rolls up dimensionless unmet food_kg fields across habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared markers) and habitat_farm_water_fixture.json (3 autonomy cases) with no kcal/kg conversion and no resident dietary model in artificial-womb-models. Daily food kcal demand remains not_assessed.",
+          "direction": "demand",
+          "resource": "food_kcal_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        }
+      ],
+      "site_id": "mars-subsurface"
+    },
+    {
+      "applicability": "limited_envelope",
+      "applicability_note": "Priority subsurface site at 0.165 g in a limited dimensionless modeling envelope: reduced-gravity fluid dynamics, multiphase degassing, convective transport, and hypogravity developmental mechanics are unmodeled in artificial-womb-models, alongside pressurized vacuum-external atmosphere-outage and extended lunar-night power/resupply boundaries (strictly non-clinical; all 9 dimensional resources remain not_assessed).",
+      "resources": [
+        {
+          "basis": "[moon-subsurface; limited_envelope; 0.165 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.165 g] Power-outage axis=lunar_night_and_extended_reserve_outage_envelope. Rolled up habitat_occupancy_fixture.json (4 synthetic scenarios; 1 missing-channel site(s): station-missing-channel-undeclared(thermal_crossing); 1 undeclared-ledger scenario(s); 0 declared uncertainty scenario(s)) and habitat_farm_water_fixture.json (2 synthetic scenarios; 0 missing-channel sites; 0 declared uncertainty scenario(s)). All unmet energy_kwh entries are invented dimensionless software quantities (zero cross-site summation), and COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json records wall seconds only; dimensional daily electricity demand is not_assessed.",
+          "direction": "demand",
+          "resource": "electricity_kwh_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[moon-subsurface; limited_envelope; 0.165 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.165 g] Resupply mode=periodic_orbital_resupply. Rolled up habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared water_l / ledger markers) and habitat_farm_water_fixture.json (farm_water_handoff schema=synthetic-farm-water-handoff/1 reservoir_capacity_l=30.0 report_sha256=null; farm minute clock kept separate and never joined or summed across sites). All water_l, reclaimed_water_l, and unmet_withdrawal_l values are invented dimensionless quantities; dimensional daily water demand is not_assessed (no clinical or perfusion fluid budget).",
+          "direction": "demand",
+          "resource": "water_l_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[moon-subsurface; limited_envelope; 0.165 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.165 g] SYSTEM_DESIGN.md and config/schematics/ectogenesis_platform_v1.json present conceptual functional architectures with unresolved physical dimensions, and platform-requirements-model emits dimensionless capability worksheets only. Site floor area is not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "floor_area_m2",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[moon-subsurface; limited_envelope; 0.165 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.165 g] COMPUTE_CALIBRATION_T07_2026-10-11.md records that researcher and AI-agent hours are unmeasured and unverified, and station-observability-model / habitat-occupancy-rollup produce dimensionless software bookkeeping rather than site staffing schedules. Daily crew hours remain not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "crew_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; COMPUTE_CALIBRATION_T07_2026-10-11.md; examples/station_observability_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[moon-subsurface; limited_envelope; 0.165 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.165 g] config/schematics/ectogenesis_platform_v1.json depicts conceptual robotic servicing with human override, but artificial-womb-models defines no hardware servicing schedule or site robot-hours budget. Daily robot hours remain not_assessed.",
+          "direction": "demand",
+          "resource": "robot_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; config/schematics/ectogenesis_platform_v1.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[moon-subsurface; limited_envelope; 0.165 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.165 g] artificial-womb-models covers offline dimensionless exchange, perfusion evidence, and habitat support-interface bookkeeping only; aerial drone flight minutes are outside repository scope across all 7 sites and remain not_assessed.",
+          "direction": "demand",
+          "resource": "drone_flight_minutes_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; docs/CROSS_PROJECT_LINKS.md",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[moon-subsurface; limited_envelope; 0.165 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.165 g] Atmosphere-outage axis=pressurized_vacuum_external_zero_ambient_pressure_boundary (scenario atmosphere_mode=pressurized_vacuum_external, integrated_atmosphere_ledger=true). Rolled-up fixtures declare oxygen_makeup_enabled=true/true and dimensionless atmosphere crossings (habitat_occupancy_fixture.json: 1 active, 1 undeclared; habitat_farm_water_fixture.json: 0 active), while exchange_fixture.json uses dimensionless stocks only. Dimensional O2 mass flow remains not_assessed and never imputed.",
+          "direction": "demand",
+          "resource": "oxygen_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/exchange_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[moon-subsurface; limited_envelope; 0.165 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.165 g] Resupply mode=periodic_orbital_resupply. habitat_occupancy.py rolls up boolean spare_deliveries_enabled flags (habitat_occupancy_fixture.json: 4 enabled, 3 disabled, 0 undeclared; habitat_farm_water_fixture.json: 1 enabled, 2 disabled, 0 undeclared) without unit masses, and platform-requirements-model leaves prices and material masses unknown. Daily consumables mass remains not_assessed.",
+          "direction": "demand",
+          "resource": "consumables_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[moon-subsurface; limited_envelope; 0.165 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.165 g] habitat_occupancy.py rolls up dimensionless unmet food_kg fields across habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared markers) and habitat_farm_water_fixture.json (3 autonomy cases) with no kcal/kg conversion and no resident dietary model in artificial-womb-models. Daily food kcal demand remains not_assessed.",
+          "direction": "demand",
+          "resource": "food_kcal_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        }
+      ],
+      "site_id": "moon-subsurface"
+    },
+    {
+      "applicability": "limited_envelope",
+      "applicability_note": "Comparative 0.0 g pressurized orbital station in a limited dimensionless modeling envelope: microgravity fluid dynamics (zero buoyancy, capillary-dominated two-phase flow, non-buoyant degassing) and microgravity developmental mechanics are unmodeled, and the standalone orbital fixture omits integrated atmosphere and maintenance ledgers (strictly non-clinical; all 9 dimensional resources remain not_assessed).",
+      "resources": [
+        {
+          "basis": "[orbital-station; limited_envelope; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] Power-outage axis=intermittent_orbital_power_window_envelope. Rolled up habitat_occupancy_fixture.json (4 synthetic scenarios; 1 missing-channel site(s): station-missing-channel-undeclared(thermal_crossing); 1 undeclared-ledger scenario(s); 0 declared uncertainty scenario(s)) and habitat_farm_water_fixture.json (2 synthetic scenarios; 0 missing-channel sites; 0 declared uncertainty scenario(s)). All unmet energy_kwh entries are invented dimensionless software quantities (zero cross-site summation), and COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json records wall seconds only; dimensional daily electricity demand is not_assessed.",
+          "direction": "demand",
+          "resource": "electricity_kwh_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[orbital-station; limited_envelope; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] Resupply mode=periodic_cargo_vehicle. Rolled up habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared water_l / ledger markers) and habitat_farm_water_fixture.json (farm_water_handoff schema=synthetic-farm-water-handoff/1 reservoir_capacity_l=30.0 report_sha256=null; farm minute clock kept separate and never joined or summed across sites). All water_l, reclaimed_water_l, and unmet_withdrawal_l values are invented dimensionless quantities; dimensional daily water demand is not_assessed (no clinical or perfusion fluid budget).",
+          "direction": "demand",
+          "resource": "water_l_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[orbital-station; limited_envelope; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] SYSTEM_DESIGN.md and config/schematics/ectogenesis_platform_v1.json present conceptual functional architectures with unresolved physical dimensions, and platform-requirements-model emits dimensionless capability worksheets only. Site floor area is not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "floor_area_m2",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[orbital-station; limited_envelope; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] COMPUTE_CALIBRATION_T07_2026-10-11.md records that researcher and AI-agent hours are unmeasured and unverified, and station-observability-model / habitat-occupancy-rollup produce dimensionless software bookkeeping rather than site staffing schedules. Daily crew hours remain not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "crew_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; COMPUTE_CALIBRATION_T07_2026-10-11.md; examples/station_observability_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[orbital-station; limited_envelope; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] config/schematics/ectogenesis_platform_v1.json depicts conceptual robotic servicing with human override, but artificial-womb-models defines no hardware servicing schedule or site robot-hours budget. Daily robot hours remain not_assessed.",
+          "direction": "demand",
+          "resource": "robot_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; config/schematics/ectogenesis_platform_v1.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[orbital-station; limited_envelope; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] artificial-womb-models covers offline dimensionless exchange, perfusion evidence, and habitat support-interface bookkeeping only; aerial drone flight minutes are outside repository scope across all 7 sites and remain not_assessed.",
+          "direction": "demand",
+          "resource": "drone_flight_minutes_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; docs/CROSS_PROJECT_LINKS.md",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[orbital-station; limited_envelope; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] Atmosphere-outage axis=pressurized_microgravity_atmosphere_ledger_unintegrated (scenario atmosphere_mode=pressurized_microgravity, integrated_atmosphere_ledger=false). Rolled-up fixtures declare oxygen_makeup_enabled=true/true and dimensionless atmosphere crossings (habitat_occupancy_fixture.json: 1 active, 1 undeclared; habitat_farm_water_fixture.json: 0 active), while exchange_fixture.json uses dimensionless stocks only. Dimensional O2 mass flow remains not_assessed and never imputed.",
+          "direction": "demand",
+          "resource": "oxygen_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/exchange_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[orbital-station; limited_envelope; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] Resupply mode=periodic_cargo_vehicle. habitat_occupancy.py rolls up boolean spare_deliveries_enabled flags (habitat_occupancy_fixture.json: 4 enabled, 3 disabled, 0 undeclared; habitat_farm_water_fixture.json: 1 enabled, 2 disabled, 0 undeclared) without unit masses, and platform-requirements-model leaves prices and material masses unknown. Daily consumables mass remains not_assessed.",
+          "direction": "demand",
+          "resource": "consumables_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[orbital-station; limited_envelope; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] habitat_occupancy.py rolls up dimensionless unmet food_kg fields across habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared markers) and habitat_farm_water_fixture.json (3 autonomy cases) with no kcal/kg conversion and no resident dietary model in artificial-womb-models. Daily food kcal demand remains not_assessed.",
+          "direction": "demand",
+          "resource": "food_kcal_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        }
+      ],
+      "site_id": "orbital-station"
+    },
+    {
+      "applicability": "not_applicable",
+      "applicability_note": "Not applicable: uncrewed or periodically tended 0.0 g microgravity satellite platform with eclipse-cycling power windows, minimal resupply, no resident crewed medical-research habitat zone, and unmodeled microgravity fluid dynamics (all 9 dimensional resources remain not_assessed).",
+      "resources": [
+        {
+          "basis": "[satellite-platform; not_applicable; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] Power-outage axis=not_applicable_uncrewed_eclipse_cycling. Rolled up habitat_occupancy_fixture.json (4 synthetic scenarios; 1 missing-channel site(s): station-missing-channel-undeclared(thermal_crossing); 1 undeclared-ledger scenario(s); 0 declared uncertainty scenario(s)) and habitat_farm_water_fixture.json (2 synthetic scenarios; 0 missing-channel sites; 0 declared uncertainty scenario(s)). All unmet energy_kwh entries are invented dimensionless software quantities (zero cross-site summation), and COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json records wall seconds only; dimensional daily electricity demand is not_assessed.",
+          "direction": "demand",
+          "resource": "electricity_kwh_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[satellite-platform; not_applicable; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] Resupply mode=eclipse_cycling_minimal_resupply. Rolled up habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared water_l / ledger markers) and habitat_farm_water_fixture.json (farm_water_handoff schema=synthetic-farm-water-handoff/1 reservoir_capacity_l=30.0 report_sha256=null; farm minute clock kept separate and never joined or summed across sites). All water_l, reclaimed_water_l, and unmet_withdrawal_l values are invented dimensionless quantities; dimensional daily water demand is not_assessed (no clinical or perfusion fluid budget).",
+          "direction": "demand",
+          "resource": "water_l_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[satellite-platform; not_applicable; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] SYSTEM_DESIGN.md and config/schematics/ectogenesis_platform_v1.json present conceptual functional architectures with unresolved physical dimensions, and platform-requirements-model emits dimensionless capability worksheets only. Site floor area is not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "floor_area_m2",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[satellite-platform; not_applicable; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] COMPUTE_CALIBRATION_T07_2026-10-11.md records that researcher and AI-agent hours are unmeasured and unverified, and station-observability-model / habitat-occupancy-rollup produce dimensionless software bookkeeping rather than site staffing schedules. Daily crew hours remain not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "crew_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; COMPUTE_CALIBRATION_T07_2026-10-11.md; examples/station_observability_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[satellite-platform; not_applicable; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] config/schematics/ectogenesis_platform_v1.json depicts conceptual robotic servicing with human override, but artificial-womb-models defines no hardware servicing schedule or site robot-hours budget. Daily robot hours remain not_assessed.",
+          "direction": "demand",
+          "resource": "robot_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; config/schematics/ectogenesis_platform_v1.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[satellite-platform; not_applicable; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] artificial-womb-models covers offline dimensionless exchange, perfusion evidence, and habitat support-interface bookkeeping only; aerial drone flight minutes are outside repository scope across all 7 sites and remain not_assessed.",
+          "direction": "demand",
+          "resource": "drone_flight_minutes_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; docs/CROSS_PROJECT_LINKS.md",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[satellite-platform; not_applicable; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] Atmosphere-outage axis=not_applicable_uncrewed_no_habitable_atmosphere_zone (scenario atmosphere_mode=uncrewed_or_tended_microgravity, integrated_atmosphere_ledger=false). Rolled-up fixtures declare oxygen_makeup_enabled=true/true and dimensionless atmosphere crossings (habitat_occupancy_fixture.json: 1 active, 1 undeclared; habitat_farm_water_fixture.json: 0 active), while exchange_fixture.json uses dimensionless stocks only. Dimensional O2 mass flow remains not_assessed and never imputed.",
+          "direction": "demand",
+          "resource": "oxygen_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/exchange_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[satellite-platform; not_applicable; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] Resupply mode=eclipse_cycling_minimal_resupply. habitat_occupancy.py rolls up boolean spare_deliveries_enabled flags (habitat_occupancy_fixture.json: 4 enabled, 3 disabled, 0 undeclared; habitat_farm_water_fixture.json: 1 enabled, 2 disabled, 0 undeclared) without unit masses, and platform-requirements-model leaves prices and material masses unknown. Daily consumables mass remains not_assessed.",
+          "direction": "demand",
+          "resource": "consumables_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[satellite-platform; not_applicable; 0.0 g; reduced-gravity/microgravity fluid dynamics unmodeled at 0.0 g] habitat_occupancy.py rolls up dimensionless unmet food_kg fields across habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared markers) and habitat_farm_water_fixture.json (3 autonomy cases) with no kcal/kg conversion and no resident dietary model in artificial-womb-models. Daily food kcal demand remains not_assessed.",
+          "direction": "demand",
+          "resource": "food_kcal_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        }
+      ],
+      "site_id": "satellite-platform"
+    },
+    {
+      "applicability": "limited_envelope",
+      "applicability_note": "1.0 g comparative high-altitude sky-island site in a limited dimensionless modeling envelope: intermittent wind-power outages, atmospheric condensation water dependence, high-altitude ambient pressure/thermal enclosure boundaries, and absence of an integrated atmosphere/maintenance ledger are unmodeled (strictly non-clinical; all 9 dimensional resources remain not_assessed).",
+      "resources": [
+        {
+          "basis": "[sky-island; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] Power-outage axis=intermittent_wind_generation_outage_envelope. Rolled up habitat_occupancy_fixture.json (4 synthetic scenarios; 1 missing-channel site(s): station-missing-channel-undeclared(thermal_crossing); 1 undeclared-ledger scenario(s); 0 declared uncertainty scenario(s)) and habitat_farm_water_fixture.json (2 synthetic scenarios; 0 missing-channel sites; 0 declared uncertainty scenario(s)). All unmet energy_kwh entries are invented dimensionless software quantities (zero cross-site summation), and COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json records wall seconds only; dimensional daily electricity demand is not_assessed.",
+          "direction": "demand",
+          "resource": "electricity_kwh_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[sky-island; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] Resupply mode=wind_and_condensation_intermittent. Rolled up habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared water_l / ledger markers) and habitat_farm_water_fixture.json (farm_water_handoff schema=synthetic-farm-water-handoff/1 reservoir_capacity_l=30.0 report_sha256=null; farm minute clock kept separate and never joined or summed across sites). All water_l, reclaimed_water_l, and unmet_withdrawal_l values are invented dimensionless quantities; dimensional daily water demand is not_assessed (no clinical or perfusion fluid budget).",
+          "direction": "demand",
+          "resource": "water_l_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[sky-island; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] SYSTEM_DESIGN.md and config/schematics/ectogenesis_platform_v1.json present conceptual functional architectures with unresolved physical dimensions, and platform-requirements-model emits dimensionless capability worksheets only. Site floor area is not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "floor_area_m2",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[sky-island; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] COMPUTE_CALIBRATION_T07_2026-10-11.md records that researcher and AI-agent hours are unmeasured and unverified, and station-observability-model / habitat-occupancy-rollup produce dimensionless software bookkeeping rather than site staffing schedules. Daily crew hours remain not_assessed and not imputed.",
+          "direction": "demand",
+          "resource": "crew_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; COMPUTE_CALIBRATION_T07_2026-10-11.md; examples/station_observability_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[sky-island; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] config/schematics/ectogenesis_platform_v1.json depicts conceptual robotic servicing with human override, but artificial-womb-models defines no hardware servicing schedule or site robot-hours budget. Daily robot hours remain not_assessed.",
+          "direction": "demand",
+          "resource": "robot_hours_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; SYSTEM_DESIGN.md; config/schematics/ectogenesis_platform_v1.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[sky-island; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] artificial-womb-models covers offline dimensionless exchange, perfusion evidence, and habitat support-interface bookkeeping only; aerial drone flight minutes are outside repository scope across all 7 sites and remain not_assessed.",
+          "direction": "demand",
+          "resource": "drone_flight_minutes_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; docs/CROSS_PROJECT_LINKS.md",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[sky-island; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] Atmosphere-outage axis=high_altitude_enclosure_atmosphere_ledger_unintegrated (scenario atmosphere_mode=high_altitude_wind_condensation, integrated_atmosphere_ledger=false). Rolled-up fixtures declare oxygen_makeup_enabled=true/true and dimensionless atmosphere crossings (habitat_occupancy_fixture.json: 1 active, 1 undeclared; habitat_farm_water_fixture.json: 0 active), while exchange_fixture.json uses dimensionless stocks only. Dimensional O2 mass flow remains not_assessed and never imputed.",
+          "direction": "demand",
+          "resource": "oxygen_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/exchange_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[sky-island; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] Resupply mode=wind_and_condensation_intermittent. habitat_occupancy.py rolls up boolean spare_deliveries_enabled flags (habitat_occupancy_fixture.json: 4 enabled, 3 disabled, 0 undeclared; habitat_farm_water_fixture.json: 1 enabled, 2 disabled, 0 undeclared) without unit masses, and platform-requirements-model leaves prices and material masses unknown. Daily consumables mass remains not_assessed.",
+          "direction": "demand",
+          "resource": "consumables_kg_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/platform_requirements_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        },
+        {
+          "basis": "[sky-island; limited_envelope; 1.0 g; 1.0 g dimensionless reference only (fluid mechanics uncalibrated)] habitat_occupancy.py rolls up dimensionless unmet food_kg fields across habitat_occupancy_fixture.json (1 scenario(s) with explicit undeclared markers) and habitat_farm_water_fixture.json (3 autonomy cases) with no kcal/kg conversion and no resident dietary model in artificial-womb-models. Daily food kcal demand remains not_assessed.",
+          "direction": "demand",
+          "resource": "food_kcal_per_day",
+          "source_ref": "examples/settlement-002/site-sensitivity-matrix.json; examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+          "status": "not_assessed",
+          "value": null
+        }
+      ],
+      "site_id": "sky-island"
+    }
+  ],
+  "synthetic": true,
+  "zone_id": "neonatal-support-research"
+}

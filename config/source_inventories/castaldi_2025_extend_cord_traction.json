@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "evidence_md_promoted": false,
+  "source": {
+    "citation": "Castaldi MA, Castaldi SG, Mosquera MS, Hwang G, Heffelfinger M, Weilerstein A, Davey MG, Flake AW. Fetal heart and surroundings: umbilical cord traction triggers sympathetic heart rate surge in fetal lambs in the artificial womb. Frontiers in Medicine. 2025-11-04.",
+    "doi": "10.3389/fmed.2025.1667607",
+    "pmid": "41393128",
+    "pmcid": "PMC12696492",
+    "article_url": "https://doi.org/10.3389/fmed.2025.1667607",
+    "license": "CC BY 4.0",
+    "institution_group": "Children's Hospital of Philadelphia (CHOP EXTEND artificial womb team: Davey, Flake) & University of Salerno",
+    "model_species": "ovine",
+    "model_system": "CHOP EXTEND artificial womb fetal lamb circuit"
+  },
+  "pinned_local_artifact": {
+    "local_path": "artifacts/castaldi-2025-extend-cord-traction-2026-12-06/PMC12696492.fullTextXML.xml",
+    "sha256": "1fa8a803415b337f536d7372900ebe285ebeccf31572348d87ecca8eb571ceda",
+    "size_bytes": 120383,
+    "redistributed_in_git": false
+  },
+  "audited_structure": {
+    "table1_id": "tab1",
+    "table1_literal_cells": 56,
+    "fetal_lambs_n": 3,
+    "total_traction_experiments": 29,
+    "ans_mature_experiments": 24,
+    "ans_immature_experiments": 5,
+    "forensic_catches": [
+      "Severe pseudoreplication: 29 repeated traction experiments pooled across only N = 3 fetal lambs with unclustered t-test and ANOVA (Section 2.3 cites a 1-animal one-sample power calculation).",
+      "Asymmetric [min-max]-scale bracketed intervals (4-9x SEM) mislabeled as '95% CI' in Table 1 Footnote c and Results 3.1 (e.g., ANS-mature peak FHR 215 +/- 10 [167-287] = -48/+72 bpm; ANS-immature baseline MACP 29.9 +/- 5.4 [22.2-51.2] = -7.7/+21.3 mmHg).",
+      "ANS-mature MACP prints t = -2.797 (t^2 = 7.823 vs ANOVA 7.825) with t-test p = 0.007 vs ANOVA p = 0.014 (exact 2x one-tailed vs two-tailed discrepancy), whereas all 6 other testable rows print identical p-values; ANS-mature FHR also prints t^2 = 68.10 vs ANOVA 47.963.",
+      "Table 1 ANOVA statistic column subheader misprinted as '(t)' instead of '(F)' in both strata."
+    ],
+    "ans_immature_uncompensated_drop": {
+      "fhr_bpm": "173 +/- 10 -> 174 +/- 11 (p = 0.770)",
+      "flow_ml_min": "308 +/- 8 -> 291 +/- 4 (p = 0.014)",
+      "do2_ml_min_kg": "25.6 +/- 0.7 -> 23.4 +/- 0.3 (p = 0.013)"
+    }
+  },
+  "limits": [
+    "Acute mechanical cord-traction perturbation in N = 3 CHOP EXTEND lambs; not chronic survival, neonatal transition, or human gestation evidence.",
+    "Candidate forensic audit only; human review pending; no biological or clinical gate moves."
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "evidence_md_promoted": false,
+  "article": {
+    "citation": "Bryant VF, Patrikeeva SL, Wang X, et al. Bidirectional transfer of pritelivir across term human placenta and its effect on placental functions. Journal of Pharmacology and Experimental Therapeutics. 2025-04-15.",
+    "doi": "10.1016/j.jpet.2025.103581",
+    "pmid": "40334585",
+    "pmcid": "PMC12817888",
+    "license": "CC BY-NC-ND 4.0"
+  },
+  "local_source_file": {
+    "relative_path": "artifacts/bryant-2025-pritelivir-perfusion-2026-12-06/PMC12817888.fullTextXML.xml",
+    "size_bytes": 126555,
+    "sha256": "f3b4f1fb6d05b0018be69ebf1034c23662abbd4a5d04354ba8a679d4a93dde7c",
+    "redistributed_in_git": false
+  },
+  "audit_command": "wombmodels audit-bryant-source --source artifacts/bryant-2025-pritelivir-perfusion-2026-12-06/PMC12817888.fullTextXML.xml --out <new-dir>",
+  "audit_summary": {
+    "tables_extracted": 3,
+    "total_tbody_cells": 198,
+    "table_cells": {
+      "table1": 68,
+      "table2": 65,
+      "table3": 65
+    },
+    "candidate_observations": 75,
+    "cohort_coverage_blocks": 1,
+    "forensic_catches": [
+      "Denominator cascade: Table 1 prints pre-exclusion n = 10/11/10 (31 placentas), Results excludes 2 M-to-F and 1 F-to-M for QC leaving n = 10/9/9 (28 retained), Table 2 footnote states n = 9-10, and Table 3 footnote drops to n = 8-10 without arm or timepoint attribution.",
+      "Triple alpha-1-acid glycoprotein (AAG) count contradiction: Methods states n = 3 M-to-F / n = 2 F-to-M; Data analysis states n = 1 M-to-F / n = 2 F-to-M; Results non-AAG subsets (n = 7 M-to-F, n = 8 F-to-M out of n = 9 each) imply n = 2 M-to-F / n = 1 F-to-M with AAG.",
+      "Swapped Table 2 footnotes b/c relative to Table 2 headers and Table 3; copy-pasted Table 2 glucose sentence inside Fig. 5 BeWo/HUVEC caption; Results unit typo '15.2% +/- 5 ug/g tissue'.",
+      "Control term human cotyledons exhibit significant 4-hour declines in glucose consumption (84 +/- 7%*), free beta-hCG release (85 +/- 5%*, vs ratio-of-means 70.8%, a 14.2 pp gap), and lactate production (84 +/- 4%*); 30-36% of pritelivir sequesters in placental tissue."
+    ]
+  },
+  "limits": [
+    "Group mean +/- SD summaries only in Tables 2-3; no individual placenta trajectory or per-run volume/removal tables in JATS XML; dimensional transport fitting ineligible.",
+    "Candidate audit awaiting independent human review; not promoted to EVIDENCE.md; no biological gate moved."
+  ]
+}

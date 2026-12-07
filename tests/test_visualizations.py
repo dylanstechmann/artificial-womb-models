@@ -9,8 +9,11 @@ from pathlib import Path
 from wombmodels.artifacts import InputError
 from wombmodels.bundle_verification import verify_bundle
 from wombmodels.cli import main
+from wombmodels.cue_divergence import cue_divergence
+from wombmodels.mechanical_cue import mechanical_cue
 from wombmodels.mechanical_twin import mechanical_twin
 from wombmodels.reciprocal_twin import reciprocal_twin
+from wombmodels.shunt_redistribution import shunt_redistribution
 from wombmodels.visualizations import (
     _extent, _normalize, _project, load_twin_bundle, publish_visualization, render_html, render_svg)
 from wombmodels.whole_path_twin import whole_path_twin
@@ -154,9 +157,9 @@ class VisualizationTests(unittest.TestCase):
         with self.assertRaisesRegex(InputError, "strict verification"):
             publish_visualization(self.source, output)
         self.assertFalse(output.exists())
-        from wombmodels.exchange import simulate
-        other = self.root / "exchange"
-        simulate(ROOT / "examples/exchange_fixture.json", other)
+        from wombmodels.numerical_verification import verify_transport_accuracy
+        other = self.root / "transport-verification"
+        verify_transport_accuracy(ROOT / "examples/transport_fixture.json", other)
         with self.assertRaisesRegex(InputError, "requires a whole-path"):
             publish_visualization(other, self.root / "other")
 
@@ -168,6 +171,67 @@ class VisualizationTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             main(["visualize-twin", "--bundle", str(self.source), "--out", str(output)])
         self.assertEqual(raised.exception.code, 2)
+
+    def test_multi_world_t33_t34_t35_bundles_render_offline_with_distinct_axes(self):
+        cases = [
+            (
+                "cue",
+                cue_divergence,
+                ROOT / "examples/cue_divergence_fixture.json",
+                9,
+                ["dimensionless_time", "cue_level", "lineage_maturation"],
+            ),
+            (
+                "mech_cue",
+                mechanical_cue,
+                ROOT / "examples/mechanical_cue_fixture.json",
+                12,
+                ["dimensionless_time", "signed_strain_anisotropy", "signed_axis_polarity"],
+            ),
+            (
+                "shunt",
+                shunt_redistribution,
+                ROOT / "examples/shunt_redistribution_fixture.json",
+                9,
+                ["primary_maturation", "visceral_maturation", "edema_fraction"],
+            ),
+        ]
+        for label, producer, config_path, expected_series, expected_defaults in cases:
+            with self.subTest(bundle=label):
+                src = self.root / f"src-{label}"
+                out = self.root / f"view-{label}"
+                producer(config_path, src)
+                receipt = publish_visualization(src, out)
+                self.assertEqual(receipt["metadata"]["n_variants"], expected_series)
+                checked = verify_bundle(out, strict=True)
+                self.assertTrue(checked["bytes_verified"], checked["errors"])
+                self.assertEqual(checked["ancestry_resolved"], "resolved")
+                page = (out / "index.html").read_text(encoding="utf-8")
+                self.assertNotIn("https://", page)
+                self.assertNotIn("http://", page.replace("http://www.w3.org/2000/svg", ""))
+                payload = page.split('<script id="trajectory-data" type="application/json">', 1)[1]
+                data = json.loads(payload.split("</script>", 1)[0])
+                self.assertEqual(len(data["series"]), expected_series)
+                self.assertEqual(
+                    [data["axes"][idx] for idx in data["defaults"]],
+                    expected_defaults,
+                )
+                svg = (out / "trajectory.svg").read_text(encoding="utf-8")
+                root = ET.fromstring(svg)
+                self.assertTrue(root.tag.endswith("svg"))
+                for idx, axis in enumerate(expected_defaults):
+                    self.assertIn(f"{'XYZ'[idx]}: {axis}", svg)
+
+    def test_multi_world_bundle_rejects_invalid_world_count_without_publishing(self):
+        src = self.root / "bad-worlds"
+        shunt_redistribution(ROOT / "examples/shunt_redistribution_fixture.json", src)
+        receipt = json.loads((src / "receipt.json").read_text(encoding="utf-8"))
+        receipt["metadata"]["n_worlds"] = True
+        (src / "receipt.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+        out = self.root / "bad-worlds-view"
+        with self.assertRaisesRegex(InputError, "world count"):
+            publish_visualization(src, out)
+        self.assertFalse(out.exists())
 
 
 if __name__ == "__main__":

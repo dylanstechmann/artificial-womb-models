@@ -19,11 +19,53 @@ from .exchange import NOTICE
 MAX_TRAJECTORY_BYTES = 12_000_000
 MAX_TRAJECTORY_ROWS = 50_002
 MAX_VARIANTS = 6
-SOURCE_KINDS = {
+MAX_WORLDS = 4
+MAX_MODES = 4
+MAX_SERIES = 12
+MAX_CONTENTION_SERIES = 24
+SINGLE_WORLD_KINDS = {
     "dimensionless_whole_path_twin",
     "dimensionless_mechanical_twin",
     "dimensionless_reciprocal_twin",
 }
+MULTI_WORLD_KINDS = {
+    "dimensionless_cue_divergence",
+    "dimensionless_mechanical_cue",
+    "dimensionless_shunt_redistribution",
+}
+MULTI_MODE_KINDS = {
+    "dimensionless_sensor_failover",
+    "dimensionless_common_cause_fault",
+}
+CONTENTION_KINDS = {
+    "dimensionless_multi_unit_contention",
+}
+MULTI_MODE_TWO_UNIT_KINDS = {
+    "dimensionless_transition_demand",
+}
+FIXED_TWO_WORLD_LOCAL_KINDS = {
+    "dimensionless_station_observability",
+}
+EARLY_D12_KINDS = {
+    "dimensionless_growth_scaling_theory",
+    "dimensionless_spatial_delivery_theory",
+    "dimensionless_growth_mechanics_theory",
+}
+FOUNDATIONAL_TRAJECTORY_KINDS = {
+    "synthetic_exchange_software_fixture",
+    "dimensionless_transport_theory",
+    "dimensionless_mechanics_theory",
+}
+SOURCE_KINDS = (
+    SINGLE_WORLD_KINDS
+    | MULTI_WORLD_KINDS
+    | MULTI_MODE_KINDS
+    | CONTENTION_KINDS
+    | MULTI_MODE_TWO_UNIT_KINDS
+    | FIXED_TWO_WORLD_LOCAL_KINDS
+    | EARLY_D12_KINDS
+    | FOUNDATIONAL_TRAJECTORY_KINDS
+)
 COMMON_AXES = (
     "dimensionless_time", "size", "capacity_margin", "request_fraction",
     "served_fraction", "delivered_flux", "bulk_stock", "deep_receipt_rate",
@@ -32,11 +74,137 @@ COMMON_AXES = (
 )
 MECHANICAL_AXES = ("wall_load", "wall_stiffness", "wall_strain",
                    "wall_safety_margin", "wall_damage")
-COLORS = ("#1769aa", "#c43c39", "#16836f", "#8659a8", "#a66a00", "#bc477b")
+FAULT_AXES = (
+    "commanded_supplement", "delivered_supplement", "nominal_bulk_stock",
+    "fallback_active", "actuator_isolated",
+)
+CONTENTION_AXES = ("local_stock", "shared_reservoir")
+CUE_AXES = (
+    "competence_gate", "cue_level", "effective_cue",
+    "cumulative_cue_dose", "lineage_maturation",
+)
+MECHANICAL_CUE_AXES = (
+    "patterning_gate", "principal_strain_x", "principal_strain_y",
+    "mean_biaxial_strain", "signed_strain_anisotropy", "abs_strain_anisotropy",
+    "mechanotransduction_gain", "signed_bm_gradient", "abs_bm_gradient",
+    "signed_axis_polarity", "abs_axis_polarity",
+)
+SHUNT_AXES = (
+    "shunt_gate", "primary_perfusion_factor", "visceral_perfusion_factor",
+    "edema_diversion_factor", "primary_receipt_rate", "visceral_receipt_rate",
+    "edema_flux_rate", "total_organ_receipt", "primary_maturation",
+    "visceral_maturation", "organ_asymmetry", "parenchymal_mass",
+    "edema_mass", "apparent_mass", "edema_fraction",
+)
+GROWTH_SCALING_AXES = ("capacity", "demand", "tissue_stock")
+SPATIAL_DELIVERY_AXES = (
+    "compartment_1", "compartment_2", "compartment_3",
+    "compartment_4", "compartment_5", "compartment_6",
+)
+GROWTH_MECHANICS_AXES = (
+    "load", "stiffness", "equilibrium_strain",
+    "strain", "safety_margin", "cumulative_damage",
+)
+EXCHANGE_AXES = (
+    "substrate", "waste", "backup_reserve",
+    "cumulative_input", "cumulative_conversion", "cumulative_clearance",
+    "cumulative_reserve_use", "substrate_balance_residual",
+    "waste_balance_residual", "total_balance_residual",
+    "reserve_balance_residual", "sensor_sampled", "synthetic_sensor_fault",
+)
+TRANSPORT_THEORY_AXES = (
+    "interface_state", "core_state", "interface_core_gradient",
+    "boundary_exchange_flux", "intercompartment_flux", "loss_flux",
+    "cumulative_net_boundary_exchange", "cumulative_loss", "accounting_residual",
+)
+MECHANICS_THEORY_AXES = (
+    "applied_stress", "elastic_equilibrium_strain",
+)
+ALL_KNOWN_AXES = (
+    COMMON_AXES + MECHANICAL_AXES + FAULT_AXES + CONTENTION_AXES + CUE_AXES
+    + MECHANICAL_CUE_AXES + SHUNT_AXES
+    + GROWTH_SCALING_AXES + SPATIAL_DELIVERY_AXES + GROWTH_MECHANICS_AXES
+    + EXCHANGE_AXES + TRANSPORT_THEORY_AXES + MECHANICS_THEORY_AXES
+)
+BOOLEAN_COLUMNS_BY_KIND = {
+    "dimensionless_sensor_failover": frozenset({"fallback_active"}),
+    "dimensionless_common_cause_fault": frozenset({"fallback_active", "actuator_isolated"}),
+}
+UNIT_LABEL_BY_KIND = {
+    "dimensionless_multi_unit_contention": frozenset({"A", "B"}),
+    "dimensionless_transition_demand": frozenset({"A", "B"}),
+    "dimensionless_station_observability": frozenset({"B"}),
+}
+COLORS = (
+    "#1769aa", "#c43c39", "#16836f", "#8659a8", "#a66a00", "#bc477b",
+    "#2b7a78", "#d95f02", "#4e79a7", "#59a14f", "#b07aa1", "#9c755f",
+)
+EXTENDED_COLORS = COLORS + (
+    "#2f5d50", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
+    "#393b79", "#637939", "#8c6d31", "#843c39", "#7b4173", "#3182bd",
+)
 DEFAULT_AXES = ("dimensionless_time", "bulk_stock", "progression")
+KIND_DEFAULT_AXES = {
+    "dimensionless_sensor_failover": (
+        "dimensionless_time", "controller_reading", "progression",
+    ),
+    "dimensionless_common_cause_fault": (
+        "dimensionless_time", "controller_reading", "progression",
+    ),
+    "dimensionless_multi_unit_contention": (
+        "dimensionless_time", "shared_reservoir", "progression",
+    ),
+    "dimensionless_transition_demand": (
+        "dimensionless_time", "supplement", "progression",
+    ),
+    "dimensionless_station_observability": (
+        "dimensionless_time", "wall_strain", "progression",
+    ),
+    "dimensionless_cue_divergence": ("dimensionless_time", "cue_level", "lineage_maturation"),
+    "dimensionless_mechanical_cue": (
+        "dimensionless_time", "signed_strain_anisotropy", "signed_axis_polarity",
+    ),
+    "dimensionless_shunt_redistribution": (
+        "primary_maturation", "visceral_maturation", "edema_fraction",
+    ),
+    "dimensionless_growth_scaling_theory": (
+        "dimensionless_time", "delivered_flux", "tissue_stock",
+    ),
+    "dimensionless_spatial_delivery_theory": (
+        "dimensionless_time", "compartment_1", "compartment_3",
+    ),
+    "dimensionless_growth_mechanics_theory": (
+        "dimensionless_time", "strain", "cumulative_damage",
+    ),
+    "synthetic_exchange_software_fixture": (
+        "dimensionless_time", "substrate", "waste",
+    ),
+    "dimensionless_transport_theory": (
+        "dimensionless_time", "interface_state", "core_state",
+    ),
+    "dimensionless_mechanics_theory": (
+        "dimensionless_time", "applied_stress", "strain",
+    ),
+}
 
 
-def _read_trajectory(path, expected):
+EXCHANGE_POWER_SOURCES = frozenset({"wall", "backup", "none"})
+EXCHANGE_STRICT_BOOLEAN_COLUMNS = frozenset({"sensor_sampled", "synthetic_sensor_fault"})
+EXCHANGE_NULLABLE_FLOAT_COLUMNS = frozenset({"sensor_reading", "oracle_sensor_residual"})
+EXCHANGE_NUMERIC_AXES = tuple(
+    name for name in EXCHANGE_AXES if name not in EXCHANGE_STRICT_BOOLEAN_COLUMNS
+)
+EXPECTED_EXCHANGE_COLUMNS = frozenset({
+    "dimensionless_time",
+    *EXCHANGE_AXES,
+    "power_source",
+    "sensor_reading",
+    "oracle_sensor_residual",
+    "software_alarm",
+})
+
+
+def _read_verified_csv_bytes(path, expected):
     if path.is_symlink():
         raise InputError("Trajectory must not be a symlink")
     with path.open("rb") as stream:
@@ -45,11 +213,19 @@ def _read_trajectory(path, expected):
         raise InputError("Trajectory CSV exceeds the 12 MB limit")
     if sha256(raw) != expected.get("sha256") or len(raw) != expected.get("size_bytes"):
         raise InputError(f"Trajectory does not match the source receipt: {path.name}")
+    return raw
+
+
+def _read_trajectory(path, expected, *, boolean_columns=frozenset(), unit_labels=None):
+    raw = _read_verified_csv_bytes(path, expected)
     try:
         reader = csv.DictReader(io.StringIO(raw.decode("utf-8"), newline=""))
         columns = reader.fieldnames or []
         if len(columns) != len(set(columns)) or "dimensionless_time" not in columns:
             raise InputError("Trajectory needs unique columns and dimensionless_time")
+        numeric_columns = [
+            name for name in columns if not (unit_labels is not None and name == "unit")
+        ]
         rows = []
         previous = -1.0
         for row in reader:
@@ -59,9 +235,21 @@ def _read_trajectory(path, expected):
             for name, text in row.items():
                 if text is None:
                     raise InputError("Trajectory has a missing field")
-                value = float(text)
-                if not math.isfinite(value):
-                    raise InputError("Trajectory values must be finite")
+                if unit_labels is not None and name == "unit":
+                    if text not in unit_labels:
+                        raise InputError(f"Trajectory unit label is invalid: {text!r}")
+                    continue
+                if name in boolean_columns:
+                    if text == "True":
+                        value = 1.0
+                    elif text == "False":
+                        value = 0.0
+                    else:
+                        raise InputError(f"Trajectory boolean flag {name} must be True or False")
+                else:
+                    value = float(text)
+                    if not math.isfinite(value):
+                        raise InputError("Trajectory values must be finite")
                 values[name] = value
             if values["dimensionless_time"] <= previous:
                 raise InputError("Trajectory times must be strictly increasing")
@@ -73,22 +261,52 @@ def _read_trajectory(path, expected):
         raise InputError("Trajectory must be bounded UTF-8 numeric CSV") from None
     if len(rows) < 2:
         raise InputError("Trajectory needs at least two samples")
-    return raw, rows, columns
+    return raw, rows, numeric_columns
 
 
-def load_twin_bundle(directory):
-    root = Path(directory)
-    checked = verify_bundle(root, strict=True)
-    if not checked["bytes_verified"]:
-        raise InputError("Source twin bundle fails strict verification: " + "; ".join(checked["errors"]))
-    if checked["bundle_kind"] not in SOURCE_KINDS:
-        raise InputError("3D visualization requires a whole-path, mechanical or reciprocal twin bundle")
-    receipt, receipt_raw = read_json(root / "receipt.json")
-    variants = receipt.get("metadata", {}).get("n_variants")
-    if isinstance(variants, bool) or not isinstance(variants, int) or not 2 <= variants <= MAX_VARIANTS:
-        raise InputError("Source receipt has an invalid variant count")
+def _load_early_d12_series(root, kind, outputs):
+    if kind == "dimensionless_growth_scaling_theory":
+        expected = outputs.get("trajectory.csv")
+        if expected is None:
+            raise InputError("Source growth-scaling bundle is missing trajectory.csv")
+        raw, rows, columns = _read_trajectory(root / "trajectory.csv", expected)
+        if ("tissue_stock_configured" not in columns
+                or "tissue_stock_witness" not in columns
+                or "tissue_stock" in columns):
+            raise InputError(
+                "Source growth-scaling trajectory must declare tissue_stock_configured "
+                "and tissue_stock_witness without tissue_stock"
+            )
+        dropped = {"tissue_stock_configured", "tissue_stock_witness"}
+        shared_columns = [col for col in columns if col not in dropped] + ["tissue_stock"]
+        series = []
+        for trace_name, source_col in (
+            ("configured", "tissue_stock_configured"),
+            ("witness", "tissue_stock_witness"),
+        ):
+            trace_rows = []
+            for row in rows:
+                entry = {key: value for key, value in row.items() if key not in dropped}
+                entry["tissue_stock"] = row[source_col]
+                trace_rows.append(entry)
+            series.append({"name": trace_name, "rows": trace_rows,
+                           "columns": shared_columns, "raw": raw})
+        return series
+
+    if kind == "dimensionless_spatial_delivery_theory":
+        required = (("configured", "configured_trajectory.csv"),
+                    ("witness", "witness_trajectory.csv"))
+        series = []
+        for trace_name, filename in required:
+            expected = outputs.get(filename)
+            if expected is None:
+                raise InputError(f"Source spatial-delivery bundle is missing {filename}")
+            raw, rows, columns = _read_trajectory(root / filename, expected)
+            series.append({"name": trace_name, "rows": rows, "columns": columns, "raw": raw})
+        return series
+
     series = []
-    for filename, expected in sorted(receipt.get("outputs", {}).items()):
+    for filename, expected in sorted(outputs.items()):
         if not filename.startswith("trajectory_") or not filename.endswith(".csv"):
             continue
         name = filename[len("trajectory_"):-len(".csv")]
@@ -96,13 +314,189 @@ def load_twin_bundle(directory):
             raise InputError("Trajectory variant name must not be empty")
         raw, rows, columns = _read_trajectory(root / filename, expected)
         series.append({"name": name, "rows": rows, "columns": columns, "raw": raw})
-    if len(series) != variants:
-        raise InputError("Source trajectory count does not match its receipt")
-    axes = [name for name in COMMON_AXES + MECHANICAL_AXES
+    if len(series) != 3 or {item["name"] for item in series} != {"paced", "fixed_stiffness", "damage_witness"}:
+        raise InputError(
+            "Source growth-mechanics bundle must declare paced, fixed_stiffness, "
+            "and damage_witness trajectories"
+        )
+    return series
+
+
+def _load_foundational_series(root, kind, outputs):
+    if kind == "synthetic_exchange_software_fixture":
+        expected = outputs.get("trajectory.csv")
+        if expected is None:
+            raise InputError("Source exchange bundle is missing trajectory.csv")
+        raw = _read_verified_csv_bytes(root / "trajectory.csv", expected)
+        try:
+            reader = csv.DictReader(io.StringIO(raw.decode("utf-8"), newline=""))
+            columns = reader.fieldnames or []
+            if len(columns) != len(set(columns)) or not EXPECTED_EXCHANGE_COLUMNS.issubset(columns):
+                raise InputError(
+                    "Exchange trajectory needs unique columns containing all 18 expected fields"
+                )
+            rows = []
+            previous = -1.0
+            for row in reader:
+                if len(rows) >= MAX_TRAJECTORY_ROWS or None in row:
+                    raise InputError("Trajectory has too many rows or malformed columns")
+                if any(text is None for text in row.values()):
+                    raise InputError("Trajectory has a missing field")
+                if row["power_source"] not in EXCHANGE_POWER_SOURCES:
+                    raise InputError(
+                        f"Exchange trajectory power_source is invalid: {row['power_source']!r}"
+                    )
+                if row["software_alarm"] not in {"", "True", "False"}:
+                    raise InputError(
+                        "Exchange trajectory software_alarm must be empty, True, or False"
+                    )
+                for col in EXCHANGE_NULLABLE_FLOAT_COLUMNS:
+                    text = row[col]
+                    if text != "":
+                        value = float(text)
+                        if not math.isfinite(value):
+                            raise InputError("Trajectory values must be finite")
+                values = {}
+                for col in ("dimensionless_time", *EXCHANGE_NUMERIC_AXES):
+                    value = float(row[col])
+                    if not math.isfinite(value):
+                        raise InputError("Trajectory values must be finite")
+                    values[col] = value
+                for col in EXCHANGE_STRICT_BOOLEAN_COLUMNS:
+                    text = row[col]
+                    if text == "True":
+                        values[col] = 1.0
+                    elif text == "False":
+                        values[col] = 0.0
+                    else:
+                        raise InputError(f"Trajectory boolean flag {col} must be True or False")
+                if values["dimensionless_time"] <= previous:
+                    raise InputError("Trajectory times must be strictly increasing")
+                previous = values["dimensionless_time"]
+                rows.append(values)
+        except InputError:
+            raise
+        except (UnicodeError, csv.Error, TypeError, ValueError, OverflowError):
+            raise InputError("Trajectory must be bounded UTF-8 exchange CSV") from None
+        if len(rows) < 2:
+            raise InputError("Trajectory needs at least two samples")
+        return [{
+            "name": "exchange_fixture",
+            "rows": rows,
+            "columns": ["dimensionless_time", *EXCHANGE_AXES],
+            "raw": raw,
+        }]
+
+    if kind == "dimensionless_transport_theory":
+        expected = outputs.get("transport_trajectory.csv")
+        if expected is None:
+            raise InputError("Source transport bundle is missing transport_trajectory.csv")
+        raw, rows, columns = _read_trajectory(root / "transport_trajectory.csv", expected)
+        return [{"name": "two_compartment", "rows": rows, "columns": columns, "raw": raw}]
+
+    expected = outputs.get("mechanics_trajectory.csv")
+    if expected is None:
+        raise InputError("Source mechanics bundle is missing mechanics_trajectory.csv")
+    raw, rows, columns = _read_trajectory(root / "mechanics_trajectory.csv", expected)
+    return [{"name": "kelvin_voigt_wall", "rows": rows, "columns": columns, "raw": raw}]
+
+
+def load_twin_bundle(directory):
+    root = Path(directory)
+    checked = verify_bundle(root, strict=True)
+    if not checked["bytes_verified"]:
+        raise InputError("Source twin bundle fails strict verification: " + "; ".join(checked["errors"]))
+    kind = checked["bundle_kind"]
+    if kind not in SOURCE_KINDS:
+        raise InputError(
+            "3D visualization requires a whole-path, mechanical, reciprocal, "
+            "sensor-failover, common-cause-fault, multi-unit-contention, "
+            "transition-demand, station-observability, cue-divergence, "
+            "mechanical-cue, shunt-redistribution, growth-scaling, "
+            "spatial-delivery, growth-mechanics, exchange-fixture, "
+            "transport-theory, or mechanics-theory twin bundle"
+        )
+    receipt, receipt_raw = read_json(root / "receipt.json")
+    metadata = receipt.get("metadata", {})
+    outputs = receipt.get("outputs", {})
+    if kind in FOUNDATIONAL_TRAJECTORY_KINDS:
+        series = _load_foundational_series(root, kind, outputs)
+    elif kind in EARLY_D12_KINDS:
+        series = _load_early_d12_series(root, kind, outputs)
+    else:
+        variants = metadata.get("n_variants")
+        if isinstance(variants, bool) or not isinstance(variants, int) or not 2 <= variants <= MAX_VARIANTS:
+            raise InputError("Source receipt has an invalid variant count")
+        series_limit = MAX_SERIES
+        if kind in MULTI_WORLD_KINDS:
+            worlds = metadata.get("n_worlds")
+            if isinstance(worlds, bool) or not isinstance(worlds, int) or not 1 <= worlds <= MAX_WORLDS:
+                raise InputError("Source receipt has an invalid world count")
+            expected_series = variants * worlds
+        elif kind in MULTI_MODE_KINDS:
+            modes = metadata.get("n_modes")
+            if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= MAX_MODES:
+                raise InputError("Source receipt has an invalid mode count")
+            expected_series = variants * modes
+        elif kind in CONTENTION_KINDS:
+            modes = metadata.get("n_modes")
+            if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= 2:
+                raise InputError("Source receipt has an invalid mode count")
+            cfg, _ = read_json(root / "source_config.json")
+            exp = cfg.get("contention_experiment") if isinstance(cfg, dict) else None
+            cfg_modes = exp.get("modes") if isinstance(exp, dict) else None
+            faults = exp.get("unit_a_faults") if isinstance(exp, dict) else None
+            if (not isinstance(cfg_modes, list) or len(cfg_modes) != modes
+                    or len(set(cfg_modes)) != len(cfg_modes)
+                    or not set(cfg_modes).issubset({"isolated", "shared"})
+                    or not isinstance(faults, list) or len(faults) > 8):
+                raise InputError("Source contention configuration has invalid modes or faults")
+            expected_series = 0
+            if "isolated" in cfg_modes:
+                expected_series += variants * 2
+            if "shared" in cfg_modes:
+                fault_kinds = set()
+                for item in faults:
+                    if not isinstance(item, dict) or not isinstance(item.get("kind"), str) or not item["kind"]:
+                        raise InputError("Source contention configuration has invalid fault kind")
+                    fault_kinds.add(item["kind"])
+                expected_series += variants * len(fault_kinds) * 2
+            series_limit = MAX_CONTENTION_SERIES
+        elif kind in MULTI_MODE_TWO_UNIT_KINDS:
+            modes = metadata.get("n_modes")
+            if isinstance(modes, bool) or not isinstance(modes, int) or not 1 <= modes <= MAX_MODES:
+                raise InputError("Source receipt has an invalid mode count")
+            expected_series = variants * modes * 2
+        elif kind in FIXED_TWO_WORLD_LOCAL_KINDS:
+            expected_series = variants * 2
+        else:
+            expected_series = variants
+        if not 2 <= expected_series <= series_limit:
+            raise InputError(f"Source receipt exceeds the {series_limit}-series 3D visualization limit")
+        prefix = "unit_b_local_" if kind in FIXED_TWO_WORLD_LOCAL_KINDS else "trajectory_"
+        boolean_columns = BOOLEAN_COLUMNS_BY_KIND.get(kind, frozenset())
+        unit_labels = UNIT_LABEL_BY_KIND.get(kind)
+        series = []
+        for filename, expected in sorted(outputs.items()):
+            if not filename.startswith(prefix) or not filename.endswith(".csv"):
+                continue
+            name = filename[len(prefix):-len(".csv")]
+            if not name:
+                raise InputError("Trajectory variant name must not be empty")
+            raw, rows, columns = _read_trajectory(
+                root / filename,
+                expected,
+                boolean_columns=boolean_columns,
+                unit_labels=unit_labels,
+            )
+            series.append({"name": name, "rows": rows, "columns": columns, "raw": raw})
+        if len(series) != expected_series:
+            raise InputError("Source trajectory count does not match its receipt")
+    axes = [name for name in ALL_KNOWN_AXES
             if all(name in item["columns"] for item in series)]
     if len(axes) < 3:
         raise InputError("Trajectories need at least three shared numeric axes")
-    return {"kind": checked["bundle_kind"], "receipt": receipt,
+    return {"kind": kind, "receipt": receipt,
             "receipt_raw": receipt_raw, "series": series, "axes": axes}
 
 
@@ -136,8 +530,9 @@ def _project_normalized(point, yaw=-0.65, pitch=0.48, width=1000, height=650):
             height * 0.53 - vertical * height * 0.26)
 
 
-def _default_axes(available):
-    preferred = [axis for axis in DEFAULT_AXES if axis in available]
+def _default_axes(available, kind=None):
+    target = KIND_DEFAULT_AXES.get(kind, DEFAULT_AXES)
+    preferred = [axis for axis in target if axis in available]
     return (preferred + [axis for axis in available if axis not in preferred])[:3]
 
 
@@ -157,14 +552,21 @@ def render_svg(series, axes=DEFAULT_AXES):
         one = _project_normalized(start)
         two = _project_normalized(end)
         parts.append(f'<line x1="{one[0]:.3f}" y1="{one[1]:.3f}" x2="{two[0]:.3f}" y2="{two[1]:.3f}" stroke="#c7d0dc" stroke-width="1"/>')
+    palette = EXTENDED_COLORS if len(series) > len(COLORS) else COLORS
     for index, item in enumerate(series):
         points = [_project([row[axis] for axis in axes], extents) for row in item["rows"]]
         path = " ".join(f"{'M' if i == 0 else 'L'} {x:.3f} {y:.3f}" for i, (x, y) in enumerate(points))
-        color = COLORS[index % len(COLORS)]
+        color = palette[index % len(palette)]
         parts.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>')
         x, y = points[-1]
         parts.append(f'<circle cx="{x:.3f}" cy="{y:.3f}" r="4" fill="{color}"/>')
-        parts.append(f'<text x="{36 + (index % 3) * 300}" y="{580 + (index // 3) * 25}" font-family="sans-serif" font-size="15" fill="{color}">{escape(item["name"])}</text>')
+        if len(series) <= 6:
+            legend_x, legend_y, legend_size = 36 + (index % 3) * 300, 580 + (index // 3) * 25, 15
+        elif len(series) <= 12:
+            legend_x, legend_y, legend_size = 36 + (index % 3) * 315, 556 + (index // 3) * 17, 11
+        else:
+            legend_x, legend_y, legend_size = 24 + (index % 4) * 242, 540 + (index // 4) * 14, 9
+        parts.append(f'<text x="{legend_x}" y="{legend_y}" font-family="sans-serif" font-size="{legend_size}" fill="{color}">{escape(item["name"])}</text>')
     labels = [f"X: {axes[0]}", f"Y: {axes[1]}", f"Z: {axes[2]}"]
     parts.append(f'<text x="36" y="105" font-family="sans-serif" font-size="14" fill="#526174">{escape("  |  ".join(labels))}</text>')
     parts.append('<text x="36" y="635" font-family="sans-serif" font-size="12" fill="#68788a">Artificial dimensionless software fixture; not biological data or a machine-control view.</text>')
@@ -174,8 +576,9 @@ def render_svg(series, axes=DEFAULT_AXES):
 
 def render_html(source):
     axes = source["axes"]
-    defaults = [axes.index(axis) for axis in _default_axes(axes)]
-    data = {"axes": axes, "defaults": defaults, "colors": COLORS,
+    defaults = [axes.index(axis) for axis in _default_axes(axes, source.get("kind"))]
+    palette = EXTENDED_COLORS if len(source["series"]) > len(COLORS) else COLORS
+    data = {"axes": axes, "defaults": defaults, "colors": palette,
             "series": [{"name": item["name"],
                         "points": [[row[axis] for axis in axes] for row in item["rows"]]}
                        for item in source["series"]]}
@@ -184,7 +587,7 @@ def render_html(source):
                       for index, axis in enumerate(axes))
     variants = "".join(
         f'<label class="variant"><input type="checkbox" data-variant="{index}" checked> '
-        f'<span style="--color:{COLORS[index % len(COLORS)]}"></span>{escape(item["name"])}</label>'
+        f'<span style="--color:{palette[index % len(palette)]}"></span>{escape(item["name"])}</label>'
         for index, item in enumerate(source["series"]))
     template = r'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -345,7 +748,7 @@ reset();
 
 def publish_visualization(bundle, output):
     source = load_twin_bundle(bundle)
-    svg = render_svg(source["series"], _default_axes(source["axes"]))
+    svg = render_svg(source["series"], _default_axes(source["axes"], source["kind"]))
     files = {
         "index.html": render_html(source).encode("utf-8"),
         "trajectory.svg": svg.encode("utf-8"),

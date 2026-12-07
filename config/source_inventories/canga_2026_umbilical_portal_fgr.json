@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "source_id": "canga_2026_pmc13409101",
+  "citation": "Canga K, Agaoglu RT, Akbulut OV, Bagci M, Ozalp E, Ozdemir MA, Oguz Y, Yakut Yucel K. Association of Fetal Intrahepatic Umbilical-Portal Anastomosis Type with Late-Onset Fetal Growth Restriction and Neonatal Outcomes. Diagnostics. 2026-07-19;16(14):2253.",
+  "doi": "10.3390/diagnostics16142253",
+  "pmid": "42510116",
+  "pmcid": "PMC13409101",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_human_invivo",
+  "species": "Homo sapiens",
+  "interval": "Third-trimester ultrasound (>=32 wk) through delivery; N = 160 (80 AGA, 80 LO-FGR [28 CAPO, 52 Non-CAPO])",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/canga-2026-umbilical-portal-fgr-2026-12-06/PMC13409101.fullTextXML.xml",
+    "size_bytes": 127810,
+    "sha256": "a725ee87fad4df5caca9600aede502811be82f2090cf8c2de0fb89639f540106",
+    "redistributed_in_git": false
+  },
+  "audit_module": "src/wombmodels/canga_source.py",
+  "audit_cli": "wombmodels audit-canga-source --source artifacts/canga-2026-umbilical-portal-fgr-2026-12-06/PMC13409101.fullTextXML.xml --out <new-dir>",
+  "audited_cells": {
+    "table1": 97,
+    "table2": 76,
+    "table3": 110,
+    "table4": 18,
+    "table5": 33,
+    "total": 334
+  },
+  "forensic_catches": [
+    "Table 3 Non-CAPO (n=52) pre-pregnancy BMI prints Q3 = 39.43 kg/m^2 (27.37 [22.88-39.43]) vs combined LO-FGR Q3 = 29.68 and CAPO Q3 = 29.91 (+9.75 kg/m^2 jump consistent with a 29.43 typo).",
+    "Table 5 case-control base-rate margin fallacy: uncalibrated logistic-regression margins (0.303 / 0.696 / 0.553) and 'absolute risk differences' (+39.2 pp, +24.9 pp) are computed from a 1:1 matched case-control cohort (50% artificial FGR prevalence) with p < 0.001 testing P(FGR) == 0.",
+    "Three binary categorical proportions carry Mann-Whitney U footnote 'a' instead of chi-square 'c': Table 1 Nulliparity (0.633 a), Table 2 Preterm birth (0.133 a), and Table 3 Nulliparity (0.152 a).",
+    "Unblinded sonographer classification explicitly admitted in Methods; GA at examination differs by +1.6 wk (33.6 vs 35.2 wk, p < 0.001); Table 1-2 headers omit n = 80; all-start exclusions reported for LO-FGR (112 -> 80 + 32) but unreported for AGA screening."
+  ],
+  "relevance": "G3 / U04 / U05 / T35: human in-vivo evidence at the intrahepatic umbilical-portal venous shunting junction showing boundary delivery UA pH (7.30 vs 7.29, p = 0.760) and LO-FGR UA-PI/MCA-PI/CPR fail to separate adverse neonatal outcomes (CAPO) while X-shaped venous anatomy separates them (Firth aOR = 3.341, p = 0.049), bounded by unblinded operator ascertainment and case-control design."
+}

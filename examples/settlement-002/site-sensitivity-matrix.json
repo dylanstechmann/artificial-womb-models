@@ -1,0 +1,1125 @@
+{
+  "bookkeeping_invariants": {
+    "all_canonical_resources_not_assessed_across_all_sites": true,
+    "applicability_counts": {
+      "applicable": 1,
+      "limited_envelope": 5,
+      "not_applicable": 1
+    },
+    "bg_gates_status": "BG-001..015 UNRESOLVED",
+    "biological_safety_score_emitted": false,
+    "channel_uncertainty_restricted_to_present_channels": true,
+    "cross_site_summation": false,
+    "dimensionless_only_no_clinical_units": true,
+    "farm_water_handoff_report_sha256_preserved_null": true,
+    "missing_channels_preserved_explicitly": true,
+    "not_applicable_sites": [
+      "satellite-platform"
+    ],
+    "readiness_percentage_emitted": false,
+    "reduced_or_microgravity_unmodeled_sites": [
+      "mars-subsurface",
+      "moon-subsurface",
+      "orbital-station",
+      "satellite-platform"
+    ],
+    "site_count": 7,
+    "sustainability": "not_assessed",
+    "total_assessed_resource_entries": 0,
+    "total_not_assessed_resource_entries": 63,
+    "undeclared_field_cases_preserved_explicitly": true
+  },
+  "boundaries": [
+    "Synthetic bookkeeping only: this summary is not life-support validation.",
+    "Not a culture-chamber specification: no atmosphere, thermal, maintenance, water, food, pressure, radiation, egress or occupancy setpoint is defined, checked or recommended.",
+    "Habitat atmosphere, thermal and maintenance ledgers are invented schedules, not measurements, engineering analyses or certification evidence.",
+    "No habitat code is imported and no sibling repository is discovered; only this explicit input file is read.",
+    "No units are converted into biological quantities and no dimensionless value is mapped to gestational time, physiology or clinical outcome.",
+    "No real habitat coupling, closed-loop control, device command or procurement action is produced.",
+    "Autonomy and occupancy ledger rollups are declared dimensionless bookkeeping only: they are not schedules, measurements, occupancy studies, life-support analyses or reliability evidence, and no readiness, safety or clinical score is computed.",
+    "Multi-site sensitivity matrix output is synthetic, AI-assisted hobby/learning bookkeeping only: BG-001..015 remain UNRESOLVED, integrated deep-space-ship remains deferred, and sustainability remains not_assessed across all 7 sites.",
+    "Dimensionless software fixture fields are never promoted into dimensional daily resource budgets, chamber utilities, or clinical patient allocations; all 9 canonical resources remain not_assessed (null) across all 7 modeled sites.",
+    "Reduced-gravity (0.165 g Moon, 0.38 g Mars) and microgravity (0.0 g orbital station and satellite platform) fluid dynamics, multiphase gas-liquid transport, and developmental mechanics are explicitly unmodeled in artificial-womb-models."
+  ],
+  "deferred_sites": [
+    {
+      "boundary_ref": "examples/spaceship-concept-boundary.json",
+      "reason": "Integrated deep-space transit remains deferred pending the five physical ledgers recorded in examples/spaceship-concept-boundary.json.",
+      "site_id": "deep-space-ship",
+      "status": "deferred"
+    }
+  ],
+  "fixture_rollups": [
+    {
+      "channel_uncertainty_markers": {
+        "n_sites_with_channel_uncertainty": 0,
+        "per_site_channel_uncertainty": {}
+      },
+      "correlated_multichannel": {
+        "active_channel_site_counts": {
+          "atmosphere": 1,
+          "maintenance": 1,
+          "thermal": 2
+        },
+        "max_coincident_channels": 3,
+        "n_sites_with_correlated_multichannel_cases": 1,
+        "total_cases_with_multiple_active_channels": 2
+      },
+      "cross_site_summation": false,
+      "farm_water_handoff": null,
+      "fixture_name": "habitat_occupancy_fixture.json",
+      "fixture_role": "occupancy_rollup",
+      "input_sha256": "079db80003857f3edb1c5122bb658f000ce6976901ba232d9cd6584cff1fc168",
+      "missing_channel_markers": {
+        "missing_channel_site_counts": {
+          "atmosphere_crossing": 0,
+          "maintenance_crossing": 0,
+          "reserve_crossing": 0,
+          "service_fraction": 0,
+          "shortfall_ratio": 0,
+          "thermal_crossing": 1
+        },
+        "n_sites_with_missing_channels": 1,
+        "per_site_missing_channels": {
+          "station-missing-channel-undeclared": [
+            "thermal_crossing"
+          ]
+        }
+      },
+      "n_sites": 4,
+      "per_scenario_dimensionless_signals": [
+        {
+          "atmosphere_crossing": false,
+          "autonomy_undeclared_field_cases": {},
+          "channel_uncertainty": {},
+          "maintenance_crossing": false,
+          "max_coincident_channels": 0,
+          "missing_channels": [],
+          "n_autonomy_cases": 2,
+          "n_correlated_cases": 0,
+          "n_occupancy_cases": 2,
+          "occupancy_undeclared_field_cases": {},
+          "reserve_crossing": false,
+          "scenario": "station-nominal",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "atmosphere_crossing": false,
+          "autonomy_undeclared_field_cases": {},
+          "channel_uncertainty": {},
+          "maintenance_crossing": false,
+          "max_coincident_channels": 1,
+          "missing_channels": [],
+          "n_autonomy_cases": 2,
+          "n_correlated_cases": 0,
+          "n_occupancy_cases": 2,
+          "occupancy_undeclared_field_cases": {},
+          "reserve_crossing": true,
+          "scenario": "station-single-channel-thermal",
+          "service_fraction": 0.75,
+          "shortfall_ratio": 0.0,
+          "support_state": "reserve_crossing",
+          "thermal_crossing": true
+        },
+        {
+          "atmosphere_crossing": false,
+          "autonomy_undeclared_field_cases": {
+            "external_receipts": [
+              0
+            ],
+            "first_shortfall_hour": [
+              0
+            ],
+            "first_shortfall_resources": [
+              0
+            ]
+          },
+          "channel_uncertainty": {},
+          "maintenance_crossing": true,
+          "max_coincident_channels": 0,
+          "missing_channels": [
+            "thermal_crossing"
+          ],
+          "n_autonomy_cases": 1,
+          "n_correlated_cases": 0,
+          "n_occupancy_cases": 1,
+          "occupancy_undeclared_field_cases": {
+            "farm_replay_alternative": [
+              0
+            ],
+            "first_carbon_dioxide_ceiling_hour": [
+              0
+            ],
+            "first_over_temperature_hour": [
+              0
+            ],
+            "first_oxygen_floor_hour": [
+              0
+            ],
+            "first_service_loss_hour": [
+              0
+            ],
+            "first_under_temperature_hour": [
+              0
+            ],
+            "internal_hydroponic_alternative": [
+              0
+            ],
+            "treatment_energy_kwh": [
+              0
+            ]
+          },
+          "reserve_crossing": false,
+          "scenario": "station-missing-channel-undeclared",
+          "service_fraction": 0.875,
+          "shortfall_ratio": 0.0,
+          "support_state": "missing_channel",
+          "thermal_crossing": null
+        },
+        {
+          "atmosphere_crossing": true,
+          "autonomy_undeclared_field_cases": {},
+          "channel_uncertainty": {},
+          "maintenance_crossing": true,
+          "max_coincident_channels": 3,
+          "missing_channels": [],
+          "n_autonomy_cases": 2,
+          "n_correlated_cases": 2,
+          "n_occupancy_cases": 2,
+          "occupancy_undeclared_field_cases": {},
+          "reserve_crossing": true,
+          "scenario": "station-correlated-multichannel",
+          "service_fraction": 0.25,
+          "shortfall_ratio": 0.5,
+          "support_state": "shortfall",
+          "thermal_crossing": true
+        }
+      ],
+      "reserve_or_shortfall_sites": [
+        "station-single-channel-thermal",
+        "station-correlated-multichannel"
+      ],
+      "source_context": {
+        "days": 30,
+        "duration_hours": 720.0,
+        "oxygen_makeup_enabled": true,
+        "scope_note": "Invented dimensionless autonomy/occupancy ledger fixture with nominal, single-channel, undeclared-field and correlated multi-channel cases; not a habitat, life-support, occupancy or clinical analysis."
+      },
+      "spare_deliveries_counts": {
+        "disabled": 3,
+        "enabled": 4,
+        "undeclared": 0
+      },
+      "support_state_counts": {
+        "missing_channel": 1,
+        "nominal": 1,
+        "reserve_crossing": 1,
+        "shortfall": 1
+      },
+      "total_autonomy_cases": 7,
+      "total_occupancy_cases": 7,
+      "undeclared_field_markers": {
+        "channel_undeclared_site_counts": {
+          "atmosphere": 1,
+          "maintenance": 1,
+          "thermal": 1
+        },
+        "n_sites_with_undeclared_ledger_fields": 1,
+        "per_site_undeclared_field_cases": {
+          "station-missing-channel-undeclared": {
+            "autonomy": {
+              "external_receipts": [
+                0
+              ],
+              "first_shortfall_hour": [
+                0
+              ],
+              "first_shortfall_resources": [
+                0
+              ]
+            },
+            "occupancy": {
+              "farm_replay_alternative": [
+                0
+              ],
+              "first_carbon_dioxide_ceiling_hour": [
+                0
+              ],
+              "first_over_temperature_hour": [
+                0
+              ],
+              "first_oxygen_floor_hour": [
+                0
+              ],
+              "first_service_loss_hour": [
+                0
+              ],
+              "first_under_temperature_hour": [
+                0
+              ],
+              "internal_hydroponic_alternative": [
+                0
+              ],
+              "treatment_energy_kwh": [
+                0
+              ]
+            }
+          }
+        },
+        "per_site_undeclared_unmet_resources": {
+          "station-missing-channel-undeclared": {
+            "food_kg": [
+              0
+            ],
+            "water_l": [
+              0
+            ]
+          }
+        }
+      }
+    },
+    {
+      "channel_uncertainty_markers": {
+        "n_sites_with_channel_uncertainty": 0,
+        "per_site_channel_uncertainty": {}
+      },
+      "correlated_multichannel": {
+        "active_channel_site_counts": {
+          "atmosphere": 0,
+          "maintenance": 0,
+          "thermal": 0
+        },
+        "max_coincident_channels": 0,
+        "n_sites_with_correlated_multichannel_cases": 0,
+        "total_cases_with_multiple_active_channels": 0
+      },
+      "cross_site_summation": false,
+      "farm_water_handoff": {
+        "note": "Shape reference only: the producer handoff pins a farm report and a reservoir capacity; this synthetic fixture embeds no farm report bytes and no producer pin.",
+        "report_sha256": null,
+        "reservoir_capacity_l": 30.0,
+        "schema": "synthetic-farm-water-handoff/1"
+      },
+      "fixture_name": "habitat_farm_water_fixture.json",
+      "fixture_role": "farm_water_interface",
+      "input_sha256": "aa4bc797b6f200b1e272f26b826d151a757609de4364885838e6b9a8ea6e40ab",
+      "missing_channel_markers": {
+        "missing_channel_site_counts": {
+          "atmosphere_crossing": 0,
+          "maintenance_crossing": 0,
+          "reserve_crossing": 0,
+          "service_fraction": 0,
+          "shortfall_ratio": 0,
+          "thermal_crossing": 0
+        },
+        "n_sites_with_missing_channels": 0,
+        "per_site_missing_channels": {}
+      },
+      "n_sites": 2,
+      "per_scenario_dimensionless_signals": [
+        {
+          "atmosphere_crossing": false,
+          "autonomy_undeclared_field_cases": {},
+          "channel_uncertainty": {},
+          "maintenance_crossing": false,
+          "max_coincident_channels": 0,
+          "missing_channels": [],
+          "n_autonomy_cases": 1,
+          "n_correlated_cases": 0,
+          "n_occupancy_cases": 1,
+          "occupancy_undeclared_field_cases": {},
+          "reserve_crossing": false,
+          "scenario": "habitat-core",
+          "service_fraction": 1.0,
+          "shortfall_ratio": 0.0,
+          "support_state": "nominal",
+          "thermal_crossing": false
+        },
+        {
+          "atmosphere_crossing": false,
+          "autonomy_undeclared_field_cases": {},
+          "channel_uncertainty": {},
+          "maintenance_crossing": false,
+          "max_coincident_channels": 0,
+          "missing_channels": [],
+          "n_autonomy_cases": 2,
+          "n_correlated_cases": 0,
+          "n_occupancy_cases": 2,
+          "occupancy_undeclared_field_cases": {},
+          "reserve_crossing": true,
+          "scenario": "farm-withdrawal",
+          "service_fraction": 0.75,
+          "shortfall_ratio": 0.25,
+          "support_state": "shortfall",
+          "thermal_crossing": false
+        }
+      ],
+      "reserve_or_shortfall_sites": [
+        "farm-withdrawal"
+      ],
+      "source_context": {
+        "days": 30,
+        "duration_hours": 720.0,
+        "oxygen_makeup_enabled": true,
+        "scope_note": "Invented dimensionless farm-withdrawal support-interface fixture shaped like a farm-water handoff replay; the farm water ledger keeps its own row and clock and is never summed with the habitat site or joined into the support summary."
+      },
+      "spare_deliveries_counts": {
+        "disabled": 2,
+        "enabled": 1,
+        "undeclared": 0
+      },
+      "support_state_counts": {
+        "nominal": 1,
+        "shortfall": 1
+      },
+      "total_autonomy_cases": 3,
+      "total_occupancy_cases": 3,
+      "undeclared_field_markers": {
+        "channel_undeclared_site_counts": {
+          "atmosphere": 0,
+          "maintenance": 0,
+          "thermal": 0
+        },
+        "n_sites_with_undeclared_ledger_fields": 0,
+        "per_site_undeclared_field_cases": {},
+        "per_site_undeclared_unmet_resources": {}
+      }
+    }
+  ],
+  "generated_by": "PYTHONPATH=src python3 -B -m wombmodels settlement-multisite --scenario examples/settlement-002/scenario.json --occupancy-fixture examples/habitat_occupancy_fixture.json --farm-water-fixture examples/habitat_farm_water_fixture.json --out examples/settlement-002/contribution.json --matrix-out examples/settlement-002/site-sensitivity-matrix.json",
+  "limits": [
+    "Every declared value is an invented dimensionless software quantity.",
+    "The rollup interprets only the declared autonomy and occupancy ledger entries; it defines no atmosphere, thermal, maintenance, water, food, power, occupancy or gestational setpoint and no biological calibration.",
+    "A ledger state is a bookkeeping label derived from declared fields, not a safety, reliability, occupancy or readiness assessment.",
+    "No claim about complete gestation, surrogacy, congenital outcomes or life-support sufficiency is computed.",
+    "A ledger field that an entry does not declare stays an explicit undeclared marker: it is never imputed as zero, false, clear or nominal, it is excluded from declared totals, first-event minima and coincidence counts, and the affected case index is recorded. A declared total combines only the cases that declare that field; it is not a site total and no undeclared case is back-filled.",
+    "No readiness percentage, biological safety score, clinical claim, or human gestation prediction is produced for any site.",
+    "Zero cross-site summation: each of the 7 settlement sites and each rolled-up fixture scenario keeps its own un-summed dimensionless boundary row.",
+    "The uncrewed or periodically tended satellite-platform is explicitly marked not_applicable for the neonatal-support-research zone."
+  ],
+  "marker_inventory": {
+    "channel_uncertainty_site_inventory": {
+      "farm_water_interface": {},
+      "occupancy_rollup": {}
+    },
+    "farm_water_handoff_links": {
+      "farm_water_interface": {
+        "note": "Shape reference only: the producer handoff pins a farm report and a reservoir capacity; this synthetic fixture embeds no farm report bytes and no producer pin.",
+        "report_sha256": null,
+        "reservoir_capacity_l": 30.0,
+        "schema": "synthetic-farm-water-handoff/1"
+      },
+      "occupancy_rollup": null
+    },
+    "missing_channel_site_inventory": {
+      "farm_water_interface": {},
+      "occupancy_rollup": {
+        "station-missing-channel-undeclared": [
+          "thermal_crossing"
+        ]
+      }
+    },
+    "undeclared_field_site_inventory": {
+      "farm_water_interface": {},
+      "occupancy_rollup": {
+        "station-missing-channel-undeclared": {
+          "autonomy": {
+            "external_receipts": [
+              0
+            ],
+            "first_shortfall_hour": [
+              0
+            ],
+            "first_shortfall_resources": [
+              0
+            ]
+          },
+          "occupancy": {
+            "farm_replay_alternative": [
+              0
+            ],
+            "first_carbon_dioxide_ceiling_hour": [
+              0
+            ],
+            "first_over_temperature_hour": [
+              0
+            ],
+            "first_oxygen_floor_hour": [
+              0
+            ],
+            "first_service_loss_hour": [
+              0
+            ],
+            "first_under_temperature_hour": [
+              0
+            ],
+            "internal_hydroponic_alternative": [
+              0
+            ],
+            "treatment_energy_kwh": [
+              0
+            ]
+          }
+        }
+      }
+    },
+    "unlinked_farm_water_handoff_detected": true
+  },
+  "notice": "Artificial dimensionless software fixture; no physiological calibration, biological prediction or machine-control output.",
+  "repo": "artificial-womb-models",
+  "scenario_id": "settlement-002",
+  "scenario_sha256": "6ea84242c01b3dfdb44ce62723e6de99651c0ccab531f7f120cfd0ea1b35e9ea",
+  "schema": "dimensionless-settlement-site-sensitivity-matrix/1",
+  "sites": [
+    {
+      "applicability": "applicable",
+      "applicability_note": "Priority 1.0 g terrestrial subsurface reference site for dimensionless perfusion, exchange, and habitat-occupancy support-interface software modeling (strictly non-clinical; all 9 dimensional resources remain not_assessed, BG-001..015 unresolved, and sustainability not_assessed).",
+      "atmosphere_mode": "terrestrial_subsurface_enclosed",
+      "crewed_habitat_context": true,
+      "fluid_dynamics_gravity_status": "earth_1g_dimensionless_reference_only",
+      "gravity_g": 1.0,
+      "gravity_regime": "earth_1g_baseline",
+      "physical_fluid_calibration_status": "not_calibrated_dimensionless_only",
+      "preserved_fixture_boundary_flags": {
+        "biological_safety_score_emitted": false,
+        "channel_uncertainty_restricted_to_present_channels": true,
+        "dimensional_resources_all_not_assessed": true,
+        "farm_water_handoff_unlinked": true,
+        "missing_channels_preserved": true,
+        "readiness_percentage_emitted": false,
+        "undeclared_field_cases_preserved": true
+      },
+      "reduced_or_microgravity_fluid_dynamics_unmodeled": false,
+      "resupply_mode": "local_and_surface_optional",
+      "sensitivity_axes": {
+        "atmosphere_outage": {
+          "atmosphere_mode": "terrestrial_subsurface_enclosed",
+          "dimensional_o2_budget_status": "not_assessed",
+          "exposure_mode": "enclosed_subsurface_scrubber_and_o2_makeup_dependency",
+          "fixture_observed_markers": {
+            "farm_water_atmosphere_active_scenarios": 0,
+            "farm_water_oxygen_makeup_enabled": true,
+            "occupancy_atmosphere_active_scenarios": 1,
+            "occupancy_atmosphere_undeclared_scenarios": 1,
+            "occupancy_oxygen_makeup_enabled": true
+          },
+          "integrated_atmosphere_ledger_in_scenario": true,
+          "note": "Scenario includes an integrated subsurface atmosphere ledger; this repo contributes dimensionless atmosphere-crossing and oxygen_makeup_enabled bookkeeping only, with O2 mass flow kept not_assessed.",
+          "relevant_fixture_channels": [
+            "atmosphere_crossing"
+          ]
+        },
+        "gravity": {
+          "fluid_dynamics_status": "earth_1g_dimensionless_reference_only",
+          "gravity_g": 1.0,
+          "note": "1.0 g terrestrial baseline matches the nominal gravity context of the dimensionless software fixtures; physical fluid calibration and biological fidelity remain unmodeled.",
+          "reduced_or_microgravity_unmodeled": false,
+          "regime": "earth_1g_baseline",
+          "unmodeled_phenomena": [
+            "dimensional_fluid_mechanics_and_physiological_calibration_unmodeled"
+          ]
+        },
+        "power_outage": {
+          "channel_evaluation_status": "dimensionless_fixture_mapped",
+          "dimensional_power_budget_status": "not_assessed",
+          "exposure_mode": "subsurface_wall_power_and_backup_reserve_outage_envelope",
+          "fixture_observed_markers": {
+            "declared_channel_uncertainty_scenarios": {
+              "farm_water_interface": [],
+              "occupancy_rollup": []
+            },
+            "farm_water_missing_channel_scenarios": [],
+            "farm_water_reserve_or_shortfall_scenarios": [
+              "farm-withdrawal"
+            ],
+            "occupancy_rollup_missing_channel_scenarios": [
+              "station-missing-channel-undeclared"
+            ],
+            "occupancy_rollup_reserve_or_shortfall_scenarios": [
+              "station-single-channel-thermal",
+              "station-correlated-multichannel"
+            ]
+          },
+          "note": "Maps directly to dimensionless wall-power interruption and finite backup reserve outage channels without asserting dimensional kWh/day demand.",
+          "relevant_fixture_channels": [
+            "service_fraction",
+            "reserve_crossing",
+            "shortfall_ratio"
+          ]
+        },
+        "resupply_and_water_handoff": {
+          "farm_water_handoff_linked": false,
+          "farm_water_handoff_report_sha256": null,
+          "farm_water_handoff_schema": "synthetic-farm-water-handoff/1",
+          "note": "Local and optional surface resupply context; farm_water_handoff remains an unlinked shape reference (report_sha256: null) and spare unit masses remain not_assessed.",
+          "resupply_mode": "local_and_surface_optional",
+          "spare_deliveries_unit_masses_status": "not_assessed"
+        }
+      },
+      "site_id": "earth-subsurface",
+      "source_fixture": "examples/subsurface-profiles.json",
+      "tier": "priority_integrated",
+      "title": "Earth Subsurface Bunker"
+    },
+    {
+      "applicability": "limited_envelope",
+      "applicability_note": "1.0 g comparative underwater site in a limited dimensionless modeling envelope: surface-umbilical power/water interruption and pressurized subsea gas-exchange boundaries are unmodeled, and the standalone scenario fixture carries no integrated atmosphere or maintenance ledger (strictly non-clinical; all 9 dimensional resources remain not_assessed).",
+      "atmosphere_mode": "pressurized_subsea_umbilical",
+      "crewed_habitat_context": true,
+      "fluid_dynamics_gravity_status": "earth_1g_dimensionless_reference_only",
+      "gravity_g": 1.0,
+      "gravity_regime": "earth_1g_baseline",
+      "physical_fluid_calibration_status": "not_calibrated_dimensionless_only",
+      "preserved_fixture_boundary_flags": {
+        "biological_safety_score_emitted": false,
+        "channel_uncertainty_restricted_to_present_channels": true,
+        "dimensional_resources_all_not_assessed": true,
+        "farm_water_handoff_unlinked": true,
+        "missing_channels_preserved": true,
+        "readiness_percentage_emitted": false,
+        "undeclared_field_cases_preserved": true
+      },
+      "reduced_or_microgravity_fluid_dynamics_unmodeled": false,
+      "resupply_mode": "surface_umbilical_interruptible",
+      "sensitivity_axes": {
+        "atmosphere_outage": {
+          "atmosphere_mode": "pressurized_subsea_umbilical",
+          "dimensional_o2_budget_status": "not_assessed",
+          "exposure_mode": "pressurized_subsea_umbilical_atmosphere_unintegrated",
+          "fixture_observed_markers": {
+            "farm_water_atmosphere_active_scenarios": 0,
+            "farm_water_oxygen_makeup_enabled": true,
+            "occupancy_atmosphere_active_scenarios": 1,
+            "occupancy_atmosphere_undeclared_scenarios": 1,
+            "occupancy_oxygen_makeup_enabled": true
+          },
+          "integrated_atmosphere_ledger_in_scenario": false,
+          "note": "Pressurized subsea umbilical atmosphere and hyperbaric gas-handling boundaries have no integrated atmosphere ledger in the comparative fixture; dimensional O2 demand remains not_assessed.",
+          "relevant_fixture_channels": [
+            "atmosphere_crossing"
+          ]
+        },
+        "gravity": {
+          "fluid_dynamics_status": "earth_1g_dimensionless_reference_only",
+          "gravity_g": 1.0,
+          "note": "1.0 g terrestrial gravity holds, so reduced-gravity fluidics mismatch is not triggered, but pressurized subsea ambient pressure, dissolved-gas solubility, and physical fluid calibration remain unmodeled.",
+          "reduced_or_microgravity_unmodeled": false,
+          "regime": "earth_1g_baseline",
+          "unmodeled_phenomena": [
+            "dimensional_fluid_mechanics_and_physiological_calibration_unmodeled",
+            "pressurized_subsea_ambient_pressure_and_gas_solubility"
+          ]
+        },
+        "power_outage": {
+          "channel_evaluation_status": "dimensionless_fixture_mapped",
+          "dimensional_power_budget_status": "not_assessed",
+          "exposure_mode": "surface_umbilical_power_interruption_envelope",
+          "fixture_observed_markers": {
+            "declared_channel_uncertainty_scenarios": {
+              "farm_water_interface": [],
+              "occupancy_rollup": []
+            },
+            "farm_water_missing_channel_scenarios": [],
+            "farm_water_reserve_or_shortfall_scenarios": [
+              "farm-withdrawal"
+            ],
+            "occupancy_rollup_missing_channel_scenarios": [
+              "station-missing-channel-undeclared"
+            ],
+            "occupancy_rollup_reserve_or_shortfall_scenarios": [
+              "station-single-channel-thermal",
+              "station-correlated-multichannel"
+            ]
+          },
+          "note": "Interruptible surface umbilical power feed maps only to dimensionless reserve-crossing and shortfall indicators; subsea bus sizing and outage duration budgets remain not_assessed.",
+          "relevant_fixture_channels": [
+            "service_fraction",
+            "reserve_crossing",
+            "shortfall_ratio"
+          ]
+        },
+        "resupply_and_water_handoff": {
+          "farm_water_handoff_linked": false,
+          "farm_water_handoff_report_sha256": null,
+          "farm_water_handoff_schema": "synthetic-farm-water-handoff/1",
+          "note": "Interruptible surface umbilical resupply; unlinked farm_water_handoff and unmodeled spare unit masses remain explicit gaps.",
+          "resupply_mode": "surface_umbilical_interruptible",
+          "spare_deliveries_unit_masses_status": "not_assessed"
+        }
+      },
+      "site_id": "earth-underwater",
+      "source_fixture": "scenarios.json",
+      "tier": "comparative_exploration",
+      "title": "Earth Underwater Habitat"
+    },
+    {
+      "applicability": "limited_envelope",
+      "applicability_note": "Priority subsurface site at 0.38 g in a limited dimensionless modeling envelope: reduced-gravity fluid dynamics, multiphase gas-liquid transport, hydrostatic scaling, and hypogravity developmental mechanics are unmodeled in artificial-womb-models, alongside pressurized thin-CO2 external atmosphere-outage and infrequent transfer-window boundaries (strictly non-clinical; all 9 dimensional resources remain not_assessed).",
+      "atmosphere_mode": "pressurized_thin_co2_external",
+      "crewed_habitat_context": true,
+      "fluid_dynamics_gravity_status": "unmodeled_reduced_gravity_fluid_dynamics",
+      "gravity_g": 0.38,
+      "gravity_regime": "reduced_gravity",
+      "physical_fluid_calibration_status": "not_calibrated_dimensionless_only",
+      "preserved_fixture_boundary_flags": {
+        "biological_safety_score_emitted": false,
+        "channel_uncertainty_restricted_to_present_channels": true,
+        "dimensional_resources_all_not_assessed": true,
+        "farm_water_handoff_unlinked": true,
+        "missing_channels_preserved": true,
+        "readiness_percentage_emitted": false,
+        "undeclared_field_cases_preserved": true
+      },
+      "reduced_or_microgravity_fluid_dynamics_unmodeled": true,
+      "resupply_mode": "infrequent_transfer_window",
+      "sensitivity_axes": {
+        "atmosphere_outage": {
+          "atmosphere_mode": "pressurized_thin_co2_external",
+          "dimensional_o2_budget_status": "not_assessed",
+          "exposure_mode": "pressurized_thin_co2_external_zero_ambient_o2_boundary",
+          "fixture_observed_markers": {
+            "farm_water_atmosphere_active_scenarios": 0,
+            "farm_water_oxygen_makeup_enabled": true,
+            "occupancy_atmosphere_active_scenarios": 1,
+            "occupancy_atmosphere_undeclared_scenarios": 1,
+            "occupancy_oxygen_makeup_enabled": true
+          },
+          "integrated_atmosphere_ledger_in_scenario": true,
+          "note": "Scenario includes a Mars subsurface atmosphere ledger, but external thin CO2 offers zero breathable ambient O2 fallback during atmosphere outages; only dimensionless crossing markers are mapped and O2 demand is not_assessed.",
+          "relevant_fixture_channels": [
+            "atmosphere_crossing"
+          ]
+        },
+        "gravity": {
+          "fluid_dynamics_status": "unmodeled_reduced_gravity_fluid_dynamics",
+          "gravity_g": 0.38,
+          "note": "0.38 g Martian gravity places perfusion fluidics, bubble separation, hydrostatic gradients, and mechanical accommodation outside the uncalibrated 1.0 g dimensionless fixtures; reduced-gravity fluid dynamics are unmodeled.",
+          "reduced_or_microgravity_unmodeled": true,
+          "regime": "reduced_gravity",
+          "unmodeled_phenomena": [
+            "reduced_gravity_buoyancy_and_convection",
+            "multiphase_gas_liquid_separation_at_0_38g",
+            "hydrostatic_pressure_head_scaling",
+            "hypogravity_developmental_and_wall_mechanics"
+          ]
+        },
+        "power_outage": {
+          "channel_evaluation_status": "dimensionless_fixture_mapped",
+          "dimensional_power_budget_status": "not_assessed",
+          "exposure_mode": "mars_subsurface_generation_and_long_transfer_reserve_envelope",
+          "fixture_observed_markers": {
+            "declared_channel_uncertainty_scenarios": {
+              "farm_water_interface": [],
+              "occupancy_rollup": []
+            },
+            "farm_water_missing_channel_scenarios": [],
+            "farm_water_reserve_or_shortfall_scenarios": [
+              "farm-withdrawal"
+            ],
+            "occupancy_rollup_missing_channel_scenarios": [
+              "station-missing-channel-undeclared"
+            ],
+            "occupancy_rollup_reserve_or_shortfall_scenarios": [
+              "station-single-channel-thermal",
+              "station-correlated-multichannel"
+            ]
+          },
+          "note": "Subsurface Mars power outages and multi-channel reserve/shortfall stress are represented only by dimensionless occupancy-rollup markers; dimensional kWh/day demand remains not_assessed.",
+          "relevant_fixture_channels": [
+            "service_fraction",
+            "reserve_crossing",
+            "shortfall_ratio"
+          ]
+        },
+        "resupply_and_water_handoff": {
+          "farm_water_handoff_linked": false,
+          "farm_water_handoff_report_sha256": null,
+          "farm_water_handoff_schema": "synthetic-farm-water-handoff/1",
+          "note": "Infrequent interplanetary transfer windows leave spare-part unit masses, consumables logistics, and unlinked farm_water_handoff as open boundaries.",
+          "resupply_mode": "infrequent_transfer_window",
+          "spare_deliveries_unit_masses_status": "not_assessed"
+        }
+      },
+      "site_id": "mars-subsurface",
+      "source_fixture": "examples/subsurface-profiles.json",
+      "tier": "priority_integrated",
+      "title": "Mars Subsurface Habitat"
+    },
+    {
+      "applicability": "limited_envelope",
+      "applicability_note": "Priority subsurface site at 0.165 g in a limited dimensionless modeling envelope: reduced-gravity fluid dynamics, multiphase degassing, convective transport, and hypogravity developmental mechanics are unmodeled in artificial-womb-models, alongside pressurized vacuum-external atmosphere-outage and extended lunar-night power/resupply boundaries (strictly non-clinical; all 9 dimensional resources remain not_assessed).",
+      "atmosphere_mode": "pressurized_vacuum_external",
+      "crewed_habitat_context": true,
+      "fluid_dynamics_gravity_status": "unmodeled_reduced_gravity_fluid_dynamics",
+      "gravity_g": 0.165,
+      "gravity_regime": "reduced_gravity",
+      "physical_fluid_calibration_status": "not_calibrated_dimensionless_only",
+      "preserved_fixture_boundary_flags": {
+        "biological_safety_score_emitted": false,
+        "channel_uncertainty_restricted_to_present_channels": true,
+        "dimensional_resources_all_not_assessed": true,
+        "farm_water_handoff_unlinked": true,
+        "missing_channels_preserved": true,
+        "readiness_percentage_emitted": false,
+        "undeclared_field_cases_preserved": true
+      },
+      "reduced_or_microgravity_fluid_dynamics_unmodeled": true,
+      "resupply_mode": "periodic_orbital_resupply",
+      "sensitivity_axes": {
+        "atmosphere_outage": {
+          "atmosphere_mode": "pressurized_vacuum_external",
+          "dimensional_o2_budget_status": "not_assessed",
+          "exposure_mode": "pressurized_vacuum_external_zero_ambient_pressure_boundary",
+          "fixture_observed_markers": {
+            "farm_water_atmosphere_active_scenarios": 0,
+            "farm_water_oxygen_makeup_enabled": true,
+            "occupancy_atmosphere_active_scenarios": 1,
+            "occupancy_atmosphere_undeclared_scenarios": 1,
+            "occupancy_oxygen_makeup_enabled": true
+          },
+          "integrated_atmosphere_ledger_in_scenario": true,
+          "note": "Scenario includes a Moon subsurface atmosphere ledger under external vacuum; atmosphere outages carry zero ambient pressure fallback, while this repo emits dimensionless crossing flags only and keeps O2 mass not_assessed.",
+          "relevant_fixture_channels": [
+            "atmosphere_crossing"
+          ]
+        },
+        "gravity": {
+          "fluid_dynamics_status": "unmodeled_reduced_gravity_fluid_dynamics",
+          "gravity_g": 0.165,
+          "note": "0.165 g lunar gravity alters buoyancy-driven convection, degassing, and hydrostatic head well beyond dimensionless software fixtures; reduced-gravity fluid dynamics are explicitly unmodeled.",
+          "reduced_or_microgravity_unmodeled": true,
+          "regime": "reduced_gravity",
+          "unmodeled_phenomena": [
+            "reduced_gravity_buoyancy_and_convection",
+            "multiphase_gas_liquid_separation_at_0_165g",
+            "hydrostatic_pressure_head_scaling",
+            "hypogravity_developmental_and_wall_mechanics"
+          ]
+        },
+        "power_outage": {
+          "channel_evaluation_status": "dimensionless_fixture_mapped",
+          "dimensional_power_budget_status": "not_assessed",
+          "exposure_mode": "lunar_night_and_extended_reserve_outage_envelope",
+          "fixture_observed_markers": {
+            "declared_channel_uncertainty_scenarios": {
+              "farm_water_interface": [],
+              "occupancy_rollup": []
+            },
+            "farm_water_missing_channel_scenarios": [],
+            "farm_water_reserve_or_shortfall_scenarios": [
+              "farm-withdrawal"
+            ],
+            "occupancy_rollup_missing_channel_scenarios": [
+              "station-missing-channel-undeclared"
+            ],
+            "occupancy_rollup_reserve_or_shortfall_scenarios": [
+              "station-single-channel-thermal",
+              "station-correlated-multichannel"
+            ]
+          },
+          "note": "Extended lunar-night power and thermal outage exposure is tracked only as dimensionless reserve/shortfall/missing-channel markers; dimensional electricity and storage budgets remain not_assessed.",
+          "relevant_fixture_channels": [
+            "service_fraction",
+            "reserve_crossing",
+            "shortfall_ratio"
+          ]
+        },
+        "resupply_and_water_handoff": {
+          "farm_water_handoff_linked": false,
+          "farm_water_handoff_report_sha256": null,
+          "farm_water_handoff_schema": "synthetic-farm-water-handoff/1",
+          "note": "Periodic orbital resupply leaves consumables masses and unlinked farm_water_handoff (report_sha256: null) explicitly not_assessed.",
+          "resupply_mode": "periodic_orbital_resupply",
+          "spare_deliveries_unit_masses_status": "not_assessed"
+        }
+      },
+      "site_id": "moon-subsurface",
+      "source_fixture": "examples/subsurface-profiles.json",
+      "tier": "priority_integrated",
+      "title": "Moon Subsurface Habitat"
+    },
+    {
+      "applicability": "limited_envelope",
+      "applicability_note": "Comparative 0.0 g pressurized orbital station in a limited dimensionless modeling envelope: microgravity fluid dynamics (zero buoyancy, capillary-dominated two-phase flow, non-buoyant degassing) and microgravity developmental mechanics are unmodeled, and the standalone orbital fixture omits integrated atmosphere and maintenance ledgers (strictly non-clinical; all 9 dimensional resources remain not_assessed).",
+      "atmosphere_mode": "pressurized_microgravity",
+      "crewed_habitat_context": true,
+      "fluid_dynamics_gravity_status": "unmodeled_microgravity_fluid_dynamics",
+      "gravity_g": 0.0,
+      "gravity_regime": "microgravity",
+      "physical_fluid_calibration_status": "not_calibrated_dimensionless_only",
+      "preserved_fixture_boundary_flags": {
+        "biological_safety_score_emitted": false,
+        "channel_uncertainty_restricted_to_present_channels": true,
+        "dimensional_resources_all_not_assessed": true,
+        "farm_water_handoff_unlinked": true,
+        "missing_channels_preserved": true,
+        "readiness_percentage_emitted": false,
+        "undeclared_field_cases_preserved": true
+      },
+      "reduced_or_microgravity_fluid_dynamics_unmodeled": true,
+      "resupply_mode": "periodic_cargo_vehicle",
+      "sensitivity_axes": {
+        "atmosphere_outage": {
+          "atmosphere_mode": "pressurized_microgravity",
+          "dimensional_o2_budget_status": "not_assessed",
+          "exposure_mode": "pressurized_microgravity_atmosphere_ledger_unintegrated",
+          "fixture_observed_markers": {
+            "farm_water_atmosphere_active_scenarios": 0,
+            "farm_water_oxygen_makeup_enabled": true,
+            "occupancy_atmosphere_active_scenarios": 1,
+            "occupancy_atmosphere_undeclared_scenarios": 1,
+            "occupancy_oxygen_makeup_enabled": true
+          },
+          "integrated_atmosphere_ledger_in_scenario": false,
+          "note": "Pressurized microgravity atmosphere depends on forced ventilation and closed-loop scrubbing without an integrated atmosphere ledger in the standalone orbital fixture; dimensional O2 demand remains not_assessed.",
+          "relevant_fixture_channels": [
+            "atmosphere_crossing"
+          ]
+        },
+        "gravity": {
+          "fluid_dynamics_status": "unmodeled_microgravity_fluid_dynamics",
+          "gravity_g": 0.0,
+          "note": "0.0 g microgravity removes buoyancy-driven phase separation and natural convection; microgravity fluid dynamics and developmental mechanics are completely unmodeled in artificial-womb-models.",
+          "reduced_or_microgravity_unmodeled": true,
+          "regime": "microgravity",
+          "unmodeled_phenomena": [
+            "zero_buoyancy_microgravity_convection",
+            "capillary_dominated_two_phase_perfusion",
+            "non_buoyant_gas_liquid_degassing",
+            "microgravity_developmental_and_wall_mechanics"
+          ]
+        },
+        "power_outage": {
+          "channel_evaluation_status": "dimensionless_fixture_mapped",
+          "dimensional_power_budget_status": "not_assessed",
+          "exposure_mode": "intermittent_orbital_power_window_envelope",
+          "fixture_observed_markers": {
+            "declared_channel_uncertainty_scenarios": {
+              "farm_water_interface": [],
+              "occupancy_rollup": []
+            },
+            "farm_water_missing_channel_scenarios": [],
+            "farm_water_reserve_or_shortfall_scenarios": [
+              "farm-withdrawal"
+            ],
+            "occupancy_rollup_missing_channel_scenarios": [
+              "station-missing-channel-undeclared"
+            ],
+            "occupancy_rollup_reserve_or_shortfall_scenarios": [
+              "station-single-channel-thermal",
+              "station-correlated-multichannel"
+            ]
+          },
+          "note": "Intermittent external orbital power windows map only to abstract dimensionless service-fraction and reserve-crossing flags; orbital power budgets remain not_assessed.",
+          "relevant_fixture_channels": [
+            "service_fraction",
+            "reserve_crossing",
+            "shortfall_ratio"
+          ]
+        },
+        "resupply_and_water_handoff": {
+          "farm_water_handoff_linked": false,
+          "farm_water_handoff_report_sha256": null,
+          "farm_water_handoff_schema": "synthetic-farm-water-handoff/1",
+          "note": "Periodic cargo-vehicle resupply leaves fluidics consumables mass, water-recovery sizing, and unlinked farm_water_handoff not_assessed.",
+          "resupply_mode": "periodic_cargo_vehicle",
+          "spare_deliveries_unit_masses_status": "not_assessed"
+        }
+      },
+      "site_id": "orbital-station",
+      "source_fixture": "examples/iss-like-station-resource-exploration.json",
+      "tier": "comparative_exploration",
+      "title": "ISS-Like Orbital Station"
+    },
+    {
+      "applicability": "not_applicable",
+      "applicability_note": "Not applicable: uncrewed or periodically tended 0.0 g microgravity satellite platform with eclipse-cycling power windows, minimal resupply, no resident crewed medical-research habitat zone, and unmodeled microgravity fluid dynamics (all 9 dimensional resources remain not_assessed).",
+      "atmosphere_mode": "uncrewed_or_tended_microgravity",
+      "crewed_habitat_context": false,
+      "fluid_dynamics_gravity_status": "not_applicable_uncrewed_microgravity_unmodeled",
+      "gravity_g": 0.0,
+      "gravity_regime": "microgravity",
+      "physical_fluid_calibration_status": "not_calibrated_dimensionless_only",
+      "preserved_fixture_boundary_flags": {
+        "biological_safety_score_emitted": false,
+        "channel_uncertainty_restricted_to_present_channels": true,
+        "dimensional_resources_all_not_assessed": true,
+        "farm_water_handoff_unlinked": true,
+        "missing_channels_preserved": true,
+        "readiness_percentage_emitted": false,
+        "undeclared_field_cases_preserved": true
+      },
+      "reduced_or_microgravity_fluid_dynamics_unmodeled": true,
+      "resupply_mode": "eclipse_cycling_minimal_resupply",
+      "sensitivity_axes": {
+        "atmosphere_outage": {
+          "atmosphere_mode": "uncrewed_or_tended_microgravity",
+          "dimensional_o2_budget_status": "not_assessed",
+          "exposure_mode": "not_applicable_uncrewed_no_habitable_atmosphere_zone",
+          "fixture_observed_markers": {
+            "farm_water_atmosphere_active_scenarios": 0,
+            "farm_water_oxygen_makeup_enabled": true,
+            "occupancy_atmosphere_active_scenarios": 1,
+            "occupancy_atmosphere_undeclared_scenarios": 1,
+            "occupancy_oxygen_makeup_enabled": true
+          },
+          "integrated_atmosphere_ledger_in_scenario": false,
+          "note": "Uncrewed/tended satellite platform carries no continuous habitable atmosphere zone or integrated O2 ledger; marked not_applicable with dimensional O2 demand kept not_assessed.",
+          "relevant_fixture_channels": [
+            "atmosphere_crossing"
+          ]
+        },
+        "gravity": {
+          "fluid_dynamics_status": "not_applicable_uncrewed_microgravity_unmodeled",
+          "gravity_g": 0.0,
+          "note": "0.0 g uncrewed satellite platform: microgravity fluid dynamics are unmodeled and the neonatal-support-research zone is not applicable to an uncrewed platform.",
+          "reduced_or_microgravity_unmodeled": true,
+          "regime": "microgravity",
+          "unmodeled_phenomena": [
+            "zero_buoyancy_microgravity_convection",
+            "capillary_dominated_two_phase_perfusion",
+            "non_buoyant_gas_liquid_degassing",
+            "uncrewed_platform_no_habitable_perfusion_zone"
+          ]
+        },
+        "power_outage": {
+          "channel_evaluation_status": "not_applicable_uncrewed",
+          "dimensional_power_budget_status": "not_assessed",
+          "exposure_mode": "not_applicable_uncrewed_eclipse_cycling",
+          "fixture_observed_markers": {
+            "declared_channel_uncertainty_scenarios": {
+              "farm_water_interface": [],
+              "occupancy_rollup": []
+            },
+            "farm_water_missing_channel_scenarios": [],
+            "farm_water_reserve_or_shortfall_scenarios": [
+              "farm-withdrawal"
+            ],
+            "occupancy_rollup_missing_channel_scenarios": [
+              "station-missing-channel-undeclared"
+            ],
+            "occupancy_rollup_reserve_or_shortfall_scenarios": [
+              "station-single-channel-thermal",
+              "station-correlated-multichannel"
+            ]
+          },
+          "note": "Eclipse-cycling power windows on an uncrewed satellite platform are outside the crewed perfusion-support research zone (not_applicable; dimensional electricity demand remains not_assessed).",
+          "relevant_fixture_channels": [
+            "service_fraction",
+            "reserve_crossing",
+            "shortfall_ratio"
+          ]
+        },
+        "resupply_and_water_handoff": {
+          "farm_water_handoff_linked": false,
+          "farm_water_handoff_report_sha256": null,
+          "farm_water_handoff_schema": "synthetic-farm-water-handoff/1",
+          "note": "Minimal eclipse-cycling resupply on an uncrewed platform; neonatal-support-research zone is not_applicable and farm_water_handoff remains unlinked (report_sha256: null).",
+          "resupply_mode": "eclipse_cycling_minimal_resupply",
+          "spare_deliveries_unit_masses_status": "not_assessed"
+        }
+      },
+      "site_id": "satellite-platform",
+      "source_fixture": "examples/satellite-platform-resource-exploration.json",
+      "tier": "comparative_exploration",
+      "title": "Uncrewed / Tended Satellite Platform"
+    },
+    {
+      "applicability": "limited_envelope",
+      "applicability_note": "1.0 g comparative high-altitude sky-island site in a limited dimensionless modeling envelope: intermittent wind-power outages, atmospheric condensation water dependence, high-altitude ambient pressure/thermal enclosure boundaries, and absence of an integrated atmosphere/maintenance ledger are unmodeled (strictly non-clinical; all 9 dimensional resources remain not_assessed).",
+      "atmosphere_mode": "high_altitude_wind_condensation",
+      "crewed_habitat_context": true,
+      "fluid_dynamics_gravity_status": "earth_1g_dimensionless_reference_only",
+      "gravity_g": 1.0,
+      "gravity_regime": "earth_1g_baseline",
+      "physical_fluid_calibration_status": "not_calibrated_dimensionless_only",
+      "preserved_fixture_boundary_flags": {
+        "biological_safety_score_emitted": false,
+        "channel_uncertainty_restricted_to_present_channels": true,
+        "dimensional_resources_all_not_assessed": true,
+        "farm_water_handoff_unlinked": true,
+        "missing_channels_preserved": true,
+        "readiness_percentage_emitted": false,
+        "undeclared_field_cases_preserved": true
+      },
+      "reduced_or_microgravity_fluid_dynamics_unmodeled": false,
+      "resupply_mode": "wind_and_condensation_intermittent",
+      "sensitivity_axes": {
+        "atmosphere_outage": {
+          "atmosphere_mode": "high_altitude_wind_condensation",
+          "dimensional_o2_budget_status": "not_assessed",
+          "exposure_mode": "high_altitude_enclosure_atmosphere_ledger_unintegrated",
+          "fixture_observed_markers": {
+            "farm_water_atmosphere_active_scenarios": 0,
+            "farm_water_oxygen_makeup_enabled": true,
+            "occupancy_atmosphere_active_scenarios": 1,
+            "occupancy_atmosphere_undeclared_scenarios": 1,
+            "occupancy_oxygen_makeup_enabled": true
+          },
+          "integrated_atmosphere_ledger_in_scenario": false,
+          "note": "High-altitude wind/condensation comparative fixture has no integrated atmosphere or O2 ledger; pressure-enclosure gas exchange is unmodeled and dimensional O2 demand remains not_assessed.",
+          "relevant_fixture_channels": [
+            "atmosphere_crossing"
+          ]
+        },
+        "gravity": {
+          "fluid_dynamics_status": "earth_1g_dimensionless_reference_only",
+          "gravity_g": 1.0,
+          "note": "1.0 g gravity holds on the high-altitude platform, avoiding hypogravity fluidics mismatch, while low ambient pressure, thermal enclosure swings, and physical fluid calibration remain unmodeled.",
+          "reduced_or_microgravity_unmodeled": false,
+          "regime": "earth_1g_baseline",
+          "unmodeled_phenomena": [
+            "dimensional_fluid_mechanics_and_physiological_calibration_unmodeled",
+            "high_altitude_low_ambient_pressure_and_thermal_enclosure"
+          ]
+        },
+        "power_outage": {
+          "channel_evaluation_status": "dimensionless_fixture_mapped",
+          "dimensional_power_budget_status": "not_assessed",
+          "exposure_mode": "intermittent_wind_generation_outage_envelope",
+          "fixture_observed_markers": {
+            "declared_channel_uncertainty_scenarios": {
+              "farm_water_interface": [],
+              "occupancy_rollup": []
+            },
+            "farm_water_missing_channel_scenarios": [],
+            "farm_water_reserve_or_shortfall_scenarios": [
+              "farm-withdrawal"
+            ],
+            "occupancy_rollup_missing_channel_scenarios": [
+              "station-missing-channel-undeclared"
+            ],
+            "occupancy_rollup_reserve_or_shortfall_scenarios": [
+              "station-single-channel-thermal",
+              "station-correlated-multichannel"
+            ]
+          },
+          "note": "Intermittent wind-generation power outages map only to dimensionless service-fraction and reserve-crossing channels; dimensional kWh/day storage and load budgets remain not_assessed.",
+          "relevant_fixture_channels": [
+            "service_fraction",
+            "reserve_crossing",
+            "shortfall_ratio"
+          ]
+        },
+        "resupply_and_water_handoff": {
+          "farm_water_handoff_linked": false,
+          "farm_water_handoff_report_sha256": null,
+          "farm_water_handoff_schema": "synthetic-farm-water-handoff/1",
+          "note": "Intermittent wind and atmospheric condensation water context; unlinked farm_water_handoff (report_sha256: null) and unmodeled spare unit masses remain explicit gaps.",
+          "resupply_mode": "wind_and_condensation_intermittent",
+          "spare_deliveries_unit_masses_status": "not_assessed"
+        }
+      },
+      "site_id": "sky-island",
+      "source_fixture": "examples/sky-island-resource-exploration.json",
+      "tier": "comparative_exploration",
+      "title": "High-Altitude Sky Island"
+    }
+  ],
+  "sustainability": "not_assessed",
+  "synthetic": true,
+  "zone_id": "neonatal-support-research"
+}

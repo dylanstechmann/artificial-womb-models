@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "evidence_md_promoted": false,
+  "source": {
+    "citation": "Mikoshiba S, Koyama H, Oka S, Abe T, Kiyonari H, Hibi M, Fujimori T. Uterine-derived anisotropic compressive force specifies the anterior-posterior axis orientation in the mouse embryo. Science Advances. 2026-11-27.",
+    "doi": "10.1126/sciadv.aej0558",
+    "pmid": "43084672",
+    "pmcid": "PMC13801654",
+    "article_url": "https://doi.org/10.1126/sciadv.aej0558",
+    "license": "CC BY 4.0",
+    "model_species": "Mus musculus",
+    "stage_scope": "Peri-implantation E5.5-E6.5 anterior visceral endoderm (AVE) migration and A-P axis initiation"
+  },
+  "pinned_local_artifact": {
+    "local_path": "artifacts/mikoshiba-2026-anisotropic-ave-2026-12-06/PMC13801654.fullTextXML.xml",
+    "sha256": "d4d4e70e29afc3eff0437c8fe4f277e4fb69f7ab14937e3456e295ea42dd411b",
+    "size_bytes": 184535,
+    "xml_tables": 0,
+    "redistributed_in_git": false
+  },
+  "companion_repository_metadata_only": {
+    "figshare_doi": "10.6084/m9.figshare.33463120",
+    "title": "Uterine-derived anisotropic compressive force specifies the anterior-posterior axis orientation in the mouse embryo",
+    "declared_license": null,
+    "files": [
+      {
+        "name": "AVE_migration_program_code.zip",
+        "size_bytes": 28729,
+        "downloaded": false
+      }
+    ],
+    "supplement_files_in_xml": [
+      "sciadv.aej0558_sm.pdf",
+      "sciadv.aej0558_movies_s1_to_s7.zip"
+    ]
+  },
+  "audited_mechanistic_findings": {
+    "program_relevance": [
+      "T34 (mechanical-cue-model): primary peer-reviewed experimental evidence that anisotropic compressive boundary cues specify embryonic A-P axis orientation in mouse",
+      "G1 / G2 / U01 / U04: demonstrates that extrinsic uterine mechanical cues (not intrinsic genetic programs alone) direct AVE migration via localized Collagen IV basement-membrane accumulation"
+    ],
+    "reported_sample_sizes_in_xml": [
+      "In utero myometrial pharmacological perturbations: n = 18 to 72 embryos from 2 to 6 mice per condition; n = 19 to 39 embryos/deciduae from 3 mice per group",
+      "Collagen IV / basement-membrane imaging: n = 7 to 12 slices from 2 to 8 embryos (Fig. 4B-D); n = 37 slices from 19 embryos (Fig. 4E); Watson-Wheeler test P < 0.001",
+      "Unilateral collagenase-gel compression experiment: n = 7/8 embryos positioned AVE at the minor-axis end opposite the collagenase gel",
+      "Point-particle ECM-gradient simulation: n = 5 trials per condition"
+    ]
+  },
+  "limits": [
+    "Mouse E5.5-E6.5 A-P axis initiation only; not post-E6.5 organogenesis, mouse live birth, primate/human implantation, or continuous gestation.",
+    "Zero tabular XML data (figures/movies only); Figshare code archive has null declared license and was not downloaded or executed.",
+    "Candidate source audit only; human review pending; no biological or clinical gate moves."
+  ]
+}

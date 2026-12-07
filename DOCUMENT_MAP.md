@@ -16,6 +16,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [PROGRAM_STATUS.md](PROGRAM_STATUS.md) | Progress view of that plan, generated from `config/program/roadmap.json` |
 | [ROADMAP.md](ROADMAP.md) | Development roadmap: cycle-by-cycle numerical, uncertainty and verification history |
 | [INTEGRATED_PORTFOLIO_REVIEW_2026-11-13.md](INTEGRATED_PORTFOLIO_REVIEW_2026-11-13.md) | Held first-month integrated portfolio and resource review (T09); exposes the T05 dependency, planning only |
+| [INTEGRATED_PORTFOLIO_REVIEW_2026-12-06.md](INTEGRATED_PORTFOLIO_REVIEW_2026-12-06.md) | Held second-month integrated portfolio and resource review (T09, D24); summarizes T32–T35 and late-2026 source audits, prepares 2027-01-09 ninety-day audit |
 | [RESEARCH_PROGRAM.md](RESEARCH_PROGRAM.md) | Research program: from separate demonstrations to testable ectogenesis questions |
 | [FEASIBILITY_STRATEGY.md](FEASIBILITY_STRATEGY.md) | Making the embryo-to-birth concept testable |
 
@@ -34,6 +35,10 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [MULTI_UNIT_CONTENTION_QUALIFICATION_2026-11-12.md](MULTI_UNIT_CONTENTION_QUALIFICATION_2026-11-12.md) | T30: multi-unit shared-service contention and boundary-blindness qualification |
 | [TRANSITION_DEMAND_QUALIFICATION_2026-11-13.md](TRANSITION_DEMAND_QUALIFICATION_2026-11-13.md) | T31: concurrent transition demand and shared-station contention qualification |
 | [STATION_OBSERVABILITY_QUALIFICATION_2026-11-15.md](STATION_OBSERVABILITY_QUALIFICATION_2026-11-15.md) | T32: delay-matched shared-station observability counterexample and operational measurement addendum |
+| [CUE_DIVERGENCE_QUALIFICATION_2026-12-06.md](CUE_DIVERGENCE_QUALIFICATION_2026-12-06.md) | T33: stage-gated developmental-cue and tissue-use divergence counterexample and operational measurement addendum |
+| [MECHANICAL_CUE_QUALIFICATION_2026-12-06.md](MECHANICAL_CUE_QUALIFICATION_2026-12-06.md) | T34: anisotropic mechanical boundary-cueing and axis-polarity counterexample and operational measurement addendum |
+| [SHUNT_REDISTRIBUTION_QUALIFICATION_2026-12-06.md](SHUNT_REDISTRIBUTION_QUALIFICATION_2026-12-06.md) | T35: vascular shunt-redistribution and edema-masking counterexample and operational measurement addendum |
+| [OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md](OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md) | T36: synthetic dimensional ovine partial-fetal-support equations, numerical checks, artifact inventory and exact replay |
 | [T05_SEQUENCING_CHALLENGE_2026-10-17.md](T05_SEQUENCING_CHALLENGE_2026-10-17.md) | Defer the independent reviewer and prioritize whole-system in silico design (D10) |
 | [THEORETICAL_MODELS.md](THEORETICAL_MODELS.md) | Theoretical modules and the future measured-data contract |
 | [METHODS.md](METHODS.md) | Methods and output interpretation: equations, boundaries and the reproducibility contract |
@@ -52,6 +57,16 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [PERFUSION_COMPARABILITY_INTAKE_2026-10-10.md](PERFUSION_COMPARABILITY_INTAKE_2026-10-10.md) | Candidate intake fields for ex vivo placental-perfusion studies (a vocabulary, not a protocol) |
 | [PERFUSION_DATA_REPOSITORY_SCREEN_2026-10-10.md](PERFUSION_DATA_REPOSITORY_SCREEN_2026-10-10.md) | Public placental-perfusion data repository screen |
 | [ARTIFICIAL_PLACENTA_OUTCOME_INTAKE_2026-10-10.md](ARTIFICIAL_PLACENTA_OUTCOME_INTAKE_2026-10-10.md) | Fetal extracorporeal-support outcome intake |
+| [KOSAKA_2025_HEPARIN_FREE_EXTEND_AUDIT_2026-12-06.md](KOSAKA_2025_HEPARIN_FREE_EXTEND_AUDIT_2026-12-06.md) | Kosaka et al. 2025 (PMC13608272): EXTEND heparin-free Exp-Ox 107-cell JATS source audit and candidate intake |
+| [MINNS_2026_FETAL_SHEEP_SHUNT_AUDIT_2026-12-06.md](MINNS_2026_FETAL_SHEEP_SHUNT_AUDIT_2026-12-06.md) | Minns et al. 2026 (PMC13669406): fetal-sheep MRI hyperoxia/shunting 28-cell JATS audit plus Crowson et al. 2026 placental CFD metadata screen |
+| [MACHRAFI_2026_HUMAN_UMBILICAL_VEIN_AUDIT_2026-12-06.md](MACHRAFI_2026_HUMAN_UMBILICAL_VEIN_AUDIT_2026-12-06.md) | Machrafi et al. 2026 (PMC13607996 / S4.xlsx): N=88 first-trimester human paired umbilical-vein Doppler audit and H43 formula-defect check, plus late-2026 umbilical/AP hardware screen |
+| [DEC_2026_MECHANOBIOLOGY_PERFUSION_AND_AP_AUDIT_2026-12-06.md](DEC_2026_MECHANOBIOLOGY_PERFUSION_AND_AP_AUDIT_2026-12-06.md) | Late-2026 audit: Mikoshiba et al. 2026 (PMC13801654) anisotropic compression/AVE mechanobiology, Loza et al. 2026 (PMC13505339) n=5 human placental perfusion Table 1 audit, and Dec 2026 AP/embryo addendum |
+| [CASTALDI_2025_EXTEND_CORD_TRACTION_AUDIT_2026-12-06.md](CASTALDI_2025_EXTEND_CORD_TRACTION_AUDIT_2026-12-06.md) | Castaldi, Davey, Flake et al. 2025 (PMC12696492): CHOP EXTEND umbilical-cord-traction 56-cell forensic audit (4 statistical catches) plus 2025 OA perfusion screen |
+| [PERFUSION_2025_FORENSIC_AUDITS_AND_MATRIX_2026-12-06.md](PERFUSION_2025_FORENSIC_AUDITS_AND_MATRIX_2026-12-06.md) | Schoenmakers et al. 2025 (PMC12304831, 354 cells) & Bryant et al. 2025 (PMC12817888, 198 cells) human placental perfusion forensic audits plus 6-study comparability matrix (2020–2026) |
+| [HUMAN_FETAL_PLACENTAL_VASCULAR_AUDITS_2026-12-06.md](HUMAN_FETAL_PLACENTAL_VASCULAR_AUDITS_2026-12-06.md) | Baldauf et al. 2026 (PMC13672080, 282 cells) & Çanga et al. 2026 (PMC13409101, 334 cells) human fetal MRI and umbilical-portal shunting forensic audits plus 4-study T35 synthesis |
+| [AP_CANNULATION_AND_PERIVIABLE_BASELINE_AUDITS_2026-12-06.md](AP_CANNULATION_AND_PERIVIABLE_BASELINE_AUDITS_2026-12-06.md) | Hoyos Banchon et al. 2025 (PMC12583208, 120 cells) & Naseh et al. 2026 (PMC13221281, 155 cells) umbilical-ECMO cannulation and 22–23 wk periviable baseline forensic audits plus 5-study G3/G4/G5 synthesis |
+| [EXTEND_RESISTANCE_AND_SUB600G_OUTCOMES_AUDITS_2026-12-06.md](EXTEND_RESISTANCE_AND_SUB600G_OUTCOMES_AUDITS_2026-12-06.md) | Cao et al. 2025 (PMC12137034, 81 cells) & Jernej et al. 2026 (PMC12956549, 252 cells) EXTEND circuit-resistance and <=600 g SGA/AGA outcomes forensic audits plus 6-study CHOP EXTEND trilogy & human baseline synthesis |
+| [T35_LEAN_MASS_AND_CEREBRAL_HEMODYNAMICS_AUDITS_2026-12-06.md](T35_LEAN_MASS_AND_CEREBRAL_HEMODYNAMICS_AUDITS_2026-12-06.md) | Binder et al. 2025/2026 (PMC13524817, 273 cells) & Wu et al. 2026 (PMC13605464, 227 cells) lean-mass and cerebral MCA hemodynamic forensic audits plus 5-study non-EXTEND AP & fetal-sheep OA metadata addendum |
 
 ## Interface, boundary and early-exchange questions
 
@@ -82,7 +97,8 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [TEN_UNIT_DEPENDENCY_ASSESSMENT_2026-10-11.md](TEN_UNIT_DEPENDENCY_ASSESSMENT_2026-10-11.md) | Ten-unit resource and fault-dependency assessment (an aspiration study, planning only) |
 | [COMMON_DATE_READINESS_CONTRACT_2026-10-11.md](COMMON_DATE_READINESS_CONTRACT_2026-10-11.md) | Common-date birth and readiness contract (an aspiration) |
 | [COMPUTE_CALIBRATION_T07_2026-10-11.md](COMPUTE_CALIBRATION_T07_2026-10-11.md) | T07 local compute calibration |
-| [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-10-11.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-10-11.md) | Unsent technical-review packet draft: internal preparation only, not addressed or sent |
+| [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-10-11.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-10-11.md) | Unsent technical-review packet draft (v1, 2026-10-11): internal preparation only, not addressed or sent |
+| [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md) | Unsent technical-review packet draft (v2, 2026-12-06): consolidates T01–T35, measurement-ledger, late-2026 source audits, and EVIDENCE.md review queue; internal preparation only |
 | [USUDA_SOURCE_AUDIT_REPRODUCTION_2026-10-11.md](USUDA_SOURCE_AUDIT_REPRODUCTION_2026-10-11.md) | Usuda terminal source-audit reproduction (cycle 347) |
 
 ## Source screens: early development, implantation and placental demand
@@ -92,6 +108,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [AGUILERA_CASTREJON_2021_E11_HANDOFF_2026-10-10.md](AGUILERA_CASTREJON_2021_E11_HANDOFF_2026-10-10.md) | Aguilera-Castrejon et al. 2021: E11 handoff qualification |
 | [GUO_PUBLIC_DATA_SCREEN_2026-10-10.md](GUO_PUBLIC_DATA_SCREEN_2026-10-10.md) | Guo et al. 2026: public-data accession and code screen |
 | [GSE263528_HUMAN_BLASTOID_ENDOMETRIAL_ASSEMBLOID_METADATA_SCREEN_2026-10-11.md](GSE263528_HUMAN_BLASTOID_ENDOMETRIAL_ASSEMBLOID_METADATA_SCREEN_2026-10-11.md) | GSE263528 human blastoid/endometrial assembloid metadata screen |
+| [LATE_2026_PREPRINT_AND_GSE263528_REVIEW_PACKET_2026-12-06.md](LATE_2026_PREPRINT_AND_GSE263528_REVIEW_PACKET_2026-12-06.md) | Human-review packet: GSE263528 → Bi et al. (2026) linkage resolution and Nov 2026 continuous mouse ex utero preprint attrition screen |
 | [LI_2026_HUMAN_IMPLANTATION_FAILURE_MODEL_SOURCE_SCREEN_2026-10-11.md](LI_2026_HUMAN_IMPLANTATION_FAILURE_MODEL_SOURCE_SCREEN_2026-10-11.md) | Li et al. 2026: human implantation-failure model source screen |
 | [MOLE_2026_HUMAN_IMPLANTATION_SOURCE_SCREEN_2026-10-11.md](MOLE_2026_HUMAN_IMPLANTATION_SOURCE_SCREEN_2026-10-11.md) | Molè et al. 2026: human implantation-interface source screen |
 | [SONG_2026_HUMAN_POSTIMPLANTATION_COCULTURE_SOURCE_SCREEN_2026-10-11.md](SONG_2026_HUMAN_POSTIMPLANTATION_COCULTURE_SOURCE_SCREEN_2026-10-11.md) | Song et al. 2026: human post-implantation co-culture source screen |
@@ -119,5 +136,6 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [MATHIESEN_PERFUSION_AVAILABILITY_CROSSWALK_2026-10-10.md](MATHIESEN_PERFUSION_AVAILABILITY_CROSSWALK_2026-10-10.md) | Mathiesen 2020: source availability crosswalk |
 | [MATHIESEN_PERFUSION_QUALIFICATION_2026-10-10.md](MATHIESEN_PERFUSION_QUALIFICATION_2026-10-10.md) | Mathiesen et al.: term placental perfusion qualification |
 | [OLLIVIER_2026_ACICLOVIR_PERFUSION_SOURCE_SCREEN_2026-11-12.md](OLLIVIER_2026_ACICLOVIR_PERFUSION_SOURCE_SCREEN_2026-11-12.md) | Ollivier et al. 2026: aciclovir/antipyrine perfusion source-cell audit and observation intake |
+| [RECENT_LITERATURE_SCREEN_2026-12-06.md](RECENT_LITERATURE_SCREEN_2026-12-06.md) | Recent literature and research-group screen (2026-12-06): 21 verified DOIs, GSE263528/Bi et al. linkage resolution, ClinicalTrials.gov v2 screen |
 | [SCHALKWIJK_2016_DOLUTEGRAVIR_ACCESS_SCREEN_2026-10-10.md](SCHALKWIJK_2016_DOLUTEGRAVIR_ACCESS_SCREEN_2026-10-10.md) | Schalkwijk 2016: dolutegravir perfusion access screen |
 | [SPIESS_2023_PERFUSION_SUPPLEMENT_SCREEN_2026-10-10.md](SPIESS_2023_PERFUSION_SUPPLEMENT_SCREEN_2026-10-10.md) | Spiess et al. 2023: placental-perfusion supplement screen |

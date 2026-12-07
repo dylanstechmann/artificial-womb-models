@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "scope": "Additive late-2026 Open-Access screen of umbilical-cord cannulation/hemodynamics, AP simulator engineering, and ex utero yolk-sac culture primary studies surfaced via Europe PMC / NCBI EFetch",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "candidates": [
+    {
+      "citation": "Machrafi H, Capelle X, Grandfils S, Vanlinthout C, Kridelka F, Dauby PC. Influence of arteries, vein and placenta interactions on the blood flow in the human umbilical cord. PLOS ONE. 2026;21(9):e0358954 (2026-09-24).",
+      "doi": "10.1371/journal.pone.0358954",
+      "pmid": "42784647",
+      "pmcid": "PMC13607996",
+      "license": "CC BY 4.0",
+      "source_class": "peer_reviewed_human_invivo",
+      "species": "Homo sapiens",
+      "interval": "79-98 dGA (11-14 weeks, N=88 paired PL/FL Doppler cohort)",
+      "status": "fully_audited_in_machrafi_source_py",
+      "relevance": "First individual same-fetus paired first-trimester human umbilical-vein Doppler dataset in repository; demonstrates +34% venous acceleration and arterial-venous pulse coupling through Wharton's jelly; forensic audit caught published H43=D43-E36 bug."
+    },
+    {
+      "citation": "Heyer J, Jeremiah L, Eichmann L, Melzer R, Orlikowsky T, et al. Reperfused human umbilical cords: hydrodynamic and hemolytic analysis of the ex vivo model for umbilical cord ECMO cannulation. Frontiers in Bioengineering and Biotechnology. 2026-09-08.",
+      "doi": "10.3389/fbioe.2026.1860486",
+      "pmid": "42774246",
+      "pmcid": "PMC13593832",
+      "license": "CC BY 4.0",
+      "source_class": "peer_reviewed_human_invitro",
+      "species": "Homo sapiens (term C-section umbilical cords, 37+0 to 39+3 weeks, n=14)",
+      "interval": "Ex vivo reperfusion ramp-up (60 min) + 180 min constant 70 mL/min flow",
+      "status": "bounded_xml_screen_only",
+      "key_qualifications": [
+        "RWTH Aachen artificial-placenta group (same consortium as A-Maze-Ox / Preemie-Ox): 14 term human umbilical cords (7 autologous blood at 30% Hct, 7 NaCl saline).",
+        "2/7 blood-group cords were terminated during constant-flow testing due to umbilical-cord hematoma formation (hemolysis n=5).",
+        "Outer umbilical-cord diameter expanded 1.34 +/- 0.25x during reperfusion (12.0 +/- 2.4 -> 15.7 +/- 2.7 mm); 5/14 cords exhibited anatomical irregularities/constrictions.",
+        "JATS XML holds only Table 1 (5 Pearson r correlations with NIH); pressure-drop tables reside in external PDF DataSheet1.pdf (not bundled)."
+      ]
+    },
+    {
+      "citation": "van Haren J, van Willigen B, van Riet C, Loor W, van den Broek J, et al. Development of a hybrid manikin for extra-uterine life support technology innovation. BMC Biomedical Engineering. 2026-09-28.",
+      "doi": "10.1186/s42490-026-00120-z",
+      "pmid": "42806426",
+      "pmcid": "PMC13621680",
+      "license": "CC BY-NC-ND 4.0",
+      "source_class": "peer_reviewed_engineering_simulator",
+      "species": "non-biological physical simulator (for extremely preterm human training)",
+      "interval": "Non-biological manikin realism study (n=7-22 clinician assessors)",
+      "status": "bounded_xml_screen_only",
+      "key_qualifications": [
+        "TU Eindhoven / AquaWomb ecosystem hardware-training simulator; non-biological manikin, not animal or human clinical efficacy evidence.",
+        "Tables 1-4 catalog APAW monitoring parameters, actuator trade-offs, and clinician realism median (IQR) scores (CC BY-NC-ND 4.0; raw XML not redistributed)."
+      ]
+    },
+    {
+      "citation": "Jin S, Liang Y, Yu Z, Yan Y, Li J, et al. Ex utero 3D culture system illuminates post-implantation development and functions of the mouse yolk sac. Communications Biology. 2026-07-13.",
+      "doi": "10.1038/s42003-026-10656-4",
+      "pmid": "42443464",
+      "pmcid": "PMC13737210",
+      "license": "CC BY-NC-ND 4.0",
+      "source_class": "peer_reviewed_animal",
+      "species": "Mus musculus",
+      "interval": "Post-implantation ex utero 3D yolk-sac culture",
+      "status": "bounded_xml_screen_only",
+      "key_qualifications": [
+        "Peer-reviewed July 2026 Communications Biology mouse yolk-sac 3D culture study (CC BY-NC-ND 4.0; 0 XML tables, 5 external Supplementary Data .xlsx workbooks not downloaded).",
+        "Mouse post-implantation yolk-sac platform; not human gestation or complete birth evidence."
+      ]
+    }
+  ]
+}

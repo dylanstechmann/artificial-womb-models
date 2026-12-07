@@ -41,3 +41,179 @@ jobs:
           cmp artifacts/exchange-reproduction-ci/receipt.json artifacts/relocated/exchange-reproduction-ci/receipt.json
           cmp artifacts/identifiability-reproduction-ci/reproduction_report.json artifacts/relocated/identifiability-reproduction-ci/reproduction_report.json
           cmp artifacts/identifiability-reproduction-ci/receipt.json artifacts/relocated/identifiability-reproduction-ci/receipt.json
+      - name: T35 viewer, relocated rerun parity, and consolidated measurement-ledger CI checks
+        run: |
+          wombmodels shunt-redistribution-model --config examples/shunt_redistribution_fixture.json --out artifacts/shunt-ci
+          wombmodels verify-bundle --bundle artifacts/shunt-ci --strict
+          wombmodels visualize-twin --bundle artifacts/shunt-ci --out artifacts/shunt-view-ci
+          wombmodels verify-bundle --bundle artifacts/shunt-view-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/shunt-ci --out artifacts/shunt-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/shunt-reproduction-ci --strict
+          cp -r artifacts/shunt-ci artifacts/relocated/renamed-shunt
+          rm -rf artifacts/shunt-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/renamed-shunt --strict
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-shunt --out artifacts/relocated/shunt-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/shunt-reproduction-ci --strict
+          cmp artifacts/shunt-reproduction-ci/reproduction_report.json artifacts/relocated/shunt-reproduction-ci/reproduction_report.json
+          cmp artifacts/shunt-reproduction-ci/receipt.json artifacts/relocated/shunt-reproduction-ci/receipt.json
+          wombmodels acquisition-spec-model --config examples/acquisition_spec_fixture.json --out artifacts/acq-ci
+          wombmodels platform-requirements-model --config examples/platform_requirements_fixture.json --spec artifacts/acq-ci --out artifacts/platform-ci
+          wombmodels station-observability-model --config examples/station_observability_fixture.json --out artifacts/t32-ci
+          wombmodels cue-divergence-model --config examples/cue_divergence_fixture.json --out artifacts/t33-ci
+          wombmodels mechanical-cue-model --config examples/mechanical_cue_fixture.json --out artifacts/t34-ci
+          wombmodels measurement-ledger --platform artifacts/platform-ci --t32 artifacts/t32-ci --t33 artifacts/t33-ci --t34 artifacts/t34-ci --t35 artifacts/relocated/renamed-shunt --out artifacts/measurement-ledger-ci
+          wombmodels verify-bundle --bundle artifacts/measurement-ledger-ci --strict
+      - name: T36 dimensional ovine partial-support fresh and relocated exact replay
+        run: |
+          wombmodels ovine-partial-support-model --config examples/ovine_partial_support_fixture.json --out artifacts/ovine-partial-support-ci
+          wombmodels verify-bundle --bundle artifacts/ovine-partial-support-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/ovine-partial-support-ci --out artifacts/ovine-partial-support-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/ovine-partial-support-reproduction-ci --strict
+          cp -r artifacts/ovine-partial-support-ci artifacts/relocated/renamed-ovine-partial-support
+          rm -rf artifacts/ovine-partial-support-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/renamed-ovine-partial-support --strict
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-ovine-partial-support --out artifacts/relocated/ovine-partial-support-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/ovine-partial-support-reproduction-ci --strict
+          cmp artifacts/ovine-partial-support-reproduction-ci/reproduction_report.json artifacts/relocated/ovine-partial-support-reproduction-ci/reproduction_report.json
+          cmp artifacts/ovine-partial-support-reproduction-ci/receipt.json artifacts/relocated/ovine-partial-support-reproduction-ci/receipt.json
+      - name: Wave 4 D12 ladder rerun parity and tracked audit-inventory CI checks
+        run: |
+          wombmodels audit-inventory --root . --out artifacts/inventory-audit-ci
+          wombmodels verify-bundle --bundle artifacts/inventory-audit-ci --strict
+          wombmodels whole-path-twin --config examples/whole_path_twin_fixture.json --out artifacts/t21-ci
+          wombmodels verify-bundle --bundle artifacts/t21-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/t21-ci --out artifacts/t21-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/t21-reproduction-ci --strict
+          cp -r artifacts/t21-ci artifacts/relocated/renamed-t21
+          rm -rf artifacts/t21-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-t21 --out artifacts/relocated/t21-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/t21-reproduction-ci --strict
+          cmp artifacts/t21-reproduction-ci/reproduction_report.json artifacts/relocated/t21-reproduction-ci/reproduction_report.json
+          cmp artifacts/t21-reproduction-ci/receipt.json artifacts/relocated/t21-reproduction-ci/receipt.json
+          wombmodels rerun-bundle --bundle artifacts/acq-ci --out artifacts/acq-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/acq-reproduction-ci --strict
+          cp -r artifacts/acq-ci artifacts/relocated/renamed-acq
+          rm -rf artifacts/acq-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-acq --out artifacts/relocated/acq-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/acq-reproduction-ci --strict
+          cmp artifacts/acq-reproduction-ci/reproduction_report.json artifacts/relocated/acq-reproduction-ci/reproduction_report.json
+          cmp artifacts/acq-reproduction-ci/receipt.json artifacts/relocated/acq-reproduction-ci/receipt.json
+      - name: Wave 5 24-kind rerun-bundle and 10-kind visualize-twin CI checks
+        run: |
+          wombmodels growth-scaling-model --config examples/growth_scaling_fixture.json --out artifacts/t19-ci
+          wombmodels verify-bundle --bundle artifacts/t19-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/t19-ci --out artifacts/t19-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/t19-reproduction-ci --strict
+          cp -r artifacts/t19-ci artifacts/relocated/renamed-t19
+          rm -rf artifacts/t19-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-t19 --out artifacts/relocated/t19-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/t19-reproduction-ci --strict
+          cmp artifacts/t19-reproduction-ci/reproduction_report.json artifacts/relocated/t19-reproduction-ci/reproduction_report.json
+          cmp artifacts/t19-reproduction-ci/receipt.json artifacts/relocated/t19-reproduction-ci/receipt.json
+          wombmodels verify-transport --config examples/transport_fixture.json --out artifacts/vt-ci
+          wombmodels verify-bundle --bundle artifacts/vt-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/vt-ci --out artifacts/vt-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/vt-reproduction-ci --strict
+          cp -r artifacts/vt-ci artifacts/relocated/renamed-vt
+          rm -rf artifacts/vt-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-vt --out artifacts/relocated/vt-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/vt-reproduction-ci --strict
+          cmp artifacts/vt-reproduction-ci/reproduction_report.json artifacts/relocated/vt-reproduction-ci/reproduction_report.json
+          cmp artifacts/vt-reproduction-ci/receipt.json artifacts/relocated/vt-reproduction-ci/receipt.json
+          wombmodels common-cause-fault-model --config examples/common_cause_fault_fixture.json --out artifacts/t29-ci
+          wombmodels visualize-twin --bundle artifacts/t29-ci --out artifacts/t29-view-ci
+          wombmodels verify-bundle --bundle artifacts/t29-view-ci --strict
+          wombmodels visualize-twin --bundle artifacts/t32-ci --out artifacts/t32-view-ci
+          wombmodels verify-bundle --bundle artifacts/t32-view-ci --strict
+      - name: Wave 6 30-kind rerun-bundle (100% D12) and 11-kind visualize-twin CI checks
+        run: |
+          wombmodels rerun-bundle --bundle artifacts/platform-ci --out artifacts/platform-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/platform-reproduction-ci --strict
+          cp -r artifacts/platform-ci artifacts/relocated/renamed-platform
+          rm -rf artifacts/platform-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-platform --out artifacts/relocated/platform-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/platform-reproduction-ci --strict
+          cmp artifacts/platform-reproduction-ci/reproduction_report.json artifacts/relocated/platform-reproduction-ci/reproduction_report.json
+          cmp artifacts/platform-reproduction-ci/receipt.json artifacts/relocated/platform-reproduction-ci/receipt.json
+          wombmodels rerun-bundle --bundle artifacts/evidence-ci --out artifacts/evidence-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/evidence-reproduction-ci --strict
+          cp -r artifacts/evidence-ci artifacts/relocated/renamed-evidence
+          rm -rf artifacts/evidence-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-evidence --out artifacts/relocated/evidence-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/evidence-reproduction-ci --strict
+          cmp artifacts/evidence-reproduction-ci/reproduction_report.json artifacts/relocated/evidence-reproduction-ci/reproduction_report.json
+          cmp artifacts/evidence-reproduction-ci/receipt.json artifacts/relocated/evidence-reproduction-ci/receipt.json
+          wombmodels validate-observations --dataset examples/observation_intake_fixture.json --out artifacts/obs-ci
+          wombmodels rerun-bundle --bundle artifacts/obs-ci --out artifacts/obs-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/obs-reproduction-ci --strict
+          cp -r artifacts/obs-ci artifacts/relocated/renamed-obs
+          rm -rf artifacts/obs-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-obs --out artifacts/relocated/obs-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/obs-reproduction-ci --strict
+          cmp artifacts/obs-reproduction-ci/reproduction_report.json artifacts/relocated/obs-reproduction-ci/reproduction_report.json
+          cmp artifacts/obs-reproduction-ci/receipt.json artifacts/relocated/obs-reproduction-ci/receipt.json
+          wombmodels multi-unit-contention-model --config examples/multi_unit_contention_fixture.json --out artifacts/t30-ci
+          wombmodels visualize-twin --bundle artifacts/t30-ci --out artifacts/t30-view-ci
+          wombmodels verify-bundle --bundle artifacts/t30-view-ci --strict
+      - name: Wave 7 32-kind rerun-bundle (settlement & occupancy) and audit-inventory v2 governance CI checks
+        run: |
+          wombmodels settlement-contribution --scenario examples/settlement-001/scenario.json --occupancy-fixture examples/habitat_occupancy_fixture.json --farm-water-fixture examples/habitat_farm_water_fixture.json --bundle-out artifacts/settlement-ci
+          wombmodels verify-bundle --bundle artifacts/settlement-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/settlement-ci --out artifacts/settlement-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/settlement-reproduction-ci --strict
+          cp -r artifacts/settlement-ci artifacts/relocated/renamed-settlement
+          rm -rf artifacts/settlement-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-settlement --out artifacts/relocated/settlement-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/settlement-reproduction-ci --strict
+          cmp artifacts/settlement-reproduction-ci/reproduction_report.json artifacts/relocated/settlement-reproduction-ci/reproduction_report.json
+          cmp artifacts/settlement-reproduction-ci/receipt.json artifacts/relocated/settlement-reproduction-ci/receipt.json
+          wombmodels habitat-occupancy-rollup examples/habitat_occupancy_fixture.json --out artifacts/occupancy-ci
+          wombmodels verify-bundle --bundle artifacts/occupancy-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/occupancy-ci --out artifacts/occupancy-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/occupancy-reproduction-ci --strict
+          cp -r artifacts/occupancy-ci artifacts/relocated/renamed-occupancy
+          rm -rf artifacts/occupancy-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-occupancy --out artifacts/relocated/occupancy-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/occupancy-reproduction-ci --strict
+          cmp artifacts/occupancy-reproduction-ci/reproduction_report.json artifacts/relocated/occupancy-reproduction-ci/reproduction_report.json
+          cmp artifacts/occupancy-reproduction-ci/receipt.json artifacts/relocated/occupancy-reproduction-ci/receipt.json
+          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert rep['artifacts_directory_consulted'] is False"
+      - name: Wave 8 14-family visualize-twin (100% D12 trajectory) and schema-parity governance CI checks
+        run: |
+          wombmodels growth-scaling-model --config examples/growth_scaling_fixture.json --out artifacts/t19-w8-ci
+          wombmodels verify-bundle --bundle artifacts/t19-w8-ci --strict
+          wombmodels visualize-twin --bundle artifacts/t19-w8-ci --out artifacts/t19-w8-view-ci
+          wombmodels verify-bundle --bundle artifacts/t19-w8-view-ci --strict
+          wombmodels spatial-delivery-model --config examples/spatial_delivery_fixture.json --out artifacts/t20-w8-ci
+          wombmodels verify-bundle --bundle artifacts/t20-w8-ci --strict
+          wombmodels visualize-twin --bundle artifacts/t20-w8-ci --out artifacts/t20-w8-view-ci
+          wombmodels verify-bundle --bundle artifacts/t20-w8-view-ci --strict
+          wombmodels growth-mechanics-model --config examples/growth_mechanics_fixture.json --out artifacts/t22-w8-ci
+          wombmodels verify-bundle --bundle artifacts/t22-w8-ci --strict
+          wombmodels visualize-twin --bundle artifacts/t22-w8-ci --out artifacts/t22-w8-view-ci
+          wombmodels verify-bundle --bundle artifacts/t22-w8-view-ci --strict
+          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['schemas']['clean'] is True; assert gov['schemas']['schema_count'] == 4; assert gov['schemas']['enum_mismatches'] == []; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert rep['artifacts_directory_consulted'] is False"
+      - name: Wave 9 17-kind visualize-twin (100% trajectory models) and audit-inventory v4 governance CI checks
+        run: |
+          wombmodels simulate --config examples/exchange_fixture.json --out artifacts/exchange-w9-ci
+          wombmodels verify-bundle --bundle artifacts/exchange-w9-ci --strict
+          wombmodels visualize-twin --bundle artifacts/exchange-w9-ci --out artifacts/exchange-w9-view-ci
+          wombmodels verify-bundle --bundle artifacts/exchange-w9-view-ci --strict
+          wombmodels transport-model --config examples/transport_fixture.json --out artifacts/transport-w9-ci
+          wombmodels verify-bundle --bundle artifacts/transport-w9-ci --strict
+          wombmodels visualize-twin --bundle artifacts/transport-w9-ci --out artifacts/transport-w9-view-ci
+          wombmodels verify-bundle --bundle artifacts/transport-w9-view-ci --strict
+          wombmodels mechanics-model --config examples/mechanics_fixture.json --out artifacts/mechanics-w9-ci
+          wombmodels verify-bundle --bundle artifacts/mechanics-w9-ci --strict
+          wombmodels visualize-twin --bundle artifacts/mechanics-w9-ci --out artifacts/mechanics-w9-view-ci
+          wombmodels verify-bundle --bundle artifacts/mechanics-w9-view-ci --strict
+          wombmodels audit-inventory --root . --out artifacts/inventory-audit-w9-ci
+          wombmodels verify-bundle --bundle artifacts/inventory-audit-w9-ci --strict
+          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-w9-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['source_inventory_refs']['clean'] is True; assert gov['non_redistribution']['clean'] is True; assert gov['markdown_links']['clean'] is True; assert gov['cli_readme_parity']['clean'] is True; assert gov['schemas']['clean'] is True; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert rep['artifacts_directory_consulted'] is False"
+          echo "CI_WAVE9_SMOKE_OK"
+      - name: Wave 10 audit-inventory v5 governance, DAG, anchor, internal-ref & 70-CLI parity CI checks
+        run: |
+          wombmodels audit-inventory --root . --out artifacts/inventory-audit-w10-ci
+          wombmodels verify-bundle --bundle artifacts/inventory-audit-w10-ci --strict
+          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-w10-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert gov['roadmap_structure']['clean'] is True; assert gov['roadmap_structure']['dag_acyclic'] is True; assert gov['roadmap_structure']['duplicate_ids'] == []; assert gov['schemas']['clean'] is True; assert gov['source_inventory_refs']['clean'] is True and gov['source_inventory_refs']['checked_refs'] >= 118; assert gov['perfusion_observation_refs']['clean'] is True and gov['perfusion_observation_refs']['checked_refs'] == 14; assert gov['non_redistribution']['clean'] is True and len(gov['non_redistribution']['forbidden_extensions']) >= 15; assert gov['markdown_links']['clean'] is True and gov['markdown_links']['checked_docs'] >= 112 and gov['markdown_links']['checked_anchors'] >= 4; assert gov['cli_readme_parity']['clean'] is True and gov['cli_readme_parity']['cli_command_count'] == 70; assert rep['artifacts_directory_consulted'] is False"
+          echo "CI_WAVE10_SMOKE_OK"

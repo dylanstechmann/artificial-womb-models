@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "source": {
+    "citation": "Kosaka S, Wangmo U, Heffelfinger M, Weisman HR, Varela MF, Mosquera MS, Patel V, Ngo M, White RS, McGlone B, Wu L, Cao H, Davey MG, Flake AW. Evaluation of an Oxygenator in the EXTra-Uterine Environment for Neonatal Development System Without Systemic Anticoagulation. ASAIO Journal. 2025-12-18.",
+    "doi": "10.1097/mat.0000000000002624",
+    "pmid": "41408546",
+    "pmcid": "PMC13608272",
+    "article_url": "https://doi.org/10.1097/mat.0000000000002624",
+    "jats_xml_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13608272/fullTextXML",
+    "source_class": "peer_reviewed_animal",
+    "species": "Ovis aries",
+    "stage_track": "partial_fetal_support",
+    "license": "CC BY-NC-ND 4.0 (non-commercial, no derivatives; raw XML retained only locally in gitignored artifacts/ and never redistributed)"
+  },
+  "pinned_local_artifact": {
+    "local_path": "artifacts/kosaka-2025-heparin-free-2026-12-06/PMC13608272.fullTextXML.xml",
+    "size_bytes": 114029,
+    "sha256": "63089a15d2e437395b7cceee0c9e1e845674e05940626dde26be30e3ea488362",
+    "redistributed_in_git": false
+  },
+  "cohort_disposition": {
+    "enrolled_total": 27,
+    "excluded_pre_14d_deaths": 15,
+    "exclusion_fraction": 0.555556,
+    "excluded_details_locator": "Table 1, Supplemental Digital Content (https://links.lww.com/ASAIO/B755; not bundled)",
+    "completed_analyzed_total": 12,
+    "completed_heparin_n": 6,
+    "completed_heparin_free_n": 6,
+    "terminal_disposition": "euthanized_at_endpoint_or_persistent_low_flow",
+    "neonatal_transition_reported": false,
+    "postnatal_follow_up_reported": false
+  },
+  "table_extraction_summary": {
+    "tables_audited": ["T1", "T2", "T3", "T4"],
+    "total_cells": 107,
+    "table1_cells": 12,
+    "table2_cells": 24,
+    "table3_cells": 35,
+    "table4_cells": 36,
+    "individual_unit_ids_in_table4": 12,
+    "missing_ct_clot_cells": ["kosaka2025-t4-lamb02-clot_burden", "kosaka2025-t4-lamb03-clot_burden"],
+    "heparin_ct_clot_assessed_n": 4,
+    "heparin_free_ct_clot_assessed_n": 6,
+    "table4_reconciles_table1_runs": true,
+    "table4_reconciles_abstract_clot_ranges": true
+  },
+  "key_qualifications": [
+    "Pre-heparinized circuit and continuous 0.25 IU/hour port heparin were used in both cohorts.",
+    "Baseline sex (5/1 vs 1/5, p=0.040) and cannulation weight (0.82 vs 0.93 kg, p=0.028) imbalances.",
+    "Lower MAP (27.9 vs 35.0 mm Hg, p<0.0001) and HR (196.2 vs 202.8 bpm, p=0.005) in heparin-free arm.",
+    "Progressive thrombocytopenia (443.1 -> 139 -> 81 x10^3/uL) and censored hypofibrinogenemia (< 50 mg/dL) in heparin-free arm across shrinking window counts (n=6 -> 4 -> 3).",
+    "No neonatal transition, organ-growth benchmark, or postnatal follow-up."
+  ],
+  "audit_module": "src/wombmodels/kosaka_source.py",
+  "audit_report": "KOSAKA_2025_HEPARIN_FREE_EXTEND_AUDIT_2026-12-06.md"
+}

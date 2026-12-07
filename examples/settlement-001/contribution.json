@@ -1,0 +1,147 @@
+{
+  "dependencies": [
+    {
+      "on_repo": "habitat-resource-sandbox",
+      "reason": "Link-only producer of the synthetic-habitat-support-interface-input/1 document shape consumed by habitat-interface, habitat-stress-matrix, habitat-duty-sweep, habitat-occupancy-rollup, and settlement-contribution; dimensional power, water, and atmosphere coupling remains open work."
+    },
+    {
+      "on_repo": "rural-florida-agriculture",
+      "reason": "Link-only shape reference for farm_water_handoff in examples/habitat_farm_water_fixture.json (report_sha256 remains null; farm minute clock stays separate and is never summed across sites)."
+    },
+    {
+      "on_repo": "organoid-oxygen-lab",
+      "reason": "Bio-lab oxygen transport and diffusion-reaction modeling counterpart for the oxygen_transport_modeling service need (non-clinical research modeling only)."
+    },
+    {
+      "on_repo": "regen-workbench",
+      "reason": "Optional read-only ResearchDesk bridge (wombmodels desk-status) and evidence_desk cataloging counterpart for ectogenesis blueprint discovery without registering synthetic outputs as biological assays."
+    }
+  ],
+  "gates": [
+    "Owner review and approval of synthetic settlement-001 scenario and artificial-womb-models contribution pending.",
+    "BG-001..015 remain UNRESOLVED (human authority required; constructionBlocked=true, nonHabitable=true).",
+    "Sustainability remains not_assessed across all modeled sites.",
+    "Strictly non-clinical dimensionless software modeling only: complete human ectogenesis, surrogacy replacement, reduced congenital defects, physiological calibration, and biological/clinical readiness remain unassessed/undemonstrated.",
+    "No readiness percentage, biological safety score, or imputed dimensional resource budget is emitted; missing support channels, undeclared ledger fields, and unlinked farm_water_handoff report_sha256 remain explicit gaps.",
+    "No real habitat coupling, closed-loop hardware control, device specification, or live clinical protocol is established."
+  ],
+  "generated_by": "PYTHONPATH=src python3 -B -m wombmodels settlement-contribution --scenario examples/settlement-001/scenario.json --occupancy-fixture examples/habitat_occupancy_fixture.json --farm-water-fixture examples/habitat_farm_water_fixture.json --out examples/settlement-001/contribution.json",
+  "repo": "artificial-womb-models",
+  "resources": [
+    {
+      "basis": "Rolled up habitat_occupancy_fixture.json (4 synthetic sites, 7 autonomy / 7 occupancy cases; 1 missing-channel site(s): station-missing-channel-undeclared(thermal_crossing); 1 site(s) with undeclared ledger fields preserved explicitly) and habitat_farm_water_fixture.json (2 synthetic sites, 3 autonomy / 3 occupancy cases; 0 missing-channel sites). All unmet energy_kwh and treatment_energy_kwh entries in those fixtures are invented dimensionless software quantities (never summed across sites), and COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json records wall seconds only without electrical power telemetry; dimensional daily electricity demand is not_assessed and never imputed (no clinical or chamber power budget).",
+      "direction": "demand",
+      "resource": "electricity_kwh_per_day",
+      "source_ref": "examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; COMPUTE_CALIBRATION_T07_MEASUREMENTS_2026-10-11.json",
+      "status": "not_assessed",
+      "value": null
+    },
+    {
+      "basis": "Rolled up habitat_occupancy_fixture.json (1 site(s) with undeclared water_l / ledger markers preserved without imputation) and habitat_farm_water_fixture.json (2 separate site rows; farm_water_handoff schema=synthetic-farm-water-handoff/1 reservoir_capacity_l=30.0 report_sha256=null; farm minute clock kept separate and never joined or summed across sites). All water_l, reclaimed_water_l, and unmet_withdrawal_l fields are invented dimensionless software quantities; dimensional daily water demand is not_assessed and never imputed (no clinical or perfusion fluid budget).",
+      "direction": "demand",
+      "resource": "water_l_per_day",
+      "source_ref": "examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+      "status": "not_assessed",
+      "value": null
+    },
+    {
+      "basis": "SYSTEM_DESIGN.md and config/schematics/ectogenesis_platform_v1.json present conceptual functional architectures with unresolved physical dimensions, and platform-requirements-model emits dimensionless capability worksheets only. Zone floor area is not_assessed and not imputed.",
+      "direction": "demand",
+      "resource": "floor_area_m2",
+      "source_ref": "SYSTEM_DESIGN.md; examples/platform_requirements_fixture.json",
+      "status": "not_assessed",
+      "value": null
+    },
+    {
+      "basis": "COMPUTE_CALIBRATION_T07_2026-10-11.md records that researcher and AI-agent hours are unmeasured and unverified, and station-observability-model / habitat-occupancy-rollup produce dimensionless software bookkeeping rather than staffing schedules. Daily crew hours remain not_assessed and not imputed.",
+      "direction": "demand",
+      "resource": "crew_hours_per_day",
+      "source_ref": "COMPUTE_CALIBRATION_T07_2026-10-11.md; examples/station_observability_fixture.json",
+      "status": "not_assessed",
+      "value": null
+    },
+    {
+      "basis": "config/schematics/ectogenesis_platform_v1.json depicts conceptual robotic servicing with human override, but artificial-womb-models defines no hardware servicing schedule or robot-hours budget. Daily robot hours remain not_assessed.",
+      "direction": "demand",
+      "resource": "robot_hours_per_day",
+      "source_ref": "SYSTEM_DESIGN.md; config/schematics/ectogenesis_platform_v1.json",
+      "status": "not_assessed",
+      "value": null
+    },
+    {
+      "basis": "artificial-womb-models covers offline dimensionless exchange, perfusion evidence, and habitat support-interface bookkeeping only; aerial drone flight minutes are outside repository scope and remain not_assessed.",
+      "direction": "demand",
+      "resource": "drone_flight_minutes_per_day",
+      "source_ref": "docs/CROSS_PROJECT_LINKS.md",
+      "status": "not_assessed",
+      "value": null
+    },
+    {
+      "basis": "Both rolled-up fixtures declare oxygen_makeup_enabled=true/true as synthetic context and track dimensionless atmosphere crossings (habitat_occupancy_fixture.json: 1 active site(s), 1 site(s) with undeclared atmosphere channel; habitat_farm_water_fixture.json: 0 active site(s)), while exchange_fixture.json uses dimensionless stocks only. No dimensional O2 mass flow or clinical/physiological oxygen consumption budget is defined or imputed.",
+      "direction": "demand",
+      "resource": "oxygen_kg_per_day",
+      "source_ref": "examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/exchange_fixture.json",
+      "status": "not_assessed",
+      "value": null
+    },
+    {
+      "basis": "habitat_occupancy.py rolls up boolean spare_deliveries_enabled flags (habitat_occupancy_fixture.json: 4 enabled, 3 disabled, 0 undeclared; habitat_farm_water_fixture.json: 1 enabled, 2 disabled, 0 undeclared) without unit masses, and platform-requirements-model leaves prices and material masses unknown. Daily consumables mass remains not_assessed.",
+      "direction": "demand",
+      "resource": "consumables_kg_per_day",
+      "source_ref": "examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json; examples/platform_requirements_fixture.json",
+      "status": "not_assessed",
+      "value": null
+    },
+    {
+      "basis": "habitat_occupancy.py rolls up dimensionless unmet food_kg fields across habitat_occupancy_fixture.json (1 site(s) with explicit undeclared markers) and habitat_farm_water_fixture.json (3 autonomy cases) with no kcal/kg conversion and no resident dietary model in artificial-womb-models. Daily food kcal demand remains not_assessed.",
+      "direction": "demand",
+      "resource": "food_kcal_per_day",
+      "source_ref": "examples/habitat_occupancy_fixture.json; examples/habitat_farm_water_fixture.json",
+      "status": "not_assessed",
+      "value": null
+    }
+  ],
+  "scenario_id": "settlement-001",
+  "scenario_sha256": "7f0afd3e4553a3ba2560fba8256aba6ba68c4c8fb0c75b495e51cb2317f73e00",
+  "schema": "settlement-contribution/1",
+  "services": [
+    {
+      "counterpart_zone": "medical-research",
+      "description": "Dimensionless perfusion, exchange, and habitat-occupancy support-interface rollup modeling (synthetic non-clinical research only; bridged 6 sites, 10 autonomy cases, and 10 occupancy cases across habitat_occupancy_fixture.json and habitat_farm_water_fixture.json, preserving 1 missing-channel site(s), 1 undeclared-ledger site(s), and 0 declared channel-uncertainty site(s) without emitting readiness or clinical safety scores).",
+      "direction": "provides",
+      "service_id": "perfusion_life_support_modeling",
+      "status": "derived"
+    },
+    {
+      "counterpart_zone": "life-support",
+      "description": "Needs dimensional electrical bus and bulk/recycled water utility coupling from life-support beyond the current dimensionless synthetic-habitat-support-interface-input/1 bookkeeping fixtures; real habitat coupling remains open work.",
+      "direction": "needs",
+      "service_id": "power_and_water_utilities",
+      "status": "planned"
+    },
+    {
+      "counterpart_zone": "life-support",
+      "description": "Needs dimensional O2 replenishment and CO2 scrubbing supply from life-support beyond the synthetic oxygen_makeup_enabled context and dimensionless atmosphere crossing markers rolled up from examples/habitat_occupancy_fixture.json.",
+      "direction": "needs",
+      "service_id": "air_revitalization",
+      "status": "planned"
+    },
+    {
+      "counterpart_zone": "bio-lab",
+      "description": "Needs comparative diffusion-reaction oxygen transport modeling from bio-lab to complement artificial-womb-models's dimensionless two-compartment transport and spatial-delivery fixtures (non-clinical modeling only).",
+      "direction": "needs",
+      "service_id": "oxygen_transport_modeling",
+      "status": "planned"
+    },
+    {
+      "counterpart_zone": "medical-research",
+      "description": "Needs reproducible cross-study evidence cataloging and SHA-256 verification via medical-research (aligned with optional read-only wombmodels desk-status discovery; synthetic outputs are never registered as biological assays).",
+      "direction": "needs",
+      "service_id": "evidence_desk",
+      "status": "evidence_only"
+    }
+  ],
+  "site": "earth-subsurface",
+  "synthetic": true,
+  "zone_id": "neonatal-support-research"
+}

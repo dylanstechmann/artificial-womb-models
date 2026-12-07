@@ -18,6 +18,13 @@ from .habitat_interface import habitat_interface
 from .habitat_duty_sweep import habitat_duty_sweep
 from .habitat_occupancy import habitat_occupancy_rollup
 from .habitat_stress import habitat_stress_matrix
+from .settlement import emit_settlement_contribution
+from .settlement_multisite import emit_settlement_multisite
+from .settlement_003 import emit_settlement_003
+from .settlement_004 import emit_settlement_004
+from .settlement_005 import emit_settlement_005
+from .settlement_006 import emit_settlement_006
+from .settlement_007 import emit_settlement_007
 from .mechanical_twin import mechanical_twin
 from .reciprocal_twin import reciprocal_twin
 from .sensor_failover import sensor_failover
@@ -36,6 +43,27 @@ from .common_cause_fault import common_cause_fault
 from .multi_unit_contention import _run_experiment as run_multi_unit_contention
 from .transition_demand import transition_demand
 from .station_observability import station_observability
+from .kosaka_source import audit_kosaka_source
+from .baldauf_source import audit_baldauf_source
+from .bryant_source import audit_bryant_source
+from .canga_source import audit_canga_source
+from .castaldi_source import audit_castaldi_source
+from .hoyos_banchon_source import audit_hoyos_banchon_source
+from .loza_source import audit_loza_source
+from .machrafi_source import audit_machrafi_source
+from .minns_source import audit_minns_source
+from .naseh_source import audit_naseh_source
+from .schoenmakers_source import audit_schoenmakers_source
+from .cao_source import audit_cao_source
+from .jernej_source import audit_jernej_source
+from .binder_source import audit_binder_source
+from .wu_source import audit_wu_source
+from .cue_divergence import cue_divergence
+from .mechanical_cue import mechanical_cue
+from .measurement_ledger import measurement_ledger
+from .inventory_audit import audit_inventory
+from .shunt_redistribution import shunt_redistribution
+from .ovine_partial_support import ovine_partial_support
 from .roelofsen_source import audit_roelofsen_source
 from .guo_source import audit_guo_source
 from .yolk_sac_source import audit_yolk_sac_source
@@ -201,6 +229,116 @@ def main(argv=None) -> int:
         help="Run the delay-matched shared-station observability counterexample")
     station.add_argument("--config", type=Path, required=True)
     station.add_argument("--out", type=Path, required=True)
+    cue = commands.add_parser(
+        "cue-divergence-model",
+        help="Run the stage-gated developmental-cue and tissue-use divergence counterexample")
+    cue.add_argument("--config", type=Path, required=True)
+    cue.add_argument("--out", type=Path, required=True)
+    kosaka = commands.add_parser(
+        "audit-kosaka-source",
+        help="Audit pinned Kosaka et al. (2025, PMC13608272) EXTEND heparin-free JATS XML offline")
+    kosaka.add_argument("--source", type=Path, required=True)
+    kosaka.add_argument("--out", type=Path, required=True)
+    minns = commands.add_parser(
+        "audit-minns-source",
+        help="Audit pinned Minns et al. (2026, PMC13669406) fetal-sheep MRI shunting JATS XML offline")
+    minns.add_argument("--source", type=Path, required=True)
+    minns.add_argument("--out", type=Path, required=True)
+    machrafi = commands.add_parser(
+        "audit-machrafi-source",
+        help="Audit pinned Machrafi et al. (2026, PMC13607996) first-trimester human umbilical-vein XML + S4 workbook offline")
+    machrafi.add_argument("--xml", type=Path, required=True)
+    machrafi.add_argument("--workbook", type=Path, required=True)
+    machrafi.add_argument("--out", type=Path, required=True)
+    loza = commands.add_parser(
+        "audit-loza-source",
+        help="Audit pinned Loza et al. (2026, PMC13505339) human ex-vivo placental perfusion Table 1 JATS XML offline")
+    loza.add_argument("--source", type=Path, required=True)
+    loza.add_argument("--out", type=Path, required=True)
+    castaldi = commands.add_parser(
+        "audit-castaldi-source",
+        help="Audit pinned Castaldi, Davey, Flake et al. (2025, PMC12696492) CHOP EXTEND cord-traction Table 1 JATS XML offline")
+    castaldi.add_argument("--source", type=Path, required=True)
+    castaldi.add_argument("--out", type=Path, required=True)
+    schoenmakers = commands.add_parser(
+        "audit-schoenmakers-source",
+        help="Audit pinned Schoenmakers et al. (2025, PMC12304831) betamethasone human placental perfusion Tables 1-3 JATS XML offline")
+    schoenmakers.add_argument("--source", type=Path, required=True)
+    schoenmakers.add_argument("--out", type=Path, required=True)
+    bryant = commands.add_parser(
+        "audit-bryant-source",
+        help="Audit pinned Bryant et al. (2025, PMC12817888) pritelivir human placental perfusion Tables 1-3 JATS XML offline")
+    bryant.add_argument("--source", type=Path, required=True)
+    bryant.add_argument("--out", type=Path, required=True)
+    baldauf = commands.add_parser(
+        "audit-baldauf-source",
+        help="Audit pinned Baldauf et al. (2026, PMC13672080) human fetal brain MRI & placental pathology Tables 1-3 JATS XML offline")
+    baldauf.add_argument("--source", type=Path, required=True)
+    baldauf.add_argument("--out", type=Path, required=True)
+    canga = commands.add_parser(
+        "audit-canga-source",
+        help="Audit pinned Canga et al. (2026, PMC13409101) human intrahepatic umbilical-portal anastomosis & LO-FGR Tables 1-5 JATS XML offline")
+    canga.add_argument("--source", type=Path, required=True)
+    canga.add_argument("--out", type=Path, required=True)
+    hoyos_banchon = commands.add_parser(
+        "audit-hoyos-banchon-source",
+        help="Audit pinned Hoyos Banchon et al. (2025, PMC12583208) ex vivo human umbilical cord ECMO cannulation Table 1 JATS XML offline")
+    hoyos_banchon.add_argument("--source", type=Path, required=True)
+    hoyos_banchon.add_argument("--out", type=Path, required=True)
+    naseh = commands.add_parser(
+        "audit-naseh-source",
+        help="Audit pinned Naseh et al. (2026, PMC13221281) 22-23 wk human periviable ETT & umbilical access Tables 1-4 JATS XML offline")
+    naseh.add_argument("--source", type=Path, required=True)
+    naseh.add_argument("--out", type=Path, required=True)
+    cao = commands.add_parser(
+        "audit-cao-source",
+        help="Audit pinned Cao et al. (2025, PMC12137034) CHOP EXTEND circuit-resistance clamping Table 1 JATS XML offline")
+    cao.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    cao.add_argument("--out", type=Path, required=True)
+    jernej = commands.add_parser(
+        "audit-jernej-source",
+        help="Audit pinned Jernej et al. (2026, PMC12956549) <=600 g SGA vs AGA neonatal & Bayley-III Tables 1-3 JATS XML offline")
+    jernej.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    jernej.add_argument("--out", type=Path, required=True)
+    binder = commands.add_parser(
+        "audit-binder-source",
+        help="Audit pinned Binder et al. (2025/2026, PMC13524817) extremely preterm FFM/FM & 1-3 yr Bayley-III Tables 1-3 JATS XML offline")
+    binder.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    binder.add_argument("--out", type=Path, required=True)
+    wu = commands.add_parser(
+        "audit-wu-source",
+        help="Audit pinned Wu et al. (2026, PMC13605464) extremely preterm longitudinal MCA Doppler Tables 1-3 & A1-A2 JATS XML offline")
+    wu.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    wu.add_argument("--out", type=Path, required=True)
+    mech_cue = commands.add_parser(
+        "mechanical-cue-model",
+        help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
+    mech_cue.add_argument("--config", type=Path, required=True)
+    mech_cue.add_argument("--out", type=Path, required=True)
+    shunt = commands.add_parser(
+        "shunt-redistribution-model",
+        help="Run the vascular shunt-redistribution and edema-masking counterexample")
+    shunt.add_argument("--config", type=Path, required=True)
+    shunt.add_argument("--out", type=Path, required=True)
+    ovine_partial = commands.add_parser(
+        "ovine-partial-support-model",
+        help="Run the synthetic dimensional ovine partial-fetal-support oxygen/CO2/pressure-flow fixture; no calibration or setpoints")
+    ovine_partial.add_argument("--config", type=Path, required=True)
+    ovine_partial.add_argument("--out", type=Path, required=True)
+    ledger = commands.add_parser(
+        "measurement-ledger",
+        help="Consolidate verified T25 and T32-T35 bundles into one unpriced measurement-capability ledger")
+    ledger.add_argument("--platform", type=Path, required=True)
+    ledger.add_argument("--t32", type=Path, required=True)
+    ledger.add_argument("--t33", type=Path, required=True)
+    ledger.add_argument("--t34", type=Path, required=True)
+    ledger.add_argument("--t35", type=Path, required=True)
+    ledger.add_argument("--out", type=Path, required=True)
+    inv_audit = commands.add_parser(
+        "audit-inventory",
+        help="Deterministic read-only audit of all tracked observation cards, source inventories, evidence.json, and EVIDENCE.md table hygiene")
+    inv_audit.add_argument("--root", type=Path, default=Path("."))
+    inv_audit.add_argument("--out", type=Path, required=True)
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
@@ -225,8 +363,278 @@ def main(argv=None) -> int:
     occupancy.add_argument("input", type=Path,
                            help="Explicit site-comparison-style interface JSON")
     occupancy.add_argument("--out", type=Path, required=True)
+    settlement = commands.add_parser(
+        "settlement-contribution",
+        help="Run the dimensionless settlement perfusion-interface & missing-channel rollup bridge and emit settlement-contribution/1")
+    settlement.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("examples/settlement-001/scenario.json"),
+        help="Vendored settlement-scenario/1 JSON file",
+    )
+    settlement.add_argument(
+        "--occupancy-fixture",
+        type=Path,
+        default=Path("examples/habitat_occupancy_fixture.json"),
+        help="Habitat occupancy fixture JSON file",
+    )
+    settlement.add_argument(
+        "--farm-water-fixture",
+        type=Path,
+        default=Path("examples/habitat_farm_water_fixture.json"),
+        help="Habitat farm-water interface fixture JSON file",
+    )
+    settlement.add_argument(
+        "--out",
+        type=Path,
+        help="New file path for the canonical settlement-contribution/1 JSON",
+    )
+    settlement.add_argument(
+        "--bundle-out",
+        type=Path,
+        help="Optional new directory for the full receipt-backed settlement bridge bundle",
+    )
+    multisite = commands.add_parser(
+        "settlement-multisite",
+        help="Run the dimensionless 7-site settlement-002 sensitivity matrix and emit settlement-contribution/2",
+    )
+    multisite.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("examples/settlement-002/scenario.json"),
+        help="Vendored settlement-scenario/2 JSON file",
+    )
+    multisite.add_argument(
+        "--occupancy-fixture",
+        type=Path,
+        default=Path("examples/habitat_occupancy_fixture.json"),
+        help="Habitat occupancy fixture JSON file",
+    )
+    multisite.add_argument(
+        "--farm-water-fixture",
+        type=Path,
+        default=Path("examples/habitat_farm_water_fixture.json"),
+        help="Habitat farm-water interface fixture JSON file",
+    )
+    multisite.add_argument(
+        "--out",
+        type=Path,
+        help="New file path for the canonical settlement-contribution/2 JSON",
+    )
+    multisite.add_argument(
+        "--matrix-out",
+        type=Path,
+        help="New file path for the canonical 7-site dimensionless sensitivity matrix JSON",
+    )
+    ops003 = commands.add_parser(
+        "emit-settlement-003",
+        help="Emit the synthetic settlement-003 operations-contribution/1 JSON for neonatal-support-research",
+    )
+    ops003.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("examples/settlement-003/scenario.json"),
+        help="Vendored settlement-operations-scenario/1 JSON file",
+    )
+    ops003.add_argument(
+        "--out",
+        type=Path,
+        default=Path("examples/settlement-003/operations-contribution.json"),
+        help="New file path for the canonical operations-contribution/1 JSON",
+    )
+    ops003.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Optional repository root for source_ref existence validation",
+    )
+    ops004 = commands.add_parser(
+        "emit-settlement-004",
+        help="Emit the synthetic settlement-004 operations-contribution/2 JSON for neonatal-support-research",
+    )
+    ops004.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("examples/settlement-004/scenario.json"),
+        help="Vendored settlement-operations-scenario/2 JSON file",
+    )
+    ops004.add_argument(
+        "--out",
+        type=Path,
+        default=Path("examples/settlement-004/operations-contribution.json"),
+        help="New file path for the canonical operations-contribution/2 JSON",
+    )
+    ops004.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Optional repository root for source_ref existence validation",
+    )
+    ops005 = commands.add_parser(
+        "emit-settlement-005",
+        help="Emit the synthetic settlement-005 operations-contribution/3 JSON for neonatal-support-research",
+    )
+    ops005.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("examples/settlement-005/scenario.json"),
+        help="Vendored settlement-operations-scenario/3 JSON file",
+    )
+    ops005.add_argument(
+        "--out",
+        type=Path,
+        default=Path("examples/settlement-005/operations-contribution.json"),
+        help="New file path for the canonical operations-contribution/3 JSON",
+    )
+    ops005.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Optional repository root for source_ref existence validation",
+    )
+    ops006 = commands.add_parser(
+        "emit-settlement-006",
+        help="Emit the synthetic settlement-006 habitat bus-closure audit and operations-contribution/4 JSON for neonatal-support-research",
+    )
+    ops006.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("examples/settlement-006/scenario.json"),
+        help="Vendored settlement-operations-scenario/4 JSON file",
+    )
+    ops006.add_argument(
+        "--bus-closure-input",
+        type=Path,
+        default=Path("examples/settlement-006/habitat-bus-closure-input.json"),
+        help="Vendored 20-scenario synthetic-habitat-support-interface-input/1 bus-closure handoff JSON file",
+    )
+    ops006.add_argument(
+        "--audit-out",
+        type=Path,
+        default=None,
+        help="Optional new file path for canonical dimensionless-habitat-bus-closure-audit/1 JSON",
+    )
+    ops006.add_argument(
+        "--out",
+        type=Path,
+        default=Path("examples/settlement-006/operations-contribution.json"),
+        help="New file path for canonical operations-contribution/4 JSON",
+    )
+    ops006.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Optional repository root for source_ref existence validation",
+    )
+    ops007 = commands.add_parser(
+        "emit-settlement-007",
+        help="Emit the synthetic settlement-007 transient bus failover-hysteresis audit and operations-contribution/5 JSON for neonatal-support-research",
+    )
+    ops007.add_argument(
+        "--scenario",
+        type=Path,
+        default=Path("examples/settlement-007/scenario.json"),
+        help="Vendored settlement-operations-scenario/5 JSON file",
+    )
+    ops007.add_argument(
+        "--transient-bus-input",
+        type=Path,
+        default=Path("examples/settlement-007/transient-bus-input.json"),
+        help="Vendored 28-scenario synthetic-habitat-support-interface-input/1 Moon/Mars transient bus-switching handoff JSON file",
+    )
+    ops007.add_argument(
+        "--audit-out",
+        type=Path,
+        default=None,
+        help="Optional new file path for canonical dimensionless-transient-bus-failover-hysteresis-audit/1 JSON",
+    )
+    ops007.add_argument(
+        "--out",
+        type=Path,
+        default=Path("examples/settlement-007/operations-contribution.json"),
+        help="New file path for canonical operations-contribution/5 JSON",
+    )
+    ops007.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Optional repository root for source_ref existence validation",
+    )
     args = parser.parse_args(argv)
     try:
+        if args.command == "emit-settlement-007":
+            result = emit_settlement_007(
+                args.scenario,
+                args.out,
+                transient_bus_input_path=args.transient_bus_input,
+                audit_out_path=args.audit_out,
+                repo_root=args.repo_root,
+            )
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.command == "emit-settlement-006":
+            result = emit_settlement_006(
+                args.scenario,
+                args.out,
+                bus_closure_input_path=args.bus_closure_input,
+                audit_out_path=args.audit_out,
+                repo_root=args.repo_root,
+            )
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.command == "emit-settlement-005":
+            result = emit_settlement_005(
+                args.scenario,
+                args.out,
+                repo_root=args.repo_root,
+            )
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.command == "emit-settlement-004":
+            result = emit_settlement_004(
+                args.scenario,
+                args.out,
+                repo_root=args.repo_root,
+            )
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.command == "emit-settlement-003":
+            result = emit_settlement_003(
+                args.scenario,
+                args.out,
+                repo_root=args.repo_root,
+            )
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.command == "settlement-multisite":
+            result = emit_settlement_multisite(
+                args.scenario,
+                args.occupancy_fixture,
+                args.farm_water_fixture,
+                out_path=args.out,
+                matrix_out=args.matrix_out,
+            )
+            print(json.dumps(result, indent=2))
+            return 0
+        if args.command == "settlement-contribution":
+            result = emit_settlement_contribution(
+                args.scenario,
+                args.occupancy_fixture,
+                args.farm_water_fixture,
+                out_path=args.out,
+                bundle_out=args.bundle_out,
+            )
+            payload = {
+                "scenario_id": result["scenario_id"],
+                "scenario_sha256": result["scenario_sha256"],
+                "contribution_out": result["contribution_out"],
+                "contribution_sha256": result["contribution_sha256"],
+                "contribution_bytes": result["contribution_bytes"],
+                "bundle_out": result["bundle_out"],
+                "bundle_kind": result["bundle_kind"],
+            }
+            print(json.dumps(payload, indent=2))
+            return 0
         if args.command == "rerun-bundle":
             report = rerun_bundle(args.bundle, args.out)
             print(json.dumps({"output": str(args.out),
@@ -313,6 +721,55 @@ def main(argv=None) -> int:
             receipt = transition_demand(args.config, args.out)
         elif args.command == "station-observability-model":
             receipt = station_observability(args.config, args.out)
+        elif args.command == "cue-divergence-model":
+            receipt = cue_divergence(args.config, args.out)
+        elif args.command == "audit-kosaka-source":
+            receipt = audit_kosaka_source(args.source, args.out)
+        elif args.command == "audit-minns-source":
+            receipt = audit_minns_source(args.source, args.out)
+        elif args.command == "audit-machrafi-source":
+            receipt = audit_machrafi_source(args.xml, args.workbook, args.out)
+        elif args.command == "audit-loza-source":
+            receipt = audit_loza_source(args.source, args.out)
+        elif args.command == "audit-castaldi-source":
+            receipt = audit_castaldi_source(args.source, args.out)
+        elif args.command == "audit-schoenmakers-source":
+            receipt = audit_schoenmakers_source(args.source, args.out)
+        elif args.command == "audit-bryant-source":
+            receipt = audit_bryant_source(args.source, args.out)
+        elif args.command == "audit-baldauf-source":
+            receipt = audit_baldauf_source(args.source, args.out)
+        elif args.command == "audit-canga-source":
+            receipt = audit_canga_source(args.source, args.out)
+        elif args.command == "audit-hoyos-banchon-source":
+            receipt = audit_hoyos_banchon_source(args.source, args.out)
+        elif args.command == "audit-naseh-source":
+            receipt = audit_naseh_source(args.source, args.out)
+        elif args.command == "audit-cao-source":
+            receipt = audit_cao_source(args.source, args.out)
+        elif args.command == "audit-jernej-source":
+            receipt = audit_jernej_source(args.source, args.out)
+        elif args.command == "audit-binder-source":
+            receipt = audit_binder_source(args.source, args.out)
+        elif args.command == "audit-wu-source":
+            receipt = audit_wu_source(args.source, args.out)
+        elif args.command == "mechanical-cue-model":
+            receipt = mechanical_cue(args.config, args.out)
+        elif args.command == "shunt-redistribution-model":
+            receipt = shunt_redistribution(args.config, args.out)
+        elif args.command == "ovine-partial-support-model":
+            receipt = ovine_partial_support(args.config, args.out)
+        elif args.command == "measurement-ledger":
+            receipt = measurement_ledger(
+                platform_dir=args.platform,
+                t32_dir=args.t32,
+                t33_dir=args.t33,
+                t34_dir=args.t34,
+                t35_dir=args.t35,
+                output=args.out,
+            )
+        elif args.command == "audit-inventory":
+            receipt = audit_inventory(args.root, args.out)
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":

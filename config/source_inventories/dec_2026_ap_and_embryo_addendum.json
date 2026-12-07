@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "evidence_md_promoted": false,
+  "scope": "Bounded late-2026 PubMed / Europe PMC metadata-only addendum covering stem-cell mouse embryogenesis, microfluidic AP silicon/ATH oxygenators, and umbilical vessel closure mechanisms.",
+  "records": [
+    {
+      "id": "wu2026_nature_citotisc",
+      "citation": "Wu H, Hu Y, Yu H, Huang N, Shi L, Gao M, et al. Modelling mouse embryogenesis from chemically induced totipotent stem cells. Nature. 2026 Dec (epub 2026-10-14).",
+      "doi": "10.1038/s41586-026-11164-5",
+      "pmid": "42875493",
+      "pmcid": null,
+      "open_access": false,
+      "species": "Mus musculus",
+      "relevance": "G1 / G2 / U03: continuous ex utero mouse embryo models initiated solely from chemically induced totipotent-like stem cells (ciTotiSCs) from morula/blastocyst into post-gastrulation stages.",
+      "limits": "Paywalled full text not retrieved; stem-cell embryo model in mouse only; no live-birth or human continuity demonstrated."
+    },
+    {
+      "id": "kading2026_asaio_silicon_oxygenator",
+      "citation": "Kading JC, Higgins NC, Zagorov AS, Li CI, Chui BW, Roy S. A High Aspect Ratio Microfluidic Silicon Membrane Oxygenator Prototype for Artificial Placenta Applications. ASAIO Journal. 2026-12-01.",
+      "doi": "10.1097/MAT.0000000000002913",
+      "pmid": "43118062",
+      "pmcid": null,
+      "open_access": false,
+      "institution_group": "UCSF Department of Bioengineering and Therapeutic Sciences (Shuvo Roy lab)",
+      "relevance": "U05 / U09: rigid silicon-membrane microfluidic AP oxygenator prototype targeting low prime volume and reduced systemic anticoagulation for 22-25 wk preterm neonate bridge.",
+      "limits": "Paywalled full text not retrieved; bench/prototype hardware scope only; no chronic in-vivo survival or human clinical outcome."
+    },
+    {
+      "id": "li2026_mcmaster_ath_oxygenator",
+      "citation": "Li S, Sandejas D, Saraei N, Dabaghi M, Atkinson HM, Fusch G, et al. Surface modification of microfluidic oxygenator units with an antithrombin-heparin (ATH) covalent complex for enhanced anticoagulant function. Biomedical Microdevices. 2026-09-01.",
+      "doi": "10.1007/s10544-026-00842-w",
+      "pmid": "42681104",
+      "pmcid": null,
+      "open_access": false,
+      "institution_group": "McMaster University School of Biomedical Engineering (Fusch / Selvaganapathy AP LAD group)",
+      "relevance": "U05: covalent antithrombin-heparin (ATH) PDMS surface modification for microfluidic single oxygenator units (SOUs) targeting lower thrombogenicity.",
+      "limits": "Paywalled full text not retrieved; surface-chemistry / bench hemocompatibility scope only; not chronic fetal support."
+    },
+    {
+      "id": "romer2026_front_physiol_umbilical_closure",
+      "citation": "Römer NB, Haalstra S, van Galen DJM, Ophelders DRMG, Weiss GA, et al. Enabling artificial placenta cannulation: mechanisms of postnatal umbilical vessel closure and strategies to prolong patency. Frontiers in Physiology. 2026-09-21.",
+      "doi": "10.3389/fphys.2026.1928360",
+      "pmid": "42835456",
+      "pmcid": "PMC13635895",
+      "open_access": true,
+      "license": "CC BY 4.0",
+      "xml_tables": 0,
+      "institution_group": "Paracelsus Medical University / University of Lübeck / TU Eindhoven AquaWomb collaborators",
+      "relevance": "U05: mechanistic review synthesizing postnatal umbilical vessel constriction/closure pathways and engineering/pharmacological targets to extend large-bore AP cannulation window.",
+      "limits": "Narrative mechanistic review (0 XML tables); no new primary clinical or survival dataset; no protocol extracted."
+    }
+  ]
+}

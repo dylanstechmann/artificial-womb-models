@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "source": {
+    "citation": "Machrafi H, Capelle X, Grandfils S, Vanlinthout C, Kridelka F, Dauby PC. Influence of arteries, vein and placenta interactions on the blood flow in the human umbilical cord. PLOS ONE. 2026;21(9):e0358954 (2026-09-24).",
+    "doi": "10.1371/journal.pone.0358954",
+    "pmid": "42784647",
+    "pmcid": "PMC13607996",
+    "article_url": "https://doi.org/10.1371/journal.pone.0358954",
+    "jats_xml_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13607996/fullTextXML",
+    "s4_workbook_url": "https://journals.plos.org/plosone/article/file?type=supplementary&id=10.1371/journal.pone.0358954.s004",
+    "source_class": "peer_reviewed_human_invivo",
+    "species": "Homo sapiens",
+    "stage_track": "partial_fetal_support",
+    "license": "CC BY 4.0 (raw XML and S4.xlsx verified locally in gitignored artifacts/ and never redistributed in Git)"
+  },
+  "pinned_local_artifacts": {
+    "xml": {
+      "local_path": "artifacts/machrafi-2026-human-umbilical-2026-12-06/PMC13607996.fullTextXML.xml",
+      "size_bytes": 318458,
+      "sha256": "0ce84fbaef099398f32a86f5bfdc12216af64e113e179ed36f34da6d490e19bf",
+      "redistributed_in_git": false
+    },
+    "s4_workbook": {
+      "local_path": "artifacts/machrafi-2026-human-umbilical-2026-12-06/pone.0358954.s004.xlsx",
+      "size_bytes": 46553,
+      "sha256": "d0bf1922500f09fb004093e0a23c1f4575a9ec8f4a85197d1bd092c148350264",
+      "redistributed_in_git": false
+    }
+  },
+  "cohort_disposition": {
+    "analyzed_pregnancies_n": 88,
+    "gestational_age_days_range": [79, 98],
+    "gestational_age_weeks_text": "11-14 weeks (mean 12w4d +/- 4.23 d, CRL-dated)",
+    "reported_exclusions_count": 26,
+    "enrollment_wording_ambiguity": "Section 2.2 says '88 pregnant women were prospectively enrolled ... Twenty-six patients were excluded during follow-up' while Table 2 and S4.xlsx contain N=88 analyzed rows; exact pre-exclusion total and per-cause breakdown are unstated.",
+    "vmean_fl_exceeds_pl_count": 84,
+    "vmean_fl_below_pl_count": 4,
+    "individual_unit_ids_exported": 88,
+    "explicit_interface_sides_pairs": 88,
+    "total_individual_observations": 528
+  },
+  "forensic_findings": {
+    "h43_formula_bug": {
+      "cell": "H43",
+      "patient_id": 35,
+      "gestational_age_days": 87,
+      "recorded_formula": "D43-E36",
+      "expected_formula": "D43-E43",
+      "recorded_value_cm_s": 0.92,
+      "true_value_cm_s": 0.51,
+      "error_cm_s": 0.41,
+      "propagated_j43_recorded": -0.38,
+      "propagated_j43_true": 0.03,
+      "j43_sign_flipped": true,
+      "table2_dv_pl_printed": "0.53 +/- 0.30",
+      "table2_dv_pl_true": "0.52 +/- 0.29",
+      "section32_delta_dv_printed": "0.22 +/- 0.42",
+      "section32_delta_dv_true": "0.23 +/- 0.41"
+    },
+    "unlabelled_col_b_populated": 81,
+    "unlabelled_col_b_blank": 7,
+    "vein_diameters_group_only_in_text": {
+      "D_PL_mm": "1.30 +/- 0.24",
+      "D_FL_mm": "1.29 +/- 0.22"
+    }
+  },
+  "audit_module": "src/wombmodels/machrafi_source.py",
+  "audit_report": "MACHRAFI_2026_HUMAN_UMBILICAL_VEIN_AUDIT_2026-12-06.md"
+}

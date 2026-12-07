@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "binder_2025_pmc13524817",
+  "citation": "Binder C, Calek E, Thajer A, Harreiter K, Longford N, Fuiko R, Berger A, Goeral K. Fat-free mass is associated with neurodevelopment outcomes in extremely preterm infants up to 3 years of age. Pediatric Research. 2026;100(1):249-256 (epub 2025-11-11).",
+  "doi": "10.1038/s41390-025-04557-1",
+  "pmid": "41219463",
+  "pmcid": "PMC13524817",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_human_invivo",
+  "species": "Homo sapiens",
+  "interval": "Extremely preterm human infants <28 wk GA (Vienna, Nov 2017-Mar 2021; 139 screened -> 105 low-risk survivors assessed by Pea Pod ADP at term-equivalent age 41.2 wk PMA and 1-3 yr Bayley-III)",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/binder-2025-fat-free-mass-neurodev-2026-12-06/PMC13524817.fullTextXML.xml",
+    "size_bytes": 130872,
+    "sha256": "ea06fb5530e74730760c817a26652a4ad550970659405a6a3c90ffc491042ef7",
+    "redistributed_in_git": false
+  },
+  "open_supplement_verification": {
+    "filename": "41390_2025_4557_MOESM1_ESM.pdf",
+    "host_url": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41390-025-04557-1/MediaObjects/41390_2025_4557_MOESM1_ESM.pdf",
+    "local_relative_path": "artifacts/binder-2025-fat-free-mass-neurodev-2026-12-06/41390_2025_4557_MOESM1_ESM.pdf",
+    "size_bytes": 98427,
+    "sha256": "419038dea99f262317d095eec37021bce8c602d2f12e6add23b806bd455ee411",
+    "redistributed_in_git": false,
+    "notes": "Openly hosted by Springer Nature; confirms median (IQR) reporting and reveals additional supplement defects (2-yr Cognition change-score 63% + 27% = 90%, 2-yr Language Length change -0.10 (-1.92, -0.60) outside IQR, 3-yr Cognition Length change -1.60 (2.10, -0.72) dropped minus, and 3-yr Cognition 51% <85 vs Table 2 median 90)."
+  },
+  "audit_module": "src/wombmodels/binder_source.py",
+  "audit_report": "T35_LEAN_MASS_AND_CEREBRAL_HEMODYNAMICS_AUDITS_2026-12-06.md",
+  "audit_cli": "wombmodels audit-binder-source --source artifacts/binder-2025-fat-free-mass-neurodev-2026-12-06/PMC13524817.fullTextXML.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 2,
+    "table1_tbody": 67,
+    "table2_thead": 2,
+    "table2_tbody": 72,
+    "table3_thead": 11,
+    "table3_tbody": 119,
+    "thead_total": 15,
+    "tbody_total": 258,
+    "total": 273
+  },
+  "forensic_catches": [
+    "Healthy-survivor selection cascade (139 -> 105, 24.5% excluded): 11 IVH > II, 21 missed Pea Pod (3 continuous O2, 2 hemodynamic instability, 2 device error, 14 refusal), 2 lost to follow-up.",
+    "Table 1 discharge anthropometry prints 'Length, gram (media, IQR)' (48.0 [47.0, 52.0]) and 'HC, gram (median, IQR)' (33 [31, 35]).",
+    "Smoking-gun Results-vs-Tables mislabeling: 11 Z-score rows print '(mean, 95%, CI)' or '(mean, 95% CI)' yet hold median (IQR) values (proved verbatim in Results and Discussion, plus 3-5x excess widths and asymmetric HC Z-Score -0.6 [-2.2, -0.5]).",
+    "Table 2 HC Z-Score change prints mathematically impossible outside-interval value '-0.5 (-1.3, -1.0)' (-0.5 > -1.0).",
+    "Results prints 'exclusively human milk diet (72%)' conflating count n = 72 with Table 1 '72 (69)' (68.57%); Methods/Results print 'SNAPPE-II' vs Table 1 'SNAP-II'; Methods defines NEC >=II vs Table 1 NEC >=III; Results claims 2- and 3-yr Bayley-III medians were all <85 contradicting Table 2 medians 89 (2 yr Motor) and 90 (3 yr Cognition).",
+    "Results vs Table 3 prose inversions/omissions (FFM Language 1 yr p = 0.07 & Motor 2 yr p = 0.09; Weight Cognition 3 yr p = 0.023; HC Language 3 yr p = 0.13 falsely claimed while Motor 2/3 yr omitted) and 11/45 Table 3 cells flagged by Fisher-z audit (incl. p = 0.89 vs 0.089 and p = 0.033 vs 0.330).",
+    "Undisclosed missingness revealed by Fisher-z SE inversion across 34 unflagged Table 3 cells: implied n = 91.0-101.0 (median 97.6) for FFM/FM and n = 70.9-78.0 (median 74.0, ~26-32% missingness vs n = 105) for anthropometric Z-score changes; OLS regression betas mislabeled 'estimated median' 11 times with no regression table."
+  ],
+  "relevance": "G4 / G5 / T35: human in-vivo body-composition grounding (FFM Z = -1.5 vs FM Z = +1.0 at term-equivalent age; only FFM independently tracks 1-3 yr Bayley-III outcomes) showing that apparent total body mass masks depleted lean tissue accretion, qualified by severe statistical reporting defects and healthy-survivor selection."
+}

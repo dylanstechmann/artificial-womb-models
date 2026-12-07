@@ -1,4 +1,4 @@
-"""Bounded offline reruns for two synthetic bundle kinds.
+"""Bounded offline reruns for supported synthetic dimensionless and explicitly reviewed dimensional bundle kinds.
 
 This module never evaluates a bundle's command or executes bundle-supplied code.
 It selects a constant trusted runner for the current package implementation. The
@@ -29,6 +29,7 @@ if __package__ in {None, ""}:
 from wombmodels import __version__
 from wombmodels.artifacts import (
     InputError,
+    decode_json,
     implementation_hashes,
     json_bytes,
     publish_bundle,
@@ -42,6 +43,37 @@ from wombmodels.bundle_verification import verify_bundle
 RERUN_ENTRY_POINTS = {
     "synthetic_exchange_software_fixture": "simulate/1",
     "synthetic_exchange_observability_diagnostic": "identifiability/1",
+    "dimensionless_transport_theory": "transport-model/1",
+    "dimensionless_mechanics_theory": "mechanics-model/1",
+    "dimensionless_transport_numerical_verification": "verify-transport/1",
+    "dimensionless_mechanics_numerical_verification": "verify-mechanics/1",
+    "dimensionless_transport_parameter_matrix_numerical_verification": "verify-transport-matrix/1",
+    "dimensionless_transport_identifiability": "transport-identifiability/1",
+    "dimensionless_collection_accounting": "collection-accounting/1",
+    "dimensionless_growth_scaling_theory": "growth-scaling-model/1",
+    "dimensionless_spatial_delivery_theory": "spatial-delivery-model/1",
+    "dimensionless_growth_mechanics_theory": "growth-mechanics-model/1",
+    "dimensionless_whole_path_twin": "whole-path-twin/1",
+    "dimensionless_mechanical_twin": "mechanical-twin-model/1",
+    "dimensionless_acquisition_spec": "acquisition-spec-model/1",
+    "dimensionless_reciprocal_twin": "reciprocal-twin-model/1",
+    "dimensionless_sensor_failover": "sensor-failover-model/1",
+    "dimensionless_common_cause_fault": "common-cause-fault-model/1",
+    "dimensionless_multi_unit_contention": "multi-unit-contention-model/1",
+    "dimensionless_transition_demand": "transition-demand-model/1",
+    "dimensionless_station_observability": "station-observability/1",
+    "dimensionless_cue_divergence": "cue-divergence/1",
+    "dimensionless_mechanical_cue": "mechanical-cue/1",
+    "dimensionless_shunt_redistribution": "shunt-redistribution/1",
+    "dimensional_ovine_partial_fetal_support": "ovine-partial-support/1",
+    "dimensionless_platform_requirements": "platform-requirements-model/1",
+    "synthetic_exchange_design_sweep": "design-sweep/1",
+    "reviewed_evidence_map": "evidence-report/1",
+    "developmental_observation_intake": "validate-observations/1",
+    "specimen_phenotype_intake": "validate-phenotypes/1",
+    "machine_schematic": "schematics/1",
+    "dimensionless_settlement_perfusion_bridge": "settlement-contribution/1",
+    "dimensionless_habitat_occupancy_rollup": "habitat-occupancy-rollup/1",
 }
 REPRODUCTION_BUNDLE_KIND = "synthetic_bundle_reproduction_check"  # SECRETS-GUARD-IGNORE: public schema identifier, not a credential
 RERUN_TIMEOUT_SECONDS = 120
@@ -57,6 +89,41 @@ _DECLARED_INPUTS = {
         "source_trajectory.csv",
         "source_receipt.json",
     ],
+    "dimensionless_transport_theory": ["input_config.json"],
+    "dimensionless_mechanics_theory": ["input_config.json"],
+    "dimensionless_transport_numerical_verification": ["input_config.json"],
+    "dimensionless_mechanics_numerical_verification": ["input_config.json"],
+    "dimensionless_transport_parameter_matrix_numerical_verification": ["input_config.json"],
+    "dimensionless_transport_identifiability": ["input_config.json"],
+    "dimensionless_collection_accounting": ["input_config.json"],
+    "dimensionless_growth_scaling_theory": ["input_config.json"],
+    "dimensionless_spatial_delivery_theory": ["input_config.json"],
+    "dimensionless_growth_mechanics_theory": ["input_config.json"],
+    "dimensionless_whole_path_twin": ["input_config.json"],
+    "dimensionless_mechanical_twin": ["input_config.json"],
+    "dimensionless_acquisition_spec": ["input_config.json"],
+    "dimensionless_reciprocal_twin": ["input_config.json"],
+    "dimensionless_sensor_failover": ["input_config.json"],
+    "dimensionless_common_cause_fault": ["source_config.json"],
+    "dimensionless_multi_unit_contention": ["source_config.json"],
+    "dimensionless_transition_demand": ["source_config.json"],
+    "dimensionless_station_observability": ["source_config.json"],
+    "dimensionless_cue_divergence": ["source_config.json"],
+    "dimensionless_mechanical_cue": ["source_config.json"],
+    "dimensionless_shunt_redistribution": ["source_config.json"],
+    "dimensional_ovine_partial_fetal_support": ["input_config.json"],
+    "dimensionless_platform_requirements": ["input_config.json", "consumed_spec_report.json"],
+    "synthetic_exchange_design_sweep": ["input_config.json", "sweep_plan.json"],
+    "reviewed_evidence_map": ["input_ledger.json"],
+    "developmental_observation_intake": ["input_dataset.json"],
+    "specimen_phenotype_intake": ["input_phenotypes.json"],
+    "machine_schematic": ["layout_snapshot.json"],
+    "dimensionless_settlement_perfusion_bridge": [
+        "input_scenario.json",
+        "input_occupancy_fixture.json",
+        "input_farm_water_fixture.json",
+    ],
+    "dimensionless_habitat_occupancy_rollup": ["input_interface.json"],
 }
 _INPUT_MAPPINGS = {
     "synthetic_exchange_software_fixture": {"input_config.json": "config.json"},
@@ -65,6 +132,47 @@ _INPUT_MAPPINGS = {
         "source_trajectory.csv": "simulation/trajectory.csv",
         "source_receipt.json": "simulation/receipt.json",
     },
+    "dimensionless_transport_theory": {"input_config.json": "config.json"},
+    "dimensionless_mechanics_theory": {"input_config.json": "config.json"},
+    "dimensionless_transport_numerical_verification": {"input_config.json": "config.json"},
+    "dimensionless_mechanics_numerical_verification": {"input_config.json": "config.json"},
+    "dimensionless_transport_parameter_matrix_numerical_verification": {"input_config.json": "config.json"},
+    "dimensionless_transport_identifiability": {"input_config.json": "config.json"},
+    "dimensionless_collection_accounting": {"input_config.json": "config.json"},
+    "dimensionless_growth_scaling_theory": {"input_config.json": "config.json"},
+    "dimensionless_spatial_delivery_theory": {"input_config.json": "config.json"},
+    "dimensionless_growth_mechanics_theory": {"input_config.json": "config.json"},
+    "dimensionless_whole_path_twin": {"input_config.json": "config.json"},
+    "dimensionless_mechanical_twin": {"input_config.json": "config.json"},
+    "dimensionless_acquisition_spec": {"input_config.json": "config.json"},
+    "dimensionless_reciprocal_twin": {"input_config.json": "config.json"},
+    "dimensionless_sensor_failover": {"input_config.json": "config.json"},
+    "dimensionless_common_cause_fault": {"source_config.json": "config.json"},
+    "dimensionless_multi_unit_contention": {"source_config.json": "config.json"},
+    "dimensionless_transition_demand": {"source_config.json": "config.json"},
+    "dimensionless_station_observability": {"source_config.json": "config.json"},
+    "dimensionless_cue_divergence": {"source_config.json": "config.json"},
+    "dimensionless_mechanical_cue": {"source_config.json": "config.json"},
+    "dimensionless_shunt_redistribution": {"source_config.json": "config.json"},
+    "dimensional_ovine_partial_fetal_support": {"input_config.json": "config.json"},
+    "dimensionless_platform_requirements": {
+        "input_config.json": "config.json",
+        "consumed_spec_report.json": "spec/acquisition_spec_report.json",
+    },
+    "synthetic_exchange_design_sweep": {
+        "input_config.json": "config.json",
+        "sweep_plan.json": "sweep_plan.json",
+    },
+    "reviewed_evidence_map": {"input_ledger.json": "ledger.json"},
+    "developmental_observation_intake": {"input_dataset.json": "dataset.json"},
+    "specimen_phenotype_intake": {"input_phenotypes.json": "dataset.json"},
+    "machine_schematic": {"layout_snapshot.json": "layout.json"},
+    "dimensionless_settlement_perfusion_bridge": {
+        "input_scenario.json": "scenario.json",
+        "input_occupancy_fixture.json": "habitat_occupancy_fixture.json",
+        "input_farm_water_fixture.json": "habitat_farm_water_fixture.json",
+    },
+    "dimensionless_habitat_occupancy_rollup": {"input_interface.json": "interface.json"},
 }
 _EXPECTED_DECLARED_OUTPUTS = {
     "synthetic_exchange_software_fixture": {
@@ -75,6 +183,173 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "source_manifest.json", "source_config.json", "source_trajectory.csv", "source_receipt.json",
         "observability_report.json", "interval_design.csv", "REPORT.md", "reproduction_plan.json",
     },
+    "dimensionless_transport_theory": {
+        "input_config.json", "transport_report.json", "transport_trajectory.csv",
+        "well_mixed_reference.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_mechanics_theory": {
+        "input_config.json", "mechanics_report.json", "mechanics_trajectory.csv",
+        "elastic_reference.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_transport_numerical_verification": {
+        "input_config.json", "finest_step_trajectory.csv", "numerical_verification_report.json",
+        "transport_convergence.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_mechanics_numerical_verification": {
+        "input_config.json", "mechanics_boundary_errors.csv", "mechanics_pointwise_errors.csv",
+        "mechanics_verification_report.json", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_transport_parameter_matrix_numerical_verification": {
+        "input_config.json", "REPORT.md", "reproduction_plan.json",
+        "transport_configured_baseline_finest_errors.csv",
+        "transport_exchange_only_finest_errors.csv",
+        "transport_high_mixing_finest_errors.csv",
+        "transport_matrix_convergence.csv",
+        "transport_matrix_report.json",
+        "transport_matrix_scenario_configs.json",
+        "transport_near_degenerate_finest_errors.csv",
+        "transport_transfer_only_finest_errors.csv",
+        "transport_unequal_coupled_finest_errors.csv",
+        "transport_zero_dynamics_finest_errors.csv",
+    },
+    "dimensionless_transport_identifiability": {
+        "input_config.json", "doubled_stationary_config.json", "equilibrium_contrasts.csv",
+        "observation_contrasts.csv", "stationary_config.json", "swapped_config.json",
+        "transport_identifiability_report.json", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_collection_accounting": {
+        "input_config.json", "accounting_report.json", "allocation_witnesses.csv",
+        "observations.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_growth_scaling_theory": {
+        "input_config.json", "growth_scaling_report.json", "trajectory.csv",
+        "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_spatial_delivery_theory": {
+        "input_config.json", "configured_trajectory.csv", "receipt_summary.csv",
+        "spatial_delivery_report.json", "witness_trajectory.csv",
+        "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_growth_mechanics_theory": {
+        "input_config.json", "growth_mechanics_report.json",
+        "trajectory_damage_witness.csv", "trajectory_fixed_stiffness.csv",
+        "trajectory_paced.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_acquisition_spec": {
+        "input_config.json", "acquisition_spec_report.json", "channel_requirements.csv",
+        "noise_floor_sweep.csv", "pairwise_first_separated.csv", "units_per_cohort.csv",
+        "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_platform_requirements": {
+        "input_config.json", "consumed_spec_report.json", "line_items.csv",
+        "non_requirements.csv", "route_comparison.csv", "platform_requirements_report.json",
+        "REPORT.md", "reproduction_plan.json",
+    },
+    "synthetic_exchange_design_sweep": {
+        "input_config.json", "sweep_plan.json", "design_sweep_report.json",
+        "design_sweep.csv", "design_summaries.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "reviewed_evidence_map": {
+        "input_ledger.json", "evidence_report.json", "claims.csv", "stage_map.csv",
+        "requirements.csv", "transitions.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "developmental_observation_intake": {
+        "input_dataset.json", "observation_intake_report.json", "observation_records.csv",
+        "functional_contexts.csv", "interval_groups.csv", "transitions.csv",
+        "measurement_pairs.csv", "source_files.csv", "unit_members.csv",
+        "shared_unit_membership.csv", "source_interval_checks.csv", "cohort_coverage.csv",
+        "cohort_dispositions.csv", "cohort_coverage_checks.csv", "source_scopes.csv",
+        "REPORT.md", "reproduction_plan.json",
+    },
+    "specimen_phenotype_intake": {
+        "input_phenotypes.json", "phenotype_report.json", "phenotype_outcomes.csv",
+        "endpoint_groups.csv", "hierarchy.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "machine_schematic": {
+        "layout_snapshot.json", "schematic.svg", "index.html", "reproduction_plan.json",
+    },
+    "dimensionless_settlement_perfusion_bridge": {
+        "input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json",
+        "contribution.json", "settlement_bridge_summary.json", "settlement_bridge_fixtures.csv",
+        "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_habitat_occupancy_rollup": {
+        "input_interface.json", "habitat_occupancy_summary.json", "habitat_occupancy_sites.csv",
+        "habitat_occupancy_cases.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensional_ovine_partial_fetal_support": {
+        "input_config.json", "trajectory.csv", "cumulative_ledgers.csv",
+        "ovine_partial_support_report.json", "REPORT.md", "reproduction_plan.json",
+    },
+}
+_VARIANT_ONLY_OUTPUT_SPECS = {
+    "dimensionless_whole_path_twin": {
+        "input_config.json", "boundary_events.csv", "monitor_readings.csv",
+        "whole_path_twin_report.json", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_mechanical_twin": {
+        "input_config.json", "boundary_events.csv", "mechanical_twin_report.json",
+        "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensionless_reciprocal_twin": {
+        "input_config.json", "boundary_events.csv", "reciprocal_twin_report.json",
+        "REPORT.md", "reproduction_plan.json",
+    },
+}
+_VARIANT_WORLD_OUTPUT_SPECS = {
+    "dimensionless_sensor_failover": (
+        {
+            "input_config.json", "sensor_failover_report.json",
+            "sensor_observations.csv", "variant_comparisons.csv",
+            "REPORT.md", "reproduction_plan.json",
+        },
+        "trajectory_",
+        ("single_sensor", "independent_sensor_freeze"),
+    ),
+    "dimensionless_common_cause_fault": (
+        {
+            "source_config.json", "common_cause_fault_report.json",
+            "fault_observations.csv", "REPORT.md", "reproduction_plan.json",
+        },
+        "trajectory_",
+        ("single_sensor", "disagreement_freeze", "balance_augmented_freeze"),
+    ),
+    "dimensionless_station_observability": (
+        {
+            "source_config.json", "station_observability_events.csv",
+            "station_observations.csv", "station_observability_report.json",
+            "REPORT.md", "reproduction_plan.json",
+        },
+        "unit_b_local_",
+        ("queue_only", "outage_only"),
+    ),
+    "dimensionless_cue_divergence": (
+        {
+            "source_config.json", "cue_divergence_summary.csv",
+            "cue_divergence_report.json", "REPORT.md", "reproduction_plan.json",
+        },
+        "trajectory_",
+        ("matched_baseline", "cue_mistimed", "tissue_use_impaired"),
+    ),
+    "dimensionless_mechanical_cue": (
+        {
+            "source_config.json", "mechanical_cue_summary.csv",
+            "mechanical_cue_report.json", "REPORT.md", "reproduction_plan.json",
+        },
+        "trajectory_",
+        (
+            "anisotropic_aligned", "isotropic_matched_mean",
+            "anisotropic_orthogonal", "mechanotransduction_impaired",
+        ),
+    ),
+    "dimensionless_shunt_redistribution": (
+        {
+            "source_config.json", "shunt_redistribution_summary.csv",
+            "shunt_redistribution_report.json", "REPORT.md", "reproduction_plan.json",
+        },
+        "trajectory_",
+        ("balanced_perfusion", "shunt_redistribution", "edema_masked_hypoperfusion"),
+    ),
 }
 _RECEIPT_FIELDS = {
     "schema_version", "bundle_kind", "package_version", "python_version", "input_sha256",
@@ -88,6 +363,143 @@ _METADATA_FIELDS = {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "config_sha256", "trajectory_sha256", "parent_receipt_sha256", "parent_receipt_file",
     },
+    "dimensionless_transport_theory": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "input_sha256",
+    },
+    "dimensionless_mechanics_theory": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "input_sha256",
+    },
+    "dimensionless_transport_numerical_verification": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_refinement_levels", "n_total_timepoints",
+    },
+    "dimensionless_mechanics_numerical_verification": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_timepoints", "n_load_boundaries", "verification_passed",
+    },
+    "dimensionless_transport_parameter_matrix_numerical_verification": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_scenarios", "n_refinement_levels", "n_total_timepoints",
+    },
+    "dimensionless_transport_identifiability": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "structural_counterexample",
+    },
+    "dimensionless_collection_accounting": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "parameter_fitting_performed",
+    },
+    "dimensionless_growth_scaling_theory": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "structural_counterexample",
+    },
+    "dimensionless_spatial_delivery_theory": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "structural_counterexample",
+    },
+    "dimensionless_growth_mechanics_theory": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "structural_counterexample",
+    },
+    "dimensionless_whole_path_twin": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "n_intervals",
+    },
+    "dimensionless_mechanical_twin": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "n_intervals",
+    },
+    "dimensionless_acquisition_spec": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_required_channels", "n_variants",
+    },
+    "dimensionless_reciprocal_twin": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants",
+    },
+    "dimensionless_sensor_failover": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "n_modes",
+    },
+    "dimensionless_common_cause_fault": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "n_modes", "qualification_status",
+    },
+    "dimensionless_multi_unit_contention": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "n_modes", "qualification_status",
+    },
+    "dimensionless_transition_demand": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "n_modes", "qualification_status",
+    },
+    "dimensionless_station_observability": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "qualification_status", "procurement_authorized",
+    },
+    "dimensionless_cue_divergence": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "n_worlds", "qualification_status", "procurement_authorized",
+    },
+    "dimensionless_mechanical_cue": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "n_worlds", "qualification_status", "procurement_authorized",
+    },
+    "dimensionless_shunt_redistribution": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_variants", "n_worlds", "qualification_status", "procurement_authorized",
+    },
+    "dimensional_ovine_partial_fetal_support": {
+        "species", "scope", "dimensional_fixture", "biological_measurements",
+        "physiologically_calibrated", "human_gestation_prediction", "clinical_setpoints",
+        "qualification_status", "fixed_umbilical_circuit_volume_mL",
+    },
+    "dimensionless_platform_requirements": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "n_line_items", "n_non_requirements", "n_routes",
+    },
+    "synthetic_exchange_design_sweep": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "source_config_sha256", "replicates_per_design", "n_synthetic_runs",
+    },
+    "reviewed_evidence_map": {
+        "reviewed_on", "biological_assay_performed", "complete_human_gestation_demonstrated",
+    },
+    "developmental_observation_intake": {
+        "dataset_id", "source_revision_id", "source_review_status",
+        "n_cohort_coverage_records", "source_file_verification_status",
+        "biological_assay_performed",
+    },
+    "specimen_phenotype_intake": {
+        "source_review_status", "contains_synthetic_fixture",
+        "biological_assay_performed", "effect_estimation",
+    },
+    "machine_schematic": {
+        "title", "components", "connections", "asserts_biological_capability",
+    },
+    "dimensionless_settlement_perfusion_bridge": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "life_support_validation", "culture_chamber_specification", "real_habitat_coupling",
+        "readiness_or_safety_score_emitted", "sustainability", "scenario_id", "scenario_sha256",
+        "contribution_sha256", "contribution_bytes", "repo", "zone_id", "site",
+        "occupancy_fixture_sha256", "farm_water_fixture_sha256",
+        "per_fixture_missing_channels", "per_fixture_undeclared_field_cases",
+        "per_fixture_channel_uncertainty",
+    },
+    "dimensionless_habitat_occupancy_rollup": {
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "life_support_validation", "culture_chamber_specification", "real_habitat_coupling",
+        "readiness_or_safety_score_emitted", "undeclared_marker_policy",
+        "n_sites", "n_autonomy_cases", "n_occupancy_cases", "source_schema",
+    },
+}
+_OPTIONAL_METADATA_FIELDS = {
+    "dimensionless_habitat_occupancy_rollup": {
+        "per_site_missing_channels",
+        "per_site_undeclared_field_cases",
+    },
 }
 _LIMITATION_FIELDS = {
     "synthetic_exchange_software_fixture": (
@@ -96,6 +508,109 @@ _LIMITATION_FIELDS = {
     "synthetic_exchange_observability_diagnostic": (
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
     ),
+    "dimensionless_transport_theory": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_mechanics_theory": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_transport_numerical_verification": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_mechanics_numerical_verification": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_transport_parameter_matrix_numerical_verification": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_transport_identifiability": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_collection_accounting": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "parameter_fitting_performed",
+    ),
+    "dimensionless_growth_scaling_theory": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_spatial_delivery_theory": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_growth_mechanics_theory": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_whole_path_twin": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_mechanical_twin": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_acquisition_spec": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_reciprocal_twin": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_sensor_failover": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_common_cause_fault": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_multi_unit_contention": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_transition_demand": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_station_observability": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "procurement_authorized",
+    ),
+    "dimensionless_cue_divergence": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "procurement_authorized",
+    ),
+    "dimensionless_mechanical_cue": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "procurement_authorized",
+    ),
+    "dimensionless_shunt_redistribution": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "procurement_authorized",
+    ),
+    "dimensional_ovine_partial_fetal_support": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "clinical_setpoints",
+    ),
+    "dimensionless_platform_requirements": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "synthetic_exchange_design_sweep": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "reviewed_evidence_map": (
+        "biological_assay_performed", "complete_human_gestation_demonstrated",
+    ),
+    "developmental_observation_intake": (
+        "biological_assay_performed",
+    ),
+    "specimen_phenotype_intake": (
+        "biological_assay_performed",
+    ),
+    "machine_schematic": (
+        "asserts_biological_capability",
+    ),
+    "dimensionless_settlement_perfusion_bridge": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "life_support_validation", "culture_chamber_specification", "real_habitat_coupling",
+        "readiness_or_safety_score_emitted",
+    ),
+    "dimensionless_habitat_occupancy_rollup": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+        "life_support_validation", "culture_chamber_specification", "real_habitat_coupling",
+        "readiness_or_safety_score_emitted",
+    ),
 }
 _PUBLICATION_CONTRACT = "Exclusive directory; atomic files; receipt published last."
 _INTERPRETATION_LIMITS = [
@@ -103,6 +618,7 @@ _INTERPRETATION_LIMITS = [
     "The payload-only diagnostic cannot override a full-inventory byte mismatch; no numeric tolerance is applied.",
     "The fixed runner is not a general untrusted-code sandbox and does not execute bundle-selected code or commands.",
     "No source authenticity, scientific review, biological measurement, physiological calibration, or human gestation prediction is established.",
+    "Dimensional values in the ovine partial-support fixture are invented numerical-conditioning inputs, not measured physiology, clinical relevance, human prediction, or setpoints.",
 ]
 
 
@@ -281,6 +797,135 @@ def read_json_from_bytes(raw: bytes) -> tuple[dict, bytes]:
     return value, raw
 
 
+def _validated_variants(config: dict, metadata: dict) -> list[str]:
+    variants = config.get("variants")
+    if not isinstance(variants, dict) or not variants:
+        raise InputError("Source configuration has no valid variants table")
+    for name in variants:
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name):
+            raise InputError("Source configuration has an invalid variant name")
+    if type(metadata.get("n_variants")) is not int or metadata["n_variants"] != len(variants):
+        raise InputError("Source receipt n_variants does not match source configuration")
+    return sorted(variants)
+
+
+def _validate_qualification_status(kind: str, metadata: dict):
+    if "qualification_status" in _METADATA_FIELDS[kind]:
+        allowed = ({"dimensional_software_checks_passed"}
+                   if kind == "dimensional_ovine_partial_fetal_support" else {
+                       "dimensionless_software_checks_passed",
+                       "dimensionless_software_checks_failed",
+                   })
+        if metadata.get("qualification_status") not in allowed:
+            raise InputError("Source receipt qualification_status is invalid")
+
+
+def _expected_outputs_for_bundle(kind: str, inputs: dict[str, bytes], metadata: dict) -> set[str]:
+    if kind in _EXPECTED_DECLARED_OUTPUTS:
+        if kind == "dimensionless_acquisition_spec":
+            config, _ = read_json_from_bytes(inputs["input_config.json"])
+            _validated_variants(config, metadata)
+            if type(metadata.get("n_required_channels")) is not int or metadata["n_required_channels"] < 0:
+                raise InputError("Source receipt n_required_channels is invalid")
+        elif kind in {"dimensionless_transport_theory", "dimensionless_mechanics_theory"}:
+            if metadata.get("input_sha256") != sha256(inputs["input_config.json"]):
+                raise InputError("Source receipt metadata input_sha256 does not bind input_config.json")
+        elif kind in {
+            "dimensionless_transport_identifiability",
+            "dimensionless_growth_scaling_theory",
+            "dimensionless_spatial_delivery_theory",
+            "dimensionless_growth_mechanics_theory",
+        }:
+            if metadata.get("structural_counterexample") is not True:
+                raise InputError("Source receipt structural_counterexample must be literal true")
+        elif kind == "dimensionless_transport_numerical_verification":
+            if any(type(metadata.get(f)) is not int or metadata[f] <= 0 for f in ("n_refinement_levels", "n_total_timepoints")):
+                raise InputError("Source receipt numerical verification counts are invalid")
+        elif kind == "dimensionless_mechanics_numerical_verification":
+            if any(type(metadata.get(f)) is not int or metadata[f] <= 0 for f in ("n_timepoints", "n_load_boundaries")):
+                raise InputError("Source receipt mechanics verification counts are invalid")
+            if type(metadata.get("verification_passed")) is not bool:
+                raise InputError("Source receipt verification_passed must be boolean")
+        elif kind == "dimensionless_transport_parameter_matrix_numerical_verification":
+            if any(type(metadata.get(f)) is not int or metadata[f] <= 0 for f in ("n_scenarios", "n_refinement_levels", "n_total_timepoints")):
+                raise InputError("Source receipt matrix verification counts are invalid")
+        elif kind == "dimensional_ovine_partial_fetal_support":
+            _validate_qualification_status(kind, metadata)
+            circuit_volume = metadata.get("fixed_umbilical_circuit_volume_mL")
+            if (metadata.get("species") != "Ovis aries"
+                    or metadata.get("scope") != "synthetic_late_gestation_partial_fetal_support"
+                    or metadata.get("dimensional_fixture") is not True
+                    or isinstance(circuit_volume, bool)
+                    or not isinstance(circuit_volume, (int, float))
+                    or not 0.0 <= circuit_volume <= 1_000_000.0):
+                raise InputError("Source receipt dimensional ovine fixture metadata is invalid")
+        return _EXPECTED_DECLARED_OUTPUTS[kind]
+
+    cfg_name = _DECLARED_INPUTS[kind][0]
+    config, _ = read_json_from_bytes(inputs[cfg_name])
+    variants = _validated_variants(config, metadata)
+    _validate_qualification_status(kind, metadata)
+
+    if kind in _VARIANT_ONLY_OUTPUT_SPECS:
+        if "n_intervals" in _METADATA_FIELDS[kind]:
+            boundaries = config.get("interval_boundaries")
+            if not isinstance(boundaries, list) or type(metadata.get("n_intervals")) is not int or metadata["n_intervals"] != len(boundaries) + 1:
+                raise InputError("Source receipt n_intervals does not match source configuration")
+        return _VARIANT_ONLY_OUTPUT_SPECS[kind] | {f"trajectory_{name}.csv" for name in variants}
+
+    if kind in _VARIANT_WORLD_OUTPUT_SPECS:
+        core_files, prefix, worlds = _VARIANT_WORLD_OUTPUT_SPECS[kind]
+        if "n_worlds" in _METADATA_FIELDS[kind]:
+            if type(metadata.get("n_worlds")) is not int or metadata["n_worlds"] != len(worlds):
+                raise InputError("Source receipt n_worlds does not match fixed world count")
+        if "n_modes" in _METADATA_FIELDS[kind]:
+            if type(metadata.get("n_modes")) is not int or metadata["n_modes"] != len(worlds):
+                raise InputError("Source receipt n_modes does not match fixed mode count")
+        return core_files | {f"{prefix}{world}_{name}.csv" for world in worlds for name in variants}
+
+    if kind == "dimensionless_transition_demand":
+        exp = config.get("transition_experiment")
+        modes = exp.get("modes") if isinstance(exp, dict) else None
+        if not isinstance(modes, list) or not 1 <= len(modes) <= 2 or any(m not in {"dedicated", "shared_serial"} for m in modes):
+            raise InputError("Source configuration has invalid transition_experiment modes")
+        if type(metadata.get("n_modes")) is not int or metadata["n_modes"] != len(modes):
+            raise InputError("Source receipt n_modes does not match transition_experiment modes")
+        core = {
+            "source_config.json", "transition_demand_events.csv",
+            "transition_demand_report.json", "REPORT.md", "reproduction_plan.json",
+        }
+        return core | {f"trajectory_{mode}_{name}_{unit}.csv" for mode in modes for name in variants for unit in ("A", "B")}
+
+    if kind == "dimensionless_multi_unit_contention":
+        exp = config.get("contention_experiment")
+        modes = exp.get("modes") if isinstance(exp, dict) else None
+        faults = exp.get("unit_a_faults") if isinstance(exp, dict) else None
+        if not isinstance(modes, list) or not 1 <= len(modes) <= 2 or any(m not in {"isolated", "shared"} for m in modes):
+            raise InputError("Source configuration has invalid contention_experiment modes")
+        if not isinstance(faults, list) or not faults:
+            raise InputError("Source configuration has invalid contention_experiment unit_a_faults")
+        fault_labels = []
+        for item in faults:
+            fk = item.get("kind") if isinstance(item, dict) else None
+            if fk not in {"none", "sensor_bias", "actuator_offset"}:
+                raise InputError("Source configuration has invalid contention fault kind")
+            fault_labels.append(fk)
+        if type(metadata.get("n_modes")) is not int or metadata["n_modes"] != len(modes):
+            raise InputError("Source receipt n_modes does not match contention_experiment modes")
+        core = {
+            "source_config.json", "contention_observations.csv",
+            "multi_unit_contention_report.json", "REPORT.md", "reproduction_plan.json",
+        }
+        extra = set()
+        if "isolated" in modes:
+            extra |= {f"trajectory_isolated_{name}_{unit}.csv" for name in variants for unit in ("A", "B")}
+        if "shared" in modes:
+            extra |= {f"trajectory_shared_{name}_{fl}_{unit}.csv" for name in variants for fl in fault_labels for unit in ("A", "B")}
+        return core | extra
+
+    raise InputError(f"Bundle kind has no output specification: {kind}")
+
+
 def _load_rerun_source(bundle: Path) -> dict:
     root = Path(bundle)
     verification = verify_bundle(root, strict=True)
@@ -296,14 +941,17 @@ def _load_rerun_source(bundle: Path) -> dict:
     metadata = receipt.get("metadata")
     if not isinstance(metadata, dict):
         raise InputError("Source receipt metadata must be an object")
-    if (set(outputs) != _EXPECTED_DECLARED_OUTPUTS[kind]
-            or set(metadata) != _METADATA_FIELDS[kind]
+    required_meta = _METADATA_FIELDS[kind]
+    optional_meta = _OPTIONAL_METADATA_FIELDS.get(kind, set())
+    if (not (required_meta <= set(metadata) <= (required_meta | optional_meta))
             or receipt.get("publication_contract") != _PUBLICATION_CONTRACT):
+        raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
+    if kind in _EXPECTED_DECLARED_OUTPUTS and set(outputs) != _EXPECTED_DECLARED_OUTPUTS[kind]:
         raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
     _validate_version_metadata(receipt, "Source receipt")
     _validate_limitations(metadata, kind, "Source receipt metadata")
-    required_ancestry = ("no_parent_declared" if kind == "synthetic_exchange_software_fixture"
-                         else "resolved")
+    required_ancestry = ("resolved" if kind == "synthetic_exchange_observability_diagnostic"
+                         else "no_parent_declared")
     if verification["ancestry_resolved"] != required_ancestry:
         raise InputError("Source bundle ancestry does not meet the rerun contract")
     _require_exact_root_inventory(root, receipt)
@@ -321,11 +969,58 @@ def _load_rerun_source(bundle: Path) -> dict:
     if plan != expected_plan:
         raise InputError("Source reproduction plan does not match the fixed rerun contract")
     inputs = {name: _read_declared_input(root, receipt, name) for name in _DECLARED_INPUTS[kind]}
+    if set(outputs) != _expected_outputs_for_bundle(kind, inputs, metadata):
+        raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
     if kind == "synthetic_exchange_software_fixture":
         if receipt.get("input_sha256") != sha256(inputs["input_config.json"]):
             raise InputError("Simulation receipt does not bind its declared configuration")
-    else:
+    elif kind == "synthetic_exchange_observability_diagnostic":
         _validate_identifiability_bindings(receipt, inputs)
+    else:
+        cfg_name = _DECLARED_INPUTS[kind][0]
+        if receipt.get("input_sha256") != sha256(inputs[cfg_name]):
+            raise InputError("Bundle receipt does not bind its declared source configuration")
+    if kind == "synthetic_exchange_design_sweep":
+        replicates = metadata.get("replicates_per_design")
+        if isinstance(replicates, bool) or not isinstance(replicates, int) or not 1 <= replicates <= 20:
+            raise InputError("Design sweep metadata has an invalid replicates_per_design")
+        if metadata.get("source_config_sha256") != sha256(inputs["input_config.json"]):
+            raise InputError("Design sweep metadata does not bind its declared configuration")
+        sweep_plan = decode_json(inputs["sweep_plan.json"])
+        if (not isinstance(sweep_plan, dict)
+                or isinstance(sweep_plan.get("replicates_per_design"), bool)
+                or sweep_plan.get("replicates_per_design") != replicates):
+            raise InputError("Design sweep plan replicates_per_design disagrees with receipt metadata")
+    elif kind == "developmental_observation_intake":
+        if metadata.get("source_file_verification_status") != "not_requested":
+            raise InputError("Observation intake bundles verified against external --source-root files cannot be rerun standalone")
+    elif kind == "specimen_phenotype_intake":
+        if metadata.get("effect_estimation") != "not_performed":
+            raise InputError("Phenotype intake receipt must keep effect_estimation as not_performed")
+        pheno_report = decode_json(_read_declared_input(root, receipt, "phenotype_report.json"))
+        sfv = pheno_report.get("source_file_verification") if isinstance(pheno_report, dict) else None
+        if not isinstance(sfv, dict) or sfv.get("status") != "not_requested":
+            raise InputError("Phenotype intake bundles verified against external --source-root files cannot be rerun standalone")
+    elif kind == "dimensionless_settlement_perfusion_bridge":
+        from wombmodels.settlement import GENERATED_BY_COMMAND
+        if metadata.get("sustainability") != "not_assessed":
+            raise InputError("Settlement bridge receipt must keep sustainability as not_assessed")
+        if (metadata.get("scenario_sha256") != sha256(inputs["input_scenario.json"])
+                or metadata.get("occupancy_fixture_sha256") != sha256(inputs["input_occupancy_fixture.json"])
+                or metadata.get("farm_water_fixture_sha256") != sha256(inputs["input_farm_water_fixture.json"])):
+            raise InputError("Settlement bridge metadata hashes do not bind its declared inputs")
+        contrib = decode_json(_read_declared_input(root, receipt, "contribution.json"))
+        if not isinstance(contrib, dict) or contrib.get("generated_by") != GENERATED_BY_COMMAND:
+            raise InputError("Settlement bridge bundles with non-default generated_by strings cannot be rerun standalone")
+        bridge_summary = decode_json(_read_declared_input(root, receipt, "settlement_bridge_summary.json"))
+        fixtures_meta = bridge_summary.get("fixtures") if isinstance(bridge_summary, dict) else None
+        if (not isinstance(fixtures_meta, list) or len(fixtures_meta) != 2
+                or fixtures_meta[0].get("fixture_name") != "habitat_occupancy_fixture.json"
+                or fixtures_meta[1].get("fixture_name") != "habitat_farm_water_fixture.json"):
+            raise InputError("Settlement bridge bundles with non-canonical fixture filenames cannot be rerun standalone")
+    elif kind == "dimensionless_habitat_occupancy_rollup":
+        if metadata.get("undeclared_marker_policy") != "explicit":
+            raise InputError("Habitat occupancy rollup receipt must keep undeclared_marker_policy as explicit")
     implementation, implementation_match = _implementation_comparison(receipt)
     return {
         "root": root,
@@ -678,9 +1373,113 @@ def _runner_main(argv=None) -> int:
         if args.entry_point == "simulate/1":
             from wombmodels.exchange import simulate
             simulate(args.staged / "config.json", args.out)
-        else:
+        elif args.entry_point == "identifiability/1":
             from wombmodels.identifiability import analyze
             analyze(args.staged / "config.json", args.staged / "simulation" / "trajectory.csv", args.out)
+        elif args.entry_point == "transport-model/1":
+            from wombmodels.developmental_models import simulate_transport
+            simulate_transport(args.staged / "config.json", args.out)
+        elif args.entry_point == "mechanics-model/1":
+            from wombmodels.developmental_models import simulate_mechanics
+            simulate_mechanics(args.staged / "config.json", args.out)
+        elif args.entry_point == "verify-transport/1":
+            from wombmodels.numerical_verification import verify_transport_accuracy
+            verify_transport_accuracy(args.staged / "config.json", args.out)
+        elif args.entry_point == "verify-mechanics/1":
+            from wombmodels.numerical_verification import verify_mechanics_accuracy
+            verify_mechanics_accuracy(args.staged / "config.json", args.out)
+        elif args.entry_point == "verify-transport-matrix/1":
+            from wombmodels.numerical_verification import verify_transport_matrix
+            verify_transport_matrix(args.staged / "config.json", args.out)
+        elif args.entry_point == "transport-identifiability/1":
+            from wombmodels.transport_identifiability import transport_identifiability
+            transport_identifiability(args.staged / "config.json", args.out)
+        elif args.entry_point == "collection-accounting/1":
+            from wombmodels.collection_accounting import collection_accounting
+            collection_accounting(args.staged / "config.json", args.out)
+        elif args.entry_point == "growth-scaling-model/1":
+            from wombmodels.growth_scaling import growth_scaling
+            growth_scaling(args.staged / "config.json", args.out)
+        elif args.entry_point == "spatial-delivery-model/1":
+            from wombmodels.spatial_delivery import spatial_delivery
+            spatial_delivery(args.staged / "config.json", args.out)
+        elif args.entry_point == "growth-mechanics-model/1":
+            from wombmodels.growth_mechanics import growth_mechanics
+            growth_mechanics(args.staged / "config.json", args.out)
+        elif args.entry_point == "whole-path-twin/1":
+            from wombmodels.whole_path_twin import whole_path_twin
+            whole_path_twin(args.staged / "config.json", args.out)
+        elif args.entry_point == "mechanical-twin-model/1":
+            from wombmodels.mechanical_twin import mechanical_twin
+            mechanical_twin(args.staged / "config.json", args.out)
+        elif args.entry_point == "acquisition-spec-model/1":
+            from wombmodels.acquisition_spec import acquisition_spec
+            acquisition_spec(args.staged / "config.json", args.out)
+        elif args.entry_point == "reciprocal-twin-model/1":
+            from wombmodels.reciprocal_twin import reciprocal_twin
+            reciprocal_twin(args.staged / "config.json", args.out)
+        elif args.entry_point == "sensor-failover-model/1":
+            from wombmodels.sensor_failover import sensor_failover
+            sensor_failover(args.staged / "config.json", args.out)
+        elif args.entry_point == "common-cause-fault-model/1":
+            from wombmodels.common_cause_fault import common_cause_fault
+            common_cause_fault(args.staged / "config.json", args.out)
+        elif args.entry_point == "multi-unit-contention-model/1":
+            from wombmodels.multi_unit_contention import _run_experiment as run_multi_unit_contention
+            run_multi_unit_contention(args.staged / "config.json", args.out)
+        elif args.entry_point == "transition-demand-model/1":
+            from wombmodels.transition_demand import transition_demand
+            transition_demand(args.staged / "config.json", args.out)
+        elif args.entry_point == "station-observability/1":
+            from wombmodels.station_observability import station_observability
+            station_observability(args.staged / "config.json", args.out)
+        elif args.entry_point == "cue-divergence/1":
+            from wombmodels.cue_divergence import cue_divergence
+            cue_divergence(args.staged / "config.json", args.out)
+        elif args.entry_point == "mechanical-cue/1":
+            from wombmodels.mechanical_cue import mechanical_cue
+            mechanical_cue(args.staged / "config.json", args.out)
+        elif args.entry_point == "shunt-redistribution/1":
+            from wombmodels.shunt_redistribution import shunt_redistribution
+            shunt_redistribution(args.staged / "config.json", args.out)
+        elif args.entry_point == "ovine-partial-support/1":
+            from wombmodels.ovine_partial_support import ovine_partial_support
+            ovine_partial_support(args.staged / "config.json", args.out)
+        elif args.entry_point == "platform-requirements-model/1":
+            from wombmodels.platform_requirements import platform_requirements
+            platform_requirements(args.staged / "config.json", args.staged / "spec", args.out)
+        elif args.entry_point == "design-sweep/1":
+            from wombmodels.design_sweep import sweep
+            sweep_plan, _ = read_json(args.staged / "sweep_plan.json")
+            replicates = sweep_plan.get("replicates_per_design") if isinstance(sweep_plan, dict) else None
+            if isinstance(replicates, bool) or not isinstance(replicates, int) or not 1 <= replicates <= 20:
+                raise InputError("Staged design sweep plan has invalid replicates_per_design")
+            sweep(args.staged / "config.json", args.out, replicates=replicates)
+        elif args.entry_point == "evidence-report/1":
+            from wombmodels.evidence import evidence_report
+            evidence_report(args.staged / "ledger.json", args.out)
+        elif args.entry_point == "validate-observations/1":
+            from wombmodels.observations import observation_report
+            observation_report(args.staged / "dataset.json", args.out, source_root=None)
+        elif args.entry_point == "validate-phenotypes/1":
+            from wombmodels.phenotype_intake import phenotype_report
+            phenotype_report(args.staged / "dataset.json", args.out, source_root=None)
+        elif args.entry_point == "schematics/1":
+            from wombmodels.schematics import publish_schematic
+            publish_schematic(args.staged / "layout.json", args.out)
+        elif args.entry_point == "settlement-contribution/1":
+            from wombmodels.settlement import emit_settlement_contribution
+            emit_settlement_contribution(
+                args.staged / "scenario.json",
+                args.staged / "habitat_occupancy_fixture.json",
+                args.staged / "habitat_farm_water_fixture.json",
+                bundle_out=args.out,
+            )
+        elif args.entry_point == "habitat-occupancy-rollup/1":
+            from wombmodels.habitat_occupancy import habitat_occupancy_rollup
+            habitat_occupancy_rollup(args.staged / "interface.json", args.out)
+        else:
+            raise InputError(f"Unsupported rerun entry point: {args.entry_point}")
     except (InputError, OSError):
         print("trusted rerun rejected its staged inputs or destination", file=sys.stderr)
         return 2

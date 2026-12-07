@@ -230,20 +230,6 @@ def publish_schematic(config_path, output):
         "schematic.svg": svg.encode("utf-8"),
         "index.html": render_html(layout["title"], svg).encode("utf-8"),
         "layout_snapshot.json": raw,
-        "reproduction_plan.json": json_bytes({
-            "schema_version": 1,
-            "bundle_kind": "machine_schematic",
-            "declared_dependencies": ["Python standard library and this project"],
-            "command": "python -m wombmodels.schematics --config <layout.json> --out <new-dir>",
-            "inputs": ["layout_snapshot.json"],
-            "expected_outputs": sorted(
-                ["schematic.svg", "index.html", "layout_snapshot.json",
-                 "reproduction_plan.json", "receipt.json"]),
-            "limits": [
-                "Concept layout only; not a build specification.",
-                "No component or connection here is evidence of biological capability.",
-            ],
-        }),
     }
     return publish_bundle(Path(output), kind="machine_schematic", input_raw=raw,
                           files=files, metadata={

@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "inspected_on": "2026-12-06",
+  "author_contact": false,
+  "evidence_md_promoted": false,
+  "source": {
+    "citation": "Loza A, Lotfi A, Wagner R, Aksenov A, Shields A. Xenobiotic transfer of onabotulinumtoxinA using an ex vivo human placental perfusion model: A pilot study. Pregnancy. 2026-08-25.",
+    "doi": "10.1002/pmf2.70363",
+    "pmid": "42643799",
+    "pmcid": "PMC13505339",
+    "article_url": "https://doi.org/10.1002/pmf2.70363",
+    "license": "CC BY-NC 4.0",
+    "model_species": "human",
+    "model_system": "ex_vivo_term_human_placental_cotyledon_perfusion"
+  },
+  "pinned_local_artifact": {
+    "local_path": "artifacts/loza-2026-human-perfusion-2026-12-06/PMC13505339.fullTextXML.xml",
+    "sha256": "9db1ed9a243081dcf425794017ce764c6e103e90064b7f6859944771a80124f0",
+    "size_bytes": 55322,
+    "redistributed_in_git": false
+  },
+  "audited_structure": {
+    "table1_id": "pmf270363-tbl-0001",
+    "table1_literal_cells": 30,
+    "placentas_collected": 7,
+    "placentas_retained": 5,
+    "placentas_excluded": 2,
+    "exclusion_causes": [
+      "1 unsuccessful fetal vasculature cannulation preventing adequate fetal flow",
+      "1 inability to maintain fetal arterial pressure within 10-70 mmHg despite adjustments"
+    ],
+    "maternal_analyte_sampled_trials": [
+      "Trial 4",
+      "Trial 5"
+    ],
+    "missing_fetal_timepoints_fig3": [
+      "Trial 1 fetal sample (30 min)",
+      "Trial 4 fetal sample (30 min)",
+      "Trial 5 fetal sample (60 min)"
+    ],
+    "trial_2_antipyrine_anomaly": "Steady rise over 90 min followed by sharp decline before steady state, without a Trial 2 maternal reservoir sample.",
+    "perfusion_comparability_gaps": {
+      "antipyrine_concentrations_tabulated": false,
+      "per_cotyledon_volumes_tabulated": false,
+      "cotyledon_weight_or_area_tabulated": false,
+      "fluid_loss_or_mass_balance_tabulated": false
+    }
+  },
+  "limits": [
+    "Term scheduled-cesarean ex-vivo cotyledon pilot (3 h closed circuit, HBSS, 4 mL/min fetal, 12 mL/min maternal); not developmental support or continuous gestation.",
+    "Candidate forensic audit only; human review pending; no transport model fit or biological gate movement."
+  ]
+}

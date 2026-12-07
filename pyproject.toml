@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "artificial-womb-models"
 version = "0.5.0"
-description = "Evidence mapping and dimensionless software fixtures for artificial gestation research"
+description = "Evidence mapping and bounded synthetic software fixtures for artificial gestation research"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 dependencies = []

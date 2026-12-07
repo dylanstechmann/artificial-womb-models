@@ -1,0 +1,113 @@
+{
+  "capabilities": [],
+  "dependencies": [
+    {
+      "on_repo": "habitat-resource-sandbox",
+      "reason": "Producer of the vendored settlement-operations-scenario/2 contract, settlement_004_contract.py validator, comparative 5/5 synthetic deep-space-ship ledgers, and crew capacity assumptions across crewed research sites."
+    },
+    {
+      "on_repo": "open-perfusion-rig",
+      "reason": "Link-only hardware perfusion context in the bio-lab zone; no firmware, hardware specification, physiological setpoint, or device control is imported or modeled here."
+    },
+    {
+      "on_repo": "organoid-oxygen-lab",
+      "reason": "Bio-lab diffusion-reaction oxygen transport modeling counterpart for comparative non-clinical transport equations."
+    },
+    {
+      "on_repo": "regen-workbench",
+      "reason": "Optional read-only ResearchDesk evidence-cataloging counterpart (wombmodels desk-status); synthetic outputs are never registered as biological assays."
+    }
+  ],
+  "disclaimer": "AI-assisted personal hobby and learning operations contribution for artificial-womb-models (settlement-004, zone neonatal-support-research). Strictly dimensionless in-silico mathematical modeling and evidence-bookkeeping only. All weekly task hours—including deep-space-ship comparative zero-g buoyancy-free boundary-exchange assumption comparisons—and longevity links (evidence_depth=in_silico_or_synthetic_only) are synthetic and illustrative declared assumptions. BG-001..015 remain UNRESOLVED, sustainability remains not_assessed, physical_flight_ready remains false, and habitability_assessed remains false. No clinical, neonatal, medical-device, therapeutic, physiological, biological, wet-lab protocol, flight, habitation, or life-support readiness is claimed.",
+  "gates": [
+    "BG-001..015 remain UNRESOLVED (human authority required; constructionBlocked=true, nonHabitable=true).",
+    "Sustainability remains not_assessed across all 9 settlement-004 sites.",
+    "deep-space-ship enters comparative_transit_ledger bookkeeping via 5/5 synthetic physical ledgers in habitat-resource-sandbox/examples/settlement-004/deep-space-ship-ledgers-v2.json against habitat-resource-sandbox/examples/spaceship-concept-boundary.json, with physical_flight_ready=false and habitability_assessed=false; neonatal-support-research tasks on deep-space-ship compare zero-g buoyancy-free boundary-exchange assumptions purely dimensionlessly.",
+    "Strictly dimensionless in-silico mathematical modeling and evidence-bookkeeping only: complete human ectogenesis, surrogacy replacement, reduced congenital defects, physiological calibration, and clinical, neonatal, medical-device, or biological readiness remain unassessed/undemonstrated.",
+    "All longevity links are graded evidence_depth=in_silico_or_synthetic_only and evidence_level=in_silico_model; no wet-lab assay, in-vivo validation, target engagement, or human lifespan evidence is claimed.",
+    "All weekly task hours (S0_software_only simulation sweeps and S3_crew_judgement_only parameter-boundary/assumption audits) are synthetic illustrative declared assumptions; no staffing schedule, hardware control, wet-lab protocol, biological safety score, flight clearance, or readiness percentage is emitted.",
+    "Reduced-gravity (0.165 g Moon, 0.38 g Mars) and microgravity (0.0 g orbital-station and deep-space-ship) multiphase fluid dynamics remain unmodeled—deep-space-ship inclusion is limited to dimensionless buoyancy-free boundary-exchange assumption comparisons; uncrewed satellite-platform and terrestrial farm site earth-surface-rural-florida carry no neonatal-support-research tasks.",
+    "Owner review and approval of synthetic settlement-004 operations contribution for artificial-womb-models pending (AI-assisted personal hobby and learning prototype)."
+  ],
+  "generated_by": "PYTHONPATH=src python3 -B -m wombmodels emit-settlement-004 --scenario examples/settlement-004/scenario.json --out examples/settlement-004/operations-contribution.json",
+  "longevity_links": [
+    {
+      "approach": "organ_replacement_or_perfusion",
+      "description": "Dimensionless in-silico two-compartment mathematical modeling of extracellular/perfusate transport and boundary-to-core exchange equations using abstract accounting stocks only (including zero-g buoyancy-free boundary-exchange assumption comparisons); explores exchange-rate transfer and structural identifiability limits with no clinical, therapeutic, aging-intervention, physiological-calibration, or neonatal hardware claim.",
+      "evidence_depth": "in_silico_or_synthetic_only",
+      "evidence_level": "in_silico_model",
+      "hallmarks": [
+        "altered_intercellular_communication"
+      ],
+      "link_id": "artificial-womb-models:dimensionless-perfusate-boundary-exchange",
+      "source_ref": "src/wombmodels/developmental_models.py"
+    },
+    {
+      "approach": "organ_replacement_or_perfusion",
+      "description": "Dimensionless in-silico compartment-chain boundary-exchange and observability counterexamples testing when boundary-only perfusate readouts cannot distinguish served from unserved abstract internal compartments; strictly abstract mathematical modeling with no clinical, therapeutic, or neonatal hardware claim.",
+      "evidence_depth": "in_silico_or_synthetic_only",
+      "evidence_level": "in_silico_model",
+      "hallmarks": [
+        "altered_intercellular_communication"
+      ],
+      "link_id": "artificial-womb-models:dimensionless-spatial-delivery-observability",
+      "source_ref": "src/wombmodels/spatial_delivery.py"
+    }
+  ],
+  "longevity_note": "artificial-womb-models provides dimensionless in-silico mathematical modeling and offline evidence-bookkeeping only. Both longevity links are graded evidence_depth=in_silico_or_synthetic_only and evidence_level=in_silico_model under organ_replacement_or_perfusion / altered_intercellular_communication, reflecting abstract extracellular/perfusate transport, boundary-exchange, and internal-delivery observability equations in software fixtures rather than biological assays, clinical protocols, or lifespan interventions; no clinical, therapeutic, neonatal, medical-device, or biological readiness is claimed.",
+  "repo": "artificial-womb-models",
+  "scenario_id": "settlement-004",
+  "scenario_sha256": "a6294aebab8d506ac3039c3cfb3256060952581cf8ce54d9908264246b12846b",
+  "schema": "operations-contribution/2",
+  "tasks": [
+    {
+      "hours_per_week": "1",
+      "longevity_hallmarks": [
+        "altered_intercellular_communication"
+      ],
+      "required_skills": [
+        "data_review_evidence"
+      ],
+      "safety_class": "S3_crew_judgement_only",
+      "site_ids": [
+        "deep-space-ship",
+        "earth-subsurface",
+        "earth-underwater",
+        "mars-subsurface",
+        "moon-subsurface",
+        "orbital-station",
+        "sky-island"
+      ],
+      "source_ref": "THEORETICAL_MODELS.md",
+      "status": "declared_assumption",
+      "task_id": "artificial-womb-models:parameter-boundary-assumption-audit",
+      "title": "Dimensionless parameter-boundary, identifiability, and zero-g buoyancy-free boundary-exchange assumption audit",
+      "zone_id": "neonatal-support-research"
+    },
+    {
+      "hours_per_week": "2",
+      "longevity_hallmarks": [
+        "altered_intercellular_communication"
+      ],
+      "required_skills": [
+        "data_review_evidence"
+      ],
+      "safety_class": "S0_software_only",
+      "site_ids": [
+        "deep-space-ship",
+        "earth-subsurface",
+        "earth-underwater",
+        "mars-subsurface",
+        "moon-subsurface",
+        "orbital-station",
+        "sky-island"
+      ],
+      "source_ref": "src/wombmodels/whole_path_twin.py",
+      "status": "declared_assumption",
+      "task_id": "artificial-womb-models:perfusion-exchange-twin-sweeps",
+      "title": "Dimensionless in-silico perfusion and exchange twin simulation sweeps (including zero-g buoyancy-free boundary-exchange comparisons)",
+      "zone_id": "neonatal-support-research"
+    }
+  ],
+  "zone_id": "neonatal-support-research"
+}

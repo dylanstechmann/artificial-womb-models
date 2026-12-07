@@ -129,7 +129,7 @@
       "title": "Bounded local compute calibration"
     }
   ],
-  "assessment_date": "2026-11-15",
+  "assessment_date": "2026-12-07",
   "constraints": {
     "account_capacity_verified": false,
     "aspirational_concurrent_gestations": 10,
@@ -183,7 +183,7 @@
     },
     {
       "date": "2026-10-11",
-      "decision": "Replace service/sequential access interpretation with owned equipment,ten concurrent gestations and common actual birth date; assume100+upstreamembryos; add computer↔lab/bench discovery and AI/robot parenting/stature/skills tracks.",
+      "decision": "Replace service/sequential access interpretation with owned equipment,ten concurrent gestations and common actual birth date; assume100+upstreamembryos; add computer\u2194lab/bench discovery and AI/robot parenting/stature/skills tracks.",
       "guarantee": "Requested100%guarantee is unsupported; define actual completion evidence without substituting partial outcomes.",
       "id": "D02",
       "review": "Read-only AI scope and technical-loop review plus bounded primary robotics/education sources; independent specialist review pending.",
@@ -230,7 +230,7 @@
       "decision": "Complete T14 as an outcome-measurement contract: distinguish technical support exit from civil birth event; use a frozen timezone and independent readiness for each unit; do not infer timing distribution or force date alignment.",
       "id": "D08",
       "review": "Planning only; location, legal event mapping, readiness standard and observed ten-unit outcomes remain unresolved. No biological gate advances.",
-      "trigger": "T14 acceptance requires an evaluable event/timezone/readiness record and target-miss rule for the owner’s common-date outcome."
+      "trigger": "T14 acceptance requires an evaluable event/timezone/readiness record and target-miss rule for the owner\u2019s common-date outcome."
     },
     {
       "date": "2026-10-12",
@@ -341,6 +341,78 @@
       "decision": "Complete T32 delay-matched shared-station observability counterexample; require independently calibrated station operational state and active-unit occupancy to distinguish queueing from outage, and reject a coarse busy-or-outage flag as insufficient. Keep the operational addendum alongside T24/T25 without mutating their frozen architecture-discrimination specification; all prices remain null and no procurement or gate movement is authorized.",
       "id": "D20",
       "rationale": "T31 established that unit-local channels cannot attribute delay cause. T32 constructs identical B demand, wait, service, overshoot, boundary, wall and internal trajectories under queue-only and outage-only worlds, proving non-identifiability even with internal per-unit D/M/P channels while identifying the two independent station-side observations that separate the worlds."
+    },
+    {
+      "id": "D21",
+      "date": "2026-12-06",
+      "affected_items": [
+        "T23",
+        "T26",
+        "T33",
+        "U04",
+        "G2"
+      ],
+      "decision": "Complete T33 stage-gated developmental-cue and tissue-use divergence counterexample; require paired calibrated time-resolved cue monitoring and an independent same-unit lineage maturation readout alongside T24/T25 without mutating T24/T25, and reject cumulative cue dosing and T24 scalar channels alone as insufficient. Keep all prices null and advance no biological or clinical gate.",
+      "rationale": "U04 and recent 2026 developmental cue-timing/mechanobiology literature highlight that environmental/signaling cues and intrinsic tissue-use conversion can decouple organ maturation from bulk delivery and scalar progression. T33 proves in silico that matched_baseline, cue_mistimed and tissue_use_impaired share bit-for-bit identical T21/T23/T24 trajectories and exact cumulative cue dose, that neither cue_level alone nor lineage_maturation alone separates all three worlds, and that only the paired observation resolves all 3/3 pairs."
+    },
+    {
+      "id": "D22",
+      "date": "2026-12-06",
+      "affected_items": [
+        "T23",
+        "T26",
+        "T33",
+        "T34",
+        "U01",
+        "U04",
+        "G2"
+      ],
+      "decision": "Complete T34 four-world anisotropic mechanical boundary-cueing and axis-polarity counterexample; require paired calibrated signed biaxial wall strain metrology and independent directional axis-polarity observation alongside T24/T25 without mutating T24/T25, and reject isotropic wall strain, unoriented anisotropy magnitude and unsigned polarity as insufficient. Keep all prices null and advance no biological or clinical gate.",
+      "rationale": "Peri-implantation mechanobiology (Mikoshiba et al., Science Advances 2026) and aberrant extraembryonic wrapping/neural-tube buckling in implantation-free mouse culture (Gurhan et al., bioRxiv 2026) motivate testing directional mechanical cues separately from isotropic wall accommodation. T34 proves in silico that isotropic scalar wall strain (0/6), unoriented anisotropy (3/6), unsigned polarity (4/6), signed anisotropy alone (5/6) and signed polarity alone (5/6) all fail to separate the four failure modes, while paired signed biaxial strain and signed polarity resolve all 6/6 pairs."
+    },
+    {
+      "id": "D23",
+      "date": "2026-12-06",
+      "affected_items": [
+        "T18",
+        "T23",
+        "T26",
+        "T33",
+        "T35",
+        "U04",
+        "U05",
+        "G3"
+      ],
+      "decision": "Complete T35 vascular shunt-redistribution and edema-masking counterexample; require paired branch-resolved primary/visceral maturation and an independent third-space fluid-partition (edema_fraction) readout alongside T24/T25 without mutating T24/T25, and reject aggregate receipt, apparent somatic mass, primary-only deficit floors, visceral-only, edema-only, and organ-asymmetry-only readouts as insufficient. Keep all prices null and advance no biological or clinical gate.",
+      "rationale": "Closes Competing Failure #3 ('Vascular/fluid dysfunction contributes — circulatory shunting and edema') in T18, conceptually motivated by Usuda et al. (2023) organ-mass discordance, Charest-Pekeski/Kühle porcine hydrops, and Minns et al. (2026, PMC13669406) fetal-sheep MRI hyperoxia/phenylephrine hemodynamic divergence. T35 proves in silico that T21/T23/T24 and conserved aggregate receipt/apparent mass separate 0/3 world pairs (conservation error <= 1.78e-15), primary-only monitoring suffers brain-sparing false reassurance, each single-channel readout separates only 2/3 pairs, and only paired branch-resolved plus edema-fraction observation separates all 3/3 pairs with unambiguous attribution."
+    },
+    {
+      "id": "D24",
+      "date": "2026-12-06",
+      "affected_items": [
+        "T09",
+        "T05",
+        "T06",
+        "T32",
+        "T33",
+        "T34",
+        "T35"
+      ],
+      "decision": "Execute the Month-2 integrated portfolio and resource review as a held review (INTEGRATED_PORTFOLIO_REVIEW_2026-12-06.md) ahead of the 2026-12-10 monthly cadence: expose T05's 56-day independent-reviewer hold without falsely completing T09, record in silico closure of all four T18 competing-failure classes (T19-T35) plus offline viewer/rerun parity and late-2026 candidate source audits, enforce a disciplined stop-filter against unmotivated new dimensionless toy modules, and publish a 2027-01-09 ninety-day audit checklist. Keep EVIDENCE.md unchanged and advance no biological or clinical gate.",
+      "rationale": "All four T18 competing failure modes now have verified software discriminators and non-mutating unpriced measurement addenda, and the binding constraints remain non-computational (T05 independent review, U13 physical capability, U06 jurisdiction/facility, U09 ownership/pricing)."
+    },
+    {
+      "affected_items": [
+        "T26",
+        "T35",
+        "T36",
+        "U05",
+        "G3"
+      ],
+      "date": "2026-12-07",
+      "decision": "Register and complete T36 as the owner-requested synthetic dimensional ovine partial-fetal-support research twin. This is a specific exception to D24's stop-filter against unmotivated dimensionless observers because it introduces an explicit species/unit contract, blood and gas conservation, causal oxygen/CO2/pressure-flow dynamics, analytic and refinement checks, strict verification and exact fresh/relocated replay. Dimensional values remain invented numerical-conditioning inputs and imply no calibration, clinical relevance, human prediction or setpoints; no biological or clinical gate advances.",
+      "id": "D25",
+      "rationale": "T26 supplies the numerical qualification pattern and T35 supplies the current additive CLI/artifact/reproduction/governance pattern. T36 qualifies a distinct dimensional software contract rather than expanding the dimensionless twin family. The canonical bundle, 20 focused tests and exact replay are inspectable; EVIDENCE.md and all biological evidence claims remain unchanged."
     }
   ],
   "gate_policy": "Explicit integrator declarations only. Reporting checks pinned bytes and full task dependencies, never advances biological/clinical gates or asserts a success guarantee. G4-to-G5 is program policy; preparation and applicable execution planning run in parallel. Service access or sequential results do not complete the owner target.",
@@ -1073,7 +1145,7 @@
         "Existing job tools and accepted task receipts",
         "Available account/hardware usage"
       ],
-      "result": "Five representative local task types completed in 0.967892 seconds combined subprocess wall time (0.154572–0.230441 seconds each); all expected outputs and malformed-input behavior were accepted, and both bundles passed strict byte-integrity verification. ChatGPT/Codex usage and sum-agent-hours were unavailable and remain unestimated. No measured local compute bottleneck; scheduler, GPU and long job deferred pending a named eligible workload. No biological or hardware capability is established.",
+      "result": "Five representative local task types completed in 0.967892 seconds combined subprocess wall time (0.154572\u20130.230441 seconds each); all expected outputs and malformed-input behavior were accepted, and both bundles passed strict byte-integrity verification. ChatGPT/Codex usage and sum-agent-hours were unavailable and remain unestimated. No measured local compute bottleneck; scheduler, GPU and long job deferred pending a named eligible workload. No biological or hardware capability is established.",
       "status": "complete",
       "stop_rule": "No scheduler, GPU purchase or long run without named eligible question; checkpoint cap/partial work.",
       "title": "Early compute calibration and conditional job design",
@@ -1129,7 +1201,7 @@
         "PROGRAM_PLAN.md",
         "Register and accepted T01-T08 outputs"
       ],
-      "result": "Held review recorded 2026-11-13 in INTEGRATED_PORTFOLIO_REVIEW_2026-11-13.md; T09 remains incomplete because T05's independent reviewer remains held, and the review exposes that dependency without marking T09 complete.",
+      "result": "Held Month-1 review recorded 2026-11-13 in INTEGRATED_PORTFOLIO_REVIEW_2026-11-13.md and Month-2 held review recorded 2026-12-06 in INTEGRATED_PORTFOLIO_REVIEW_2026-12-06.md (D24); T09 remains incomplete because T05's independent reviewer remains held, and both reviews expose that dependency without marking T09 complete.",
       "status": "waiting_dependency",
       "stop_rule": "Do not fill budget with held work or equate document count with feasibility.",
       "title": "Integrated portfolio and resource review",
@@ -1907,6 +1979,195 @@
       "stop_rule": "Artificially dimensionless offline software only. Do not treat the counterexample or addendum as a transition procedure, neonatal readiness criterion, hardware reliability result, physical capacity qualification or procurement authorization. Do not mutate T24/T25, contact any person or advance G1/G2/G3 or any biological/clinical gate.",
       "title": "Shared-station observability counterexample and measurement addendum",
       "uncertainty_id": "U10"
+    },
+    {
+      "id": "T33",
+      "title": "Stage-gated developmental-cue and tissue-use divergence counterexample",
+      "domain": "software",
+      "gate_id": "G2",
+      "uncertainty_id": "U04",
+      "status": "complete",
+      "horizon": "completed 2026-12-06 under the D12 physical-world modeling agenda (registered by D21)",
+      "agent_hour_cap": 10,
+      "depends_on": [
+        "T23",
+        "T26"
+      ],
+      "inputs": [
+        "T21/T23 unmodified whole-path fluidic and mechanical twin trajectories",
+        "T24/T25 frozen architecture-discrimination specification (not mutated)",
+        "RECENT_LITERATURE_SCREEN_2026-12-06.md (conceptual cue-timing and tissue-use motivation only; no physiological calibration)"
+      ],
+      "acceptance": "Publish a dimensionless cue-divergence module (src/wombmodels/cue_divergence.py, examples/cue_divergence_fixture.json, CLI cue-divergence-model, bundle kind dimensionless_cue_divergence) evaluating matched_baseline, cue_mistimed and tissue_use_impaired worlds across all three unmodified T21/T23 interface variants; verify bit-for-bit T21/T23/T24 invariance, exact cumulative cue dose conservation, single-channel non-identifiability of cue_level alone and lineage_maturation alone, 3/3 pairwise separation under paired (cue_level, lineage_maturation), analytic closed-form RK4 agreement, and a non-mutating unpriced operational measurement addendum.",
+      "decision_consequence": "Qualifies that T24's three-channel architecture-discrimination specification and lumped cumulative cue dosing cannot detect stage-gated cue mistiming or intrinsic tissue-use impairment, and that neither time-resolved cue monitoring alone nor an independent maturation readout alone separates all three worlds; paired stage-indexed cue and independent maturation observation is required alongside T24/T25. Establishes no biological measurement, physiological calibration, procurement or gate advancement.",
+      "result": "Completed the bounded software counterexample across living_interface, staged and synthetic variants with competence window [10.0, 20.0), cue amplitude 1.0, overlap fraction 0.4, maturation rate 0.25 and decay 0.02. Terminal baseline maturation is 0.760418839989/0.506945893326/0.253472946663, while cue_mistimed and tissue_use_impaired are bit-for-bit identical at 0.304167535996/0.202778357330/0.101389178665 (max linear-scaling error <= 2.78e-16). All T21/T23/T24 local series are bit-for-bit identical across all three worlds and cumulative cue dose is exactly 10.0 across all three worlds. Paired (cue_level, lineage_maturation) separates 3/3 world pairs on every variant; all prices remain null and no biological/clinical gate advances.",
+      "stop_rule": "Artificially dimensionless offline software only. Do not treat the counterexample or addendum as a biological assay, physiological oxygen/signaling setpoint, tissue-use calibration or procurement authorization. Do not mutate T24/T25, contact any person or advance G1/G2/G3 or any biological/clinical gate.",
+      "evidence": [
+        {
+          "path": "CUE_DIVERGENCE_QUALIFICATION_2026-12-06.md",
+          "sha256": "5cfd73db1e7182261bc8dc52a58dbbed686dcf6769c90e188b15b29a48b1a47e",
+          "note": "Qualification record for T33 stage-gated developmental-cue and tissue-use divergence counterexample"
+        },
+        {
+          "path": "src/wombmodels/cue_divergence.py",
+          "sha256": "1a6f2457d32ca8c86e58199d7da44edcd07c67b391cb29e8b52728fffad777ba",
+          "note": "Dimensionless cue-divergence module reusing unmodified T21/T23 twin trajectories"
+        },
+        {
+          "path": "examples/cue_divergence_fixture.json",
+          "sha256": "e86492b0ca6b0c6903752b5a600a7c74d7452179e49adafdee1d45dda4b2b2fc",
+          "note": "Canonical three-variant, three-world stage-gated cue-timing and tissue-use fixture"
+        },
+        {
+          "path": "tests/test_cue_divergence.py",
+          "sha256": "fd945158edc946c79deca85a99dd48bf311a76c98785c44c52149544121be5e9",
+          "note": "Twenty-one regression tests for counterexample invariance, conservation, separation, analytic RK4 convergence, input guards, determinism, CLI and strict verification"
+        }
+      ]
+    },
+    {
+      "id": "T34",
+      "title": "Anisotropic mechanical boundary-cueing and axis-polarity counterexample",
+      "domain": "software",
+      "gate_id": "G2",
+      "uncertainty_id": "U04",
+      "status": "complete",
+      "horizon": "completed 2026-12-06 under the D12 physical-world modeling agenda (registered by D22)",
+      "agent_hour_cap": 10,
+      "depends_on": [
+        "T23",
+        "T26",
+        "T33"
+      ],
+      "inputs": [
+        "T21/T23 unmodified whole-path fluidic and isotropic mechanical twin trajectories",
+        "T24/T25 frozen architecture-discrimination specification (not mutated)",
+        "RECENT_LITERATURE_SCREEN_2026-12-06.md and LATE_2026_PREPRINT_AND_GSE263528_REVIEW_PACKET_2026-12-06.md (conceptual peri-implantation mechanobiology motivation only; no physiological calibration)"
+      ],
+      "acceptance": "Publish a dimensionless mechanical-cue module (src/wombmodels/mechanical_cue.py, examples/mechanical_cue_fixture.json, CLI mechanical-cue-model, bundle kind dimensionless_mechanical_cue) evaluating anisotropic_aligned, isotropic_matched_mean, anisotropic_orthogonal and mechanotransduction_impaired worlds across all three unmodified T21/T23 interface variants; verify bit-for-bit T21/T23/T24 invariance (0/6 pairs), mean biaxial strain trace conservation, 3/6/4/6/5/6 partial-channel blind spots, 6/6 pairwise separation under paired (signed_strain_anisotropy, signed_axis_polarity), exact antisymmetry, analytic closed-form RK4 agreement across decay regimes, and a non-mutating unpriced operational measurement addendum.",
+      "decision_consequence": "Qualifies that isotropic scalar wall strain (T23/T24), unoriented anisotropy magnitude, signed biaxial strain alone, and signed biological axis polarity alone each leave at least one unresolved pair among aligned compression, isotropic loss of symmetry breaking, 90-degree principal-axis misorientation and intrinsic mechanotransduction impairment; paired calibrated signed biaxial wall metrology and independent directional axis-polarity observation are required alongside T24/T25. Establishes no biological measurement, physiological calibration, procurement or gate advancement.",
+      "result": "Completed the bounded four-world software counterexample across living_interface, staged and synthetic variants (patterning window [5.0, 15.0), anisotropy 0.35, bm_rate 0.5, bm_decay 0.05, polarity_rate 0.4, polarity_decay 0.02). Terminal signed polarities are +/-5.187078120313 / +/-4.562781900627 / +/-2.833755860574 for aligned/orthogonal and 0.0 for isotropic/impaired (antisymmetry error 0.0; mean-strain trace error <= 1.11e-16). T21/T23/T24 series are bit-for-bit identical (0/6 pairs), abs_strain_anisotropy separates 3/6, abs_axis_polarity 4/6, signed_strain_anisotropy 5/6, signed_axis_polarity 5/6, and paired (signed_strain_anisotropy, signed_axis_polarity) separates 6/6 pairs on every variant; all prices remain null and no biological/clinical gate advances.",
+      "stop_rule": "Artificially dimensionless offline software only. Do not treat the counterexample or addendum as a biological assay, tissue modulus, compressive setpoint, hardware reliability claim or procurement authorization. Do not mutate T24/T25, contact any person or advance G1/G2/G3 or any biological/clinical gate.",
+      "evidence": [
+        {
+          "path": "MECHANICAL_CUE_QUALIFICATION_2026-12-06.md",
+          "sha256": "a50dadc3f4b44990b7f474de1044e3583276390d6a8df1609dc6920d9e5afa26",
+          "note": "Qualification record for T34 anisotropic mechanical boundary-cueing and axis-polarity counterexample"
+        },
+        {
+          "path": "src/wombmodels/mechanical_cue.py",
+          "sha256": "bf116359873c67eec813e2b6f3a21fd89a324a6f49f4b4723254eb990fb67e5f",
+          "note": "Dimensionless four-world biaxial mechanical-cue and axis-polarity module reusing unmodified T21/T23 trajectories"
+        },
+        {
+          "path": "examples/mechanical_cue_fixture.json",
+          "sha256": "d8c52c952f3df2aaa8356e60ad56ae244c4fbabeea8f65847484fedd0945d063",
+          "note": "Canonical three-variant, four-world anisotropic mechanical boundary-cueing fixture"
+        },
+        {
+          "path": "tests/test_mechanical_cue.py",
+          "sha256": "e204fe25b93e534839db6c9e05e6df09931c0ed222f01102bec1ec8823ec7928",
+          "note": "Twenty-three regression tests for T21/T23/T24 invariance, trace conservation, antisymmetry, 0/6-to-6/6 channel separation, analytic RK4 convergence, input guards, determinism, CLI and strict verification"
+        }
+      ]
+    },
+    {
+      "id": "T35",
+      "title": "Vascular shunt-redistribution and edema-masking counterexample",
+      "domain": "software",
+      "gate_id": "G3",
+      "uncertainty_id": "U04",
+      "status": "complete",
+      "horizon": "completed 2026-12-06 under the D12 physical-world modeling agenda (registered by D23)",
+      "agent_hour_cap": 10,
+      "depends_on": [
+        "T23",
+        "T26",
+        "T33"
+      ],
+      "inputs": [
+        "T18 competing-failure register (Competing Failure #3: vascular/fluid dysfunction, shunting, and edema)",
+        "T21/T23 unmodified whole-path fluidic and mechanical twin trajectories",
+        "T24/T25 frozen architecture-discrimination specification (not mutated)",
+        "MINNS_2026_FETAL_SHEEP_SHUNT_AUDIT_2026-12-06.md and Usuda 2023 organ-mass discordance (conceptual motivation only; no physiological calibration)"
+      ],
+      "acceptance": "Publish a dimensionless shunt-redistribution module (src/wombmodels/shunt_redistribution.py, examples/shunt_redistribution_fixture.json, CLI shunt-redistribution-model, bundle kind dimensionless_shunt_redistribution) evaluating balanced_perfusion, shunt_redistribution and edema_masked_hypoperfusion worlds across all three unmodified T21/T23 interface variants; verify bit-for-bit T21/T23/T24 invariance (0/3), machine-precision receipt and apparent-mass conservation (0/3), primary-only brain-sparing false reassurance, 2/3 blind spots for visceral-only, edema-only and organ-asymmetry-only channels, 3/3 paired branch-resolved plus edema separation, closed-form analytic RK4 agreement with fourth-order convergence, and a non-mutating unpriced operational measurement addendum.",
+      "decision_consequence": "Closes Competing Failure #3 in T18 in silico by proving that aggregate receipt, apparent somatic mass and T24 three-channel trajectories cannot detect brain-sparing circulatory shunting or edema-masked parenchymal hypoperfusion, that primary-only deficit floors falsely reassure during brain-sparing shunting, and that paired branch-resolved maturation plus third-space edema-fraction observation is required alongside T24/T25. Establishes no biological measurement, physiological calibration, procurement or gate advancement.",
+      "result": "Completed the bounded three-world software counterexample across living_interface, staged and synthetic variants (shunt window [10.0, 30.0), w_p 0.40, delta_w 0.30, maturation_rate 0.35, turnover_rate 0.05). Terminal balanced M_p=M_v are 2.943520426347/1.962346950898/0.981173475449; shunt M_p rises to 3.969286296603/2.646190864402/1.323095432201 (brain-sparing false reassurance) while shunt and edema M_v are bit-for-bit identical at 2.259676512843/1.506451008562/0.753225504281 and edema_fraction reaches 0.232321782918. Receipt conservation error is <= 2.22e-16 and apparent-mass conservation error is <= 1.78e-15 (0/3 aggregate separation); single channels separate 2/3 pairs; paired (primary_maturation, visceral_maturation, edema_fraction) separates 3/3 pairs on every variant; all prices remain null and no biological/clinical gate advances.",
+      "stop_rule": "Artificially dimensionless offline software only. Do not treat the counterexample or addendum as a hemodynamic model, ductus venosus shunting prediction, fetal imaging validation, organ-weight calibration or procurement authorization. Do not mutate T24/T25, contact any person or advance G1-G8.",
+      "evidence": [
+        {
+          "path": "SHUNT_REDISTRIBUTION_QUALIFICATION_2026-12-06.md",
+          "sha256": "2f8b1f16ae65b4ed2edb0f60d82ca037b74cbc2fff1696e1bb3189c0a6569093",
+          "note": "Qualification record for T35 vascular shunt-redistribution and edema-masking counterexample"
+        },
+        {
+          "path": "src/wombmodels/shunt_redistribution.py",
+          "sha256": "fe437d1fdd2a2bdea185dbb64d8e8da5757a3dea781d1b5dfe8d598d8ed44d76",
+          "note": "Dimensionless three-world shunt-redistribution and edema-masking module reusing unmodified T21/T23 trajectories"
+        },
+        {
+          "path": "examples/shunt_redistribution_fixture.json",
+          "sha256": "da214cb7a21cb9cb035b6e0c158bdbf0d0c3bf65fe89c533d0a91f8c987a3094",
+          "note": "Canonical three-variant, three-world vascular shunt-redistribution and edema-masking fixture"
+        },
+        {
+          "path": "tests/test_shunt_redistribution.py",
+          "sha256": "d62d76705b05b0053f6a4cf5e19c7793e901a45a4fcc55519b68543bb6dafd71",
+          "note": "Twenty-four regression tests for T21/T23/T24 invariance, receipt and apparent-mass conservation, false reassurance, 0/3-to-3/3 separation, analytic RK4 convergence, input guards, determinism, CLI and strict verification"
+        }
+      ]
+    },
+    {
+      "acceptance": "Publish src/wombmodels/ovine_partial_support.py and examples/ovine_partial_support_fixture.json with an exact Ovis aries species/unit contract; CLI ovine-partial-support-model; bundle kind dimensional_ovine_partial_fetal_support; rerun entry ovine-partial-support/1. Verify oxygen-content inversion, pressure/flow directions, global blood/O2/CO2 conservation, source/sink signs, a constant-compliance analytic trajectory, fourth-order 1/2/4/8 refinement, malformed-input fail-closed behavior, strict verification, tamper rejection, CLI round trip, and exact fresh and relocated renamed rerun after deleting the original. Register D25 and T36 through assess-register, keep the 17-kind viewer dimensionless, and advance no biological or clinical gate.",
+      "actual_agent_hours": null,
+      "agent_hour_cap": 12,
+      "decision_consequence": "Establishes a bounded dimensional numerical fixture and deterministic replay contract only. Dimensional values are invented for conditioning and do not establish measured ovine physiology, calibration, clinical relevance, human prediction, device setpoints or machine control.",
+      "depends_on": [
+        "T26",
+        "T35"
+      ],
+      "domain": "software",
+      "evidence": [
+        {
+          "note": "T36 equations, synthetic-value statement, numerical outcomes, artifact inventory and fresh/relocated replay record",
+          "path": "OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md",
+          "sha256": "c4f655c4a50f6e7effd963a48d13433dbfbdecd622838d4eb5dc0d92c0586070"
+        },
+        {
+          "note": "Synthetic dimensional ovine partial-support numerical core",
+          "path": "src/wombmodels/ovine_partial_support.py",
+          "sha256": "98f463ea86c9ff854462c105484d7cf0e77e20c05159ba55513243229d185a4c"
+        },
+        {
+          "note": "Canonical invented dimensional fixture",
+          "path": "examples/ovine_partial_support_fixture.json",
+          "sha256": "d47c2c6b292e57d1416c5fb9cf5285fb96ddf4a203dd17430128a1c28cb3e48d"
+        },
+        {
+          "note": "Twenty focused numerical, CLI, strict-verification, tamper and fresh/relocated replay tests",
+          "path": "tests/test_ovine_partial_support.py",
+          "sha256": "eeda4018deca945bd921f4e18d742eb4eec93483510ceed1c8eae4320517fb9c"
+        },
+        {
+          "note": "Expected exact-rerun entry registration for the new dimensional kind",
+          "path": "tests/test_reproduction.py",
+          "sha256": "c5a614d5f900a9647abdfeb4f7c976d6d09b4894cda5a179ba0c2248aeb8e867"
+        }
+      ],
+      "gate_id": "G3",
+      "horizon": "completed 2026-12-07 as the owner-requested D25 exception to the D24 stop-filter",
+      "id": "T36",
+      "inputs": [
+        "Owner request for an additive dimensional ovine partial-fetal-support oxygen/CO2/pressure-flow research twin",
+        "T26 analytic/refinement and publication-integrity patterns",
+        "T35 additive CLI/artifact/reproduction/governance integration patterns"
+      ],
+      "result": "Completed the dimensional two-compartment blood/gas twin with fixed-step RK4 and cumulative ledgers. Canonical maximum residuals were 0 for all blood identities, 1.0707716180738402e-15 mL for global O2 and 6.426574496089937e-16 mL for global CO2. The eight-substep analytic comparison error was 4.6199488679121714e-11; refinement ratios were 16.75/16.37/16.18. Fresh and relocated renamed reruns returned reproduced_exact with byte-identical reports and receipts; strict source and report verification passed. No viewer or biological/clinical gate advancement.",
+      "status": "complete",
+      "stop_rule": "Synthetic dimensional offline software only. Units and species do not imply biological measurements, calibrated physiology, clinical relevance, human prediction or setpoints. The fixed circuit volume is not hidden storage; the pH surrogate has no feedback. Do not modify legacy numerical implementations, EVIDENCE.md, observation/source inventories, schemas or visualization code; do not advance G1-G8.",
+      "title": "Synthetic dimensional ovine partial-fetal-support research twin",
+      "uncertainty_id": "U05"
     }
   ],
   "uncertainties": [
@@ -1963,7 +2224,7 @@
       "id": "U08",
       "next_decision": "Keep current compute allocation. Reopen only for a named accepted workload with a measured runtime/resume need or usage data showing a real account constraint; prioritize source-linked observations, independent review and physical measurement capability.",
       "question": "Which accepted tasks benefit from agent capacity or additional hardware, and what resources are actually available?",
-      "status": "Five local software task types took 0.154572–0.230441 seconds per process (0.967892 seconds combined). No account usage or sum-agent-hour telemetry was exposed. The owner’s 24–48 AI-hours/week remains an unverified planning estimate; physical measurement and independent-review capacity remain unidentified.",
+      "status": "Five local software task types took 0.154572\u20130.230441 seconds per process (0.967892 seconds combined). No account usage or sum-agent-hour telemetry was exposed. The owner\u2019s 24\u201348 AI-hours/week remains an unverified planning estimate; physical measurement and independent-review capacity remain unidentified.",
       "title": "Useful compute and resource limits"
     },
     {
@@ -1996,7 +2257,7 @@
     },
     {
       "id": "U13",
-      "next_decision": "Turn a named observation requirement into a facility/staff/instrument capability specification before quote or purchase; keep computer↔physical feedback as an open prerequisite.",
+      "next_decision": "Turn a named observation requirement into a facility/staff/instrument capability specification before quote or purchase; keep computer\u2194physical feedback as an open prerequisite.",
       "question": "Which actual measurement/lab/bench resources permit a prediction-to-observation redesign iteration?",
       "status": "Workspace provides offline source and software analysis only. No accessible physical measurement facility, instrument feed, qualified operator, independent reviewer or committed funding is identified here; this does not establish absence outside the workspace.",
       "title": "Physical discovery feedback"

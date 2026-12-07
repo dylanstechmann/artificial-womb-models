@@ -15,8 +15,12 @@ from unittest import mock
 from wombmodels.artifacts import InputError, implementation_hashes, json_bytes, sha256
 from wombmodels.bundle_verification import verify_bundle
 from wombmodels.cli import main
+from wombmodels.cue_divergence import cue_divergence
 from wombmodels.exchange import simulate
 from wombmodels.identifiability import analyze
+from wombmodels.mechanical_cue import mechanical_cue
+from wombmodels.shunt_redistribution import shunt_redistribution
+from wombmodels.station_observability import station_observability
 from wombmodels.reproduction import (
     MAX_CAPTURED_STREAM_BYTES,
     REPRODUCTION_BUNDLE_KIND,
@@ -106,6 +110,37 @@ class ReproductionTests(unittest.TestCase):
         self.assertEqual(RERUN_ENTRY_POINTS, {
             "synthetic_exchange_software_fixture": "simulate/1",
             "synthetic_exchange_observability_diagnostic": "identifiability/1",
+            "dimensionless_transport_theory": "transport-model/1",
+            "dimensionless_mechanics_theory": "mechanics-model/1",
+            "dimensionless_transport_numerical_verification": "verify-transport/1",
+            "dimensionless_mechanics_numerical_verification": "verify-mechanics/1",
+            "dimensionless_transport_parameter_matrix_numerical_verification": "verify-transport-matrix/1",
+            "dimensionless_transport_identifiability": "transport-identifiability/1",
+            "dimensionless_collection_accounting": "collection-accounting/1",
+            "dimensionless_growth_scaling_theory": "growth-scaling-model/1",
+            "dimensionless_spatial_delivery_theory": "spatial-delivery-model/1",
+            "dimensionless_growth_mechanics_theory": "growth-mechanics-model/1",
+            "dimensionless_whole_path_twin": "whole-path-twin/1",
+            "dimensionless_mechanical_twin": "mechanical-twin-model/1",
+            "dimensionless_acquisition_spec": "acquisition-spec-model/1",
+            "dimensionless_reciprocal_twin": "reciprocal-twin-model/1",
+            "dimensionless_sensor_failover": "sensor-failover-model/1",
+            "dimensionless_common_cause_fault": "common-cause-fault-model/1",
+            "dimensionless_multi_unit_contention": "multi-unit-contention-model/1",
+            "dimensionless_transition_demand": "transition-demand-model/1",
+            "dimensionless_station_observability": "station-observability/1",
+            "dimensionless_cue_divergence": "cue-divergence/1",
+            "dimensionless_mechanical_cue": "mechanical-cue/1",
+            "dimensionless_shunt_redistribution": "shunt-redistribution/1",
+            "dimensional_ovine_partial_fetal_support": "ovine-partial-support/1",
+            "dimensionless_platform_requirements": "platform-requirements-model/1",
+            "synthetic_exchange_design_sweep": "design-sweep/1",
+            "reviewed_evidence_map": "evidence-report/1",
+            "developmental_observation_intake": "validate-observations/1",
+            "specimen_phenotype_intake": "validate-phenotypes/1",
+            "machine_schematic": "schematics/1",
+            "dimensionless_settlement_perfusion_bridge": "settlement-contribution/1",
+            "dimensionless_habitat_occupancy_rollup": "habitat-occupancy-rollup/1",
         })
         self.assertEqual(REPRODUCTION_BUNDLE_KIND, "synthetic_bundle_reproduction_check")
         self.assertEqual(RERUN_TIMEOUT_SECONDS, 120)
@@ -248,7 +283,7 @@ class ReproductionTests(unittest.TestCase):
                 rerun_bundle(self.simulation, self.root / "tamper-report")
             target.write_bytes(original)
             receipt = self.receipt(self.simulation)
-            receipt["bundle_kind"] = "synthetic_exchange_design_sweep"
+            receipt["bundle_kind"] = "dimensionless_twin_3d_visualization"
             (self.simulation / "receipt.json").write_bytes(json_bytes(receipt))
             with self.assertRaisesRegex(InputError, "not supported"):
                 rerun_bundle(self.simulation, self.root / "unsupported-report")
@@ -715,6 +750,58 @@ class ReproductionTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised, contextlib.redirect_stderr(io.StringIO()):
             main(["rerun-bundle", "--bundle", str(self.root / "missing"), "--out", str(self.root / "cli-error")])
         self.assertEqual(raised.exception.code, 2)
+
+    def test_counterexample_t32_to_t35_relocated_reruns_are_exact(self):
+        cases = [
+            ("t32", station_observability, EXAMPLES / "station_observability_fixture.json", "station-observability/1"),
+            ("t33", cue_divergence, EXAMPLES / "cue_divergence_fixture.json", "cue-divergence/1"),
+            ("t34", mechanical_cue, EXAMPLES / "mechanical_cue_fixture.json", "mechanical-cue/1"),
+            ("t35", shunt_redistribution, EXAMPLES / "shunt_redistribution_fixture.json", "shunt-redistribution/1"),
+        ]
+        for label, producer, config_path, expected_ep in cases:
+            with self.subTest(bundle=label):
+                orig = self.root / f"orig-{label}"
+                moved = self.root / f"moved-{label}"
+                out = self.root / f"rerun-{label}"
+                producer(config_path, orig)
+                shutil.copytree(orig, moved)
+                shutil.rmtree(orig)
+                report = rerun_bundle(moved, out)
+                self.assertEqual(report["reproduction_status"], "reproduced_exact")
+                self.assertEqual(report["entry_point"], expected_ep)
+                self.assertTrue(report["comparison"]["exact_match"])
+                self.assertTrue(report["payload_diagnostic"]["exact_match"])
+                checked = verify_bundle(out, strict=True)
+                self.assertTrue(checked["bytes_verified"], checked["errors"])
+
+    def test_counterexample_t35_mutation_and_metadata_tamper_rejected_without_child(self):
+        orig = self.root / "t35-guard"
+        shunt_redistribution(EXAMPLES / "shunt_redistribution_fixture.json", orig)
+
+        # One-byte mutation in a trajectory fails strict verification before child runs
+        mutated = self.root / "t35-mutated"
+        shutil.copytree(orig, mutated)
+        target = mutated / "trajectory_shunt_redistribution_staged.csv"
+        target.write_bytes(target.read_bytes() + b"\n")
+        self.assert_subprocess_cli_input_error(
+            mutated, self.root / "t35-mutated-out", self.root / "t35-mutated-child",
+        )
+
+        # Hash-valid receipt tamper: procurement_authorized set to True
+        tampered = self.root / "t35-proc-true"
+        shutil.copytree(orig, tampered)
+        rec = self.receipt(tampered)
+        rec["metadata"]["procurement_authorized"] = True
+        (tampered / "receipt.json").write_bytes(json_bytes(rec))
+        self.assert_rerun_rejected_without_child(tampered, self.root / "t35-proc-out")
+
+        # Hash-valid receipt tamper: n_worlds mismatch
+        bad_worlds = self.root / "t35-bad-worlds"
+        shutil.copytree(orig, bad_worlds)
+        rec = self.receipt(bad_worlds)
+        rec["metadata"]["n_worlds"] = 2
+        (bad_worlds / "receipt.json").write_bytes(json_bytes(rec))
+        self.assert_rerun_rejected_without_child(bad_worlds, self.root / "t35-worlds-out")
 
 
 if __name__ == "__main__":
