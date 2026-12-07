@@ -140,6 +140,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels validate-observations --dataset <dataset.json> --out <new-dir>",
         "developmental_observation_intake":
             "wombmodels validate-observations --dataset <input_dataset.json> --out <new-dir>",
+        "mouse_embryo_length_split_audit":
+            "wombmodels audit-mouse-length-splits --dataset <input_dataset.json> --out <new-dir>",
         "yolk_sac_functional_source_audit":
             "wombmodels audit-yolk-sac-source --workbook <external-pinned-source.xlsx> --out <new-dir>",
         "developmental_boundary_source_linkage_audit":
@@ -246,7 +248,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    ["input_phenotypes.json", "external source files for optional byte verification (not bundled)"]
                    if kind == "specimen_phenotype_intake" else
                    ["input_config.json"] if kind in {"dimensionless_transport_identifiability", "dimensionless_collection_accounting", "dimensional_ovine_partial_fetal_support"} else
-                   ["input_dataset.json"] if kind == "developmental_observation_intake"
+                   ["input_dataset.json"] if kind in {"developmental_observation_intake", "mouse_embryo_length_split_audit"}
                    else ["input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json"]
                    if kind == "dimensionless_settlement_perfusion_bridge"
                    else ["upstream_receipts_manifest.json"] if kind == "dimensionless_measurement_ledger"
@@ -265,7 +267,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
              "Reviewed evidence ledger only; preserves species/stage boundaries and establishes no complete human gestation."
              if kind == "reviewed_evidence_map" else
              "Source audit/intake preserves reported units; it does not establish measurement validity, rights, analysis eligibility or predict human gestation."
-             if kind in {"developmental_observation_intake", "published_endpoint_source_audit", "functional_readout_source_audit", "native_placental_source_recovery", "human_placental_perfusion_observation_audit", "niche_mechanics_development_source_audit", "yolk_sac_functional_source_audit", "developmental_boundary_source_linkage_audit", "early_interface_source_linkage_audit", "specimen_phenotype_intake", "evidence_inventory_audit"} else
+             if kind in {"developmental_observation_intake", "mouse_embryo_length_split_audit", "published_endpoint_source_audit", "functional_readout_source_audit", "native_placental_source_recovery", "human_placental_perfusion_observation_audit", "niche_mechanics_development_source_audit", "yolk_sac_functional_source_audit", "developmental_boundary_source_linkage_audit", "early_interface_source_linkage_audit", "specimen_phenotype_intake", "evidence_inventory_audit"} else
              "This synthetic Ovis aries partial-support fixture uses explicit seconds, mL, mmHg and gas-content units only for dimensional numerical conditioning; units do not imply measurement, physiological calibration, clinical relevance, human prediction or setpoints."
              if kind == "dimensional_ovine_partial_fetal_support" else
              "Every value in these fixtures is dimensionless. Nothing here predicts human gestation."),

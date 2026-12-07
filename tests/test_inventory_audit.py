@@ -73,10 +73,34 @@ class InventoryAuditTests(unittest.TestCase):
     def test_detects_preexisting_evidence_md_orphaned_table_rows_read_only(self):
         hygiene = self.report["evidence_ledger_summary"]["evidence_md_table_hygiene"]
         self.assertEqual(hygiene["primary_table_start_line"], 5)
-        self.assertEqual(hygiene["primary_table_end_line"], 32)
-        self.assertEqual(hygiene["orphaned_pipe_row_count"], 2)
-        self.assertEqual([r["line"] for r in hygiene["orphaned_pipe_rows"]], [71, 72])
-        self.assertFalse(hygiene["clean_single_table"])
+        self.assertEqual(hygiene["primary_table_end_line"], 34)
+        self.assertEqual(hygiene["orphaned_pipe_row_count"], 0)
+        self.assertEqual(hygiene["orphaned_pipe_rows"], [])
+        self.assertTrue(hygiene["clean_single_table"])
+
+    def test_synthetic_evidence_md_flags_orphaned_pipe_rows_appended_after_prose(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            _copy_tracked_evidence_tree(repo)
+            (repo / "EVIDENCE.md").write_text(
+                "# Evidence ledger\n\n"
+                "| A | B |\n"
+                "| --- | --- |\n"
+                "| 1 | 2 |\n\n"
+                "Narrative prose after the main table.\n"
+                "| Orphan 1 | Outside |\n"
+                "| Orphan 2 | Outside |\n",
+                encoding="utf-8",
+            )
+            out = Path(tmp) / "out"
+            audit_inventory(repo, out)
+            rep = json.loads((out / "inventory_audit_report.json").read_bytes())
+            hygiene = rep["evidence_ledger_summary"]["evidence_md_table_hygiene"]
+            self.assertEqual(hygiene["primary_table_start_line"], 3)
+            self.assertEqual(hygiene["primary_table_end_line"], 5)
+            self.assertEqual(hygiene["orphaned_pipe_row_count"], 2)
+            self.assertEqual([r["line"] for r in hygiene["orphaned_pipe_rows"]], [8, 9])
+            self.assertFalse(hygiene["clean_single_table"])
 
     def test_clean_evidence_md_reports_zero_orphaned_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -247,7 +271,7 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertTrue(cli_parity["clean"], cli_parity)
         self.assertEqual(cli_parity["missing_from_readme"], [])
         self.assertEqual(cli_parity["extra_in_readme"], [])
-        self.assertEqual(cli_parity["cli_command_count"], 70)
+        self.assertEqual(cli_parity["cli_command_count"], 71)
         self.assertEqual(cli_parity["readme_command_count"], cli_parity["cli_command_count"])
 
         self.assertFalse(self.report["artifacts_directory_consulted"])
@@ -875,6 +899,28 @@ class InventoryAuditTests(unittest.TestCase):
                 nr["forbidden_files"],
                 [f"docs/{n}" for n in ("a.7z", "b.doc", "c.gz", "d.ods", "e.ppt", "f.pptx", "g.rar", "h.tar", "i.tgz")],
             )
+
+    def test_non_redistribution_scans_arbitrary_top_level_dirs_and_skips_caches_and_symlinks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            _copy_tracked_evidence_tree(repo)
+            (repo / "studies" / "nested").mkdir(parents=True)
+            (repo / "studies" / "nested" / "supplement.zip").write_bytes(b"PK\x03\x04")
+            for skipped in ("artifacts", "tmp", ".mypy_cache", ".ruff_cache", "node_modules", ".claude"):
+                (repo / skipped).mkdir(exist_ok=True)
+                (repo / skipped / "ignored.zip").write_bytes(b"PK\x03\x04")
+            outside = Path(tmp) / "outside_dir"
+            outside.mkdir()
+            (outside / "external.zip").write_bytes(b"PK\x03\x04")
+            os.symlink(outside, repo / "linked_studies")
+            out = Path(tmp) / "out"
+            audit_inventory(repo, out)
+            rep = json.loads((out / "inventory_audit_report.json").read_bytes())
+            nr = rep["governance_checks"]["non_redistribution"]
+            self.assertFalse(nr["clean"])
+            self.assertEqual(nr["forbidden_files"], ["studies/nested/supplement.zip"])
+            self.assertFalse(rep["artifacts_directory_consulted"])
+            self._assert_no_host_paths_in_bundle(out, repo, ROOT)
 
 
 if __name__ == "__main__":

@@ -157,8 +157,18 @@ FORBIDDEN_REDISTRIBUTION_EXTENSIONS = frozenset({
     ".xml", ".xlsx", ".xls", ".docx", ".pdf", ".zip",
     ".7z", ".doc", ".gz", ".ods", ".ppt", ".pptx", ".rar", ".tar", ".tgz",
 })
-_TRACKED_NON_REDIST_DIRS = ("config", "docs", "examples", "schemas", "scripts", "src", "tests", ".github")
-_SKIP_WALK_DIRS = frozenset({"__pycache__", "artifacts", "tmp", ".venv", ".git", ".claude", ".pytest_cache"})
+_SKIP_WALK_DIRS = frozenset({
+    "__pycache__",
+    "artifacts",
+    "tmp",
+    ".venv",
+    ".git",
+    ".claude",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "node_modules",
+})
 
 SCHEMA_FILENAMES = (
     "cohort-coverage.schema.json",
@@ -760,22 +770,23 @@ def _audit_source_inventory_refs(
 
 
 def _audit_non_redistribution(repo_root: Path) -> dict:
-    """Scan top-level regular files and tracked directories for forbidden binary/XML extensions."""
+    """Scan top-level regular files and all non-skipped directories for forbidden extensions."""
     scanned_files = 0
     forbidden_files: list[str] = []
 
     for entry in sorted(repo_root.iterdir(), key=lambda p: p.name):
-        if entry.is_symlink() or not entry.is_file():
+        if entry.is_symlink():
             continue
-        scanned_files += 1
-        if entry.suffix.lower() in FORBIDDEN_REDISTRIBUTION_EXTENSIONS:
-            forbidden_files.append(entry.name)
-
-    for subdir_name in sorted(_TRACKED_NON_REDIST_DIRS):
-        subdir = repo_root / subdir_name
-        if subdir.is_symlink() or not subdir.is_dir():
+        if entry.is_file():
+            scanned_files += 1
+            if entry.suffix.lower() in FORBIDDEN_REDISTRIBUTION_EXTENSIONS:
+                forbidden_files.append(entry.name)
             continue
-        for dirpath, dirnames, filenames in os.walk(subdir, topdown=True, followlinks=False):
+        if not entry.is_dir():
+            continue
+        if entry.name in _SKIP_WALK_DIRS or entry.name.endswith(".egg-info"):
+            continue
+        for dirpath, dirnames, filenames in os.walk(entry, topdown=True, followlinks=False):
             dir_obj = Path(dirpath)
             dirnames[:] = sorted(
                 d
@@ -1431,7 +1442,7 @@ def audit_inventory(root: Path, output: Path) -> dict:
         f"`{len(perfusion_observation_refs_audit['missing_refs'])}` missing)"
     )
     lines.append(
-        f"- **Non-redistribution scan (tracked directories only):** `clean = {non_redistribution_audit['clean']}` "
+        f"- **Non-redistribution scan (all non-skipped repo directories):** `clean = {non_redistribution_audit['clean']}` "
         f"(`{non_redistribution_audit['scanned_files']}` files scanned, "
         f"`{len(non_redistribution_audit['forbidden_files'])}` forbidden)"
     )
