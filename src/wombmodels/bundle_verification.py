@@ -76,6 +76,7 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "dimensionless_cue_divergence",
     "dimensionless_mechanical_cue",
     "dimensionless_shunt_redistribution",
+    "dimensional_ovine_partial_fetal_support",
     "dimensionless_measurement_ledger",
     "dimensionless_habitat_support_interface",
     "dimensionless_habitat_multichannel_stress",
@@ -281,7 +282,10 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         "bundle declares. It cannot authenticate the original run environment.",
         "This command never reruns a model.",
     ]
-    if isinstance(kind, str) and kind in DIMENSIONLESS_BUNDLE_KINDS:
+    if kind == "dimensional_ovine_partial_fetal_support":
+        limits.insert(3, "This synthetic ovine partial-support fixture carries dimensional units for numerical conditioning only; "
+                      "those units imply no biological measurement, physiological calibration, clinical relevance, human prediction or setpoints.")
+    elif isinstance(kind, str) and kind in DIMENSIONLESS_BUNDLE_KINDS:
         limits.insert(3, "Every fixture value in this package is dimensionless. Verification says nothing about human "
                       "gestation, surrogacy or congenital outcomes.")
 

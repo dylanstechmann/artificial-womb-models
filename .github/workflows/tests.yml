@@ -63,6 +63,19 @@ jobs:
           wombmodels mechanical-cue-model --config examples/mechanical_cue_fixture.json --out artifacts/t34-ci
           wombmodels measurement-ledger --platform artifacts/platform-ci --t32 artifacts/t32-ci --t33 artifacts/t33-ci --t34 artifacts/t34-ci --t35 artifacts/relocated/renamed-shunt --out artifacts/measurement-ledger-ci
           wombmodels verify-bundle --bundle artifacts/measurement-ledger-ci --strict
+      - name: T36 dimensional ovine partial-support fresh and relocated exact replay
+        run: |
+          wombmodels ovine-partial-support-model --config examples/ovine_partial_support_fixture.json --out artifacts/ovine-partial-support-ci
+          wombmodels verify-bundle --bundle artifacts/ovine-partial-support-ci --strict
+          wombmodels rerun-bundle --bundle artifacts/ovine-partial-support-ci --out artifacts/ovine-partial-support-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/ovine-partial-support-reproduction-ci --strict
+          cp -r artifacts/ovine-partial-support-ci artifacts/relocated/renamed-ovine-partial-support
+          rm -rf artifacts/ovine-partial-support-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/renamed-ovine-partial-support --strict
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-ovine-partial-support --out artifacts/relocated/ovine-partial-support-reproduction-ci
+          wombmodels verify-bundle --bundle artifacts/relocated/ovine-partial-support-reproduction-ci --strict
+          cmp artifacts/ovine-partial-support-reproduction-ci/reproduction_report.json artifacts/relocated/ovine-partial-support-reproduction-ci/reproduction_report.json
+          cmp artifacts/ovine-partial-support-reproduction-ci/receipt.json artifacts/relocated/ovine-partial-support-reproduction-ci/receipt.json
       - name: Wave 4 D12 ladder rerun parity and tracked audit-inventory CI checks
         run: |
           wombmodels audit-inventory --root . --out artifacts/inventory-audit-ci
@@ -198,9 +211,9 @@ jobs:
           wombmodels verify-bundle --bundle artifacts/inventory-audit-w9-ci --strict
           python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-w9-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['source_inventory_refs']['clean'] is True; assert gov['non_redistribution']['clean'] is True; assert gov['markdown_links']['clean'] is True; assert gov['cli_readme_parity']['clean'] is True; assert gov['schemas']['clean'] is True; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert rep['artifacts_directory_consulted'] is False"
           echo "CI_WAVE9_SMOKE_OK"
-      - name: Wave 10 audit-inventory v5 governance, DAG, anchor, internal-ref & 69-CLI parity CI checks
+      - name: Wave 10 audit-inventory v5 governance, DAG, anchor, internal-ref & 70-CLI parity CI checks
         run: |
           wombmodels audit-inventory --root . --out artifacts/inventory-audit-w10-ci
           wombmodels verify-bundle --bundle artifacts/inventory-audit-w10-ci --strict
-          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-w10-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert gov['roadmap_structure']['clean'] is True; assert gov['roadmap_structure']['dag_acyclic'] is True; assert gov['roadmap_structure']['duplicate_ids'] == []; assert gov['schemas']['clean'] is True; assert gov['source_inventory_refs']['clean'] is True and gov['source_inventory_refs']['checked_refs'] >= 118; assert gov['perfusion_observation_refs']['clean'] is True and gov['perfusion_observation_refs']['checked_refs'] == 14; assert gov['non_redistribution']['clean'] is True and len(gov['non_redistribution']['forbidden_extensions']) >= 15; assert gov['markdown_links']['clean'] is True and gov['markdown_links']['checked_docs'] >= 112 and gov['markdown_links']['checked_anchors'] >= 4; assert gov['cli_readme_parity']['clean'] is True and gov['cli_readme_parity']['cli_command_count'] >= 69; assert rep['artifacts_directory_consulted'] is False"
+          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-w10-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert gov['roadmap_structure']['clean'] is True; assert gov['roadmap_structure']['dag_acyclic'] is True; assert gov['roadmap_structure']['duplicate_ids'] == []; assert gov['schemas']['clean'] is True; assert gov['source_inventory_refs']['clean'] is True and gov['source_inventory_refs']['checked_refs'] >= 118; assert gov['perfusion_observation_refs']['clean'] is True and gov['perfusion_observation_refs']['checked_refs'] == 14; assert gov['non_redistribution']['clean'] is True and len(gov['non_redistribution']['forbidden_extensions']) >= 15; assert gov['markdown_links']['clean'] is True and gov['markdown_links']['checked_docs'] >= 112 and gov['markdown_links']['checked_anchors'] >= 4; assert gov['cli_readme_parity']['clean'] is True and gov['cli_readme_parity']['cli_command_count'] == 70; assert rep['artifacts_directory_consulted'] is False"
           echo "CI_WAVE10_SMOKE_OK"

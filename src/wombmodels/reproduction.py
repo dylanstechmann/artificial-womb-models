@@ -1,4 +1,4 @@
-"""Bounded offline reruns for supported synthetic and dimensionless bundle kinds.
+"""Bounded offline reruns for supported synthetic dimensionless and explicitly reviewed dimensional bundle kinds.
 
 This module never evaluates a bundle's command or executes bundle-supplied code.
 It selects a constant trusted runner for the current package implementation. The
@@ -65,6 +65,7 @@ RERUN_ENTRY_POINTS = {
     "dimensionless_cue_divergence": "cue-divergence/1",
     "dimensionless_mechanical_cue": "mechanical-cue/1",
     "dimensionless_shunt_redistribution": "shunt-redistribution/1",
+    "dimensional_ovine_partial_fetal_support": "ovine-partial-support/1",
     "dimensionless_platform_requirements": "platform-requirements-model/1",
     "synthetic_exchange_design_sweep": "design-sweep/1",
     "reviewed_evidence_map": "evidence-report/1",
@@ -110,6 +111,7 @@ _DECLARED_INPUTS = {
     "dimensionless_cue_divergence": ["source_config.json"],
     "dimensionless_mechanical_cue": ["source_config.json"],
     "dimensionless_shunt_redistribution": ["source_config.json"],
+    "dimensional_ovine_partial_fetal_support": ["input_config.json"],
     "dimensionless_platform_requirements": ["input_config.json", "consumed_spec_report.json"],
     "synthetic_exchange_design_sweep": ["input_config.json", "sweep_plan.json"],
     "reviewed_evidence_map": ["input_ledger.json"],
@@ -152,6 +154,7 @@ _INPUT_MAPPINGS = {
     "dimensionless_cue_divergence": {"source_config.json": "config.json"},
     "dimensionless_mechanical_cue": {"source_config.json": "config.json"},
     "dimensionless_shunt_redistribution": {"source_config.json": "config.json"},
+    "dimensional_ovine_partial_fetal_support": {"input_config.json": "config.json"},
     "dimensionless_platform_requirements": {
         "input_config.json": "config.json",
         "consumed_spec_report.json": "spec/acquisition_spec_report.json",
@@ -273,6 +276,10 @@ _EXPECTED_DECLARED_OUTPUTS = {
     "dimensionless_habitat_occupancy_rollup": {
         "input_interface.json", "habitat_occupancy_summary.json", "habitat_occupancy_sites.csv",
         "habitat_occupancy_cases.csv", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensional_ovine_partial_fetal_support": {
+        "input_config.json", "trajectory.csv", "cumulative_ledgers.csv",
+        "ovine_partial_support_report.json", "REPORT.md", "reproduction_plan.json",
     },
 }
 _VARIANT_ONLY_OUTPUT_SPECS = {
@@ -444,6 +451,11 @@ _METADATA_FIELDS = {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "n_variants", "n_worlds", "qualification_status", "procurement_authorized",
     },
+    "dimensional_ovine_partial_fetal_support": {
+        "species", "scope", "dimensional_fixture", "biological_measurements",
+        "physiologically_calibrated", "human_gestation_prediction", "clinical_setpoints",
+        "qualification_status", "fixed_umbilical_circuit_volume_mL",
+    },
     "dimensionless_platform_requirements": {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "n_line_items", "n_non_requirements", "n_routes",
@@ -567,6 +579,10 @@ _LIMITATION_FIELDS = {
         "biological_measurements", "physiologically_calibrated",
         "human_gestation_prediction", "procurement_authorized",
     ),
+    "dimensional_ovine_partial_fetal_support": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "clinical_setpoints",
+    ),
     "dimensionless_platform_requirements": (
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
     ),
@@ -602,6 +618,7 @@ _INTERPRETATION_LIMITS = [
     "The payload-only diagnostic cannot override a full-inventory byte mismatch; no numeric tolerance is applied.",
     "The fixed runner is not a general untrusted-code sandbox and does not execute bundle-selected code or commands.",
     "No source authenticity, scientific review, biological measurement, physiological calibration, or human gestation prediction is established.",
+    "Dimensional values in the ovine partial-support fixture are invented numerical-conditioning inputs, not measured physiology, clinical relevance, human prediction, or setpoints.",
 ]
 
 
@@ -794,10 +811,12 @@ def _validated_variants(config: dict, metadata: dict) -> list[str]:
 
 def _validate_qualification_status(kind: str, metadata: dict):
     if "qualification_status" in _METADATA_FIELDS[kind]:
-        if metadata.get("qualification_status") not in {
-            "dimensionless_software_checks_passed",
-            "dimensionless_software_checks_failed",
-        }:
+        allowed = ({"dimensional_software_checks_passed"}
+                   if kind == "dimensional_ovine_partial_fetal_support" else {
+                       "dimensionless_software_checks_passed",
+                       "dimensionless_software_checks_failed",
+                   })
+        if metadata.get("qualification_status") not in allowed:
             raise InputError("Source receipt qualification_status is invalid")
 
 
@@ -830,6 +849,16 @@ def _expected_outputs_for_bundle(kind: str, inputs: dict[str, bytes], metadata: 
         elif kind == "dimensionless_transport_parameter_matrix_numerical_verification":
             if any(type(metadata.get(f)) is not int or metadata[f] <= 0 for f in ("n_scenarios", "n_refinement_levels", "n_total_timepoints")):
                 raise InputError("Source receipt matrix verification counts are invalid")
+        elif kind == "dimensional_ovine_partial_fetal_support":
+            _validate_qualification_status(kind, metadata)
+            circuit_volume = metadata.get("fixed_umbilical_circuit_volume_mL")
+            if (metadata.get("species") != "Ovis aries"
+                    or metadata.get("scope") != "synthetic_late_gestation_partial_fetal_support"
+                    or metadata.get("dimensional_fixture") is not True
+                    or isinstance(circuit_volume, bool)
+                    or not isinstance(circuit_volume, (int, float))
+                    or not 0.0 <= circuit_volume <= 1_000_000.0):
+                raise InputError("Source receipt dimensional ovine fixture metadata is invalid")
         return _EXPECTED_DECLARED_OUTPUTS[kind]
 
     cfg_name = _DECLARED_INPUTS[kind][0]
@@ -1413,6 +1442,9 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "shunt-redistribution/1":
             from wombmodels.shunt_redistribution import shunt_redistribution
             shunt_redistribution(args.staged / "config.json", args.out)
+        elif args.entry_point == "ovine-partial-support/1":
+            from wombmodels.ovine_partial_support import ovine_partial_support
+            ovine_partial_support(args.staged / "config.json", args.out)
         elif args.entry_point == "platform-requirements-model/1":
             from wombmodels.platform_requirements import platform_requirements
             platform_requirements(args.staged / "config.json", args.staged / "spec", args.out)

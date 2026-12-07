@@ -1,6 +1,6 @@
 # Theoretical modules and future measured-data contract
 
-These modules turn two research questions into inspectable equations. Their settings are dimensionless code fixtures. A developmental stage label organizes a question; it does not assign a biological mechanism, parameter, or time scale to that stage.
+The legacy modules below turn two research questions into inspectable dimensionless equations. Their settings are dimensionless code fixtures. A developmental stage label organizes a question; it does not assign a biological mechanism, parameter, or time scale to that stage. T36 is a separate, explicitly reviewed synthetic dimensional contract and is not evidence that the legacy fixtures have units.
 
 ## Transport across two abstract compartments
 
@@ -37,6 +37,12 @@ this fixture remains uncalibrated.
 ## Keeping developmental tracks separate
 
 Each fixture names one track: preimplantation, implantation/placentation, postimplantation embryonic development, partial fetal support, transition to neonatal life, or developmental outcomes. The code does not concatenate them. Each future measured record must cite the source used for its staging and keep species and the source's developmental interval intact. A culture-day label cannot be converted to an in-vivo embryonic day without a reviewed mapping.
+
+## Dimensional ovine partial-support contract (T36)
+
+T36 adds an offline Ovis aries partial-fetal-support state with seconds, mL blood, mmHg, mL/s blood flow, mL gas/dL content, and mL gas/s source/sink rates. It combines volume-dependent compliance and pressure-driven flows with oxygen content inversion, linear CO2 content, donor-path advection and cumulative blood/gas ledgers. Its equations, analytic constant-compliance reference, RK4 refinement study, residual checks and replay contract are recorded in [METHODS.md](METHODS.md) and [OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md](OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md).
+
+All dimensional values are invented for numerical conditioning. Units and the species/scope label do not make this a measured ovine model, a physiological calibration, a human prediction, a clinical recommendation or a device setpoint. The fixed circuit volume is not a conserved state, the pH surrogate has no feedback, and no developmental or clinical gate advances.
 
 ## Evidence and validation gate
 

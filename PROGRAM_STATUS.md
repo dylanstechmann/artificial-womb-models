@@ -1,6 +1,6 @@
 # Program progress against the plan
 
-Assessment date: 2026-12-06. Generated from config/program/roadmap.json.
+Assessment date: 2026-12-07. Generated from config/program/roadmap.json.
 
 Owned equipment supporting at least one successful human gestation from embryos supplied upstream, without human surrogates, with independently assessed development and continuing health. One or a few concurrent gestations counts as success; up to ten concurrent gestations sharing one actual birth date is an aspiration, not a completion requirement. Seek the earliest achievable outcome, preferably within two to three years of 2026-10-11 or sooner (2028-10-11 to 2029-10-11). Five years is a comparison scenario; ten years may be tolerable. No supported completion forecast or success guarantee is asserted; longitudinal outcomes continue after birth. AI/robot care, education and development goals are tracked in a separate private repository and are out of scope here.
 
@@ -121,6 +121,7 @@ This view checks pinned local evidence and task dependencies. It never advances 
 | T33 Stage-gated developmental-cue and tissue-use divergence counterexample | G2 | no | 10 | none |
 | T34 Anisotropic mechanical boundary-cueing and axis-polarity counterexample | G2 | no | 10 | none |
 | T35 Vascular shunt-redistribution and edema-masking counterexample | G3 | no | 10 | none |
+| T36 Synthetic dimensional ovine partial-fetal-support research twin | G3 | no | 12 | none |
 
 ## Uncertainties
 
@@ -242,5 +243,10 @@ This view checks pinned local evidence and task dependencies. It never advances 
 | T35 | src/wombmodels/shunt_redistribution.py | matches |
 | T35 | examples/shunt_redistribution_fixture.json | matches |
 | T35 | tests/test_shunt_redistribution.py | matches |
+| T36 | OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md | matches |
+| T36 | src/wombmodels/ovine_partial_support.py | matches |
+| T36 | examples/ovine_partial_support_fixture.json | matches |
+| T36 | tests/test_ovine_partial_support.py | matches |
+| T36 | tests/test_reproduction.py | matches |
 
 For the next work cycle, read PROGRAM_PLAN.md and the original task acceptance conditions. Match each claimed result to its gate and uncertainty. Hold a branch after two cycles with no usable new information. Do not contact authors or other people. No new process or automation is started by this status command.

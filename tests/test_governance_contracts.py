@@ -112,7 +112,7 @@ class GovernanceContractTests(unittest.TestCase):
         rerun_kinds = set(reproduction.RERUN_ENTRY_POINTS)
         viz_kinds = set(visualizations.SOURCE_KINDS)
 
-        self.assertEqual(len(reproduction.RERUN_ENTRY_POINTS), 32)
+        self.assertEqual(len(reproduction.RERUN_ENTRY_POINTS), 33)
         self.assertTrue(
             rerun_kinds <= known,
             f"RERUN_ENTRY_POINTS outside KNOWN_BUNDLE_KINDS: {sorted(rerun_kinds - known)}",
@@ -155,7 +155,7 @@ class GovernanceContractTests(unittest.TestCase):
         fixture_paths = sorted(
             list(EXAMPLES_DIR.glob("*.json")) + list(EXAMPLES_DIR.glob("settlement-*/*.json"))
         )
-        self.assertEqual(len(fixture_paths), 47)
+        self.assertEqual(len(fixture_paths), 48)
         for fixture_path in fixture_paths:
             with self.subTest(fixture=fixture_path.relative_to(ROOT).as_posix()):
                 self.assertFalse(fixture_path.is_symlink(), f"Fixture must not be a symlink: {fixture_path}")
@@ -178,7 +178,7 @@ class GovernanceContractTests(unittest.TestCase):
         live_parser = captured["parser"]
 
         known = sorted(bundle_verification.KNOWN_BUNDLE_KINDS)
-        self.assertEqual(len(known), 51)
+        self.assertEqual(len(known), 52)
         for kind in known:
             with self.subTest(bundle_kind=kind):
                 plan = artifacts.reproduction_plan(kind, {}, {})
@@ -212,7 +212,7 @@ class GovernanceContractTests(unittest.TestCase):
             live_parser.parse_args(["audit-inventory", "--root", "."])
         self.assertEqual(raised.exception.code, 2)
 
-    def test_readme_d12_table_covers_all_t17_through_t35_and_cli_references(self):
+    def test_readme_d12_table_covers_all_t17_through_t36_and_cli_references(self):
         readme_text = README_PATH.read_text(encoding="utf-8")
         section_start = readme_text.index("### In silico design and modeling")
         section_end = readme_text.index("\nT32 proves", section_start)
@@ -224,7 +224,7 @@ class GovernanceContractTests(unittest.TestCase):
             if match:
                 rows[match.group(1)] = match.group(2)
 
-        expected_tasks = [f"T{n}" for n in range(17, 36)]
+        expected_tasks = [f"T{n}" for n in range(17, 37)]
         self.assertEqual(list(rows.keys()), expected_tasks)
 
         expected_cli_by_task = {
@@ -244,6 +244,7 @@ class GovernanceContractTests(unittest.TestCase):
             "T33": "cue-divergence-model",
             "T34": "mechanical-cue-model",
             "T35": "shunt-redistribution-model",
+            "T36": "ovine-partial-support-model",
         }
         for tid, cmd in expected_cli_by_task.items():
             self.assertIn(f"`{cmd}`", rows[tid], f"{tid} row missing CLI command `{cmd}`")

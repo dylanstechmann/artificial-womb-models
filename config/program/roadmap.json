@@ -129,7 +129,7 @@
       "title": "Bounded local compute calibration"
     }
   ],
-  "assessment_date": "2026-12-06",
+  "assessment_date": "2026-12-07",
   "constraints": {
     "account_capacity_verified": false,
     "aspirational_concurrent_gestations": 10,
@@ -400,6 +400,19 @@
       ],
       "decision": "Execute the Month-2 integrated portfolio and resource review as a held review (INTEGRATED_PORTFOLIO_REVIEW_2026-12-06.md) ahead of the 2026-12-10 monthly cadence: expose T05's 56-day independent-reviewer hold without falsely completing T09, record in silico closure of all four T18 competing-failure classes (T19-T35) plus offline viewer/rerun parity and late-2026 candidate source audits, enforce a disciplined stop-filter against unmotivated new dimensionless toy modules, and publish a 2027-01-09 ninety-day audit checklist. Keep EVIDENCE.md unchanged and advance no biological or clinical gate.",
       "rationale": "All four T18 competing failure modes now have verified software discriminators and non-mutating unpriced measurement addenda, and the binding constraints remain non-computational (T05 independent review, U13 physical capability, U06 jurisdiction/facility, U09 ownership/pricing)."
+    },
+    {
+      "affected_items": [
+        "T26",
+        "T35",
+        "T36",
+        "U05",
+        "G3"
+      ],
+      "date": "2026-12-07",
+      "decision": "Register and complete T36 as the owner-requested synthetic dimensional ovine partial-fetal-support research twin. This is a specific exception to D24's stop-filter against unmotivated dimensionless observers because it introduces an explicit species/unit contract, blood and gas conservation, causal oxygen/CO2/pressure-flow dynamics, analytic and refinement checks, strict verification and exact fresh/relocated replay. Dimensional values remain invented numerical-conditioning inputs and imply no calibration, clinical relevance, human prediction or setpoints; no biological or clinical gate advances.",
+      "id": "D25",
+      "rationale": "T26 supplies the numerical qualification pattern and T35 supplies the current additive CLI/artifact/reproduction/governance pattern. T36 qualifies a distinct dimensional software contract rather than expanding the dimensionless twin family. The canonical bundle, 20 focused tests and exact replay are inspectable; EVIDENCE.md and all biological evidence claims remain unchanged."
     }
   ],
   "gate_policy": "Explicit integrator declarations only. Reporting checks pinned bytes and full task dependencies, never advances biological/clinical gates or asserts a success guarantee. G4-to-G5 is program policy; preparation and applicable execution planning run in parallel. Service access or sequential results do not complete the owner target.",
@@ -2104,6 +2117,57 @@
           "note": "Twenty-four regression tests for T21/T23/T24 invariance, receipt and apparent-mass conservation, false reassurance, 0/3-to-3/3 separation, analytic RK4 convergence, input guards, determinism, CLI and strict verification"
         }
       ]
+    },
+    {
+      "acceptance": "Publish src/wombmodels/ovine_partial_support.py and examples/ovine_partial_support_fixture.json with an exact Ovis aries species/unit contract; CLI ovine-partial-support-model; bundle kind dimensional_ovine_partial_fetal_support; rerun entry ovine-partial-support/1. Verify oxygen-content inversion, pressure/flow directions, global blood/O2/CO2 conservation, source/sink signs, a constant-compliance analytic trajectory, fourth-order 1/2/4/8 refinement, malformed-input fail-closed behavior, strict verification, tamper rejection, CLI round trip, and exact fresh and relocated renamed rerun after deleting the original. Register D25 and T36 through assess-register, keep the 17-kind viewer dimensionless, and advance no biological or clinical gate.",
+      "actual_agent_hours": null,
+      "agent_hour_cap": 12,
+      "decision_consequence": "Establishes a bounded dimensional numerical fixture and deterministic replay contract only. Dimensional values are invented for conditioning and do not establish measured ovine physiology, calibration, clinical relevance, human prediction, device setpoints or machine control.",
+      "depends_on": [
+        "T26",
+        "T35"
+      ],
+      "domain": "software",
+      "evidence": [
+        {
+          "note": "T36 equations, synthetic-value statement, numerical outcomes, artifact inventory and fresh/relocated replay record",
+          "path": "OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md",
+          "sha256": "c4f655c4a50f6e7effd963a48d13433dbfbdecd622838d4eb5dc0d92c0586070"
+        },
+        {
+          "note": "Synthetic dimensional ovine partial-support numerical core",
+          "path": "src/wombmodels/ovine_partial_support.py",
+          "sha256": "98f463ea86c9ff854462c105484d7cf0e77e20c05159ba55513243229d185a4c"
+        },
+        {
+          "note": "Canonical invented dimensional fixture",
+          "path": "examples/ovine_partial_support_fixture.json",
+          "sha256": "d47c2c6b292e57d1416c5fb9cf5285fb96ddf4a203dd17430128a1c28cb3e48d"
+        },
+        {
+          "note": "Twenty focused numerical, CLI, strict-verification, tamper and fresh/relocated replay tests",
+          "path": "tests/test_ovine_partial_support.py",
+          "sha256": "eeda4018deca945bd921f4e18d742eb4eec93483510ceed1c8eae4320517fb9c"
+        },
+        {
+          "note": "Expected exact-rerun entry registration for the new dimensional kind",
+          "path": "tests/test_reproduction.py",
+          "sha256": "c5a614d5f900a9647abdfeb4f7c976d6d09b4894cda5a179ba0c2248aeb8e867"
+        }
+      ],
+      "gate_id": "G3",
+      "horizon": "completed 2026-12-07 as the owner-requested D25 exception to the D24 stop-filter",
+      "id": "T36",
+      "inputs": [
+        "Owner request for an additive dimensional ovine partial-fetal-support oxygen/CO2/pressure-flow research twin",
+        "T26 analytic/refinement and publication-integrity patterns",
+        "T35 additive CLI/artifact/reproduction/governance integration patterns"
+      ],
+      "result": "Completed the dimensional two-compartment blood/gas twin with fixed-step RK4 and cumulative ledgers. Canonical maximum residuals were 0 for all blood identities, 1.0707716180738402e-15 mL for global O2 and 6.426574496089937e-16 mL for global CO2. The eight-substep analytic comparison error was 4.6199488679121714e-11; refinement ratios were 16.75/16.37/16.18. Fresh and relocated renamed reruns returned reproduced_exact with byte-identical reports and receipts; strict source and report verification passed. No viewer or biological/clinical gate advancement.",
+      "status": "complete",
+      "stop_rule": "Synthetic dimensional offline software only. Units and species do not imply biological measurements, calibrated physiology, clinical relevance, human prediction or setpoints. The fixed circuit volume is not hidden storage; the pH surrogate has no feedback. Do not modify legacy numerical implementations, EVIDENCE.md, observation/source inventories, schemas or visualization code; do not advance G1-G8.",
+      "title": "Synthetic dimensional ovine partial-fetal-support research twin",
+      "uncertainty_id": "U05"
     }
   ],
   "uncertainties": [
