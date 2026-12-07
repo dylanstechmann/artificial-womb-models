@@ -122,6 +122,7 @@ This view checks pinned local evidence and task dependencies. It never advances 
 | T34 Anisotropic mechanical boundary-cueing and axis-polarity counterexample | G2 | no | 10 | none |
 | T35 Vascular shunt-redistribution and edema-masking counterexample | G3 | no | 10 | none |
 | T36 Synthetic dimensional ovine partial-fetal-support research twin | G3 | no | 12 | none |
+| T37 Additive dimensional ovine extensions and unit-labeled dimensional 3D viewer | G3 | no | 12 | none |
 
 ## Uncertainties
 
@@ -247,6 +248,9 @@ This view checks pinned local evidence and task dependencies. It never advances 
 | T36 | src/wombmodels/ovine_partial_support.py | matches |
 | T36 | examples/ovine_partial_support_fixture.json | matches |
 | T36 | tests/test_ovine_partial_support.py | matches |
-| T36 | tests/test_reproduction.py | matches |
+| T37 | OVINE_SUPPORT_EXTENSIONS_QUALIFICATION_2026-12-07.md | matches |
+| T37 | src/wombmodels/ovine_support_extensions.py | matches |
+| T37 | examples/ovine_support_extensions_fixture.json | matches |
+| T37 | tests/test_ovine_support_extensions.py | matches |
 
 For the next work cycle, read PROGRAM_PLAN.md and the original task acceptance conditions. Match each claimed result to its gate and uncertainty. Hold a branch after two cycles with no usable new information. Do not contact authors or other people. No new process or automation is started by this status command.

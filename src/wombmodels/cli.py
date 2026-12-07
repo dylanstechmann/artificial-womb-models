@@ -58,17 +58,23 @@ from .cao_source import audit_cao_source
 from .jernej_source import audit_jernej_source
 from .binder_source import audit_binder_source
 from .wu_source import audit_wu_source
+from .heyer_2024_source import audit_heyer_2024_source
+from .heyer_2025_source import audit_heyer_2025_source
+from .nanog_embryo_source import audit_nanog_embryo_source
+from .bioprinted_trophoblast_source import audit_bioprinted_trophoblast_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
 from .measurement_ledger import measurement_ledger
 from .inventory_audit import audit_inventory
 from .shunt_redistribution import shunt_redistribution
 from .ovine_partial_support import ovine_partial_support
+from .ovine_support_extensions import ovine_support_extensions
 from .roelofsen_source import audit_roelofsen_source
 from .guo_source import audit_guo_source
 from .yolk_sac_source import audit_yolk_sac_source
 from .boundary_source import audit_boundary_source
 from .mathiesen_source import audit_mathiesen_source
+from .mouse_length_splits import audit_mouse_length_splits
 from .numerical_verification import (
     verify_mechanics_accuracy,
     verify_transport_accuracy,
@@ -91,6 +97,14 @@ def main(argv=None) -> int:
     observations.add_argument("--source-root", type=Path,
                                help="Optional local source directory; hashes only declared relative local_path files")
     observations.add_argument("--out", type=Path, required=True)
+    mouse_length_splits = commands.add_parser(
+        "audit-mouse-length-splits",
+        help="Audit held-out mouse embryo length groups and compare their means with interpolation")
+    mouse_length_splits.add_argument("--dataset", type=Path, required=True)
+    mouse_length_splits.add_argument(
+        "--workbook", type=Path,
+        help="Optionally verify Panel e against the pinned publisher XLSX")
+    mouse_length_splits.add_argument("--out", type=Path, required=True)
     phenotypes = commands.add_parser("validate-phenotypes", help="Audit individual phenotype coverage, exclusions and experiment/source hierarchy; no effect estimation")
     phenotypes.add_argument("--dataset", type=Path, required=True)
     phenotypes.add_argument("--source-root", type=Path)
@@ -310,6 +324,30 @@ def main(argv=None) -> int:
         help="Audit pinned Wu et al. (2026, PMC13605464) extremely preterm longitudinal MCA Doppler Tables 1-3 & A1-A2 JATS XML offline")
     wu.add_argument("--source", "--xml", dest="source", type=Path, required=True)
     wu.add_argument("--out", type=Path, required=True)
+    heyer24 = commands.add_parser(
+        "audit-heyer-2024-source",
+        help="Audit pinned Heyer et al. (2024, PMC11306982) RWTH Aachen LFC volume-adjustable chamber Tables 1-4 JATS XML offline")
+    heyer24.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    heyer24.add_argument("--out", type=Path, required=True)
+    heyer25 = commands.add_parser(
+        "audit-heyer-2025-source",
+        help="Audit pinned Heyer et al. (2025, PMC12417390) RWTH Aachen neonatal vs porcine blood-pump hemolysis Table 1 & Eq 1 JATS XML offline")
+    heyer25.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    heyer25.add_argument("--out", type=Path, required=True)
+    nanog26 = commands.add_parser(
+        "audit-nanog-embryo-source",
+        help="Audit pinned Bower et al. (2026, Nature, PMC13716833) human NANOG base-editing XML + MOESM9/10/16 workbooks offline")
+    nanog26.add_argument("--xml", type=Path, required=True)
+    nanog26.add_argument("--moesm9", type=Path, required=True)
+    nanog26.add_argument("--moesm10", type=Path, required=True)
+    nanog26.add_argument("--moesm16", type=Path, required=True)
+    nanog26.add_argument("--out", type=Path, required=True)
+    troph25 = commands.add_parser(
+        "audit-bioprinted-trophoblast-source",
+        help="Audit pinned Richards et al. (2025, Nat Commun, PMC12432263) bioprinted trophoblast organoid XML + 29-sheet MOESM8 workbook offline")
+    troph25.add_argument("--xml", type=Path, required=True)
+    troph25.add_argument("--workbook", type=Path, required=True)
+    troph25.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -325,6 +363,11 @@ def main(argv=None) -> int:
         help="Run the synthetic dimensional ovine partial-fetal-support oxygen/CO2/pressure-flow fixture; no calibration or setpoints")
     ovine_partial.add_argument("--config", type=Path, required=True)
     ovine_partial.add_argument("--out", type=Path, required=True)
+    ovine_ext = commands.add_parser(
+        "ovine-support-extensions-model",
+        help="Run the T37 synthetic dimensional ovine partial-support extensions fixture (R_u(t) perturbation, synthetic CO2 buffer, cerebral/visceral branches, fetal shunt); no calibration or setpoints")
+    ovine_ext.add_argument("--config", type=Path, required=True)
+    ovine_ext.add_argument("--out", type=Path, required=True)
     ledger = commands.add_parser(
         "measurement-ledger",
         help="Consolidate verified T25 and T32-T35 bundles into one unpriced measurement-capability ledger")
@@ -656,6 +699,8 @@ def main(argv=None) -> int:
             receipt = evidence_report(args.ledger, args.out)
         elif args.command == "validate-observations":
             receipt = observation_report(args.dataset, args.out, source_root=args.source_root)
+        elif args.command == "audit-mouse-length-splits":
+            receipt = audit_mouse_length_splits(args.dataset, args.out, workbook_path=args.workbook)
         elif args.command == "validate-phenotypes":
             receipt = phenotype_report(args.dataset, args.out, source_root=args.source_root)
         elif args.command == "audit-hori-source":
@@ -753,12 +798,22 @@ def main(argv=None) -> int:
             receipt = audit_binder_source(args.source, args.out)
         elif args.command == "audit-wu-source":
             receipt = audit_wu_source(args.source, args.out)
+        elif args.command == "audit-heyer-2024-source":
+            receipt = audit_heyer_2024_source(args.source, args.out)
+        elif args.command == "audit-heyer-2025-source":
+            receipt = audit_heyer_2025_source(args.source, args.out)
+        elif args.command == "audit-nanog-embryo-source":
+            receipt = audit_nanog_embryo_source(args.xml, args.moesm9, args.moesm10, args.moesm16, args.out)
+        elif args.command == "audit-bioprinted-trophoblast-source":
+            receipt = audit_bioprinted_trophoblast_source(args.xml, args.workbook, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":
             receipt = shunt_redistribution(args.config, args.out)
         elif args.command == "ovine-partial-support-model":
             receipt = ovine_partial_support(args.config, args.out)
+        elif args.command == "ovine-support-extensions-model":
+            receipt = ovine_support_extensions(args.config, args.out)
         elif args.command == "measurement-ledger":
             receipt = measurement_ledger(
                 platform_dir=args.platform,

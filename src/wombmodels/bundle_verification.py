@@ -23,7 +23,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from .artifacts import InputError, decode_json, read_json, sha256
+from .artifacts import DIMENSIONAL_BUNDLE_KINDS, InputError, decode_json, read_json, sha256
 
 MAX_FILE_BYTES = 50_000_000
 MAX_FILES = 500
@@ -42,6 +42,7 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "evidence_inventory_audit",
     "developmental_observation_dataset_report",
     "developmental_observation_intake",
+    "mouse_embryo_length_split_audit",
     "specimen_phenotype_intake",
     "published_endpoint_source_audit",
     "functional_readout_source_audit",
@@ -77,6 +78,8 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "dimensionless_mechanical_cue",
     "dimensionless_shunt_redistribution",
     "dimensional_ovine_partial_fetal_support",
+    "dimensional_ovine_support_extensions",
+    "dimensional_twin_3d_visualization",
     "dimensionless_measurement_ledger",
     "dimensionless_habitat_support_interface",
     "dimensionless_habitat_multichannel_stress",
@@ -282,7 +285,7 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         "bundle declares. It cannot authenticate the original run environment.",
         "This command never reruns a model.",
     ]
-    if kind == "dimensional_ovine_partial_fetal_support":
+    if isinstance(kind, str) and kind in DIMENSIONAL_BUNDLE_KINDS:
         limits.insert(3, "This synthetic ovine partial-support fixture carries dimensional units for numerical conditioning only; "
                       "those units imply no biological measurement, physiological calibration, clinical relevance, human prediction or setpoints.")
     elif isinstance(kind, str) and kind in DIMENSIONLESS_BUNDLE_KINDS:

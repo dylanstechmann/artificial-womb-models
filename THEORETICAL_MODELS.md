@@ -1,6 +1,6 @@
 # Theoretical modules and future measured-data contract
 
-The legacy modules below turn two research questions into inspectable dimensionless equations. Their settings are dimensionless code fixtures. A developmental stage label organizes a question; it does not assign a biological mechanism, parameter, or time scale to that stage. T36 is a separate, explicitly reviewed synthetic dimensional contract and is not evidence that the legacy fixtures have units.
+The legacy modules below turn two research questions into inspectable dimensionless equations. Their settings are dimensionless code fixtures. A developmental stage label organizes a question; it does not assign a biological mechanism, parameter, or time scale to that stage. T36 and additive T37 are separate, explicitly reviewed synthetic dimensional contracts and are not evidence that the legacy fixtures have units.
 
 ## Transport across two abstract compartments
 
@@ -43,6 +43,8 @@ Each fixture names one track: preimplantation, implantation/placentation, postim
 T36 adds an offline Ovis aries partial-fetal-support state with seconds, mL blood, mmHg, mL/s blood flow, mL gas/dL content, and mL gas/s source/sink rates. It combines volume-dependent compliance and pressure-driven flows with oxygen content inversion, linear CO2 content, donor-path advection and cumulative blood/gas ledgers. Its equations, analytic constant-compliance reference, RK4 refinement study, residual checks and replay contract are recorded in [METHODS.md](METHODS.md) and [OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md](OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md).
 
 All dimensional values are invented for numerical conditioning. Units and the species/scope label do not make this a measured ovine model, a physiological calibration, a human prediction, a clinical recommendation or a device setpoint. The fixed circuit volume is not a conserved state, the pH surrogate has no feedback, and no developmental or clinical gate advances.
+
+Additive **T37** ([OVINE_SUPPORT_EXTENSIONS_QUALIFICATION_2026-12-07.md](OVINE_SUPPORT_EXTENSIONS_QUALIFICATION_2026-12-07.md), Decision D26) leaves T36 byte-identical while adding event-split circuit-resistance perturbation `R_u(t)`, conserved synthetic bicarbonate/buffer CO2 partitioning, a two-branch cerebral/visceral systemic split plus synthetic fetal shunt fraction, and unit-labeled dimensional `visualize-twin` (`dimensional_twin_3d_visualization`), reducing numerically to T36 when extensions are disabled and still advancing zero biological or clinical gates.
 
 ## Evidence and validation gate
 

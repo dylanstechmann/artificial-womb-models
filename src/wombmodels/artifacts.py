@@ -17,6 +17,11 @@ from . import __version__
 MAX_JSON_BYTES = 16_000_000
 MAX_JSON_DEPTH = 64
 MAX_JSON_INTEGER_DIGITS = 256
+DIMENSIONAL_BUNDLE_KINDS = frozenset({
+    "dimensional_ovine_partial_fetal_support",
+    "dimensional_ovine_support_extensions",
+    "dimensional_twin_3d_visualization",
+})
 
 
 class InputError(ValueError):
@@ -140,6 +145,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels validate-observations --dataset <dataset.json> --out <new-dir>",
         "developmental_observation_intake":
             "wombmodels validate-observations --dataset <input_dataset.json> --out <new-dir>",
+        "mouse_embryo_length_split_audit":
+            "wombmodels audit-mouse-length-splits --dataset <input_dataset.json> --out <new-dir>",
         "yolk_sac_functional_source_audit":
             "wombmodels audit-yolk-sac-source --workbook <external-pinned-source.xlsx> --out <new-dir>",
         "developmental_boundary_source_linkage_audit":
@@ -188,6 +195,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels common-cause-fault-model --config <input_config.json> --out <new-dir>",
         "dimensionless_twin_3d_visualization":
             "wombmodels visualize-twin --bundle <source-twin-bundle> --out <new-dir>",
+        "dimensional_twin_3d_visualization":
+            "wombmodels visualize-twin --bundle <source-twin-bundle> --out <new-dir>",
         "dimensionless_acquisition_spec":
             "wombmodels acquisition-spec-model --config <input_config.json> --out <new-dir>",
         "dimensionless_platform_requirements":
@@ -206,6 +215,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels shunt-redistribution-model --config <config.json> --out <new-dir>",
         "dimensional_ovine_partial_fetal_support":
             "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point ovine-partial-support/1 --staged <staged-input-directory> --out <new-output-directory>",
+        "dimensional_ovine_support_extensions":
+            "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point ovine-support-extensions/1 --staged <staged-input-directory> --out <new-output-directory>",
         "dimensionless_measurement_ledger":
             "wombmodels measurement-ledger --platform <t25-bundle> --t32 <t32-bundle> --t33 <t33-bundle> --t34 <t34-bundle> --t35 <t35-bundle> --out <new-dir>",
         "dimensionless_habitat_support_interface":
@@ -245,8 +256,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    if kind == "early_interface_source_linkage_audit" else
                    ["input_phenotypes.json", "external source files for optional byte verification (not bundled)"]
                    if kind == "specimen_phenotype_intake" else
-                   ["input_config.json"] if kind in {"dimensionless_transport_identifiability", "dimensionless_collection_accounting", "dimensional_ovine_partial_fetal_support"} else
-                   ["input_dataset.json"] if kind == "developmental_observation_intake"
+                   ["input_config.json"] if kind in {"dimensionless_transport_identifiability", "dimensionless_collection_accounting", "dimensional_ovine_partial_fetal_support", "dimensional_ovine_support_extensions"} else
+                   ["input_dataset.json"] if kind in {"developmental_observation_intake", "mouse_embryo_length_split_audit"}
                    else ["input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json"]
                    if kind == "dimensionless_settlement_perfusion_bridge"
                    else ["upstream_receipts_manifest.json"] if kind == "dimensionless_measurement_ledger"
@@ -265,9 +276,9 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
              "Reviewed evidence ledger only; preserves species/stage boundaries and establishes no complete human gestation."
              if kind == "reviewed_evidence_map" else
              "Source audit/intake preserves reported units; it does not establish measurement validity, rights, analysis eligibility or predict human gestation."
-             if kind in {"developmental_observation_intake", "published_endpoint_source_audit", "functional_readout_source_audit", "native_placental_source_recovery", "human_placental_perfusion_observation_audit", "niche_mechanics_development_source_audit", "yolk_sac_functional_source_audit", "developmental_boundary_source_linkage_audit", "early_interface_source_linkage_audit", "specimen_phenotype_intake", "evidence_inventory_audit"} else
+             if kind in {"developmental_observation_intake", "mouse_embryo_length_split_audit", "published_endpoint_source_audit", "functional_readout_source_audit", "native_placental_source_recovery", "human_placental_perfusion_observation_audit", "niche_mechanics_development_source_audit", "yolk_sac_functional_source_audit", "developmental_boundary_source_linkage_audit", "early_interface_source_linkage_audit", "specimen_phenotype_intake", "evidence_inventory_audit"} else
              "This synthetic Ovis aries partial-support fixture uses explicit seconds, mL, mmHg and gas-content units only for dimensional numerical conditioning; units do not imply measurement, physiological calibration, clinical relevance, human prediction or setpoints."
-             if kind == "dimensional_ovine_partial_fetal_support" else
+             if kind in DIMENSIONAL_BUNDLE_KINDS else
              "Every value in these fixtures is dimensionless. Nothing here predicts human gestation."),
             "Verification never reruns the model. A rerun needs the recorded package version and "
             "the exact inputs listed above.",
@@ -328,6 +339,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "shunt-redistribution/1", ["source_config.json"], {"source_config.json": "config.json"}),
         "dimensional_ovine_partial_fetal_support": (
             "ovine-partial-support/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensional_ovine_support_extensions": (
+            "ovine-support-extensions/1", ["input_config.json"], {"input_config.json": "config.json"}),
         "dimensionless_platform_requirements": (
             "platform-requirements-model/1",
             ["input_config.json", "consumed_spec_report.json"],
