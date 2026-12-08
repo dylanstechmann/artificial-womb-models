@@ -41,6 +41,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [SHUNT_REDISTRIBUTION_QUALIFICATION_2026-12-06.md](SHUNT_REDISTRIBUTION_QUALIFICATION_2026-12-06.md) | T35: vascular shunt-redistribution and edema-masking counterexample and operational measurement addendum |
 | [OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md](OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md) | T36: synthetic dimensional ovine partial-fetal-support equations, numerical checks, artifact inventory and exact replay |
 | [OVINE_SUPPORT_EXTENSIONS_QUALIFICATION_2026-12-07.md](OVINE_SUPPORT_EXTENSIONS_QUALIFICATION_2026-12-07.md) | T37: additive synthetic dimensional ovine extensions (event-split R_u(t) clamping, synthetic CO2 buffer, cerebral/visceral split, fetal shunt, unit-labeled 3D viewer) |
+| [OVINE_OBSERVABILITY_QUALIFICATION_2026-12-08.md](OVINE_OBSERVABILITY_QUALIFICATION_2026-12-08.md) | T38: additive synthetic dimensional ovine 4-world observability counterexample (D27; binary64 isoresistance & shunt-vs-fouling witnesses, unpriced dimensional channel ledger, 4-trace dimensional 3D viewer) |
 | [T05_SEQUENCING_CHALLENGE_2026-10-17.md](T05_SEQUENCING_CHALLENGE_2026-10-17.md) | Defer the independent reviewer and prioritize whole-system in silico design (D10) |
 | [THEORETICAL_MODELS.md](THEORETICAL_MODELS.md) | Theoretical modules and the future measured-data contract |
 | [METHODS.md](METHODS.md) | Methods and output interpretation: equations, boundaries and the reproducibility contract |

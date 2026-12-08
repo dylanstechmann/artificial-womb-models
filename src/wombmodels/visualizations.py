@@ -209,6 +209,7 @@ EXPECTED_EXCHANGE_COLUMNS = frozenset({
 DIMENSIONAL_SOURCE_KINDS = frozenset({
     "dimensional_ovine_partial_fetal_support",
     "dimensional_ovine_support_extensions",
+    "dimensional_ovine_observability",
 })
 DIMENSIONAL_RESULT_KIND = "dimensional_twin_3d_visualization"
 DIMENSIONAL_NOTICE = (
@@ -283,6 +284,9 @@ DIMENSIONAL_KIND_DEFAULT_AXES = {
     ),
     "dimensional_ovine_support_extensions": (
         "time_s", "umbilical_mL_per_s", "arterial_pco2_mmHg",
+    ),
+    "dimensional_ovine_observability": (
+        "time_s", "cerebral_do2_mL_per_s", "effective_umbilical_o2_mL_per_dL",
     ),
 }
 
@@ -584,8 +588,8 @@ def load_twin_bundle(directory):
             "transition-demand, station-observability, cue-divergence, "
             "mechanical-cue, shunt-redistribution, growth-scaling, "
             "spatial-delivery, growth-mechanics, exchange-fixture, "
-            "transport-theory, mechanics-theory, ovine-partial-support, or "
-            "ovine-support-extensions twin bundle"
+            "transport-theory, mechanics-theory, ovine-partial-support, "
+            "ovine-support-extensions, or ovine-observability twin bundle"
         )
     receipt, receipt_raw = read_json(root / "receipt.json")
     metadata = receipt.get("metadata", {})

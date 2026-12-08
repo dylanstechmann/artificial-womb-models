@@ -68,6 +68,7 @@ RERUN_ENTRY_POINTS = {
     "dimensionless_shunt_redistribution": "shunt-redistribution/1",
     "dimensional_ovine_partial_fetal_support": "ovine-partial-support/1",
     "dimensional_ovine_support_extensions": "ovine-support-extensions/1",
+    "dimensional_ovine_observability": "ovine-observability/1",
     "dimensionless_platform_requirements": "platform-requirements-model/1",
     "synthetic_exchange_design_sweep": "design-sweep/1",
     "reviewed_evidence_map": "evidence-report/1",
@@ -117,6 +118,7 @@ _DECLARED_INPUTS = {
     "dimensionless_shunt_redistribution": ["source_config.json"],
     "dimensional_ovine_partial_fetal_support": ["input_config.json"],
     "dimensional_ovine_support_extensions": ["input_config.json"],
+    "dimensional_ovine_observability": ["input_config.json"],
     "dimensionless_platform_requirements": ["input_config.json", "consumed_spec_report.json"],
     "synthetic_exchange_design_sweep": ["input_config.json", "sweep_plan.json"],
     "reviewed_evidence_map": ["input_ledger.json"],
@@ -166,6 +168,7 @@ _INPUT_MAPPINGS = {
     "dimensionless_shunt_redistribution": {"source_config.json": "config.json"},
     "dimensional_ovine_partial_fetal_support": {"input_config.json": "config.json"},
     "dimensional_ovine_support_extensions": {"input_config.json": "config.json"},
+    "dimensional_ovine_observability": {"input_config.json": "config.json"},
     "dimensionless_platform_requirements": {
         "input_config.json": "config.json",
         "consumed_spec_report.json": "spec/acquisition_spec_report.json",
@@ -299,6 +302,18 @@ _EXPECTED_DECLARED_OUTPUTS = {
     "dimensional_ovine_support_extensions": {
         "input_config.json", "trajectory.csv", "cumulative_ledgers.csv",
         "ovine_support_extensions_report.json", "REPORT.md", "reproduction_plan.json",
+    },
+    "dimensional_ovine_observability": {
+        "input_config.json",
+        "trajectory_nominal_support.csv",
+        "trajectory_isoresistance_redistribution.csv",
+        "trajectory_umbilical_bypass_shunt.csv",
+        "trajectory_oxygenator_membrane_fouling.csv",
+        "pairwise_observability.csv",
+        "unpriced_dimensional_channels.csv",
+        "ovine_observability_report.json",
+        "REPORT.md",
+        "reproduction_plan.json",
     },
 }
 _VARIANT_ONLY_OUTPUT_SPECS = {
@@ -484,6 +499,11 @@ _METADATA_FIELDS = {
         "physiologically_calibrated", "human_gestation_prediction", "clinical_setpoints",
         "qualification_status", "fixed_umbilical_circuit_volume_mL",
     },
+    "dimensional_ovine_observability": {
+        "species", "scope", "dimensional_fixture", "n_variants", "biological_measurements",
+        "physiologically_calibrated", "human_gestation_prediction", "clinical_setpoints",
+        "procurement_authorized", "qualification_status", "fixed_umbilical_circuit_volume_mL",
+    },
     "dimensionless_platform_requirements": {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "n_line_items", "n_non_requirements", "n_routes",
@@ -626,6 +646,10 @@ _LIMITATION_FIELDS = {
     "dimensional_ovine_support_extensions": (
         "biological_measurements", "physiologically_calibrated",
         "human_gestation_prediction", "clinical_setpoints",
+    ),
+    "dimensional_ovine_observability": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "clinical_setpoints", "procurement_authorized",
     ),
     "dimensionless_platform_requirements": (
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
@@ -904,6 +928,9 @@ def _expected_outputs_for_bundle(kind: str, inputs: dict[str, bytes], metadata: 
                     or not isinstance(circuit_volume, (int, float))
                     or not 0.0 <= circuit_volume <= 1_000_000.0):
                 raise InputError("Source receipt dimensional ovine fixture metadata is invalid")
+            if kind == "dimensional_ovine_observability":
+                if type(metadata.get("n_variants")) is not int or metadata["n_variants"] != 4:
+                    raise InputError("Source receipt dimensional ovine observability n_variants must be 4")
         return _EXPECTED_DECLARED_OUTPUTS[kind]
 
     if kind == "dimensionless_fault_detector_benchmark":
@@ -1562,6 +1589,9 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "ovine-support-extensions/1":
             from wombmodels.ovine_support_extensions import ovine_support_extensions
             ovine_support_extensions(args.staged / "config.json", args.out)
+        elif args.entry_point == "ovine-observability/1":
+            from wombmodels.ovine_observability import ovine_observability
+            ovine_observability(args.staged / "config.json", args.out)
         elif args.entry_point == "platform-requirements-model/1":
             from wombmodels.platform_requirements import platform_requirements
             platform_requirements(args.staged / "config.json", args.staged / "spec", args.out)
