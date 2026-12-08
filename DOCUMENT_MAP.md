@@ -32,6 +32,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [RECIPROCAL_COUPLING_QUALIFICATION_2026-10-24.md](RECIPROCAL_COUPLING_QUALIFICATION_2026-10-24.md) | T27: dimensionless damage-gated wall-to-fluidic feedback qualification |
 | [SENSOR_FAILOVER_QUALIFICATION_2026-11-01.md](SENSOR_FAILOVER_QUALIFICATION_2026-11-01.md) | T28: independent-sensor disagreement, fault detection and frozen-supplement fallback |
 | [COMMON_CAUSE_FAULT_QUALIFICATION_2026-11-12.md](COMMON_CAUSE_FAULT_QUALIFICATION_2026-11-12.md) | T29: shared-reference common-cause sensor and supplement-actuator fault qualification |
+| [FAULT_DETECTOR_BENCHMARK_QUALIFICATION_2026-12-08.md](FAULT_DETECTOR_BENCHMARK_QUALIFICATION_2026-12-08.md) | Wave 13A: held-out onset-schedule, shared-calibration, and separate-actuator fault-detector benchmark qualification (`benchmark-fault-detectors/1`) |
 | [MULTI_UNIT_CONTENTION_QUALIFICATION_2026-11-12.md](MULTI_UNIT_CONTENTION_QUALIFICATION_2026-11-12.md) | T30: multi-unit shared-service contention and boundary-blindness qualification |
 | [TRANSITION_DEMAND_QUALIFICATION_2026-11-13.md](TRANSITION_DEMAND_QUALIFICATION_2026-11-13.md) | T31: concurrent transition demand and shared-station contention qualification |
 | [STATION_OBSERVABILITY_QUALIFICATION_2026-11-15.md](STATION_OBSERVABILITY_QUALIFICATION_2026-11-15.md) | T32: delay-matched shared-station observability counterexample and operational measurement addendum |
@@ -40,6 +41,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [SHUNT_REDISTRIBUTION_QUALIFICATION_2026-12-06.md](SHUNT_REDISTRIBUTION_QUALIFICATION_2026-12-06.md) | T35: vascular shunt-redistribution and edema-masking counterexample and operational measurement addendum |
 | [OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md](OVINE_PARTIAL_SUPPORT_QUALIFICATION_2026-12-07.md) | T36: synthetic dimensional ovine partial-fetal-support equations, numerical checks, artifact inventory and exact replay |
 | [OVINE_SUPPORT_EXTENSIONS_QUALIFICATION_2026-12-07.md](OVINE_SUPPORT_EXTENSIONS_QUALIFICATION_2026-12-07.md) | T37: additive synthetic dimensional ovine extensions (event-split R_u(t) clamping, synthetic CO2 buffer, cerebral/visceral split, fetal shunt, unit-labeled 3D viewer) |
+| [OVINE_OBSERVABILITY_QUALIFICATION_2026-12-08.md](OVINE_OBSERVABILITY_QUALIFICATION_2026-12-08.md) | T38: additive synthetic dimensional ovine 4-world observability counterexample (D27; binary64 isoresistance & shunt-vs-fouling witnesses, unpriced dimensional channel ledger, 4-trace dimensional 3D viewer) |
 | [T05_SEQUENCING_CHALLENGE_2026-10-17.md](T05_SEQUENCING_CHALLENGE_2026-10-17.md) | Defer the independent reviewer and prioritize whole-system in silico design (D10) |
 | [THEORETICAL_MODELS.md](THEORETICAL_MODELS.md) | Theoretical modules and the future measured-data contract |
 | [METHODS.md](METHODS.md) | Methods and output interpretation: equations, boundaries and the reproducibility contract |
@@ -69,6 +71,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [EXTEND_RESISTANCE_AND_SUB600G_OUTCOMES_AUDITS_2026-12-06.md](EXTEND_RESISTANCE_AND_SUB600G_OUTCOMES_AUDITS_2026-12-06.md) | Cao et al. 2025 (PMC12137034, 81 cells) & Jernej et al. 2026 (PMC12956549, 252 cells) EXTEND circuit-resistance and <=600 g SGA/AGA outcomes forensic audits plus 6-study CHOP EXTEND trilogy & human baseline synthesis |
 | [T35_LEAN_MASS_AND_CEREBRAL_HEMODYNAMICS_AUDITS_2026-12-06.md](T35_LEAN_MASS_AND_CEREBRAL_HEMODYNAMICS_AUDITS_2026-12-06.md) | Binder et al. 2025/2026 (PMC13524817, 273 cells) & Wu et al. 2026 (PMC13605464, 227 cells) lean-mass and cerebral MCA hemodynamic forensic audits plus 5-study non-EXTEND AP & fetal-sheep OA metadata addendum |
 | [NON_EXTEND_AP_AND_G1_G2_FORENSIC_AUDITS_2026-12-07.md](NON_EXTEND_AP_AND_G1_G2_FORENSIC_AUDITS_2026-12-07.md) | Wave 12C CC BY 4.0 forensic audits: RWTH Aachen Heyer 2024 (PMC11306982, 188 cells) & Heyer 2025 (PMC12417390, 33 cells); G1/G2 Bower 2026 NANOG Nature (PMC13716833, MOESM9 178 + MOESM10/16) & Richards 2025 bioprinted trophoblast Nat Commun (PMC12432263, MOESM8 1,442 cells) |
+| [EXTEND_RNASEQ_FETAL_DOPPLER_AND_UMBILICAL_AUDITS_2026-12-08.md](EXTEND_RNASEQ_FETAL_DOPPLER_AND_UMBILICAL_AUDITS_2026-12-08.md) | Wave 13C forensic audits: Cohen 2024 EXTEND brain RNA-seq (PMC11582712, 134 cells + GSE275228/ENA), Villanueva-Baxarias 2025 fetal CoA Doppler (PMC12124859, 68 cells + Dataset_S2/Roberts 2020), Morrison 2026 fetal-sheep tadalafil MRI (PMC13252918, 45 cells), and Heyer 2026 human umbilical hemolysis (PMC13593832, 12 cells) |
 
 ## Interface, boundary and early-exchange questions
 
@@ -100,7 +103,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [COMMON_DATE_READINESS_CONTRACT_2026-10-11.md](COMMON_DATE_READINESS_CONTRACT_2026-10-11.md) | Common-date birth and readiness contract (an aspiration) |
 | [COMPUTE_CALIBRATION_T07_2026-10-11.md](COMPUTE_CALIBRATION_T07_2026-10-11.md) | T07 local compute calibration |
 | [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-10-11.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-10-11.md) | Unsent technical-review packet draft (v1, 2026-10-11): internal preparation only, not addressed or sent |
-| [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md) | Unsent technical-review packet draft (v2, 2026-12-06): consolidates T01–T35, measurement-ledger, late-2026 source audits, and EVIDENCE.md review queue; internal preparation only |
+| [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md) | Unsent technical-review packet draft (v2, 2026-12-06, updated 2026-12-08): consolidates T01–T38, fault benchmark, measurement-ledger, late-2026 & Wave 12–13 forensic audits, and EVIDENCE.md triage; internal preparation only |
 | [USUDA_SOURCE_AUDIT_REPRODUCTION_2026-10-11.md](USUDA_SOURCE_AUDIT_REPRODUCTION_2026-10-11.md) | Usuda terminal source-audit reproduction (cycle 347) |
 
 ## Source screens: early development, implantation and placental demand

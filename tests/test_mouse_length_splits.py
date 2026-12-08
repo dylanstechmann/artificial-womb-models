@@ -4,12 +4,15 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
+import shutil
 import unittest
+from unittest.mock import patch
 
-from wombmodels.artifacts import InputError
+from wombmodels.artifacts import InputError, json_bytes, reproduction_plan
 from wombmodels.bundle_verification import verify_bundle
 from wombmodels.cli import main
 from wombmodels.mouse_length_splits import _group_holdouts, _match_panel_cells, audit_mouse_length_splits
+from wombmodels.reproduction import rerun_bundle
 from tests.local_evidence import ARTIFACTS, requires_local_evidence
 
 
@@ -136,3 +139,85 @@ class MouseLengthSplitsTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "differs from the pinned data card"):
                 audit_mouse_length_splits(path, output)
             self.assertFalse(output.exists())
+
+    def test_rerun_bundle_reproduces_fresh_and_relocated_standalone_exact_bytes(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            audit_mouse_length_splits(DATASET, source)
+            plan = json.loads((source / "reproduction_plan.json").read_bytes())
+            self.assertEqual(plan["entry_point"], "audit-mouse-length-splits/1")
+            self.assertEqual(plan["inputs"], ["input_dataset.json"])
+
+            fresh_rerun = root / "rerun-fresh"
+            fresh_report = rerun_bundle(source, fresh_rerun)
+            self.assertEqual(fresh_report["reproduction_status"], "reproduced_exact")
+            self.assertEqual(fresh_report["entry_point"], "audit-mouse-length-splits/1")
+            self.assertTrue(verify_bundle(fresh_rerun, strict=True)["bytes_verified"])
+
+            relocated = root / "relocated-copy" / "bundle"
+            shutil.copytree(source, relocated)
+            relocated_rerun = root / "rerun-relocated"
+            relocated_report = rerun_bundle(relocated, relocated_rerun)
+            self.assertEqual(relocated_report["reproduction_status"], "reproduced_exact")
+            self.assertTrue(verify_bundle(relocated_rerun, strict=True)["bytes_verified"])
+            self.assertEqual(
+                fresh_report["source_receipt_sha256"],
+                relocated_report["source_receipt_sha256"],
+            )
+
+    def test_rerun_bundle_rejects_workbook_matched_bundles(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            dummy_wb = root / "dummy.xlsx"
+            dummy_wb.write_bytes(b"placeholder")
+            matched_bundle = root / "matched-bundle"
+            fake_check = {
+                "status": "matched",
+                "sheet": "Panel e",
+                "matched_cells": 216,
+                "numeric_comparison": "binary64 equality",
+                "sha256": json.loads(DATASET.read_bytes())["artifacts"][0]["sha256"],
+                "size_bytes": 15884,
+            }
+            with patch("wombmodels.mouse_length_splits._verify_workbook", return_value=fake_check):
+                audit_mouse_length_splits(DATASET, matched_bundle, workbook_path=dummy_wb)
+            self.assertTrue(verify_bundle(matched_bundle, strict=True)["bytes_verified"])
+            plan = json.loads((matched_bundle / "reproduction_plan.json").read_bytes())
+            self.assertNotIn("entry_point", plan)
+            self.assertEqual(len(plan["inputs"]), 2)
+            with self.assertRaisesRegex(InputError, "external --workbook cannot be rerun standalone"):
+                rerun_bundle(matched_bundle, root / "rerun-out")
+            self.assertFalse((root / "rerun-out").exists())
+
+            # Non-dict workbook_verification must not crash reproduction_plan() with AttributeError
+            bad_plan = reproduction_plan("mouse_embryo_length_split_audit", {}, {"workbook_verification": "corrupted"})
+            self.assertNotIn("entry_point", bad_plan)
+            # Tampered standalone bundles with malformed workbook_verification or bool zero fail closed
+            standalone = root / "standalone"
+            audit_mouse_length_splits(DATASET, standalone)
+            for label, mut in (
+                ("non_dict_wb", lambda r: r["metadata"].__setitem__("workbook_verification", "not_supplied")),
+                ("extra_wb_key", lambda r: r["metadata"].__setitem__("workbook_verification", {"status": "not_supplied", "extra": 1})),
+                ("bool_zero_embryo_id", lambda r: r["metadata"].__setitem__("records_with_reported_embryo_id", False)),
+            ):
+                with self.subTest(tamper=label):
+                    tampered = root / f"tampered-{label}"
+                    shutil.copytree(standalone, tampered)
+                    rec = json.loads((tampered / "receipt.json").read_bytes())
+                    mut(rec)
+                    (tampered / "receipt.json").write_bytes(json_bytes(rec))
+                    with self.assertRaises(InputError):
+                        rerun_bundle(tampered, root / f"out-{label}")
+                    self.assertFalse((root / f"out-{label}").exists())
+
+    @requires_local_evidence("aguilera-castrejon-source-data-2026-10-11")
+    def test_rerun_bundle_rejects_real_workbook_bundle(self):
+        workbook = ARTIFACTS / "aguilera-castrejon-source-data-2026-10-11" / "41586_2021_3416_MOESM11_ESM.xlsx"
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "bundle"
+            audit_mouse_length_splits(DATASET, source, workbook_path=workbook)
+            with self.assertRaisesRegex(InputError, "external --workbook cannot be rerun standalone"):
+                rerun_bundle(source, root / "rerun-out")
+            self.assertFalse((root / "rerun-out").exists())

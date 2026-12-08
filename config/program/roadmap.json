@@ -425,6 +425,19 @@
       "decision": "Register Decision D26 and complete additive T37 (ovine_support_extensions.py): unpin shared tests/test_reproduction.py from T36's evidence list while preserving all four dedicated T36 files 100% byte-identical; generalize dimensional bundle handling to DIMENSIONAL_BUNDLE_KINDS; add event-split R_u(t) resistance perturbation with RK4 knot pinning, conserved synthetic bicarbonate/buffer CO2 partitioning with fail-closed bisection inversion, two-branch cerebral/visceral systemic split, synthetic fetal shunt fraction (f_shunt), exact 0.0 reduction to T36 when zeroed, fresh/relocated exact replay (ovine-support-extensions/1), and unit-labeled dimensional visualize-twin (dimensional_twin_3d_visualization) preserving all 17 legacy dimensionless visualization kinds byte-identical. Zero biological or clinical gates advance.",
       "id": "D26",
       "rationale": "Pinning shared test harnesses like tests/test_reproduction.py inside individual task evidence lists causes false pin drift whenever additive standalone rerun entry points are registered. Keeping T36's four dedicated files byte-exact while registering T37 additively with four dedicated pins and generalizing DIMENSIONAL_BUNDLE_KINDS preserves auditability without mutating completed numerical baselines."
+    },
+    {
+      "affected_items": [
+        "T35",
+        "T37",
+        "T38",
+        "U05",
+        "G3"
+      ],
+      "date": "2026-12-08",
+      "decision": "Register Decision D27 and complete additive T38 (ovine_observability.py): import T36 and T37 strictly read-only (zero edits to any pinned T36 or T37 file) to construct a four-world synthetic dimensional Ovis aries observability counterexample (nominal_support, isoresistance_redistribution, umbilical_bypass_shunt, oxygenator_membrane_fouling) with exact IEEE 754 binary64 witnesses proving bulk/circuit-boundary channels separate 4/6 world pairs, bulk plus regional DO2 separates 5/6, bulk plus pre-remixing exchange separates 5/6, and combined regional DO2 plus pre-remixing exchange separates 6/6; publish unpriced_dimensional_channels.csv (price: null, procurement_authorized: false, clinical_setpoints: false), exact fresh/relocated replay (ovine-observability/1), and multi-series 4-trace dimensional visualize-twin preserving all 17 legacy dimensionless kinds and T36/T37 dimensional visualizations byte-identical. Zero biological or clinical gates advance.",
+      "id": "D27",
+      "rationale": "Translating T35's dimensionless shunt-observability proof into T37's dimensional causal blood/gas model demonstrates that remixed circuit return and bulk arterial/venous gases cannot separate internal cerebral/visceral redistribution or bypass shunting versus oxygenator membrane fouling without mutating any pinned T36/T37 numerical core or advancing biological/clinical claims."
     }
   ],
   "gate_policy": "Explicit integrator declarations only. Reporting checks pinned bytes and full task dependencies, never advances biological/clinical gates or asserts a success guarantee. G4-to-G5 is program policy; preparation and applicable execution planning run in parallel. Service access or sequential results do not complete the owner target.",
@@ -2219,6 +2232,52 @@
       "status": "complete",
       "stop_rule": "Synthetic dimensional offline software only. Units and species do not imply biological measurements, calibrated physiology, clinical relevance, human prediction or setpoints. Keep all four dedicated T36 files and all 17 dimensionless visualization kinds byte-identical; advance zero gates G1-G8.",
       "title": "Additive dimensional ovine extensions and unit-labeled dimensional 3D viewer",
+      "uncertainty_id": "U05"
+    },
+    {
+      "acceptance": "Publish additive src/wombmodels/ovine_observability.py, examples/ovine_observability_fixture.json, OVINE_OBSERVABILITY_QUALIFICATION_2026-12-08.md, and tests/test_ovine_observability.py while keeping all four dedicated T36 files and all four dedicated T37 files 100% byte-identical; register CLI ovine-observability-model, bundle kind dimensional_ovine_observability (in KNOWN_BUNDLE_KINDS, DIMENSIONAL_BUNDLE_KINDS, and DIMENSIONAL_SOURCE_KINDS, disjoint from dimensionless registries), rerun entry ovine-observability/1, and multi-series 4-trace dimensional visualize-twin with default axes (time_s, cerebral_do2_mL_per_s, effective_umbilical_o2_mL_per_dL). Verify exact IEEE 754 binary64 0.0 bulk confounding on both isoresistance_redistribution vs nominal_support and umbilical_bypass_shunt vs oxygenator_membrane_fouling, exact 4/6 -> 5/6 -> 5/6 -> 6/6 pairwise separation across all 6 world pairs, unpriced_dimensional_channels.csv (price: null, procurement_authorized: false, clinical_setpoints: false), conservation residuals <= 1e-12 mL, fail-closed validation, strict verification, and fresh/relocated exact replay. Advance zero biological or clinical gates.",
+      "actual_agent_hours": null,
+      "agent_hour_cap": 12,
+      "decision_consequence": "Establishes an additive dimensional multi-world observability counterexample and unpriced dimensional channel catalog only. Dimensional values remain invented for numerical conditioning and establish no measured physiology, calibration, clinical relevance, pricing, procurement authorization, human prediction, setpoints or gate advancement.",
+      "depends_on": [
+        "T35",
+        "T37"
+      ],
+      "domain": "software",
+      "evidence": [
+        {
+          "note": "T38 multi-world binary64 witness equations, pairwise observability table, unpriced channel ledger, and replay/viewer qualification",
+          "path": "OVINE_OBSERVABILITY_QUALIFICATION_2026-12-08.md",
+          "sha256": "60b420bfd8a1079cb0f31f0f97f007c10eee23981f993a0611305650278fbca8"
+        },
+        {
+          "note": "Additive T38 synthetic dimensional ovine 4-world observability counterexample module",
+          "path": "src/wombmodels/ovine_observability.py",
+          "sha256": "ceb5b7dd2e18e34464b51a3fc816f42e53910bb23bf9d5e3d505a589de7327ff"
+        },
+        {
+          "note": "Canonical invented T38 dimensional observability fixture",
+          "path": "examples/ovine_observability_fixture.json",
+          "sha256": "9bfc5e26b2256b5a2a62e29e1e7d3e090f014b93f6edc8e81dd62b2215df3007"
+        },
+        {
+          "note": "Twenty-three focused T38 binary64-witness, pairwise separation, conservation, unpriced-channel, multi-series viewer, failed-counterexample status, fail-closed, CLI, and fresh/relocated replay tests",
+          "path": "tests/test_ovine_observability.py",
+          "sha256": "aabe17b7f6798bc28fc498b10f97a69e2cf322a25e83a5fa2f5501009ab761c0"
+        }
+      ],
+      "gate_id": "G3",
+      "horizon": "completed 2026-12-08 under Decision D27",
+      "id": "T38",
+      "inputs": [
+        "T35 dimensionless shunt-redistribution observability counterexample (preserved byte-identical)",
+        "T37 dimensional ovine support extensions core (preserved byte-identical)",
+        "Minns et al. (2026, PMC13669406) and Morrison et al. (2026, PMC13252918) conceptual motivation only (no physiological fitting)"
+      ],
+      "result": "Completed additive T38 four-world dimensional ovine observability counterexample using T37 read-only. Exact IEEE 754 binary64 witnesses verified 0.0 maximum difference on all 30 bulk/circuit-boundary channels for both nominal_support vs isoresistance_redistribution (1:2 <-> 2:1 cerebral/visceral DO2 inversion, max cerebral_do2 diff 1.140608e-02 mL gas/s) and umbilical_bypass_shunt vs oxygenator_membrane_fouling (max effective_umbilical_o2 diff 4.370517e-01 mL gas/dL, max effective_exchange_umbilical diff 5.526116e-01 mL/s). Pairwise separation across all 6 world pairs was 4/6 bulk-only, 5/6 bulk+regional DO2, 5/6 bulk+pre-remixing exchange, and 6/6 combined; conservation residuals remained <= 5.352663e-14 mL across all 7 identities in all 4 worlds; unpriced_dimensional_channels.csv enforced price: null and procurement_authorized: false; fresh and relocated reruns (ovine-observability/1) returned reproduced_exact; multi-series 4-trace dimensional visualize-twin passed strict verification while preserving all 17 legacy dimensionless visualization kinds and T36/T37 visualizations byte-identical. Zero biological or clinical gates advanced.",
+      "status": "complete",
+      "stop_rule": "Synthetic dimensional offline software only. Units, species, and unpriced channel catalogs do not imply biological measurements, calibrated physiology, clinical relevance, pricing, procurement authorization, human prediction, or setpoints. Keep all T36 and T37 pinned files and all 17 dimensionless visualization kinds byte-identical; advance zero gates G1-G8.",
+      "title": "Additive dimensional ovine multi-world observability counterexample and 4-trace dimensional viewer",
       "uncertainty_id": "U05"
     }
   ],

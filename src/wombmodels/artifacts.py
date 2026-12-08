@@ -20,6 +20,7 @@ MAX_JSON_INTEGER_DIGITS = 256
 DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_partial_fetal_support",
     "dimensional_ovine_support_extensions",
+    "dimensional_ovine_observability",
     "dimensional_twin_3d_visualization",
 })
 
@@ -193,6 +194,12 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels sensor-failover-model --config <input_config.json> --out <new-dir>",
         "dimensionless_common_cause_fault":
             "wombmodels common-cause-fault-model --config <input_config.json> --out <new-dir>",
+        "dimensionless_fault_detector_benchmark": (
+            "wombmodels benchmark-fault-detectors --config source_config.json "
+            f"--replicates {metadata.get('replicates', 12)} "
+            f"{'--calibrate-thresholds ' if metadata.get('calibrate_thresholds') else ''}"
+            f"{'--compare-actuator-thresholds ' if metadata.get('compare_actuator_thresholds') else ''}--out <new-dir>"
+        ),
         "dimensionless_twin_3d_visualization":
             "wombmodels visualize-twin --bundle <source-twin-bundle> --out <new-dir>",
         "dimensional_twin_3d_visualization":
@@ -217,6 +224,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point ovine-partial-support/1 --staged <staged-input-directory> --out <new-output-directory>",
         "dimensional_ovine_support_extensions":
             "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point ovine-support-extensions/1 --staged <staged-input-directory> --out <new-output-directory>",
+        "dimensional_ovine_observability":
+            "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point ovine-observability/1 --staged <staged-input-directory> --out <new-output-directory>",
         "dimensionless_measurement_ledger":
             "wombmodels measurement-ledger --platform <t25-bundle> --t32 <t32-bundle> --t33 <t33-bundle> --t34 <t34-bundle> --t35 <t35-bundle> --out <new-dir>",
         "dimensionless_habitat_support_interface":
@@ -256,7 +265,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    if kind == "early_interface_source_linkage_audit" else
                    ["input_phenotypes.json", "external source files for optional byte verification (not bundled)"]
                    if kind == "specimen_phenotype_intake" else
-                   ["input_config.json"] if kind in {"dimensionless_transport_identifiability", "dimensionless_collection_accounting", "dimensional_ovine_partial_fetal_support", "dimensional_ovine_support_extensions"} else
+                   ["input_config.json"] if kind in {"dimensionless_transport_identifiability", "dimensionless_collection_accounting", "dimensional_ovine_partial_fetal_support", "dimensional_ovine_support_extensions", "dimensional_ovine_observability"} else
                    ["input_dataset.json"] if kind in {"developmental_observation_intake", "mouse_embryo_length_split_audit"}
                    else ["input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json"]
                    if kind == "dimensionless_settlement_perfusion_bridge"
@@ -325,6 +334,10 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "sensor-failover-model/1", ["input_config.json"], {"input_config.json": "config.json"}),
         "dimensionless_common_cause_fault": (
             "common-cause-fault-model/1", ["source_config.json"], {"source_config.json": "config.json"}),
+        "dimensionless_fault_detector_benchmark": (
+            "benchmark-fault-detectors/1",
+            ["source_config.json", "benchmark_plan.json"],
+            {"source_config.json": "config.json", "benchmark_plan.json": "benchmark_plan.json"}),
         "dimensionless_multi_unit_contention": (
             "multi-unit-contention-model/1", ["source_config.json"], {"source_config.json": "config.json"}),
         "dimensionless_transition_demand": (
@@ -341,6 +354,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "ovine-partial-support/1", ["input_config.json"], {"input_config.json": "config.json"}),
         "dimensional_ovine_support_extensions": (
             "ovine-support-extensions/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensional_ovine_observability": (
+            "ovine-observability/1", ["input_config.json"], {"input_config.json": "config.json"}),
         "dimensionless_platform_requirements": (
             "platform-requirements-model/1",
             ["input_config.json", "consumed_spec_report.json"],
@@ -369,6 +384,16 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             ["input_interface.json"],
             {"input_interface.json": "interface.json"}),
     }
+    workbook_verification = metadata.get("workbook_verification")
+    if workbook_verification is None or (
+        isinstance(workbook_verification, dict)
+        and workbook_verification.get("status") in {None, "not_supplied"}
+    ):
+        rerun_contracts["mouse_embryo_length_split_audit"] = (
+            "audit-mouse-length-splits/1",
+            ["input_dataset.json"],
+            {"input_dataset.json": "dataset.json"},
+        )
     if kind in rerun_contracts:
         entry_point, inputs, input_mapping = rerun_contracts[kind]
         plan.update(entry_point=entry_point, inputs=inputs, input_mapping=input_mapping,

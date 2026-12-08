@@ -40,6 +40,7 @@ from .fattahi_source import audit_fattahi_source
 from .crest_linkage import audit_crest_linkage
 from .collection_accounting import collection_accounting
 from .common_cause_fault import common_cause_fault
+from .fault_benchmark import DEFAULT_REPLICATES, benchmark_fault_detectors
 from .multi_unit_contention import _run_experiment as run_multi_unit_contention
 from .transition_demand import transition_demand
 from .station_observability import station_observability
@@ -62,6 +63,10 @@ from .heyer_2024_source import audit_heyer_2024_source
 from .heyer_2025_source import audit_heyer_2025_source
 from .nanog_embryo_source import audit_nanog_embryo_source
 from .bioprinted_trophoblast_source import audit_bioprinted_trophoblast_source
+from .cohen_source import audit_cohen_source
+from .villanueva_source import audit_villanueva_source
+from .morrison_source import audit_morrison_source
+from .heyer_2026_source import audit_heyer_2026_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
 from .measurement_ledger import measurement_ledger
@@ -69,6 +74,7 @@ from .inventory_audit import audit_inventory
 from .shunt_redistribution import shunt_redistribution
 from .ovine_partial_support import ovine_partial_support
 from .ovine_support_extensions import ovine_support_extensions
+from .ovine_observability import ovine_observability
 from .roelofsen_source import audit_roelofsen_source
 from .guo_source import audit_guo_source
 from .yolk_sac_source import audit_yolk_sac_source
@@ -180,6 +186,18 @@ def main(argv=None) -> int:
         help="Discriminate dimensionless common-sensor and supplement-actuator faults")
     common_cause.add_argument("--config", type=Path, required=True)
     common_cause.add_argument("--out", type=Path, required=True)
+    benchmark = commands.add_parser(
+        "benchmark-fault-detectors",
+        help="Evaluate frozen common-cause fault detectors on held-out onset schedules and paired noise seeds")
+    benchmark.add_argument("--config", type=Path, required=True)
+    benchmark.add_argument("--out", type=Path, required=True)
+    benchmark.add_argument("--replicates", type=int, default=DEFAULT_REPLICATES,
+                           help="Number of paired noise seeds at each noise level (default %(default)s)")
+    comparison = benchmark.add_mutually_exclusive_group()
+    comparison.add_argument("--calibrate-thresholds", action="store_true",
+                            help="Compare fixed and control-calibrated thresholds on fresh paired evaluation runs")
+    comparison.add_argument("--compare-actuator-thresholds", action="store_true",
+                            help="Compare shared and separately fitted actuator thresholds on paired evaluation runs")
     visualization = commands.add_parser("visualize-twin", help="Render an offline interactive 3D view of a published twin")
     visualization.add_argument("--bundle", type=Path, required=True)
     visualization.add_argument("--out", type=Path, required=True)
@@ -348,6 +366,31 @@ def main(argv=None) -> int:
     troph25.add_argument("--xml", type=Path, required=True)
     troph25.add_argument("--workbook", type=Path, required=True)
     troph25.add_argument("--out", type=Path, required=True)
+    cohen24 = commands.add_parser(
+        "audit-cohen-source",
+        help="Audit pinned Cohen et al. (2024, PMC11582712) CHOP EXTEND preterm lamb brain RNA-seq Tables 1-2 XML + optional GSE275228/ENA counts offline")
+    cohen24.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    cohen24.add_argument("--soft", type=Path, default=None, help="Optional pinned GSE275228 family.soft")
+    cohen24.add_argument("--ena", type=Path, default=None, help="Optional pinned normalized PRJNA1149839 ena.tsv")
+    cohen24.add_argument("--counts", type=Path, default=None, help="Optional pinned GSE275228_rawStarCounts.csv.gz")
+    cohen24.add_argument("--out", type=Path, required=True)
+    vill25 = commands.add_parser(
+        "audit-villanueva-source",
+        help="Audit pinned Villanueva-Baxarias et al. (2025, PMC12124859) fetal CoA Doppler Table 1 XML + optional Dataset_S2.csv & Roberts 2020 MOESM10 offline")
+    vill25.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    vill25.add_argument("--s2", type=Path, default=None, help="Optional pinned Dataset_S2.csv")
+    vill25.add_argument("--roberts-xlsx", type=Path, default=None, help="Optional pinned Roberts 2020 41467_2020_18790_MOESM10_ESM.xlsx")
+    vill25.add_argument("--out", type=Path, required=True)
+    morr26 = commands.add_parser(
+        "audit-morrison-source",
+        help="Audit pinned Morrison et al. (2026, PMC13252918) fetal-sheep tadalafil MRI Table 1 JATS XML offline")
+    morr26.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    morr26.add_argument("--out", type=Path, required=True)
+    heyer26 = commands.add_parser(
+        "audit-heyer-2026-source",
+        help="Audit pinned Heyer et al. (2026, PMC13593832) RWTH Aachen reperfused human umbilical cord Table 1 JATS XML offline")
+    heyer26.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    heyer26.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -368,6 +411,11 @@ def main(argv=None) -> int:
         help="Run the T37 synthetic dimensional ovine partial-support extensions fixture (R_u(t) perturbation, synthetic CO2 buffer, cerebral/visceral branches, fetal shunt); no calibration or setpoints")
     ovine_ext.add_argument("--config", type=Path, required=True)
     ovine_ext.add_argument("--out", type=Path, required=True)
+    ovine_obs = commands.add_parser(
+        "ovine-observability-model",
+        help="Run the T38 synthetic dimensional ovine 4-world observability counterexample (isoresistance redistribution and shunt vs membrane fouling); no calibration, pricing, or setpoints")
+    ovine_obs.add_argument("--config", type=Path, required=True)
+    ovine_obs.add_argument("--out", type=Path, required=True)
     ledger = commands.add_parser(
         "measurement-ledger",
         help="Consolidate verified T25 and T32-T35 bundles into one unpriced measurement-capability ledger")
@@ -744,6 +792,14 @@ def main(argv=None) -> int:
             receipt = sensor_failover(args.config, args.out)
         elif args.command == "common-cause-fault-model":
             receipt = common_cause_fault(args.config, args.out)
+        elif args.command == "benchmark-fault-detectors":
+            receipt = benchmark_fault_detectors(
+                args.config,
+                args.out,
+                replicates=args.replicates,
+                calibrate_thresholds=args.calibrate_thresholds,
+                compare_actuator_thresholds=args.compare_actuator_thresholds,
+            )
         elif args.command == "visualize-twin":
             receipt = publish_visualization(args.bundle, args.out)
         elif args.command == "identifiability-report":
@@ -806,6 +862,18 @@ def main(argv=None) -> int:
             receipt = audit_nanog_embryo_source(args.xml, args.moesm9, args.moesm10, args.moesm16, args.out)
         elif args.command == "audit-bioprinted-trophoblast-source":
             receipt = audit_bioprinted_trophoblast_source(args.xml, args.workbook, args.out)
+        elif args.command == "audit-cohen-source":
+            receipt = audit_cohen_source(
+                args.source, args.out, soft_path=args.soft, ena_path=args.ena, counts_path=args.counts
+            )
+        elif args.command == "audit-villanueva-source":
+            receipt = audit_villanueva_source(
+                args.source, args.out, s2_path=args.s2, roberts_xlsx_path=args.roberts_xlsx
+            )
+        elif args.command == "audit-morrison-source":
+            receipt = audit_morrison_source(args.source, args.out)
+        elif args.command == "audit-heyer-2026-source":
+            receipt = audit_heyer_2026_source(args.source, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":
@@ -814,6 +882,8 @@ def main(argv=None) -> int:
             receipt = ovine_partial_support(args.config, args.out)
         elif args.command == "ovine-support-extensions-model":
             receipt = ovine_support_extensions(args.config, args.out)
+        elif args.command == "ovine-observability-model":
+            receipt = ovine_observability(args.config, args.out)
         elif args.command == "measurement-ledger":
             receipt = measurement_ledger(
                 platform_dir=args.platform,

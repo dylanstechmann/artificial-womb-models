@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-08",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "cohen_2024_pmc11582712",
+  "citation": "Cohen JL, De Bie F, Viaene AN, O'Grady N, Rentas S, Coons B, Moon JK, Monson EE, Myers RA, Kalish JM, Flake AW. Extrauterine support of pre-term lambs achieves similar transcriptomic profiling to late pre-term lamb brains. Scientific Reports. 2024;14:28922.",
+  "doi": "10.1038/s41598-024-79095-7",
+  "pmid": "39572605",
+  "pmcid": "PMC11582712",
+  "license": "CC BY-NC-ND 4.0",
+  "source_class": "peer_reviewed_animal",
+  "species": "Ovis aries (Suffolk fetal sheep: n = 5 EXTEND, n = 2 Late pre-term 127 dGA controls, n = 2 early 106-107 dGA controls)",
+  "interval": "105-110 dGA cannulation; 16-22 d EXTEND support; 106-128 dGA necropsy brain RNA-seq across 4 regions",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/cohen-2024-extend-brain-rnaseq-2026-12-08/PMC11582712.efetch.xml",
+    "size_bytes": 152564,
+    "sha256": "4d0918cd5b03d03b1c39562e403102fb026551b4302fbf55fd5c3da6aa0500ed",
+    "redistributed_in_git": false
+  },
+  "optional_local_pins": {
+    "family_soft": {
+      "relative_path": "artifacts/cohen-2024-extend-brain-rnaseq-2026-12-08/family.soft",
+      "size_bytes": 155313,
+      "sha256": "6cc5808a58d80e0e0d73fb0987643cb5b86d92018052adea5d280db408ba0ccb"
+    },
+    "ena_tsv": {
+      "relative_path": "artifacts/cohen-2024-extend-brain-rnaseq-2026-12-08/ena.tsv",
+      "size_bytes": 11037,
+      "sha256": "fcce305a8f5f62e184b6ba493e81cb192bd439b111e254ff436f0aada04b4bdb"
+    },
+    "raw_star_counts_gz": {
+      "relative_path": "artifacts/cohen-2024-extend-brain-rnaseq-2026-12-08/GSE275228_rawStarCounts.csv.gz",
+      "size_bytes": 1259511,
+      "sha256": "5d83331eb23ee9f0947103ac6012e31099f62040c6e7a65025ed4d830fcdb1f8"
+    }
+  },
+  "audit_module": "src/wombmodels/cohen_source.py",
+  "audit_report": "EXTEND_RNASEQ_FETAL_DOPPLER_AND_UMBILICAL_AUDITS_2026-12-08.md",
+  "audit_cli": "wombmodels audit-cohen-source --source artifacts/cohen-2024-extend-brain-rnaseq-2026-12-08/PMC11582712.efetch.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 9,
+    "table1_tbody": 75,
+    "table2_thead": 5,
+    "table2_tbody": 45,
+    "thead_total": 14,
+    "tbody_total": 120,
+    "total": 134
+  },
+  "forensic_catches": [
+    "Severe sex confounding: 4/5 EXTEND lambs are Female versus 0/2 Female (2/2 Male) in Late pre-term 127 dGA controls and 1/2 Female in early 106-107 dGA Preterm controls.",
+    "40% (2/5) severe adverse events / unmodeled co-interventions in Table 1 footnotes: 2798L1 died at day 16 of Bacillus sepsis in EXTEND biobag fluid; 0270L1 received an uncontrolled 2x sildenafil dose-finding intervention, suffered a cord bleed requiring transfusion, and died of a transfusion reaction at day 20.",
+    "1.80x cannulation weight span (1.32-2.38 kg) across EXTEND lambs while all 4 control lambs have NA weights.",
+    "10/10 Table 2 rows sum exactly to 16,332 analyzed genes, with Within basal ganglia showing 65 DEGs (41 down, 24 up) vs Late pre-term controls versus 0 DEGs vs early Pre-term controls (and 331 DEGs across all brain sections vs Late controls).",
+    "Preterm control #2933 cerebellum sample (H4, 8,782,652 counts — lowest of 36 preparations) was excluded by QC, leaving 35 retained samples and n = 1 early cerebellum control.",
+    "Optional GSE275228/PRJNA1149839 linkage verifies exact 36-sample 1:1 GEO-to-ENA alignment and reveals Lamb A (mean L1 distance early 0.388759 vs late 0.391086, 2/4 pairs favoring late) is a near-tie slightly closer to early controls across the 3 balanced regions."
+  ],
+  "relevance": "G3 / U05 CHOP EXTEND ovine brain transcriptomic qualification: bounds claims of brain-maturation equivalence by exposing small-n sex/weight confounding, 40% fatal adverse/co-intervention rate, basal-ganglia divergence, and Lamb A distance tie without advancing any biological gate."
+}

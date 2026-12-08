@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-08",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "morrison_2026_pmc13252918",
+  "citation": "Morrison JL, Williams GK, Cho SKS, Meakin AS, Holman SL, Quinn M, Wiese MD, Macgowan CK, Seed M, Darby JRT. Fetal Tadalafil Exposure Increases Pulmonary Blood Flow and Reduces Right to Left Heart Shunting through the Foramen Ovale. Neonatology. 2026;123(5):604-614.",
+  "doi": "10.1159/000552021",
+  "pmid": "41989957",
+  "pmcid": "PMC13252918",
+  "license": "CC BY-NC 4.0",
+  "source_class": "peer_reviewed_animal",
+  "species": "Ovis aries (normally grown Merino fetal sheep, n = 9)",
+  "interval": "116-117 dGA catheterization; 119-123 dGA acute anesthetized PC-MRI & T2 oximetry (Pre-anesthesia, Basal, TAD)",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/morrison-2026-fetal-sheep-tadalafil-mri-2026-12-08/PMC13252918.efetch.xml",
+    "size_bytes": 82057,
+    "sha256": "79d70e69a3e9c6b22e09ccf7eaaec0b898314a6d184d97cfc83351576bf90561",
+    "redistributed_in_git": false
+  },
+  "audit_module": "src/wombmodels/morrison_source.py",
+  "audit_report": "EXTEND_RNASEQ_FETAL_DOPPLER_AND_UMBILICAL_AUDITS_2026-12-08.md",
+  "audit_cli": "wombmodels audit-morrison-source --source artifacts/morrison-2026-fetal-sheep-tadalafil-mri-2026-12-08/PMC13252918.efetch.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 5,
+    "table1_tbody": 40,
+    "total": 45
+  },
+  "forensic_catches": [
+    "Figure-only PC-MRI flow and T2-oximetry omission: XML holds only Table 1 (45 cells, 24 arterial blood-gas/hematology mean +/- SD observations); all vessel blood-flow and oximetry values remain locked inside figures.",
+    "Anesthesia-alone Pre-anesthesia -> Basal acidosis: pH falls 7.372 +/- 0.037 -> 7.301 +/- 0.047 (delta -0.071, p = 0.0004) and Base excess falls 2.6 +/- 1.8 -> 0.34 +/- 1.43 mmol/L (p = 0.0086) before tadalafil.",
+    "TAD state hypercapnia and hyperlactatemia: PaCO2 rises to 62.7 +/- 8.9 mm Hg (p = 0.0059) and Lactate rises to 2.36 +/- 0.69 mmol/L (p = 0.0068).",
+    "Direct in-vivo conceptual grounding of T35 and T38 isoresistance_redistribution: RVCO and CVO stay unchanged while pulmonary flow, DA/FO shunting, and carotid blood flow redistribute.",
+    "Four literal XML/table formatting defects: U+200B zero-width space in Table 1 top-left header, 'PaCo2, mm Hg' lowercase-o typo, mixed 1dp/2dp Base excess precision (2.6, 0.34, 1.1), and unused 'Ns, p > 0.05' footnote."
+  ],
+  "relevance": "G3 / U05 / T35 / T38 in-vivo fetal-sheep hemodynamic context: empirically grounds internal redistribution at constant cardiac output while exposing anesthesia-alone acidosis and figure-only flow omissions without fitting models or advancing biological gates."
+}

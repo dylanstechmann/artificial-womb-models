@@ -127,6 +127,14 @@ class ProgramStatusTests(unittest.TestCase):
         self.assertEqual(ovine_ext["depends_on"], ["T36"])
         self.assertTrue(valid["T37"])
         self.assertFalse(next(t for t in report["tasks"] if t["id"] == "T37")["eligible_to_start"])
+        ovine_obs = next(item for item in self.register["tasks"] if item["id"] == "T38")
+        self.assertEqual(ovine_obs["status"], "complete")
+        self.assertEqual(ovine_obs["domain"], "software")
+        self.assertEqual(ovine_obs["gate_id"], "G3")
+        self.assertEqual(ovine_obs["uncertainty_id"], "U05")
+        self.assertEqual(ovine_obs["depends_on"], ["T35", "T37"])
+        self.assertTrue(valid["T38"])
+        self.assertFalse(next(t for t in report["tasks"] if t["id"] == "T38")["eligible_to_start"])
         for row in report["tasks"]:
             if row["eligible_to_start"]:
                 self.assertEqual(row["declared_status"], "ready")
@@ -151,7 +159,7 @@ class ProgramStatusTests(unittest.TestCase):
         completed = {
             "T01", "T02", "T03", "T04", "T07", "T08", "T12", "T13",
             "T14", "T16", "T17", "T18", "T19", "T20", "T21", "T22",
-            "T23", "T24", "T25", "T26", "T27", "T28", "T29", "T30", "T31", "T32", "T33", "T34", "T35", "T36", "T37",
+            "T23", "T24", "T25", "T26", "T27", "T28", "T29", "T30", "T31", "T32", "T33", "T34", "T35", "T36", "T37", "T38",
         }
         self.assertEqual({item["id"] for item in register["tasks"]
                           if item["status"] == "complete"}, completed)

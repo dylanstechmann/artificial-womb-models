@@ -28,7 +28,10 @@
       "source_class": "peer_reviewed_human_invitro",
       "species": "Homo sapiens (term C-section umbilical cords, 37+0 to 39+3 weeks, n=14)",
       "interval": "Ex vivo reperfusion ramp-up (60 min) + 180 min constant 70 mL/min flow",
-      "status": "bounded_xml_screen_only",
+      "status": "fully_audited_in_heyer_2026_source_py",
+      "audit_module": "src/wombmodels/heyer_2026_source.py",
+      "audit_report": "EXTEND_RNASEQ_FETAL_DOPPLER_AND_UMBILICAL_AUDITS_2026-12-08.md",
+      "source_inventory": "config/source_inventories/heyer_2026_human_umbilical_hemolysis.json",
       "key_qualifications": [
         "RWTH Aachen artificial-placenta group (same consortium as A-Maze-Ox / Preemie-Ox): 14 term human umbilical cords (7 autologous blood at 30% Hct, 7 NaCl saline).",
         "2/7 blood-group cords were terminated during constant-flow testing due to umbilical-cord hematoma formation (hemolysis n=5).",

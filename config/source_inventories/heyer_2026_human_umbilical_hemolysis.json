@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-08",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "heyer_2026_pmc13593832",
+  "citation": "Heyer J, Jeremiah LG, Eichmann L, Melzer RS, Orlikowsky T, Schoberer M, Jansen SV. Reperfused human umbilical cords: hydrodynamic and hemolytic analysis of the ex vivo model for umbilical cord ECMO cannulation. Frontiers in Bioengineering and Biotechnology. 2026;14:1860486.",
+  "doi": "10.3389/fbioe.2026.1860486",
+  "pmid": "42774246",
+  "pmcid": "PMC13593832",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_human_invitro",
+  "species": "Homo sapiens (ex-vivo term C-section umbilical cords, 37+0 to 39+3 wk, n = 14 connected: 7 blood, 7 NaCl)",
+  "interval": "60 min ramp-up (10-70 mL/min) + 180 min constant 70 mL/min reperfusion (RWTH Aachen AP group)",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/heyer-2026-human-umbilical-hemolysis-2026-12-08/PMC13593832.efetch.xml",
+    "size_bytes": 84961,
+    "sha256": "1770b1d95cfc0625c408d9fa3d04dccb15e0270063c7a6296fd8add3c7efff41",
+    "redistributed_in_git": false
+  },
+  "audit_module": "src/wombmodels/heyer_2026_source.py",
+  "audit_report": "EXTEND_RNASEQ_FETAL_DOPPLER_AND_UMBILICAL_AUDITS_2026-12-08.md",
+  "audit_cli": "wombmodels audit-heyer-2026-source --source artifacts/heyer-2026-human-umbilical-hemolysis-2026-12-08/PMC13593832.efetch.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 6,
+    "table1_tbody": 6,
+    "total": 12
+  },
+  "forensic_catches": [
+    "Undisclosed all-start harvest denominator: reports n = 14 post-selection connected cords after applying 6 exclusion criteria without reporting total screened cords.",
+    "2/7 (28.6%) blood-group cords terminated due to umbilical-cord hematoma formation during constant-flow testing, leaving n = 5 (df = 3) for hemolysis testing.",
+    "Table 1 omits n and p-values for all 5 Pearson r correlations with NIH (-0.268, 0.146, 0.245, -0.210, 0.036); exact two-tailed Student-t p-values at df = 3 are 0.6629, 0.8148, 0.6912, 0.7346, and 0.9542 (critical |r| = 0.8783 at alpha = 0.05).",
+    "Pressure-drop hydrodynamic series are deferred to external DataSheet1.pdf (not in JATS XML tables); 5 x 1 mL blood draws (0, 30, 60, 120, 180 min) remove 5 mL without declared replacement.",
+    "Outer diameter ratio of means (15.7/12.0 = 1.308x) differs from reported 1.34 +/- 0.25x, and 5/14 (35.7%) cords showed geometric irregularities/constrictions.",
+    "Three literal XML/editorial defects: duplicate <sec> heading 'Visual assessment of umbilical cord geometry', 'Human umbilical cords and were used', and inconsistent 'Hoyos et al. (2025)' vs 'Hoyos-Banchon et al.'."
+  ],
+  "relevance": "Non-EXTEND RWTH Aachen ex-vivo human umbilical cord cannulation & hemolysis qualification (G3/G4 hardware risk): exposes small-n attrition, unpowered Table 1 correlations, and external-PDF pressure tables without advancing biological gates."
+}
