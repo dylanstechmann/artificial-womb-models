@@ -264,6 +264,8 @@ def _validate(config: dict) -> tuple[dict, dict]:
         "handoff_experiment",
     )
     start = _number(raw_exp["change_window_start_s"], "change_window_start_s", 0.0, duration)
+    if 0.0 < start <= 2.0 * EPSILON_S:
+        raise InputError("change_window_start_s must be 0.0 or exceed 2 * EPSILON_S")
     end = _number(raw_exp["change_window_end_s"], "change_window_end_s", start, duration)
     if end <= start + 2.0 * EPSILON_S:
         raise InputError("change_window_end_s must exceed change_window_start_s")
@@ -276,7 +278,13 @@ def _validate(config: dict) -> tuple[dict, dict]:
         1e6,
     )
     staged_substeps = _integer(raw_exp["staged_substeps"], "staged_substeps", 2, 32)
+    if (end - start) / staged_substeps <= 2.0 * EPSILON_S:
+        raise InputError("Each staged change sub-window must exceed 2 * EPSILON_S")
     settle = _number(raw_exp["settle_time_s"], "settle_time_s", end, duration)
+    if settle > end and settle - end <= 2.0 * EPSILON_S:
+        raise InputError(
+            "settle_time_s must equal change_window_end_s or exceed it by more than 2 * EPSILON_S"
+        )
     if settle >= duration - 2.0 * EPSILON_S:
         raise InputError("settle_time_s must be below duration_s to leave a post-settle phase")
     if raw_exp["post_settle_seed_world"] != REFERENCE_WORLD:
@@ -343,14 +351,16 @@ def schedule_resistance(world: str, time_s: float, parameters: dict, experiment:
     """
     if world not in WORLD_NAMES:
         raise InputError(f"unknown handoff world: {world}")
+    if isinstance(time_s, bool) or not isinstance(time_s, (int, float)) or not math.isfinite(time_s) or time_s < 0.0:
+        raise InputError(f"time_s must be a finite nonnegative number, got {time_s!r}")
     base = parameters["hemodynamics"]["umbilical_resistance_mmHg_s_per_mL"]
     increment = experiment["resistance_increment_mmHg_s_per_mL"]
     final = base + increment
     start = experiment["change_window_start_s"]
     end = experiment["change_window_end_s"]
-    if time_s >= end:
+    if time_s >= end - EPSILON_S:
         return final
-    if time_s < start:
+    if time_s < start - EPSILON_S:
         return base
     if world == "abrupt_change":
         return final
@@ -360,7 +370,12 @@ def schedule_resistance(world: str, time_s: float, parameters: dict, experiment:
         return base + 1.5 * increment
     elapsed = end - start
     sub = _integer(experiment["staged_substeps"], "staged_substeps", 2, 32)
-    index = min(sub - 1, math.floor((time_s - start) * sub / elapsed))
+    index = 0
+    for k in range(1, sub):
+        if time_s >= start + elapsed * k / sub - EPSILON_S:
+            index = k
+        else:
+            break
     return base + increment * (index + 1) / sub
 
 
@@ -378,7 +393,13 @@ def _phase_one_grid(parameters: dict, experiment: dict) -> list[float]:
     settle = experiment["settle_time_s"]
     times = output_times(settle, parameters["output_step_s"])
     for knot in _schedule_breakpoints(experiment):
-        if not any(abs(knot - existing) <= EPSILON_S for existing in times):
+        matched = False
+        for idx in range(1, len(times) - 1):
+            if abs(knot - times[idx]) <= EPSILON_S:
+                times[idx] = knot
+                matched = True
+                break
+        if not matched and not (abs(knot - times[0]) <= EPSILON_S or abs(knot - times[-1]) <= EPSILON_S):
             times.append(knot)
     times.sort()
     return times
@@ -388,9 +409,16 @@ def _phase_two_grid(parameters: dict, experiment: dict) -> list[float]:
     settle = experiment["settle_time_s"]
     duration = parameters["duration_s"]
     span = duration - settle
-    times = [settle + offset for offset in output_times(span, parameters["output_step_s"])]
-    times[0] = settle
-    times[-1] = duration
+    raw = [settle + offset for offset in output_times(span, parameters["output_step_s"])]
+    raw[0] = settle
+    raw[-1] = duration
+    times = [raw[0]]
+    for value in raw[1:-1]:
+        if times[-1] < value < duration - EPSILON_S:
+            times.append(value)
+    if times[-1] >= duration:
+        raise InputError("Post-settle phase grid must be strictly increasing")
+    times.append(duration)
     return times
 
 

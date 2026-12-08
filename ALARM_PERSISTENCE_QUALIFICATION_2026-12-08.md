@@ -46,7 +46,7 @@ PYTHONPATH=src python3 -B -m wombmodels rerun-bundle --bundle artifacts/alarm-pe
 
 Verified against closed PR #3 (`25d33dd`) with exact integer agreement across all `27` cells (`52.10 s` runtime, `2,041,560 <= 3,500,000` substeps):
 
-| AR(1) `rho` | False alarms (`current` / `separate_two`) | False alarms (`separate_three`) | Duration `0.5`: `2s` vs `3s` before-end (inclusive) | Duration `1.0`: `2s` vs `3s` before-end (inclusive) | Duration `3.0`: `2s` vs `3s` before-end (inclusive) |
+| AR(1) `rho` | False alarms (`current` / `separate_two`) | False alarms (`separate_three`) | Duration `0.5`: `2-sample` vs `3-sample` before-end (inclusive) | Duration `1.0`: `2-sample` vs `3-sample` before-end (inclusive) | Duration `3.0`: `2-sample` vs `3-sample` before-end (inclusive) |
 | ---: | ---: | ---: | --- | --- | --- |
 | `0.0` | `5 / 512` | `1 / 512` | `6 (508)` vs `0 (6)` | `508 (508)` vs `6 (511)` | `508 (508)` vs `511 (511)` |
 | `0.5` | `46 / 512` | `6 / 512` | `5 (493)` vs `0 (5)` | `493 (493)` vs `5 (508)` | `493 (493)` vs `508 (508)` |

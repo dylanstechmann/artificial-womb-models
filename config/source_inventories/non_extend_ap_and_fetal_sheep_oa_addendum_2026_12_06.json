@@ -32,7 +32,7 @@
       "pmcid": "PMC12411662",
       "license": "CC BY 4.0",
       "source_class": "other",
-      "species": "Homo sapiens (qualitative stakeholder interviews: 15 parents, 46 perinatal HCPs)",
+      "species": "Homo sapiens (qualitative stakeholder interviews: 18 individual parents / 15 parent units [Abstract prints 15 parents], 46 perinatal HCPs)",
       "interval": "Qualitative trial-design study (Dutch Toward Individualised care of the Youngest / AquaWomb consortium)",
       "status": "fully_audited_in_de_boer_source_py",
       "audit_module": "src/wombmodels/de_boer_source.py",

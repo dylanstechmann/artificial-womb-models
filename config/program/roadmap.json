@@ -2307,12 +2307,12 @@
         {
           "note": "T39 settled-identity handoff witness, per-world metrics, tolerance verdicts, unpriced channel ledger, and replay/viewer qualification",
           "path": "OVINE_HANDOFF_COMPATIBILITY_QUALIFICATION_2026-12-08.md",
-          "sha256": "cbed2c9384a38aac21f9b744c62027db0b0eb65cc7ef3422c20844c505fe11c8"
+          "sha256": "715fb08e5cff353d7c9a9789f9ecabe2692ab4c7c1f00e5123fac5a0cd80ac8c"
         },
         {
           "note": "Additive T39 synthetic dimensional ovine support-change handoff compatibility counterexample module",
           "path": "src/wombmodels/ovine_handoff_compatibility.py",
-          "sha256": "770acbfe9bc54bd8079e2de9c99b106f2ec1d643f544086663fba26d6e40f3c9"
+          "sha256": "192f61784fc85b4d28faa804dd597cf56e02b6b502aa7166ec672a5c03dd226f"
         },
         {
           "note": "Canonical invented T39 dimensional handoff fixture",
@@ -2320,9 +2320,9 @@
           "sha256": "95450b0f645cb1bd80229b85bec747d78e63e47af7f387b7f57ebd0286c286b1"
         },
         {
-          "note": "Thirty-one focused T39 settled-identity, tolerance-verdict, RK4 quadrature, continuous-seam, rebased-drift, seam-projection, schedule, conservation, unpriced-channel, multi-series viewer, failed-counterexample status, fail-closed, CLI, and fresh/relocated replay tests",
+          "note": "Thirty-three focused T39 settled-identity, tolerance-verdict, RK4 quadrature, continuous-seam, rebased-drift, seam-projection, float-knot snapping, strict Phase-2 monotonicity, conservation, unpriced-channel, multi-series viewer, failed-counterexample status, fail-closed, CLI, and fresh/relocated replay tests",
           "path": "tests/test_ovine_handoff_compatibility.py",
-          "sha256": "a2d8400e01ec9696646b8a232776f58d2250ec4ec6af6af241f374a33d7a7642"
+          "sha256": "59904bca445891c2fef46f08be552da47fff4506c4c0777f4743fb46b88008d6"
         }
       ],
       "gate_id": "G3",

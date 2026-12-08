@@ -91,8 +91,12 @@ def _inspect_binary_stl(raw: bytes, *, label: str) -> dict:
     """Parse binary STL facets purely with stdlib struct.iter_unpack('<12fH', ...)."""
     if len(raw) < 84:
         raise InputError(f"{label} is shorter than the 84-byte binary STL header")
+    if len(raw) > MAX_STL_BYTES:
+        raise InputError(f"{label} exceeds {MAX_STL_BYTES} bytes: {len(raw)}")
     header = raw[:80].rstrip(b"\x00").decode("ascii", errors="replace").strip()
     (facet_count,) = struct.unpack_from("<I", raw, 80)
+    if facet_count == 0:
+        raise InputError(f"{label} binary STL must contain at least one facet")
     expected_len = 84 + 50 * facet_count
     if len(raw) != expected_len:
         raise InputError(
@@ -106,6 +110,8 @@ def _inspect_binary_stl(raw: bytes, *, label: str) -> dict:
     bbox_max = [-math.inf, -math.inf, -math.inf]
 
     for record in struct.iter_unpack("<12fH", raw[84:]):
+        if not all(math.isfinite(val) for val in record[:12]):
+            raise InputError(f"{label} binary STL contains nonfinite float32 values")
         v1 = record[3:6]
         v2 = record[6:9]
         v3 = record[9:12]
@@ -133,6 +139,8 @@ def _inspect_binary_stl(raw: bytes, *, label: str) -> dict:
             + v1[2] * (v2[0] * v3[1] - v2[1] * v3[0])
         ) / 6.0
 
+    if not math.isfinite(total_area) or not math.isfinite(signed_volume):
+        raise InputError(f"{label} binary STL geometry overflowed to nonfinite values")
     return {
         "header": header,
         "facet_count": facet_count,
@@ -161,6 +169,8 @@ def _audit_figshare_stls(vasculature_stl: Path, villi_stl: Path) -> dict:
     )
     vasc_stats = _inspect_binary_stl(vasc_raw, label="Specimen1_Vasculature.stl")
     villi_stats = _inspect_binary_stl(villi_raw, label="Specimen1_Villi.stl")
+    if abs(villi_stats["signed_volume_raw_units3"]) == 0.0:
+        raise InputError("Specimen1_Villi.stl has zero signed volume")
     vol_fraction = round(
         abs(vasc_stats["signed_volume_raw_units3"]) / abs(villi_stats["signed_volume_raw_units3"]),
         6,
@@ -355,7 +365,7 @@ def audit_erlich_source(
                 "model_system": {
                     "kind": "tissue_construct",
                     "label": f"Fixed term human placental terminal villus Specimen {sid} (confocal microscopy, {fp} mmHg fixation)",
-                    "laboratory_id": "University of Manchester / University of Southampton",
+                    "laboratory_id": "University of Manchester / MIT / University of Cambridge",
                 },
                 "assay": {
                     "name": "Erlich 2019 Table 1 confocal-segmented 3D villous network geometry",

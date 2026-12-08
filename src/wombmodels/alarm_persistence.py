@@ -128,6 +128,12 @@ def first_alarms(observations: list[dict]) -> dict[str, float | None]:
     return alarms
 
 
+def _finite_number(value, label: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise InputError(f"{label} must be a finite real number, got {value!r}")
+    return float(value)
+
+
 def meter_noise(innovations: list[float], correlation: float) -> list[float]:
     """Generate a stationary Gaussian AR(1) stream preserving marginal variance."""
     if not innovations:
@@ -136,10 +142,11 @@ def meter_noise(innovations: list[float], correlation: float) -> list[float]:
         raise InputError("AR(1) correlation must be a finite float in [0.0, 1.0)")
     if not math.isfinite(correlation) or not 0.0 <= correlation < 1.0:
         raise InputError(f"AR(1) correlation must lie in [0.0, 1.0), got {correlation}")
-    values = [float(innovations[0])]
+    clean = [_finite_number(item, "AR(1) innovation") for item in innovations]
+    values = [clean[0]]
     scale = math.sqrt(1.0 - correlation * correlation)
-    for innovation in innovations[1:]:
-        values.append(correlation * values[-1] + scale * float(innovation))
+    for innovation in clean[1:]:
+        values.append(correlation * values[-1] + scale * innovation)
     return values
 
 
@@ -151,11 +158,15 @@ def measure_alarms(
     """Overlay dimensionless AR(1) actuator meter noise and score first confirmations."""
     if len(observations) != len(noise):
         raise InputError("AR(1) meter noise length must match observation count")
+    limit = _finite_number(threshold, "actuator threshold")
+    if limit < 0.0:
+        raise InputError(f"actuator threshold must be nonnegative, got {threshold!r}")
     records = []
-    for row, error in zip(observations, noise):
+    for row, raw_error in zip(observations, noise):
+        error = _finite_number(raw_error, "AR(1) meter noise sample")
         metered = row["delivered_supplement"] + error
         residual = abs(metered - row["commanded_supplement"])
-        records.append({**row, "actuator_triggered": residual > threshold})
+        records.append({**row, "actuator_triggered": residual > limit})
     return first_alarms(records)
 
 
@@ -382,31 +393,35 @@ def benchmark_alarm_persistence(
 
     # Step 2: Run paired no-fault controls and three dimensionless offset durations
     # across AR(1) lag-one correlations (0.0, 0.5, 0.9).
+    width_steps = {width: round(width / step) for width in OFFSET_DURATIONS}
     run_rows: list[dict] = []
     for index, events in enumerate(schedules):
         replicate = index + 1
         run_seed = evaluation_start + 4 * index
         original_offset = next(e for e in events if e["kind"] == "actuator_offset")
         onset = original_offset["start"]
-        case_events: list[dict | None] = [
-            None,
-            *({**original_offset, "end": onset + width} for width in OFFSET_DURATIONS),
-        ]
-        traces = [_simulate_trace(run_seed, event) for event in case_events]
+        onset_idx = round(onset / step)
+        case_specs: list[tuple[float | None, dict | None]] = [(None, None)]
+        for width in OFFSET_DURATIONS:
+            end_idx = onset_idx + width_steps[width]
+            if end_idx >= len(times):
+                raise InputError("Scheduled actuator_offset window exceeds dimensionless_time grid")
+            case_specs.append((width, {**original_offset, "end": times[end_idx]}))
+        traces = [_simulate_trace(run_seed, event) for _, event in case_specs]
         rng = random.Random(run_seed + 3)
         innovations = [rng.gauss(0.0, meter_sd) for _ in times]
 
         for rho in CORRELATIONS:
             noise = meter_noise(innovations, rho)
             control_alarms = measure_alarms(traces[0], noise, actuator_threshold)
-            for event, observations in zip(case_events, traces):
+            for (width, event), observations in zip(case_specs, traces):
                 is_control = event is None
                 record: dict = {
                     "replicate": replicate,
                     "noise_seed": run_seed,
                     "rho": rho,
                     "case": "control" if is_control else "offset",
-                    "offset_duration": None if is_control else round(event["end"] - onset, 9),
+                    "offset_duration": None if is_control else width,
                     "start": None if is_control else onset,
                     "end": None if is_control else event["end"],
                 }

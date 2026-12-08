@@ -83,13 +83,26 @@ class AlarmPersistenceBenchmarkTests(unittest.TestCase):
         for bad_rho in (-0.1, 1.0, 1.2, float("nan"), True):
             with self.subTest(bad_rho=bad_rho), self.assertRaisesRegex(InputError, "correlation"):
                 meter_noise(innovations, bad_rho)
+        for bad_in in ([float("nan"), 0.1], [float("inf"), 0.1], [True, False]):
+            with self.subTest(bad_in=bad_in), self.assertRaisesRegex(InputError, "innovation"):
+                meter_noise(bad_in, 0.5)
+        single_obs = [
+            {"dimensionless_time": 0.0, "delivered_supplement": 0.0, "commanded_supplement": 0.0,
+             "disagreement_triggered": False, "balance_triggered": False}
+        ]
         with self.assertRaisesRegex(InputError, "length"):
-            measure_alarms(
-                [{"dimensionless_time": 0.0, "delivered_supplement": 0.0, "commanded_supplement": 0.0,
-                  "disagreement_triggered": False, "balance_triggered": False}],
-                [0.0, 0.0],
-                0.1,
-            )
+            measure_alarms(single_obs, [0.0, 0.0], 0.1)
+        for bad_noise, bad_thr in (
+            ([float("nan")], 0.1),
+            ([float("inf")], 0.1),
+            ([True], 0.1),
+            ([0.0], float("nan")),
+            ([0.0], float("inf")),
+            ([0.0], -0.01),
+            ([0.0], True),
+        ):
+            with self.subTest(bad_noise=bad_noise, bad_thr=bad_thr), self.assertRaises(InputError):
+                measure_alarms(single_obs, bad_noise, bad_thr)
 
     def test_default_12_replicates_deterministic_fit_structure_and_dimensionless_contract(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -300,6 +313,45 @@ class AlarmPersistenceBenchmarkTests(unittest.TestCase):
             (bad_csv / "confirmation_runs.csv").write_bytes(b"corrupted\n")
             with self.assertRaisesRegex(InputError, "strict verification"):
                 rerun_bundle(bad_csv, root / "out-bad-csv")
+
+    def test_non_dyadic_step_keeps_exact_grid_endpoints_and_joint_tamper_fails_reproduction(self):
+        from wombmodels.numerics import output_times
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = self._base_config()
+            cfg["dimensionless_time"]["output_step"] = 0.1
+            cfg_path = root / "step01.json"
+            cfg_path.write_bytes(json_bytes(cfg))
+            out = root / "ap-step01"
+            benchmark_alarm_persistence(cfg_path, out, replicates=4)
+            grid_set = set(output_times(cfg["dimensionless_time"]["duration"], 0.1))
+            runs = _read_csv(out / "confirmation_runs.csv")
+            offset_rows = [r for r in runs if r["case"] == "offset"]
+            self.assertEqual(len(offset_rows), 4 * len(CORRELATIONS) * len(OFFSET_DURATIONS))
+            for row in offset_rows:
+                self.assertIn(float(row["end"]), grid_set)
+                self.assertIn(float(row["offset_duration"]), OFFSET_DURATIONS)
+
+            # Jointly mutating persistence_plan.json + receipt.json + reproduction_plan.json
+            # while keeping stale CSV outputs must report not_reproduced on rerun_bundle.
+            src = root / "ap-src"
+            benchmark_alarm_persistence(FIXTURE, src, replicates=1)
+            jt = root / "joint-tamper"
+            shutil.copytree(src, jt)
+            new_plan = json_bytes({"schema_version": 1, "replicates": 2})
+            (jt / "persistence_plan.json").write_bytes(new_plan)
+            rec = json.loads((jt / "receipt.json").read_text(encoding="utf-8"))
+            rec["metadata"]["replicates"] = 2
+            rec["outputs"]["persistence_plan.json"] = {"sha256": sha256(new_plan), "size_bytes": len(new_plan)}
+            rp = json.loads((jt / "reproduction_plan.json").read_text(encoding="utf-8"))
+            rp["command"] = rp["command"].replace("--replicates 1", "--replicates 2")
+            new_rp = json_bytes(rp)
+            (jt / "reproduction_plan.json").write_bytes(new_rp)
+            rec["outputs"]["reproduction_plan.json"] = {"sha256": sha256(new_rp), "size_bytes": len(new_rp)}
+            (jt / "receipt.json").write_bytes(json_bytes(rec))
+            rep = rerun_bundle(jt, root / "rerun-jt")
+            self.assertEqual(rep["reproduction_status"], "not_reproduced")
 
     def test_registry_invariants(self):
         self.assertIn(RESULT_KIND, KNOWN_BUNDLE_KINDS)

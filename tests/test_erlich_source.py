@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import shutil
+import struct
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -17,6 +18,7 @@ from wombmodels.erlich_source import (
     SOURCE_SHA256,
     VASCULATURE_STL_PATH,
     VILLI_STL_PATH,
+    _inspect_binary_stl,
     audit_erlich_source,
 )
 from wombmodels.observations import observation_report
@@ -68,6 +70,28 @@ class ErlichSourceAuditTests(unittest.TestCase):
                 audit_erlich_source(link, Path(tmp) / "o1")
             with self.assertRaisesRegex(InputError, "together"):
                 audit_erlich_source(target, Path(tmp) / "o2", vasculature_stl=target)
+
+        # Binary STL parser must fail closed on short, 0-facet, truncated, and nonfinite float32 inputs
+        with self.assertRaisesRegex(InputError, "84-byte"):
+            _inspect_binary_stl(b"short", label="short.stl")
+        zero_stl = b"empty" + b"\x00" * 75 + struct.pack("<I", 0)
+        with self.assertRaisesRegex(InputError, "at least one facet"):
+            _inspect_binary_stl(zero_stl, label="zero.stl")
+        trunc_stl = b"trunc" + b"\x00" * 75 + struct.pack("<I", 2) + b"\x00" * 50
+        with self.assertRaisesRegex(InputError, "length mismatch"):
+            _inspect_binary_stl(trunc_stl, label="trunc.stl")
+        nan_stl = (
+            b"nan" + b"\x00" * 77 + struct.pack("<I", 1)
+            + struct.pack("<12fH", 0.0, 0.0, 1.0, float("nan"), 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0)
+        )
+        with self.assertRaisesRegex(InputError, "nonfinite"):
+            _inspect_binary_stl(nan_stl, label="nan.stl")
+        inf_stl = (
+            b"inf" + b"\x00" * 77 + struct.pack("<I", 1)
+            + struct.pack("<12fH", float("inf"), 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0)
+        )
+        with self.assertRaisesRegex(InputError, "nonfinite"):
+            _inspect_binary_stl(inf_stl, label="inf.stl")
 
     def test_cli_exits_two_on_existing_destination(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -124,6 +148,10 @@ class ErlichSourceAuditTests(unittest.TestCase):
             for surname in xml_surnames:
                 self.assertIn(surname, obs_doc["source_revision"]["citation"])
                 self.assertIn(surname, inv_doc["citation"])
+            for obs in obs_doc["observations"]:
+                lab = obs["model_system"]["laboratory_id"]
+                self.assertNotIn("Southampton", lab)
+                self.assertEqual(lab, "University of Manchester / MIT / University of Cambridge")
 
     @requires_local_evidence("erlich-2019-placental-microct-2026-12-08")
     def test_emitted_dataset_validates_through_observation_report_with_source_root(self):

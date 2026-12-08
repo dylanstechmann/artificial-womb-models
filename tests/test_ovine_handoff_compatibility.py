@@ -744,6 +744,103 @@ class OvineHandoffCompatibilityTests(unittest.TestCase):
                 self.assertGreater(err_fine, 0.0)
                 self.assertGreater(err_coarse / err_fine, 12.0)
 
+    def test_31_float_drifted_output_knots_exact_staged_boundaries_and_phase_two_monotonicity(self):
+        # Non-dyadic output_step_s=0.3 produces 6*0.3=1.7999999999999998 and 12*0.3=3.5999999999999996;
+        # _phase_one_grid must snap near-knots and schedule_resistance must transition at exact 1.8 and 3.6.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = self._base_config()
+            cfg["time"]["duration_s"] = 6.0
+            cfg["time"]["output_step_s"] = 0.3
+            cfg["handoff_experiment"]["change_window_start_s"] = 1.8
+            cfg["handoff_experiment"]["change_window_end_s"] = 3.6
+            cfg["handoff_experiment"]["settle_time_s"] = 4.5
+            cfg["resistance_perturbation"]["start_s"] = 1.8
+            cfg["resistance_perturbation"]["end_s"] = 3.6
+            path = root / "knot03.json"
+            path.write_bytes(json_bytes(cfg))
+            out = root / "t39-knot03"
+            ovine_handoff_compatibility(path, out)
+            abrupt = _read_csv_rows(out / "trajectory_abrupt_change.csv")
+            near18 = [
+                (float(r["time_s"]), float(r["umbilical_resistance_mmHg_s_per_mL"]))
+                for r in abrupt
+                if 1.4 <= float(r["time_s"]) <= 2.2
+            ]
+            self.assertEqual(near18, [(1.5, 10.0), (1.8, 22.0), (2.1, 22.0)])
+            overshoot = _read_csv_rows(out / "trajectory_overshoot_settle.csv")
+            near36 = [
+                (float(r["time_s"]), float(r["umbilical_resistance_mmHg_s_per_mL"]))
+                for r in overshoot
+                if 3.2 <= float(r["time_s"]) <= 4.0
+            ]
+            self.assertEqual(near36, [(3.3, 28.0), (3.6, 22.0), (3.9, 22.0)])
+            self.assertTrue(verify_bundle(out, strict=True)["bytes_verified"])
+
+        # Exact staged sub-window knots across all legal staged_substeps (2..32) must resolve to index k
+        parameters, experiment = _parameters()
+        base_ru = parameters["hemodynamics"]["umbilical_resistance_mmHg_s_per_mL"]
+        inc = experiment["resistance_increment_mmHg_s_per_mL"]
+        for sub in range(2, 33):
+            exp_sub = {
+                **experiment,
+                "change_window_start_s": 0.1,
+                "change_window_end_s": 0.7,
+                "staged_substeps": sub,
+                "settle_time_s": 0.9,
+            }
+            for idx in range(sub):
+                knot = 0.1 + 0.6 * idx / sub
+                self.assertEqual(
+                    schedule_resistance("staged_change", knot, parameters, exp_sub),
+                    base_ru + inc * (idx + 1) / sub,
+                )
+
+        # _phase_two_grid must stay strictly increasing even when settle + offset rounds onto duration_s
+        dup_cfg = self._base_config()
+        dup_cfg["time"]["duration_s"] = 38.002
+        dup_cfg["time"]["output_step_s"] = 0.001
+        dup_cfg["time"]["substeps_per_output"] = 1
+        dup_cfg["resistance_perturbation"]["end_s"] = 35.0
+        base_ext, exp_dup = _validate(dup_cfg)
+        params_dup = ext_validate(base_ext)
+        post = _phase_two_grid(params_dup, exp_dup)
+        self.assertEqual(post, [38.0, 38.001, 38.002])
+        self.assertTrue(all(b > a for a, b in zip(post, post[1:])))
+
+    def test_32_fail_closed_on_sub_epsilon_knots_and_nonfinite_schedule_time(self):
+        parameters, experiment = _parameters()
+        for bad_time in (float("nan"), float("inf"), float("-inf"), -1e-6, True, False):
+            with self.subTest(bad_time=bad_time), self.assertRaisesRegex(InputError, "time_s"):
+                schedule_resistance("staged_change", bad_time, parameters, experiment)
+
+        for label, mutate, pattern in (
+            (
+                "sub_epsilon_subwindow",
+                lambda c: (
+                    c["handoff_experiment"].__setitem__("change_window_start_s", 15.0),
+                    c["handoff_experiment"].__setitem__("change_window_end_s", 15.0 + 3e-12),
+                    c["handoff_experiment"].__setitem__("staged_substeps", 4),
+                ),
+                "sub-window",
+            ),
+            (
+                "near_zero_start",
+                lambda c: c["handoff_experiment"].__setitem__("change_window_start_s", 1e-13),
+                "change_window_start_s",
+            ),
+            (
+                "near_settle_end",
+                lambda c: c["handoff_experiment"].__setitem__("settle_time_s", 35.0 + 1e-13),
+                "settle_time_s",
+            ),
+        ):
+            with self.subTest(case=label):
+                cfg = self._base_config()
+                mutate(cfg)
+                with self.assertRaisesRegex(InputError, pattern):
+                    _validate(cfg)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,7 @@ from wombmodels.de_boer_source import (
     SOURCE_BYTES,
     SOURCE_PATH,
     SOURCE_SHA256,
+    _leading_int,
     audit_de_boer_source,
 )
 from wombmodels.observations import observation_report
@@ -71,6 +72,9 @@ class DeBoerSourceAuditTests(unittest.TestCase):
             link.symlink_to(target)
             with self.assertRaisesRegex(InputError, "symlink"):
                 audit_de_boer_source(link, Path(tmp) / "o1")
+        for bad_cell in ("", "   ", "abc 12"):
+            with self.subTest(bad_cell=bad_cell), self.assertRaisesRegex(InputError, "leading integer"):
+                _leading_int(bad_cell)
 
     def test_cli_exits_two_on_existing_destination(self):
         with tempfile.TemporaryDirectory() as tmp:

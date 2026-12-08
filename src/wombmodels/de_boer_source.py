@@ -73,7 +73,13 @@ def _read_pinned_file(path: Path, *, label: str, expected_bytes: int, expected_s
 
 
 def _leading_int(text: str) -> int:
-    return int(text.split()[0])
+    parts = text.split()
+    if not parts:
+        raise InputError(f"Expected leading integer cell, got {text!r}")
+    try:
+        return int(parts[0])
+    except ValueError:
+        raise InputError(f"Expected leading integer cell, got {text!r}") from None
 
 
 def audit_de_boer_source(source_xml: Path, out_dir: Path) -> dict:
@@ -174,8 +180,12 @@ def audit_de_boer_source(source_xml: Path, out_dir: Path) -> dict:
     outcome_deceased = _leading_int(t2_body[46][1])
     consequences_sum = _leading_int(t2_body[48][1]) + _leading_int(t2_body[49][1])
 
-    abstract_text = _text(root.find(".//abstract"))
-    t2_foot = _text(tw2.find("table-wrap-foot"))
+    abstract_node = root.find(".//abstract")
+    t2_foot_node = tw2.find("table-wrap-foot")
+    if abstract_node is None or t2_foot_node is None:
+        raise InputError("Expected abstract and Table 2 footnote missing from PMC12411662 XML")
+    abstract_text = _text(abstract_node)
+    t2_foot = _text(t2_foot_node)
     abstract_claims_15_parents = "Fifteen parents who experienced" in abstract_text
     footnote_a_double_error = (
         "more than two (imminent) extremely premature births and 15 couples/individual parents experiencing one"
