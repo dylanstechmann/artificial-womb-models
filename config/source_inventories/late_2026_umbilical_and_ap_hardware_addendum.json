@@ -63,10 +63,13 @@
       "source_class": "peer_reviewed_animal",
       "species": "Mus musculus",
       "interval": "Post-implantation ex utero 3D yolk-sac culture",
-      "status": "bounded_xml_screen_only",
+      "status": "t02_pinned_supplementary_data_5_audited",
+      "audit_module": "src/wombmodels/yolk_sac_source.py",
+      "candidate_observation_card": "config/observations/jin_2026_yolk_sac_candidate.json",
+      "source_inventory": "config/source_inventories/jin_yolk_sac_2026.json",
       "key_qualifications": [
-        "Peer-reviewed July 2026 Communications Biology mouse yolk-sac 3D culture study (CC BY-NC-ND 4.0; 0 XML tables, 5 external Supplementary Data .xlsx workbooks not downloaded).",
-        "Mouse post-implantation yolk-sac platform; not human gestation or complete birth evidence."
+        "Peer-reviewed July 2026 Communications Biology mouse yolk-sac 3D culture study (CC BY-NC-ND 4.0; 0 XML tables). Already tracked as T02-pinned candidate observation card config/observations/jin_2026_yolk_sac_candidate.json and config/source_inventories/jin_yolk_sac_2026.json, with Supplementary Data 5 (MOESM8_ESM.xlsx) audited via src/wombmodels/yolk_sac_source.py.",
+        "Supplementary Data 1-4 remain unaudited, and individual-unit pairing / CRA024449 remain unqualified; mouse post-implantation yolk-sac platform, not human gestation or complete birth evidence (held out of EVIDENCE.md on that bounded basis)."
       ]
     }
   ]

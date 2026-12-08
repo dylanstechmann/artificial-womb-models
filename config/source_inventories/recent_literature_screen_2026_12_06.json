@@ -284,15 +284,16 @@
     },
     {
       "doi": "10.1016/j.stemcr.2026.103085",
-      "pmid": null,
-      "pmcid": null,
+      "pmid": "42785306",
+      "pmcid": "PMC13681318",
       "published_date": "2026-09-24",
       "source_class": "peer_reviewed_policy",
       "species": "not applicable",
       "interval": "regulatory governance for human embryo models",
       "topic": "japan_embryo_model_regulation",
       "title": "Balancing flexibility and ethical oversight: Japan's regulatory framework for human stem cell-based embryo model research",
-      "refcheck_verified_on": "2026-12-06"
+      "refcheck_verified_on": "2026-12-06",
+      "identifier_updated_on": "2026-12-08"
     }
   ]
 }

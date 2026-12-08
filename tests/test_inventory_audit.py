@@ -17,6 +17,7 @@ from wombmodels.cli import main
 from wombmodels.inventory_audit import (
     FORBIDDEN_REDISTRIBUTION_EXTENSIONS,
     RESULT_KIND,
+    _audit_roadmap_structure,
     _collect_identifiers,
     audit_inventory,
 )
@@ -217,6 +218,9 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertGreaterEqual(rm_struct["unique_ids_checked"], 134)
         self.assertEqual(rm_struct["tasks_checked"], 39)
         self.assertLessEqual(rm_struct["max_agent_hour_cap_observed"], 48)
+        self.assertEqual(rm_struct["assessment_date"], "2026-12-08")
+        self.assertEqual(rm_struct["max_decision_log_date"], "2026-12-08")
+        self.assertTrue(rm_struct["assessment_date_gte_max_decision_date"])
 
         schemas = gov["schemas"]
         self.assertEqual(schemas["status"], "audited")
@@ -255,8 +259,15 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertTrue(non_redist["clean"], non_redist)
         self.assertEqual(non_redist["forbidden_files"], [])
         self.assertGreater(non_redist["scanned_files"], 0)
+        self.assertEqual(len(non_redist["forbidden_extensions"]), 22)
         self.assertEqual(set(non_redist["forbidden_extensions"]), set(FORBIDDEN_REDISTRIBUTION_EXTENSIONS))
-        self.assertTrue({".7z", ".doc", ".gz", ".ods", ".ppt", ".pptx", ".rar", ".tar", ".tgz"} <= set(non_redist["forbidden_extensions"]))
+        self.assertTrue(
+            {
+                ".7z", ".doc", ".gz", ".ods", ".ppt", ".pptx", ".rar", ".tar", ".tgz",
+                ".stl", ".soft", ".pzfx", ".fastq", ".bam", ".mtx", ".h5ad",
+            }
+            <= set(non_redist["forbidden_extensions"])
+        )
 
         md_links = gov["markdown_links"]
         self.assertEqual(md_links["status"], "audited")
@@ -921,6 +932,178 @@ class InventoryAuditTests(unittest.TestCase):
             self.assertEqual(nr["forbidden_files"], ["studies/nested/supplement.zip"])
             self.assertFalse(rep["artifacts_directory_consulted"])
             self._assert_no_host_paths_in_bundle(out, repo, ROOT)
+
+    def test_non_redistribution_flags_scientific_and_raw_data_extensions_without_consulting_artifacts(self):
+        new_files = (
+            "mesh.stl",
+            "series.soft",
+            "prism.pzfx",
+            "reads.fastq",
+            "aligned.bam",
+            "counts.mtx",
+            "anndata.h5ad",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            _copy_tracked_evidence_tree(repo)
+            (repo / "docs").mkdir()
+            for fname in new_files:
+                (repo / "docs" / fname).write_bytes(b"placeholder")
+            (repo / "artifacts").mkdir()
+            (repo / "artifacts" / "ignored.stl").write_bytes(b"placeholder")
+            (repo / "artifacts" / "ignored.h5ad").write_bytes(b"placeholder")
+            (repo / "tmp").mkdir()
+            (repo / "tmp" / "ignored.fastq").write_bytes(b"placeholder")
+            out = Path(tmp) / "out"
+            audit_inventory(repo, out)
+            rep = json.loads((out / "inventory_audit_report.json").read_bytes())
+            nr = rep["governance_checks"]["non_redistribution"]
+            self.assertEqual(nr["status"], "audited")
+            self.assertEqual(len(nr["forbidden_extensions"]), 22)
+            self.assertFalse(nr["clean"])
+            self.assertFalse(rep["artifacts_directory_consulted"])
+            self.assertEqual(
+                nr["forbidden_files"],
+                sorted(f"docs/{name}" for name in new_files),
+            )
+            self._assert_no_host_paths_in_bundle(out, repo, ROOT)
+
+            # Removing docs/ leaks while leaving artifacts/ and tmp/ copies stays clean=True.
+            for fname in new_files:
+                (repo / "docs" / fname).unlink()
+            out_clean = Path(tmp) / "out_clean"
+            audit_inventory(repo, out_clean)
+            rep_clean = json.loads((out_clean / "inventory_audit_report.json").read_bytes())
+            self.assertTrue(rep_clean["governance_checks"]["non_redistribution"]["clean"])
+            self.assertFalse(rep_clean["artifacts_directory_consulted"])
+
+    def test_roadmap_structure_enforces_assessment_date_at_least_latest_decision_date(self):
+        omit = object()
+        cases = (
+            ("equal_date_clean", "2026-12-08", "2026-12-08", True, True, ""),
+            ("newer_date_clean", "2026-12-09", "2026-12-08", True, True, ""),
+            ("stale_date_flagged", "2026-12-07", "2026-12-08", False, False, "precedes latest decision_log date"),
+            ("missing_assessment_date_flagged", omit, "2026-12-08", False, False, "missing assessment_date"),
+            ("null_assessment_date_flagged", None, "2026-12-08", False, False, "invalid assessment_date"),
+            ("compact_iso_assessment_date_flagged", "20261208", "2026-12-08", False, False, "invalid assessment_date"),
+            ("malformed_assessment_date_flagged", "2026-02-30", "2026-12-08", False, False, "invalid assessment_date"),
+            ("malformed_decision_date_flagged", "2026-12-08", "2026-13-01", False, False, "has invalid date"),
+            ("null_decision_date_flagged", "2026-12-08", None, False, False, "has invalid date"),
+            ("int_decision_date_flagged", "2026-12-08", 20261208, False, False, "has invalid date"),
+            ("bool_decision_date_flagged", "2026-12-08", True, False, False, "has invalid date"),
+            ("datetime_decision_date_flagged", "2026-12-08", "2026-12-08T00:00:00", False, False, "has invalid date"),
+            ("mixed_missing_decision_date_flagged", "2026-12-08", omit, False, False, "is missing date"),
+        )
+        for label, assess_date, dec_date, expect_clean, expect_flag, expect_err in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as tmp:
+                repo = Path(tmp) / "repo"
+                _copy_tracked_evidence_tree(repo)
+                (repo / "config" / "program").mkdir(parents=True)
+                d28 = {"id": "D28"}
+                if dec_date is not omit:
+                    d28["date"] = dec_date
+                roadmap = {
+                    "gates": [{"id": "G1", "domain": "planning", "status": "defined"}],
+                    "decision_log": [
+                        {"id": "D01", "date": "2026-10-11"},
+                        d28,
+                    ],
+                }
+                if assess_date is not omit:
+                    roadmap["assessment_date"] = assess_date
+                (repo / "config" / "program" / "roadmap.json").write_text(
+                    json.dumps(roadmap), encoding="utf-8"
+                )
+                out = Path(tmp) / "out"
+                audit_inventory(repo, out)
+                rep = json.loads((out / "inventory_audit_report.json").read_bytes())
+                self.assertFalse(rep["artifacts_directory_consulted"])
+                rs = rep["governance_checks"]["roadmap_structure"]
+                self.assertEqual(rs["status"], "audited")
+                self.assertEqual(rs["clean"], expect_clean, rs)
+                self.assertEqual(rs["assessment_date_gte_max_decision_date"], expect_flag, rs)
+                if expect_err:
+                    self.assertIn(expect_err, " | ".join(rs["errors"]))
+                else:
+                    self.assertEqual(rs["errors"], [])
+                self._assert_no_host_paths_in_bundle(out, repo, ROOT)
+
+        # Direct _audit_roadmap_structure check on non-list decision_log and non-dict entry:
+        # assessment_date_gte_max_decision_date must be False (never True).
+        rs_nonlist = _audit_roadmap_structure({
+            "assessment_date": "2026-12-08",
+            "gates": [{"id": "G1", "domain": "planning", "status": "defined"}],
+            "decision_log": "invalid",
+        })
+        self.assertFalse(rs_nonlist["clean"], rs_nonlist)
+        self.assertIs(rs_nonlist["assessment_date_gte_max_decision_date"], False, rs_nonlist)
+        self.assertIn("section decision_log must be a list", " | ".join(rs_nonlist["errors"]))
+
+        rs_nondict = _audit_roadmap_structure({
+            "assessment_date": "2026-12-08",
+            "gates": [{"id": "G1", "domain": "planning", "status": "defined"}],
+            "decision_log": [{"id": "D01", "date": "2026-10-11"}, "bad-entry"],
+        })
+        self.assertFalse(rs_nondict["clean"], rs_nondict)
+        self.assertIs(rs_nondict["assessment_date_gte_max_decision_date"], False, rs_nondict)
+        self.assertIn("decision_log[1] must be an object", " | ".join(rs_nondict["errors"]))
+
+        # Full audit_inventory checks for explicit null assessment_date on empty decision_log
+        # and fail-closed InputError on non-list decision_log.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            _copy_tracked_evidence_tree(repo)
+            (repo / "config" / "program").mkdir(parents=True)
+            (repo / "config" / "program" / "roadmap.json").write_text(
+                json.dumps({
+                    "assessment_date": None,
+                    "gates": [{"id": "G1", "domain": "planning", "status": "defined"}],
+                    "decision_log": [],
+                }),
+                encoding="utf-8",
+            )
+            out_null = Path(tmp) / "out_null"
+            audit_inventory(repo, out_null)
+            rep = json.loads((out_null / "inventory_audit_report.json").read_bytes())
+            rs = rep["governance_checks"]["roadmap_structure"]
+            self.assertFalse(rs["clean"], rs)
+            self.assertIs(rs["assessment_date_gte_max_decision_date"], False, rs)
+            self.assertIn("invalid assessment_date None", " | ".join(rs["errors"]))
+
+            (repo / "config" / "program" / "roadmap.json").write_text(
+                json.dumps({
+                    "assessment_date": "2026-12-08",
+                    "gates": [{"id": "G1", "domain": "planning", "status": "defined"}],
+                    "decision_log": "invalid",
+                }),
+                encoding="utf-8",
+            )
+            out_bad = Path(tmp) / "out_bad"
+            with self.assertRaisesRegex(InputError, "decision_log must be a list"):
+                audit_inventory(repo, out_bad)
+            self.assertFalse(out_bad.exists())
+
+    def test_jin_2026_and_stemcr_2026_cross_inventory_reconciliation(self):
+        addendum = json.loads(
+            (ROOT / "config/source_inventories/late_2026_umbilical_and_ap_hardware_addendum.json").read_bytes()
+        )
+        jin_add = next(c for c in addendum["candidates"] if c.get("pmcid") == "PMC13737210")
+        self.assertEqual(jin_add["audit_module"], "src/wombmodels/yolk_sac_source.py")
+        self.assertEqual(jin_add["candidate_observation_card"], "config/observations/jin_2026_yolk_sac_candidate.json")
+        self.assertEqual(jin_add["source_inventory"], "config/source_inventories/jin_yolk_sac_2026.json")
+        self.assertIn("Supplementary Data 5", " ".join(jin_add["key_qualifications"]))
+        self.assertIn("Supplementary Data 1-4", " ".join(jin_add["key_qualifications"]))
+
+        jin_inv = json.loads((ROOT / "config/source_inventories/jin_yolk_sac_2026.json").read_bytes())
+        self.assertEqual(jin_inv["pmcid"], "PMC13737210")
+        self.assertEqual(jin_inv["pmid"], "42443464")
+        self.assertEqual(jin_inv["audit_module"], "src/wombmodels/yolk_sac_source.py")
+        self.assertEqual(jin_inv["candidate_observation_card"], "config/observations/jin_2026_yolk_sac_candidate.json")
+
+        screen = json.loads((ROOT / "config/source_inventories/recent_literature_screen_2026_12_06.json").read_bytes())
+        stemcr = next(c for c in screen["candidates"] if c.get("doi") == "10.1016/j.stemcr.2026.103085")
+        self.assertEqual(stemcr["pmcid"], "PMC13681318")
+        self.assertEqual(stemcr["pmid"], "42785306")
 
 
 if __name__ == "__main__":
