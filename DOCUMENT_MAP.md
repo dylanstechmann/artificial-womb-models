@@ -52,7 +52,8 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 
 | Document | What it is |
 | --- | --- |
-| [EVIDENCE.md](EVIDENCE.md) | Evidence ledger: the bounded, manually reviewed map of sources and claims |
+| [EVIDENCE.md](EVIDENCE.md) | Evidence ledger: bounded map of sources and claims (baseline reviewed 2026-10-11; owner-reviewed additions 2026-12-08; independent external review pending) |
+| [OWNER_REVIEW_LOG_2026-12-08.md](OWNER_REVIEW_LOG_2026-12-08.md) | Dated 2026-12-08 owner review log: item-by-item dispositions (3 enriched, 26 promoted to EVIDENCE.md, 8 held, R-01–R-16 rubric; external review T05/T06 still pending, 0 gates moved) |
 | [SOURCE_QUALIFICATION.md](SOURCE_QUALIFICATION.md) | Placental interface source qualification |
 | [SOURCE_MAPPING_2026-10-09.md](SOURCE_MAPPING_2026-10-09.md) | Bounded public source mapping: source coverage and linkage, not a biological analysis |
 | [NICHE_SOURCE_QUALIFICATION.md](NICHE_SOURCE_QUALIFICATION.md) | Niche mechanics and developmental outcomes: source qualification |
@@ -106,7 +107,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [COMMON_DATE_READINESS_CONTRACT_2026-10-11.md](COMMON_DATE_READINESS_CONTRACT_2026-10-11.md) | Common-date birth and readiness contract (an aspiration) |
 | [COMPUTE_CALIBRATION_T07_2026-10-11.md](COMPUTE_CALIBRATION_T07_2026-10-11.md) | T07 local compute calibration |
 | [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-10-11.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-10-11.md) | Unsent technical-review packet draft (v1, 2026-10-11): internal preparation only, not addressed or sent |
-| [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md) | Unsent technical-review packet draft (v2, 2026-12-06, updated 2026-12-08): consolidates T01–T38, fault benchmark, measurement-ledger, late-2026 & Wave 12–13 forensic audits, and EVIDENCE.md triage; internal preparation only |
+| [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md) | Unsent technical-review packet draft (v2, 2026-12-06, updated 2026-12-08): consolidates T01–T39, fault/persistence benchmarks, measurement-ledger, late-2026 & Wave 12–14 forensic audits, and 2026-12-08 owner-review disposition; internal preparation only |
 | [USUDA_SOURCE_AUDIT_REPRODUCTION_2026-10-11.md](USUDA_SOURCE_AUDIT_REPRODUCTION_2026-10-11.md) | Usuda terminal source-audit reproduction (cycle 347) |
 
 ## Source screens: early development, implantation and placental demand
