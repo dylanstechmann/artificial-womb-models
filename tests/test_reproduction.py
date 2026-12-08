@@ -127,6 +127,7 @@ class ReproductionTests(unittest.TestCase):
             "dimensionless_sensor_failover": "sensor-failover-model/1",
             "dimensionless_common_cause_fault": "common-cause-fault-model/1",
             "dimensionless_fault_detector_benchmark": "benchmark-fault-detectors/1",
+            "dimensionless_alarm_persistence_benchmark": "benchmark-alarm-persistence/1",
             "dimensionless_multi_unit_contention": "multi-unit-contention-model/1",
             "dimensionless_transition_demand": "transition-demand-model/1",
             "dimensionless_station_observability": "station-observability/1",

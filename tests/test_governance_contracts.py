@@ -114,7 +114,7 @@ class GovernanceContractTests(unittest.TestCase):
         viz_kinds = set(visualizations.SOURCE_KINDS)
         dim_viz_kinds = set(visualizations.DIMENSIONAL_SOURCE_KINDS)
 
-        self.assertEqual(len(reproduction.RERUN_ENTRY_POINTS), 38)
+        self.assertEqual(len(reproduction.RERUN_ENTRY_POINTS), 39)
         self.assertTrue(
             rerun_kinds <= known,
             f"RERUN_ENTRY_POINTS outside KNOWN_BUNDLE_KINDS: {sorted(rerun_kinds - known)}",
@@ -193,7 +193,7 @@ class GovernanceContractTests(unittest.TestCase):
         live_parser = captured["parser"]
 
         known = sorted(bundle_verification.KNOWN_BUNDLE_KINDS)
-        self.assertEqual(len(known), 58)
+        self.assertEqual(len(known), 59)
         for kind in known:
             with self.subTest(bundle_kind=kind):
                 plan = artifacts.reproduction_plan(kind, {}, {})

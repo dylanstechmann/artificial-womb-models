@@ -60,6 +60,7 @@ RERUN_ENTRY_POINTS = {
     "dimensionless_sensor_failover": "sensor-failover-model/1",
     "dimensionless_common_cause_fault": "common-cause-fault-model/1",
     "dimensionless_fault_detector_benchmark": "benchmark-fault-detectors/1",
+    "dimensionless_alarm_persistence_benchmark": "benchmark-alarm-persistence/1",
     "dimensionless_multi_unit_contention": "multi-unit-contention-model/1",
     "dimensionless_transition_demand": "transition-demand-model/1",
     "dimensionless_station_observability": "station-observability/1",
@@ -111,6 +112,7 @@ _DECLARED_INPUTS = {
     "dimensionless_sensor_failover": ["input_config.json"],
     "dimensionless_common_cause_fault": ["source_config.json"],
     "dimensionless_fault_detector_benchmark": ["source_config.json", "benchmark_plan.json"],
+    "dimensionless_alarm_persistence_benchmark": ["source_config.json", "persistence_plan.json"],
     "dimensionless_multi_unit_contention": ["source_config.json"],
     "dimensionless_transition_demand": ["source_config.json"],
     "dimensionless_station_observability": ["source_config.json"],
@@ -161,6 +163,10 @@ _INPUT_MAPPINGS = {
     "dimensionless_fault_detector_benchmark": {
         "source_config.json": "config.json",
         "benchmark_plan.json": "benchmark_plan.json",
+    },
+    "dimensionless_alarm_persistence_benchmark": {
+        "source_config.json": "config.json",
+        "persistence_plan.json": "persistence_plan.json",
     },
     "dimensionless_multi_unit_contention": {"source_config.json": "config.json"},
     "dimensionless_transition_demand": {"source_config.json": "config.json"},
@@ -481,6 +487,10 @@ _METADATA_FIELDS = {
         "replicates", "variant", "biological_measurements",
         "physiologically_calibrated", "human_gestation_prediction",
     },
+    "dimensionless_alarm_persistence_benchmark": {
+        "replicates", "variant", "biological_measurements",
+        "physiologically_calibrated", "human_gestation_prediction",
+    },
     "dimensionless_multi_unit_contention": {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "n_variants", "n_modes", "qualification_status",
@@ -636,6 +646,9 @@ _LIMITATION_FIELDS = {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
     ),
     "dimensionless_fault_detector_benchmark": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
+    "dimensionless_alarm_persistence_benchmark": (
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
     ),
     "dimensionless_multi_unit_contention": (
@@ -1003,6 +1016,29 @@ def _expected_outputs_for_bundle(kind: str, inputs: dict[str, bytes], metadata: 
         if calibrate or compare_actuator:
             core.add("calibration_runs.csv")
         return core
+
+    if kind == "dimensionless_alarm_persistence_benchmark":
+        from wombmodels.alarm_persistence import MAX_REPLICATES as ALARM_MAX_REPLICATES
+        replicates = metadata.get("replicates")
+        if type(replicates) is not int or not 1 <= replicates <= ALARM_MAX_REPLICATES:
+            raise InputError("Alarm persistence benchmark metadata has an invalid replicates count")
+        if metadata.get("variant") != "synthetic":
+            raise InputError("Alarm persistence benchmark metadata variant must be synthetic")
+        plan_obj, _ = read_json_from_bytes(inputs["persistence_plan.json"])
+        if (not isinstance(plan_obj, dict)
+                or set(plan_obj) != {"schema_version", "replicates"}
+                or type(plan_obj.get("schema_version")) is not int or plan_obj["schema_version"] != 1
+                or type(plan_obj.get("replicates")) is not int or plan_obj["replicates"] != replicates):
+            raise InputError("Alarm persistence benchmark plan disagrees with receipt metadata")
+        return {
+            "source_config.json",
+            "persistence_plan.json",
+            "confirmation_runs.csv",
+            "persistence_summary.csv",
+            "alarm_persistence_report.json",
+            "REPORT.md",
+            "reproduction_plan.json",
+        }
 
     cfg_name = _DECLARED_INPUTS[kind][0]
     config, _ = read_json_from_bytes(inputs[cfg_name])
@@ -1602,6 +1638,23 @@ def _runner_main(argv=None) -> int:
                 replicates=bplan["replicates"],
                 calibrate_thresholds=bplan["calibrate_thresholds"],
                 compare_actuator_thresholds=bplan["compare_actuator_thresholds"],
+            )
+        elif args.entry_point == "benchmark-alarm-persistence/1":
+            from wombmodels.alarm_persistence import (
+                MAX_REPLICATES as ALARM_MAX_REPLICATES,
+                benchmark_alarm_persistence,
+            )
+            pplan, _ = read_json(args.staged / "persistence_plan.json")
+            if (not isinstance(pplan, dict)
+                    or set(pplan) != {"schema_version", "replicates"}
+                    or type(pplan.get("schema_version")) is not int or pplan["schema_version"] != 1
+                    or type(pplan.get("replicates")) is not int
+                    or not 1 <= pplan["replicates"] <= ALARM_MAX_REPLICATES):
+                raise InputError("Staged alarm persistence benchmark plan is invalid")
+            benchmark_alarm_persistence(
+                args.staged / "config.json",
+                args.out,
+                replicates=pplan["replicates"],
             )
         elif args.entry_point == "multi-unit-contention-model/1":
             from wombmodels.multi_unit_contention import _run_experiment as run_multi_unit_contention

@@ -201,6 +201,10 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             f"{'--calibrate-thresholds ' if metadata.get('calibrate_thresholds') else ''}"
             f"{'--compare-actuator-thresholds ' if metadata.get('compare_actuator_thresholds') else ''}--out <new-dir>"
         ),
+        "dimensionless_alarm_persistence_benchmark": (
+            "wombmodels benchmark-alarm-persistence --config source_config.json "
+            f"--replicates {metadata.get('replicates', 12)} --out <new-dir>"
+        ),
         "dimensionless_twin_3d_visualization":
             "wombmodels visualize-twin --bundle <source-twin-bundle> --out <new-dir>",
         "dimensional_twin_3d_visualization":
@@ -341,6 +345,10 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "benchmark-fault-detectors/1",
             ["source_config.json", "benchmark_plan.json"],
             {"source_config.json": "config.json", "benchmark_plan.json": "benchmark_plan.json"}),
+        "dimensionless_alarm_persistence_benchmark": (
+            "benchmark-alarm-persistence/1",
+            ["source_config.json", "persistence_plan.json"],
+            {"source_config.json": "config.json", "persistence_plan.json": "persistence_plan.json"}),
         "dimensionless_multi_unit_contention": (
             "multi-unit-contention-model/1", ["source_config.json"], {"source_config.json": "config.json"}),
         "dimensionless_transition_demand": (

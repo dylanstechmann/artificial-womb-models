@@ -41,6 +41,10 @@ from .crest_linkage import audit_crest_linkage
 from .collection_accounting import collection_accounting
 from .common_cause_fault import common_cause_fault
 from .fault_benchmark import DEFAULT_REPLICATES, benchmark_fault_detectors
+from .alarm_persistence import (
+    DEFAULT_REPLICATES as ALARM_PERSISTENCE_DEFAULT_REPLICATES,
+    benchmark_alarm_persistence,
+)
 from .multi_unit_contention import _run_experiment as run_multi_unit_contention
 from .transition_demand import transition_demand
 from .station_observability import station_observability
@@ -199,6 +203,17 @@ def main(argv=None) -> int:
                             help="Compare fixed and control-calibrated thresholds on fresh paired evaluation runs")
     comparison.add_argument("--compare-actuator-thresholds", action="store_true",
                             help="Compare shared and separately fitted actuator thresholds on paired evaluation runs")
+    alarm_persist = commands.add_parser(
+        "benchmark-alarm-persistence",
+        help="Evaluate 2-sample vs 3-sample actuator confirmation across dimensionless offset durations and AR(1) meter-noise correlations")
+    alarm_persist.add_argument("--config", type=Path, required=True)
+    alarm_persist.add_argument("--out", type=Path, required=True)
+    alarm_persist.add_argument(
+        "--replicates",
+        type=int,
+        default=ALARM_PERSISTENCE_DEFAULT_REPLICATES,
+        help="Number of paired dimensionless noise replicates (default %(default)s)",
+    )
     visualization = commands.add_parser("visualize-twin", help="Render an offline interactive 3D view of a published twin")
     visualization.add_argument("--bundle", type=Path, required=True)
     visualization.add_argument("--out", type=Path, required=True)
@@ -805,6 +820,12 @@ def main(argv=None) -> int:
                 replicates=args.replicates,
                 calibrate_thresholds=args.calibrate_thresholds,
                 compare_actuator_thresholds=args.compare_actuator_thresholds,
+            )
+        elif args.command == "benchmark-alarm-persistence":
+            receipt = benchmark_alarm_persistence(
+                args.config,
+                args.out,
+                replicates=args.replicates,
             )
         elif args.command == "visualize-twin":
             receipt = publish_visualization(args.bundle, args.out)
