@@ -16,6 +16,7 @@ from wombmodels.schubert_source import (
     SOURCE_BYTES,
     SOURCE_PATH,
     SOURCE_SHA256,
+    _parse_float_prefix,
     audit_schubert_source,
 )
 
@@ -51,6 +52,10 @@ class SchubertSourceAuditTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "does not exist"):
                 audit_schubert_source(Path(tmp) / "missing.xml", out)
             self.assertFalse(out.exists())
+
+        for bad in ("nan", "inf", "-inf", "NaN ± 1"):
+            with self.assertRaisesRegex(InputError, "Non-finite"):
+                _parse_float_prefix(bad, "unit-test")
 
     def test_tampered_xml_hash_rejected_without_publishing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -91,6 +96,7 @@ class SchubertSourceAuditTests(unittest.TestCase):
             receipt = audit_schubert_source(LOCAL_XML, out)
             self.assertEqual(receipt["bundle_kind"], "published_endpoint_source_audit")
             self.assertEqual(receipt["metadata"]["n_endpoints"], 77)
+            self.assertEqual(receipt["metadata"]["n_reported_unit_ids"], 6)
             report = json.loads((out / "source_audit_summary.json").read_text(encoding="utf-8"))
             self.assertEqual(report["table_cell_counts"]["total"], 77)
             self.assertEqual(report["table_cell_counts"]["thead_total"], 4)
@@ -105,6 +111,7 @@ class SchubertSourceAuditTests(unittest.TestCase):
             self.assertTrue(rc["inlet_po2_above_target_confirmed"])
             self.assertTrue(rc["no_stats_single_test_confirmed"])
             self.assertTrue(rc["no_human_animal_subjects_confirmed"])
+            self.assertTrue(rc["xml_operating_points_confirmed"])
             self.assertTrue(rc["duplicate_fig4_p_confirmed"])
             self.assertEqual(len(rc["editorial_typos"]), 5)
             self.assertAlmostEqual(rc["std_formula_ot_24w"], 55.9552, places=4)

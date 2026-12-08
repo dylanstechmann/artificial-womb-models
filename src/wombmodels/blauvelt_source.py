@@ -13,6 +13,8 @@ Raw third-party XML and DOCX files remain strictly inside gitignored
 from __future__ import annotations
 
 import io
+import math
+import re
 import zipfile
 from pathlib import Path, PurePosixPath
 import xml.etree.ElementTree as ET
@@ -91,9 +93,22 @@ def _parse_mean_pm(cell: str, label: str) -> tuple[float, float]:
     if len(parts) != 2:
         raise InputError(f"Expected 'mean +/- sem' value in {label}, got {cell!r}")
     try:
-        return float(parts[0].strip()), float(parts[1].strip())
+        mean_val = float(parts[0].strip())
+        sem_val = float(parts[1].strip())
     except ValueError as exc:
         raise InputError(f"Non-numeric 'mean +/- sem' in {label}: {cell!r}") from exc
+    if not (math.isfinite(mean_val) and math.isfinite(sem_val)):
+        raise InputError(f"Non-finite 'mean +/- sem' in {label}: {cell!r}")
+    return mean_val, sem_val
+
+
+def _read_bounded_zip_member(zf: zipfile.ZipFile, name: str, *, limit: int, label: str) -> bytes:
+    """Decompress a single ZIP member with a hard streaming byte ceiling."""
+    with zf.open(name) as stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise InputError(f"{label} member exceeds decompressed size bound ({limit} bytes): {name}")
+    return data
 
 
 def _cell_paragraphs(tc) -> list[str]:
@@ -122,12 +137,19 @@ def _parse_docx_tables(raw: bytes) -> dict:
                     raise InputError(f"DOCX archive contains encrypted member: {info.filename}")
                 if info.file_size > MAX_DOCX_MEMBER:
                     raise InputError(f"DOCX member exceeds size bound: {info.filename}")
-                if info.filename.startswith("/") or "\\" in info.filename or ".." in PurePosixPath(info.filename).parts:
+                if (
+                    info.filename.startswith("/")
+                    or "\\" in info.filename
+                    or ":" in info.filename
+                    or ".." in PurePosixPath(info.filename).parts
+                ):
                     raise InputError(f"DOCX archive contains unsafe member path: {info.filename}")
             if "word/document.xml" not in names:
                 raise InputError("DOCX archive is missing word/document.xml")
-            doc_bytes = zf.read("word/document.xml")
-    except zipfile.BadZipFile as exc:
+            doc_bytes = _read_bounded_zip_member(
+                zf, "word/document.xml", limit=MAX_DOCX_MEMBER, label="DOCX"
+            )
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError) as exc:
         raise InputError(f"Invalid DOCX ZIP container: {exc}") from None
 
     try:
@@ -209,7 +231,7 @@ def _summary_obs(
         "model_system": {
             "kind": model_kind,
             "label": model_label,
-            "laboratory_id": "UCSF / Nemours Children's Health / Covance Lab",
+            "laboratory_id": "UCSF / Nemours Children's Health / Thomas Jefferson Univ. / Covance Lab",
         },
         "assay": {
             "name": assay_name,
@@ -314,11 +336,19 @@ def audit_blauvelt_source(source_xml: Path, supplement_docx: Path, out_dir: Path
     if t1_map.get("Weight") != "330-570 g" or t1_map.get("Flow Rate") != "67-133 mL/min":
         raise InputError("Unexpected Table S1 weight/flow rows in DATA S1 DOCX")
 
-    # Arithmetic check 1: Table S1 weight (330-570 g) x 200 mL/kg/min vs printed 67-133 mL/min
-    flow_min_expected = round(0.330 * 200.0, 2)
-    flow_max_expected = round(0.570 * 200.0, 2)
-    implied_max_weight_g = round((133.0 / 200.0) * 1000.0, 1)
-    flow_max_excess_pct = round((133.0 - flow_max_expected) / flow_max_expected * 100.0, 2)
+    # Arithmetic check 1: Parse Table S1 weight, placental flow, and printed flow range directly from DOCX
+    w_match = re.fullmatch(r"(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\s*g", t1_map["Weight"])
+    pf_match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*mL/kg/min", t1_map.get("Placental Flow", ""))
+    fr_match = re.fullmatch(r"(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\s*mL/min", t1_map["Flow Rate"])
+    if not (w_match and pf_match and fr_match):
+        raise InputError("Unexpected numeric formatting in Table S1 weight/flow cells")
+    w_min_g, w_max_g = float(w_match.group(1)), float(w_match.group(2))
+    placental_flow_per_kg = float(pf_match.group(1))
+    printed_flow_min, printed_flow_max = float(fr_match.group(1)), float(fr_match.group(2))
+    flow_min_expected = round((w_min_g / 1000.0) * placental_flow_per_kg, 2)
+    flow_max_expected = round((w_max_g / 1000.0) * placental_flow_per_kg, 2)
+    implied_max_weight_g = round((printed_flow_max / placental_flow_per_kg) * 1000.0, 1)
+    flow_max_excess_pct = round((printed_flow_max - flow_max_expected) / flow_max_expected * 100.0, 2)
 
     # Arithmetic check 2: Gen 1 Eq. (2) reconciliation from Table S3 (Hgb = 7.1 g/dL)
     gen1_10_in_so2, gen1_10_in_so2_sem = _parse_mean_pm(" | ".join(t3[1][1]), "Table S3 10mL/min Inlet sO2")
@@ -341,11 +371,22 @@ def audit_blauvelt_source(source_xml: Path, supplement_docx: Path, out_dir: Path
     # Arithmetic check 3: Table S4 Gen 2 (2 PSI) delta-sO2 and delta-pO2 across 10/60/70/80 mL/min
     gen2_flows = (10, 60, 70, 80)
     gen2_s4_summary: dict[str, dict] = {}
+    gen2_s4_literals: dict[int, dict[str, str]] = {}
     for col_i, flow in enumerate(gen2_flows, start=1):
-        in_so2, in_so2_s = _parse_mean_pm(" | ".join(t4[1][col_i]), f"Table S4 {flow} Inlet sO2")
-        in_po2, in_po2_s = _parse_mean_pm(" | ".join(t4[2][col_i]), f"Table S4 {flow} Inlet pO2")
-        out_so2, out_so2_s = _parse_mean_pm(" | ".join(t4[3][col_i]), f"Table S4 {flow} Outlet sO2")
-        out_po2, out_po2_s = _parse_mean_pm(" | ".join(t4[4][col_i]), f"Table S4 {flow} Outlet pO2")
+        lit_in_so2 = " | ".join(t4[1][col_i])
+        lit_in_po2 = " | ".join(t4[2][col_i])
+        lit_out_so2 = " | ".join(t4[3][col_i])
+        lit_out_po2 = " | ".join(t4[4][col_i])
+        gen2_s4_literals[flow] = {
+            "inlet_so2_pct": lit_in_so2,
+            "inlet_po2_mmhg": lit_in_po2,
+            "outlet_so2_pct": lit_out_so2,
+            "outlet_po2_mmhg": lit_out_po2,
+        }
+        in_so2, in_so2_s = _parse_mean_pm(lit_in_so2, f"Table S4 {flow} Inlet sO2")
+        in_po2, in_po2_s = _parse_mean_pm(lit_in_po2, f"Table S4 {flow} Inlet pO2")
+        out_so2, out_so2_s = _parse_mean_pm(lit_out_so2, f"Table S4 {flow} Outlet sO2")
+        out_po2, out_po2_s = _parse_mean_pm(lit_out_po2, f"Table S4 {flow} Outlet pO2")
         gen2_s4_summary[f"{flow}_mL_min"] = {
             "flow_mL_min": flow,
             "inlet_sO2_pct": in_so2,
@@ -368,12 +409,16 @@ def audit_blauvelt_source(source_xml: Path, supplement_docx: Path, out_dir: Path
         4,
     )
 
-    # Arithmetic check 4: Gen 2 target shortfalls and area-normalized flux (192 cm^2 = 0.0192 m^2)
+    # Arithmetic check 4: Gen 2 target shortfalls and area-normalized flux (parsed from Table S2)
+    t2_area_match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*cm2", " | ".join(t2[3][2]))
+    if not t2_area_match:
+        raise InputError(f"Unexpected Table S2 Gen 2 membrane surface area cell: {t2[3][2]!r}")
+    gen2_area_cm2 = float(t2_area_match.group(1))
     gen2_o2_vol_pct = 1.51
     gen2_co2_vol_pct = 0.34
     gen2_dp_mean_mmHg = 36.0
     gen2_o2_flux_80_mL_min = round(gen2_o2_vol_pct * 0.80, 4)
-    gen2_area_m2 = 192.0 / 10_000.0
+    gen2_area_m2 = gen2_area_cm2 / 10_000.0
     gen2_area_norm_flux = round(gen2_o2_flux_80_mL_min / gen2_area_m2, 2)
     gen2_o2_pct_of_target = round(gen2_o2_vol_pct / 3.0 * 100.0, 2)
     gen2_co2_pct_of_target = round(gen2_co2_vol_pct / 2.4 * 100.0, 2)
@@ -419,6 +464,22 @@ def audit_blauvelt_source(source_xml: Path, supplement_docx: Path, out_dir: Path
     )
     eq1_missing_tp_confirmed = "J=qwRnf−ni" in xml_text
     fig_s1_silicone_typo_confirmed = "Composite silicone membrane fabrication" in docx_text
+    xml_summary_metrics_confirmed = all(
+        tok in xml_text
+        for tok in (
+            "1.51 ± 0.25 volume %",
+            "0.34 ± 0.14 vol%",
+            "36.0 ± 3.5 mmHg",
+            "varied between 28 and 48 mmHg",
+            "14.4% ± 3.6%",
+            "3.1% ± 1.3%",
+            "0.049 ± 0.006",
+            "0.081 ± 0.020",
+            "Hemoglobin = 7.1 ± 0.1 g/dL",
+            "Hemoglobin = 10.6 ± 0.4 g/dL",
+            "63 mL/min/m2",
+        )
+    )
 
     forensic_checks = [
         {
@@ -579,7 +640,7 @@ def audit_blauvelt_source(source_xml: Path, supplement_docx: Path, out_dir: Path
                 n=n_dev,
                 n_scope=f"n = {n_dev} Gen 2 prototype(s) at {flow} mL/min (Fig. 5b caption)",
                 n_locator="Results > Design improvements and second generation device, Fig. 5b & Table S4",
-                source_literal=f"{est} +/- {sem}",
+                source_literal=gen2_s4_literals[flow][ep],
                 source_locator=f"DATA S1 Table S4 ({flow} mL/min, 2 PSI)",
                 interval_label="Acute adult ~70 kg swine extracorporeal oxygenator testing",
                 time_unit="hours",
@@ -911,8 +972,9 @@ def audit_blauvelt_source(source_xml: Path, supplement_docx: Path, out_dir: Path
             "vitara_coi_confirmed": vitara_coi_confirmed,
             "eq1_missing_tp_confirmed": eq1_missing_tp_confirmed,
             "fig_s1_silicone_typo_confirmed": fig_s1_silicone_typo_confirmed,
+            "xml_summary_metrics_confirmed": xml_summary_metrics_confirmed,
             "table_s1_expected_flow_range_mL_min": [flow_min_expected, flow_max_expected],
-            "table_s1_printed_flow_range_mL_min": [67.0, 133.0],
+            "table_s1_printed_flow_range_mL_min": [printed_flow_min, printed_flow_max],
             "table_s1_implied_max_weight_g": implied_max_weight_g,
             "table_s1_flow_max_excess_pct": flow_max_excess_pct,
             "gen1_eq2_flux_10mL_recomputed_mL_min": gen1_10_flux_recomp,
@@ -942,7 +1004,7 @@ def audit_blauvelt_source(source_xml: Path, supplement_docx: Path, out_dir: Path
         "# Blauvelt, Roy et al. (2025, PMC12478335 + DATA S1) offline forensic source audit",
         "",
         f"XML SHA-256: `{XML_SHA256}` ({len(xml_raw)} bytes; 0 XML `<table-wrap>` elements).",
-        f"DATA S1 DOCX SHA-256: `{DOCX_SHA256}` ({len(docx_raw):,} bytes; {docx_info['zip_member_count']} ZIP members, 0 `.m` files).",
+        f"DATA S1 DOCX SHA-256: `{DOCX_SHA256}` ({len(docx_raw):,} bytes; {docx_info['zip_member_count']} ZIP members, {len(docx_info['matlab_members'])} `.m` files).",
         f"Extracted **{total_cells} literal DOCX cells** across Tables S1-S5, "
         f"{len(observations)} candidate observations, and {len(cohort_coverage)} `cohort_coverage` frames.",
         "",

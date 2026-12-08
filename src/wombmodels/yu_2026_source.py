@@ -57,7 +57,7 @@ MOESM9_SHA256 = "6c8ae595e85072a0778292958cc0beb3790ff797772a059ff5cfec2d8d0e64e
 MOESM9_BYTES = 5_178_312
 
 MAX_SMALL_BYTES = 2_000_000
-MAX_MOESM9_BYTES = 10_000_000
+MAX_MOESM9_BYTES = 15_000_000
 MAX_ZIP_ENTRIES = 256
 MAX_XLSX_UNCOMPRESSED = 45_000_000
 MAX_XLSX_MEMBER = 25_000_000
@@ -131,6 +131,18 @@ def _read_pinned(path: Path, expected_bytes: int, expected_sha: str, label: str,
     return raw
 
 
+def _read_bounded_zip_member(zf: zipfile.ZipFile, name: str, *, limit: int, label: str) -> bytes:
+    """Decompress a single ZIP member with a hard streaming byte ceiling."""
+    try:
+        with zf.open(name) as stream:
+            data = stream.read(limit + 1)
+    except (KeyError, zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError) as exc:
+        raise InputError(f"Yu 2026 {label} member read failed ({name}): {exc}") from None
+    if len(data) > limit:
+        raise InputError(f"Yu 2026 {label} member exceeds decompressed size bound ({limit} bytes): {name}")
+    return data
+
+
 def _open_bounded_zip(raw: bytes, *, label: str, max_uncompressed: int, max_member: int) -> zipfile.ZipFile:
     try:
         zf = zipfile.ZipFile(io.BytesIO(raw))
@@ -151,7 +163,12 @@ def _open_bounded_zip(raw: bytes, *, label: str, max_uncompressed: int, max_memb
         if info.file_size > max_member:
             zf.close()
             raise InputError(f"Yu 2026 {label} member exceeds size bound: {info.filename}")
-        if info.filename.startswith("/") or "\\" in info.filename or ".." in PurePosixPath(info.filename).parts:
+        if (
+            info.filename.startswith("/")
+            or "\\" in info.filename
+            or ":" in info.filename
+            or ".." in PurePosixPath(info.filename).parts
+        ):
             zf.close()
             raise InputError(f"Yu 2026 {label} contains unsafe member path: {info.filename}")
     return zf
@@ -162,8 +179,15 @@ def _read_xlsx_sheets(
     label: str,
     *,
     detail_sheets: frozenset[str] | None = None,
-) -> tuple[dict[str, list[tuple[int, dict[str, tuple[str, str | None]]]]], dict[str, int], list[str]]:
-    """Parse bounded OOXML workbook; counts populated cells in all sheets and extracts rows for selected sheets."""
+    count_substring: str | None = None,
+) -> tuple[
+    dict[str, list[tuple[int, dict[str, tuple[str, str | None]]]]],
+    dict[str, int],
+    list[str],
+    dict[str, int],
+]:
+    """Parse bounded OOXML workbook; counts populated cells (and optional substring hits) across all sheets."""
+    needle = count_substring.lower() if count_substring else None
     try:
         with _open_bounded_zip(
             raw,
@@ -173,27 +197,50 @@ def _read_xlsx_sheets(
         ) as zf:
             names = set(zf.namelist())
             shared = (
-                ["".join(si.itertext()) for si in ET.fromstring(zf.read("xl/sharedStrings.xml")).findall("m:si", _SHEET_NS)]
+                [
+                    "".join(si.itertext())
+                    for si in ET.fromstring(
+                        _read_bounded_zip_member(
+                            zf, "xl/sharedStrings.xml", limit=MAX_XLSX_MEMBER, label=label
+                        )
+                    ).findall("m:si", _SHEET_NS)
+                ]
                 if "xl/sharedStrings.xml" in names
                 else []
             )
-            rels = {
-                rel.get("Id"): rel.get("Target")
-                for rel in ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
-            }
-            wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
+            rels_raw = _read_bounded_zip_member(
+                zf, "xl/_rels/workbook.xml.rels", limit=MAX_XLSX_MEMBER, label=label
+            )
+            rels: dict[str, str] = {}
+            for rel in ET.fromstring(rels_raw):
+                rid = rel.get("Id")
+                target_attr = rel.get("Target")
+                if rid and target_attr:
+                    rels[rid] = target_attr
+            wb_root = ET.fromstring(
+                _read_bounded_zip_member(zf, "xl/workbook.xml", limit=MAX_XLSX_MEMBER, label=label)
+            )
             sheet_order: list[str] = []
             extracted: dict[str, list[tuple[int, dict[str, tuple[str, str | None]]]]] = {}
             counts: dict[str, int] = {}
+            substring_counts: dict[str, int] = {}
             for sh in wb_root.findall(".//m:sheet", _SHEET_NS):
                 name = sh.get("name", "")
                 sheet_order.append(name)
-                target = rels[sh.get(_REL_ATTR)].lstrip("/")
+                rid = sh.get(_REL_ATTR)
+                if not rid or rid not in rels:
+                    raise InputError(f"Yu 2026 {label} XLSX structure invalid: missing relationship for {name!r}")
+                target = rels[rid].lstrip("/")
+                if "\\" in target or ":" in target or ".." in PurePosixPath(target).parts:
+                    raise InputError(f"Yu 2026 {label} XLSX structure invalid: unsafe target {target!r}")
                 xml_path = target if target.startswith("xl/") else f"xl/{target}"
-                sroot = ET.fromstring(zf.read(xml_path))
+                sroot = ET.fromstring(
+                    _read_bounded_zip_member(zf, xml_path, limit=MAX_XLSX_MEMBER, label=label)
+                )
                 want_rows = detail_sheets is None or name in detail_sheets
                 rows: list[tuple[int, dict[str, tuple[str, str | None]]]] = []
                 cell_count = 0
+                sub_hits = 0
                 for row in sroot.findall(".//m:sheetData/m:row", _SHEET_NS):
                     row_map: dict[str, tuple[str, str | None]] = {}
                     for cell in row.findall("m:c", _SHEET_NS):
@@ -203,38 +250,58 @@ def _read_xlsx_sheets(
                         if v_node is None and is_node is None and f_node is None:
                             continue
                         cell_count += 1
-                        if not want_rows:
+                        if not want_rows and needle is None:
                             continue
-                        col = "".join(ch for ch in cell.get("r", "") if ch.isalpha())
                         ctype = cell.get("t")
                         if ctype == "s" and v_node is not None:
-                            val = shared[int(v_node.text)]
+                            if v_node.text is None:
+                                raise InputError(f"Yu 2026 {label} XLSX structure invalid: empty sharedString index")
+                            ss_idx = int(v_node.text)
+                            if ss_idx < 0 or ss_idx >= len(shared):
+                                raise InputError(
+                                    f"Yu 2026 {label} XLSX structure invalid: sharedString index {ss_idx} out of range"
+                                )
+                            val = shared[ss_idx]
                         elif ctype == "inlineStr" and is_node is not None:
                             val = "".join(is_node.itertext())
                         else:
                             val = "" if v_node is None or v_node.text is None else v_node.text
-                        row_map[col] = (val, f_node.text if f_node is not None else None)
+                        if needle is not None and needle in val.lower():
+                            sub_hits += 1
+                        if want_rows:
+                            col = "".join(ch for ch in cell.get("r", "") if ch.isalpha())
+                            row_map[col] = (val, f_node.text if f_node is not None else None)
                     if want_rows and row_map:
                         rows.append((int(row.get("r", "0")), row_map))
                 counts[name] = cell_count
+                if needle is not None and sub_hits:
+                    substring_counts[name] = sub_hits
                 if want_rows:
                     extracted[name] = rows
-            return extracted, counts, sheet_order
-    except (KeyError, ValueError, ET.ParseError) as exc:
+            return extracted, counts, sheet_order, substring_counts
+    except InputError:
+        raise
+    except (KeyError, ValueError, TypeError, IndexError, ET.ParseError) as exc:
         raise InputError(f"Yu 2026 {label} XLSX structure invalid: {exc}") from None
 
 
 def _two_sample_tests(xs: list[float], ys: list[float]) -> dict:
     if len(xs) < 2 or len(ys) < 2:
         raise InputError("Two-sample t-test requires at least 2 observations per arm")
+    if not all(math.isfinite(x) for x in xs) or not all(math.isfinite(y) for y in ys):
+        raise InputError("Two-sample t-test inputs must all be finite")
     mx, my = statistics.mean(xs), statistics.mean(ys)
     sx, sy = statistics.stdev(xs), statistics.stdev(ys)
     nx, ny = len(xs), len(ys)
     vx, vy = (sx * sx) / nx, (sy * sy) / ny
+    if vx + vy <= 0.0:
+        raise InputError("Two-sample t-test requires non-zero variance in at least one arm")
     tw = (mx - my) / math.sqrt(vx + vy)
     dfw = ((vx + vy) ** 2) / ((vx * vx) / (nx - 1) + (vy * vy) / (ny - 1))
     pw = two_tailed_t_pvalue(tw, dfw)
     sp2 = ((nx - 1) * sx * sx + (ny - 1) * sy * sy) / (nx + ny - 2)
+    if sp2 <= 0.0:
+        raise InputError("Two-sample Student t-test requires positive pooled variance")
     ts = (mx - my) / math.sqrt(sp2 * (1.0 / nx + 1.0 / ny))
     ps = two_tailed_t_pvalue(ts, float(nx + ny - 2))
     return {
@@ -253,13 +320,22 @@ def _two_sample_tests(xs: list[float], ys: list[float]) -> dict:
     }
 
 
+def _try_finite_float(text: str) -> float | None:
+    try:
+        val = float(text)
+    except ValueError:
+        return None
+    return val if math.isfinite(val) else None
+
+
 def _extract_lineage_blocks(rows: list[tuple[int, dict[str, tuple[str, str | None]]]]) -> list[dict]:
     blocks: list[dict] = []
     cur_label: str | None = None
     cur_items: list[tuple[float, float, float]] = []
     for _r, m in rows:
         a = m.get("A", ("", None))[0].strip()
-        if a and not a.replace(".", "").replace("-", "").isdigit():
+        a_num = _try_finite_float(a) if a else None
+        if a and a_num is None:
             if cur_items and cur_label is not None:
                 blocks.append({"label": cur_label, "rows": cur_items})
                 cur_items = []
@@ -270,11 +346,14 @@ def _extract_lineage_blocks(rows: list[tuple[int, dict[str, tuple[str, str | Non
                 and "Blastocysts vs" not in a
             ):
                 cur_label = a
-        elif "A" in m and "B" in m and "C" in m:
-            try:
-                cur_items.append((float(m["A"][0]), float(m["B"][0]), float(m["C"][0])))
-            except ValueError:
+        elif a_num is not None and "B" in m and "C" in m:
+            b_num = _try_finite_float(m["B"][0].strip())
+            c_num = _try_finite_float(m["C"][0].strip())
+            if b_num is None or c_num is None:
                 continue
+            if c_num <= 0.0:
+                raise InputError(f"Lineage block {cur_label!r} contains non-positive DAPI count: {c_num}")
+            cur_items.append((a_num, b_num, c_num))
     if cur_items and cur_label is not None:
         blocks.append({"label": cur_label, "rows": cur_items})
     summaries: list[dict] = []
@@ -296,16 +375,21 @@ def _audit_moesm9(moesm9_path: Path) -> dict:
     with _open_bounded_zip(
         raw,
         label="MOESM9 Source Data ZIP",
-        max_uncompressed=10_000_000,
-        max_member=5_000_000,
+        max_uncompressed=15_000_000,
+        max_member=10_000_000,
     ) as zf:
         members = zf.namelist()
         if _MOESM9_SD1_MEMBER not in members:
             raise InputError(f"MOESM9 archive missing expected workbook {_MOESM9_SD1_MEMBER!r}")
-        sd1_raw = zf.read(_MOESM9_SD1_MEMBER)
+        sd1_raw = _read_bounded_zip_member(
+            zf, _MOESM9_SD1_MEMBER, limit=10_000_000, label="MOESM9 Source Data ZIP"
+        )
 
-    sheets, counts, sheet_order = _read_xlsx_sheets(
-        sd1_raw, "MOESM9 Source Data 1", detail_sheets=_MOESM9_DETAIL_SHEETS
+    sheets, counts, sheet_order, comp_by_sheet = _read_xlsx_sheets(
+        sd1_raw,
+        "MOESM9 Source Data 1",
+        detail_sheets=_MOESM9_DETAIL_SHEETS,
+        count_substring="comparision",
     )
     total_sd1_cells = sum(counts.values())
     if len(sheet_order) != 29 or total_sd1_cells != 273_390:
@@ -352,6 +436,7 @@ def _audit_moesm9(moesm9_path: Path) -> dict:
     fig3c_stats = _two_sample_tests(c3c, s3c)
 
     # 4. Fig 8b decidua efficiency (in vivo embryo transfer)
+    f8b_map = {r: m for r, m in sheets["Fig 8b"]}
     f8b_con: list[tuple[int, int]] = []
     f8b_sn: list[tuple[int, int]] = []
     for r, m in sheets["Fig 8b"]:
@@ -370,6 +455,10 @@ def _audit_moesm9(moesm9_path: Path) -> dict:
     f8b_fisher_p = round(
         fisher_exact_two_tailed_2x2(con_dec_tot, con_et_tot - con_dec_tot, sn_dec_tot, sn_et_tot - sn_dec_tot),
         6,
+    )
+    f8b_printed_p = round(float(f8b_map[19]["B"][0]), 4)
+    f8b_missing_row15_16_formulas = (
+        f8b_map[15]["E"][1] is None and f8b_map[16]["D"][1] is None and f8b_map[16]["E"][1] is None
     )
 
     # 5. Fig 5f (maps to paper Fig 5e!), Fig 6b, Fig 6e, typos
@@ -390,12 +479,9 @@ def _audit_moesm9(moesm9_path: Path) -> dict:
     f6e_precent_typo = (f6e_map[2]["F"][0] == "Precent (%)" and f6e_map[2]["H"][0] == "Precent (%)")
 
     f4g_lastoids_typo = sheets["Fig 4g"][1][1]["C"][0] == "ESC_Sn\u03b1nv_lastoids"
-    comparision_hits = sum(
-        1
-        for rows in sheets.values()
-        for _r, m in rows
-        for val, _f in m.values()
-        if "comparision" in val.lower()
+    all_sheets_comparision_hits = sum(comp_by_sheet.values())
+    audited_sheets_comparision_hits = sum(
+        cnt for sname, cnt in comp_by_sheet.items() if sname in _MOESM9_DETAIL_SHEETS
     )
 
     return {
@@ -433,6 +519,8 @@ def _audit_moesm9(moesm9_path: Path) -> dict:
             "snanv_pooled_pct": round(sn_dec_tot / sn_et_tot * 100.0, 2),
             "transfer_size_min": min(n for n, _ in f8b_con + f8b_sn),
             "transfer_size_max": max(n for n, _ in f8b_con + f8b_sn),
+            "printed_p_value": f8b_printed_p,
+            "row15_16_formulas_missing": f8b_missing_row15_16_formulas,
             "replicate_t_tests": f8b_stats,
             "pooled_fisher_p_two_tailed": f8b_fisher_p,
         },
@@ -452,7 +540,9 @@ def _audit_moesm9(moesm9_path: Path) -> dict:
             "precent_header_typo": f6e_precent_typo,
         },
         "fig4g_lastoids_typo": f4g_lastoids_typo,
-        "audited_sheets_comparision_typo_count": comparision_hits,
+        "all_sheets_comparision_typo_count": all_sheets_comparision_hits,
+        "comparision_sheets_count": len(comp_by_sheet),
+        "audited_sheets_comparision_typo_count": audited_sheets_comparision_hits,
     }
 
 
@@ -483,9 +573,9 @@ def audit_yu_2026_source(
     if len(xml_root.findall(".//table-wrap")) != 0:
         raise InputError("Expected 0 XML table-wraps in PMC13752276")
 
-    m5_sheets, m5_counts, _ = _read_xlsx_sheets(m5_raw, "MOESM5")
-    m6_sheets, m6_counts, _ = _read_xlsx_sheets(m6_raw, "MOESM6")
-    m7_sheets, m7_counts, m7_order = _read_xlsx_sheets(m7_raw, "MOESM7")
+    m5_sheets, m5_counts, _, _ = _read_xlsx_sheets(m5_raw, "MOESM5")
+    m6_sheets, m6_counts, _, _ = _read_xlsx_sheets(m6_raw, "MOESM6")
+    m7_sheets, m7_counts, m7_order, _ = _read_xlsx_sheets(m7_raw, "MOESM7")
 
     m5_total = sum(m5_counts.values())
     m6_total = sum(m6_counts.values())
@@ -499,11 +589,13 @@ def audit_yu_2026_source(
     glyc_genes = [m["A"][0].strip() for r, m in s5 if r >= 84]
     m5_overlap = sorted(set(oxphos_genes) & set(glyc_genes))
 
-    # Audit MOESM6 (DEGs & GO FDR q > 0.05 counts)
+    # Audit MOESM6 (DEGs p_val_adj < 0.05 verification & GO FDR q > 0.05 counts)
     up_rows = m6_sheets["Upregulated"][2:]
     dn_rows = m6_sheets["Downregulated"][2:]
     go_up_rows = m6_sheets["GO of upregulated genes"][2:]
     go_dn_rows = m6_sheets["GO of downregulated genes"][2:]
+    up_all_padj_lt_0p05 = all(float(m["D"][0]) < 0.05 for _r, m in up_rows)
+    dn_all_padj_lt_0p05 = all(float(m["D"][0]) < 0.05 for _r, m in dn_rows)
     q_cut = math.log10(0.05)
     go_up_nonsig = sum(1 for _r, m in go_up_rows if float(m["D"][0]) > q_cut)
     go_dn_nonsig = sum(1 for _r, m in go_dn_rows if float(m["D"][0]) > q_cut)
@@ -522,12 +614,17 @@ def audit_yu_2026_source(
     xml_day5_resorption = "exhibited varying degrees of resorption" in xml_text
     xml_beating_ceased = "before gradually slowing and ceasing" in xml_text
     xml_cord_blood_serum_only = "IRB-2023-KY-001" in xml_text and "Six- to eight-week-old ICR mice" in xml_text
+    xml_summary_metrics_confirmed = all(
+        tok in xml_text
+        for tok in ("69.84%", "6.3%", "52.1%", "33.8%", "14.7%", "9.43%", "18.57%", "36.04%")
+    )
     xml_jin_lowercase = any(
         "".join(gn.itertext()).strip() == "kairang"
         for gn in xml_root.findall('.//article-meta//contrib[@contrib-type="author"]//given-names')
     )
 
     moesm9_result = _audit_moesm9(Path(moesm9_path)) if moesm9_path is not None else {"status": "not_supplied"}
+    has_moesm9 = moesm9_result["status"] == "verified"
 
     forensic_checks = [
         {
@@ -562,17 +659,22 @@ def audit_yu_2026_source(
             "check_id": "moesm6_go_fdr_nonsignificance_rate",
             "status": "high_nonsignificant_go_fdr_rate",
             "detail": (
-                f"MOESM6 contains {len(up_rows)} upregulated and {len(dn_rows)} downregulated DEGs (all p_val_adj < 0.05), "
+                f"MOESM6 contains {len(up_rows)} upregulated (all p_val_adj<0.05={up_all_padj_lt_0p05}) and "
+                f"{len(dn_rows)} downregulated (all p_val_adj<0.05={dn_all_padj_lt_0p05}) DEGs, "
                 f"but {go_up_nonsig}/{len(go_up_rows)} ({go_up_nonsig/len(go_up_rows)*100:.1f}%) upregulated GO terms and "
                 f"{go_dn_nonsig}/{len(go_dn_rows)} ({go_dn_nonsig/len(go_dn_rows)*100:.1f}%) downregulated GO terms fail FDR q < 0.05."
             ),
         },
     ]
 
-    if moesm9_result["status"] == "verified":
+    if has_moesm9:
         f8 = moesm9_result["fig8b_decidua_transfer"]
         f6b = moesm9_result["fig6b_snanv_pc_cells"]
         f6e = moesm9_result["fig6e_stella_localization"]
+        f1ef_max_ratio = max(b["max_sum_over_dapi"] for b in moesm9_result["fig1ef_blocks"])
+        f3f_max_ratio = max(b["max_sum_over_dapi"] for b in moesm9_result["fig3f_blocks"])
+        f1ef_counts = "/".join(str(b["n"]) for b in moesm9_result["fig1ef_blocks"])
+        f3f_counts = "/".join(str(b["n"]) for b in moesm9_result["fig3f_blocks"])
         forensic_checks.extend([
             {
                 "check_id": "moesm9_fig1ef_fig3f_lineage_sum_exceeds_dapi",
@@ -580,7 +682,7 @@ def audit_yu_2026_source(
                 "detail": (
                     f"Across Fig 1e,f and Fig 3f, Nanog+ + Cdx2+ > DAPI in {moesm9_result['combined_nanog_plus_cdx2_gt_dapi']}/"
                     f"{moesm9_result['combined_lineage_structures']} ({moesm9_result['combined_gt_dapi_pct']:.1f}%) structures "
-                    f"(max sum/DAPI 1.3514 in Fig 1e,f and 1.3714 in Fig 3f); both sheets carry identical 56/59/30 counts "
+                    f"(max sum/DAPI {f1ef_max_ratio:.4f} in Fig 1e,f [{f1ef_counts}] and {f3f_max_ratio:.4f} in Fig 3f [{f3f_counts}]) "
                     f"with zero replicate-ID column despite legends citing n = 4 biological replicates."
                 ),
             },
@@ -588,11 +690,14 @@ def audit_yu_2026_source(
                 "check_id": "moesm9_fig1d_vs_figs2d_mixing_and_pc_efficiency_drop",
                 "status": "single_cohort_mixed_with_3rep_means",
                 "detail": (
-                    f"Fig 1d Con (8/127 = 6.30%) matches fig S2d Con rep 1 verbatim (match={moesm9_result['figs2d_con_rep1_matches_fig1d']}), "
-                    f"while Results mixes fig S2d 3-rep unweighted means (S={moesm9_result['figs2d_s_unweighted_pct']:.2f}% vs 18.57%, "
-                    f"Sn-alpha={moesm9_result['figs2d_sna_unweighted_pct']:.2f}% vs 36.04%) with Fig 1d Snanv 88/126 = 69.84% "
-                    f"instead of fig S2d Snanv ({moesm9_result['figs2d_snanv_unweighted_pct']:.2f}% unweighted / "
-                    f"{moesm9_result['figs2d_snanv_pooled_pct']:.2f}% pooled); PC-blastoids (Fig 3e) drop to 76/146 = "
+                    f"Fig 1d Con ({moesm9_result['fig1d_con']['correct']}/{moesm9_result['fig1d_con']['total']} = "
+                    f"{moesm9_result['fig1d_con']['pct']:.2f}%) matches fig S2d Con rep 1 verbatim "
+                    f"(match={moesm9_result['figs2d_con_rep1_matches_fig1d']}), while Results mixes fig S2d 3-rep unweighted means "
+                    f"(S={moesm9_result['figs2d_s_unweighted_pct']:.2f}% vs 18.57%, Sn-alpha={moesm9_result['figs2d_sna_unweighted_pct']:.2f}% vs 36.04%) "
+                    f"with Fig 1d Snanv {moesm9_result['fig1d_snanv']['correct']}/{moesm9_result['fig1d_snanv']['total']} = "
+                    f"{moesm9_result['fig1d_snanv']['pct']:.2f}% instead of fig S2d Snanv "
+                    f"({moesm9_result['figs2d_snanv_unweighted_pct']:.2f}% unweighted / {moesm9_result['figs2d_snanv_pooled_pct']:.2f}% pooled); "
+                    f"PC-blastoids (Fig 3e) drop to {moesm9_result['fig3e_snanv']['correct']}/{moesm9_result['fig3e_snanv']['total']} = "
                     f"{moesm9_result['fig3e_snanv']['pct']:.2f}%."
                 ),
             },
@@ -603,8 +708,9 @@ def audit_yu_2026_source(
                     f"Fig 8b decidua efficiency: Con {f8['con_decidua_total']}/{f8['con_transferred_total']} "
                     f"({f8['con_pooled_pct']:.2f}% pooled, {f8['replicate_t_tests']['mean_x']:.2f}% unweighted) vs "
                     f"Snanv {f8['snanv_decidua_total']}/{f8['snanv_transferred_total']} ({f8['snanv_pooled_pct']:.2f}% pooled, "
-                    f"{f8['replicate_t_tests']['mean_y']:.2f}% unweighted); non-significant (Student p={f8['replicate_t_tests']['student_p_two_tailed']:.4f}, "
-                    f"Welch p={f8['replicate_t_tests']['welch_p_two_tailed']:.4f}, pooled Fisher p={f8['pooled_fisher_p_two_tailed']:.4f}), "
+                    f"{f8['replicate_t_tests']['mean_y']:.2f}% unweighted); non-significant (recomputed Student p={f8['replicate_t_tests']['student_p_two_tailed']:.4f} "
+                    f"vs B19 printed p={f8['printed_p_value']:.4f}, Welch p={f8['replicate_t_tests']['welch_p_two_tailed']:.4f}, "
+                    f"pooled Fisher p={f8['pooled_fisher_p_two_tailed']:.4f}; rows 15-16 missing formulas={f8['row15_16_formulas_missing']}), "
                     f"transfer size spans {f8['transfer_size_min']}-{f8['transfer_size_max']} (4.4x), and Source Data 1 lists 0 E7.0-E8.5 embryo denominators."
                 ),
             },
@@ -617,7 +723,8 @@ def audit_yu_2026_source(
                     f"{f6b['gata4_plus']} Gata4+; row-5 pct formulas missing={f6b['row5_hardcoded_pct_formulas_missing']}); "
                     f"Fig 6e Stella+ localization Fisher p={f6e['fisher_p_two_tailed']:.4f} with 'Precent (%)' header={f6e['precent_header_typo']}; "
                     f"Fig 4g 'ESC_Snanv_lastoids'={moesm9_result['fig4g_lastoids_typo']}; "
-                    f"{moesm9_result['audited_sheets_comparision_typo_count']} 'Comparision' typos in audited sheets."
+                    f"{moesm9_result['all_sheets_comparision_typo_count']} 'Comparision' typos across {moesm9_result['comparision_sheets_count']}/"
+                    f"{moesm9_result['sheet_count']} sheets ({moesm9_result['audited_sheets_comparision_typo_count']} in the 12 detail-audited sheets)."
                 ),
             },
         ])
@@ -626,9 +733,71 @@ def audit_yu_2026_source(
     m5_art_id = "yu2026-moesm5-supp-data-1"
     m6_art_id = "yu2026-moesm6-supp-data-2"
     m7_art_id = "yu2026-moesm7-supp-data-3"
+    m9_art_id = "yu2026-moesm9-source-data-zip"
     xml_src = {"uri": XML_URL, "license": LICENSE_NOTE, "sha256": XML_SHA256, "retrieved_on": "2026-12-08"}
 
-    # Build schema-valid candidate observations (concise numeric metrics from XML/MOESM6; no NC-ND text redistribution)
+    # Strictly scope MOESM9-derived details to runs where MOESM9 was actually verified
+    if has_moesm9:
+        f8 = moesm9_result["fig8b_decidua_transfer"]
+        esc_sn_note = (
+            f"Aggregate proportion reported in Results & Fig. 1d "
+            f"({moesm9_result['fig1d_snanv']['correct']}/{moesm9_result['fig1d_snanv']['total']} = "
+            f"{moesm9_result['fig1d_snanv']['pct']:.2f}%; fig S2d 3-rep unweighted mean = "
+            f"{moesm9_result['figs2d_snanv_unweighted_pct']:.2f}%)."
+        )
+        esc_sn_lim = "Mouse ESC-blastoid model only; Results mixes Fig. 1d single-cohort 69.84% with fig S2d 3-replicate unweighted means."
+        esc_con_note = (
+            f"Aggregate proportion reported in Results & Fig. 1d "
+            f"({moesm9_result['fig1d_con']['correct']}/{moesm9_result['fig1d_con']['total']} = "
+            f"{moesm9_result['fig1d_con']['pct']:.2f}%, verbatim fig S2d rep 1)."
+        )
+        esc_con_lim = (
+            f"Mouse ESC-blastoid comparator; single-cohort count "
+            f"{moesm9_result['fig1d_con']['correct']}/{moesm9_result['fig1d_con']['total']} reused as fig S2d rep 1."
+        )
+        pc_sn_note = (
+            f"Aggregate proportion reported in Results & Fig. 3e "
+            f"({moesm9_result['fig3e_snanv']['correct']}/{moesm9_result['fig3e_snanv']['total']} = "
+            f"{moesm9_result['fig3e_snanv']['pct']:.2f}%, -17.8 pp vs ESC-blastoids)."
+        )
+        pc_sn_lim = (
+            f"Mouse PC-blastoid model; 52.1% proper patterning "
+            f"({moesm9_result['fig3e_snanv']['correct']}/{moesm9_result['fig3e_snanv']['total']}), lower than 69.84% in ESC-blastoids."
+        )
+        pc_con_note = (
+            f"Aggregate proportion reported in Results & Fig. 3e "
+            f"({moesm9_result['fig3e_con']['correct']}/{moesm9_result['fig3e_con']['total']} = "
+            f"{moesm9_result['fig3e_con']['pct']:.2f}%)."
+        )
+        et_sn_note = (
+            f"Unweighted mean of n = {f8['snanv_replicates']} embryo-transfer experiments "
+            f"({f8['replicate_t_tests']['mean_y']:.2f}% unweighted vs {f8['snanv_decidua_total']}/{f8['snanv_transferred_total']} = "
+            f"{f8['snanv_pooled_pct']:.2f}% pooled; recomputed Student p = {f8['replicate_t_tests']['student_p_two_tailed']:.4f}, "
+            f"Fig 8b B19 printed p = {f8['printed_p_value']:.4f} ns)."
+        )
+        et_sn_lim = (
+            f"Non-significant vs control (recomputed Student p = {f8['replicate_t_tests']['student_p_two_tailed']:.4f}, "
+            f"printed B19 p = {f8['printed_p_value']:.4f} ns); Day-5 post-transfer embryos undergo resorption; "
+            f"Source Data 1 omits E7.0/E8.5 embryo denominators."
+        )
+        et_con_note = (
+            f"Unweighted mean of n = {f8['con_replicates']} embryo-transfer experiments "
+            f"({f8['replicate_t_tests']['mean_x']:.2f}% unweighted vs {f8['con_decidua_total']}/{f8['con_transferred_total']} = "
+            f"{f8['con_pooled_pct']:.2f}% pooled)."
+        )
+    else:
+        esc_sn_note = "Aggregate percentage reported in XML Results & Fig. 1d (69.84%; pass --moesm9 to verify per-structure denominators)."
+        esc_sn_lim = "Mouse ESC-blastoid model only; JATS XML omits individual blastoid counts (pass --moesm9 to verify Source Data 1)."
+        esc_con_note = "Aggregate percentage reported in XML Results & Fig. 1d (6.3%; pass --moesm9 to verify denominators)."
+        esc_con_lim = "Mouse ESC-blastoid comparator; JATS XML omits per-replicate counts (pass --moesm9 to verify Source Data 1)."
+        pc_sn_note = "Aggregate percentage reported in XML Results & Fig. 3e (52.1%; pass --moesm9 to verify denominators)."
+        pc_sn_lim = "Mouse PC-blastoid model; 52.1% proper patterning in XML Results, lower than 69.84% in ESC-blastoids."
+        pc_con_note = "Aggregate percentage reported in XML Results & Fig. 3e (33.8%; pass --moesm9 to verify denominators)."
+        et_sn_note = "Unweighted mean across n = 6 embryo-transfer replicates reported in XML Results & Fig. 8b (14.7%, non-significant vs Con; pass --moesm9 to verify per-transfer counts)."
+        et_sn_lim = "Non-significant vs control in XML Results & Fig. 8b; Day-5 post-transfer embryos undergo resorption; per-transfer denominators require --moesm9."
+        et_con_note = "Unweighted mean across n = 6 embryo-transfer replicates reported in XML Results & Fig. 8b (9.43%; pass --moesm9 to verify per-transfer counts)."
+
+    # Build schema-valid candidate observations (concise numeric metrics from XML; no NC-ND text redistribution)
     observations = [
         {
             "schema_version": 1,
@@ -658,7 +827,7 @@ def audit_yu_2026_source(
                 "kind": "sample_pool",
                 "id": "yu2026:esc_blastoids_snanv_fig1d",
                 "parent_id": None,
-                "hierarchy_note": "Aggregate proportion reported in Results & Fig. 1d (88/126 = 69.84%; fig S2d 3-rep mean = 72.40%).",
+                "hierarchy_note": esc_sn_note,
             },
             "observation": {
                 "value": 69.84,
@@ -669,9 +838,7 @@ def audit_yu_2026_source(
             },
             "source": {"artifact_id": xml_art_id, **xml_src},
             "source_locator": "Results > Metabolic reprogramming efficiently promotes blastoid formation & Fig. 1d",
-            "limitations": [
-                "Mouse ESC-blastoid model only; Results mixes Fig. 1d single-cohort 69.84% with fig S2d 3-replicate unweighted means."
-            ],
+            "limitations": [esc_sn_lim],
         },
         {
             "schema_version": 1,
@@ -701,7 +868,7 @@ def audit_yu_2026_source(
                 "kind": "sample_pool",
                 "id": "yu2026:esc_blastoids_con_fig1d",
                 "parent_id": None,
-                "hierarchy_note": "Aggregate proportion reported in Results & Fig. 1d (8/127 = 6.30%, verbatim fig S2d rep 1).",
+                "hierarchy_note": esc_con_note,
             },
             "observation": {
                 "value": 6.3,
@@ -712,7 +879,7 @@ def audit_yu_2026_source(
             },
             "source": {"artifact_id": xml_art_id, **xml_src},
             "source_locator": "Results > Metabolic reprogramming efficiently promotes blastoid formation & Fig. 1d",
-            "limitations": ["Mouse ESC-blastoid comparator; single-cohort count 8/127 reused as fig S2d rep 1."],
+            "limitations": [esc_con_lim],
         },
         {
             "schema_version": 1,
@@ -742,7 +909,7 @@ def audit_yu_2026_source(
                 "kind": "sample_pool",
                 "id": "yu2026:pc_blastoids_snanv_fig3e",
                 "parent_id": None,
-                "hierarchy_note": "Aggregate proportion reported in Results & Fig. 3e (76/146 = 52.05%, -17.8 pp vs ESC-blastoids).",
+                "hierarchy_note": pc_sn_note,
             },
             "observation": {
                 "value": 52.1,
@@ -753,7 +920,7 @@ def audit_yu_2026_source(
             },
             "source": {"artifact_id": xml_art_id, **xml_src},
             "source_locator": "Results > Metabolically reprogrammed blastoids generated from PC-induced totipotent 2C-like cells & Fig. 3e",
-            "limitations": ["Mouse PC-blastoid model; 52.1% proper patterning (76/146), lower than 69.84% in ESC-blastoids."],
+            "limitations": [pc_sn_lim],
         },
         {
             "schema_version": 1,
@@ -783,7 +950,7 @@ def audit_yu_2026_source(
                 "kind": "sample_pool",
                 "id": "yu2026:pc_blastoids_con_fig3e",
                 "parent_id": None,
-                "hierarchy_note": "Aggregate proportion reported in Results & Fig. 3e (49/145 = 33.79%).",
+                "hierarchy_note": pc_con_note,
             },
             "observation": {
                 "value": 33.8,
@@ -824,7 +991,7 @@ def audit_yu_2026_source(
                 "kind": "sample_pool",
                 "id": "yu2026:in_vivo_et_snanv_6reps",
                 "parent_id": None,
-                "hierarchy_note": "Unweighted mean of n = 6 embryo-transfer experiments (14.71% unweighted vs 57/440 = 12.95% pooled; p = 0.2486 ns vs Con).",
+                "hierarchy_note": et_sn_note,
             },
             "observation": {
                 "value": 14.7,
@@ -835,9 +1002,7 @@ def audit_yu_2026_source(
             },
             "source": {"artifact_id": xml_art_id, **xml_src},
             "source_locator": "Results > In vivo development of PC-blastoids & Fig. 8b",
-            "limitations": [
-                "Non-significant vs control (p = 0.2486 ns); Day-5 post-transfer embryos undergo resorption; Source Data 1 omits E7.0/E8.5 embryo denominators."
-            ],
+            "limitations": [et_sn_lim],
         },
         {
             "schema_version": 1,
@@ -867,7 +1032,7 @@ def audit_yu_2026_source(
                 "kind": "sample_pool",
                 "id": "yu2026:in_vivo_et_con_6reps",
                 "parent_id": None,
-                "hierarchy_note": "Unweighted mean of n = 6 embryo-transfer experiments (9.43% unweighted vs 28/287 = 9.76% pooled).",
+                "hierarchy_note": et_con_note,
             },
             "observation": {
                 "value": 9.43,
@@ -882,66 +1047,121 @@ def audit_yu_2026_source(
         },
     ]
 
-    cohort_coverage = [
-        {
-            "coverage_id": "yu2026.cov.in_vivo_et_decidua_and_resorption",
-            "source_artifact_id": xml_art_id,
-            "reported_group_label": "In vivo transfer of Control vs Snanv PC-blastoids into E3.5 pseudopregnant ICR mice",
-            "group_label_status": "reported",
-            "counted_entity_kind": "embryo",
-            "counted_entity_label": "transferred mouse PC-blastoids and recovered decidua / snRNA-seq embryos",
-            "endpoint_label": "Decidua formation at E3.5 + 4 d and post-implantation survival through E3.5 + 5 d",
-            "population_frame": "727 transferred PC-blastoids across 12 transfers (287 Control -> 28 decidua; 440 Snanv -> 57 decidua); exact E7.0/E8.5 embryo count omitted from Source Data 1; Day 5 resorption.",
-            "measurement_window": "E3.5 embryo transfer through E3.5 + 4 d / + 5 d",
-            "cohort_window_status": "source_reported_common",
-            "denominator": {
-                "value": 727,
-                "value_status": "reported",
-                "reported_label": "727 PC-blastoids transferred across 12 transfers (287 Control + 440 Snanv in MOESM9 Fig 8b)",
-                "source_locator": "Results > In vivo development of PC-blastoids & MOESM9 Fig 8b",
-            },
-            "disposition_completeness": "partial",
-            "categories_mutually_exclusive": "source_reported_yes",
-            "categories_exhaustive": "source_reported_no",
-            "selection_definition": "PC-blastoids manually picked on day 5-6 and transferred into E3.5 ICR pseudopregnant recipients; only 3 Snanv-derived embryos were profiled by snRNA-seq; Day-5 transfers exhibited varying degrees of resorption.",
-            "selection_definition_source_locator": "Results > In vivo development of PC-blastoids",
-            "selection_statements": [
-                {
-                    "text": "Average implantation rates were 9.43% for the control group and 14.7% for the Snanv group, with no significant difference... On day 5 following transfer at E3.5... embryos exhibited varying degrees of resorption.",
-                    "source_locator": "Results > In vivo development of PC-blastoids",
-                }
-            ],
-            "declarations": [
-                {
-                    "category": "attached",
-                    "value": 28,
+    if has_moesm9:
+        f8 = moesm9_result["fig8b_decidua_transfer"]
+        total_et = f8["con_transferred_total"] + f8["snanv_transferred_total"]
+        total_reps = f8["con_replicates"] + f8["snanv_replicates"]
+        cohort_coverage = [
+            {
+                "coverage_id": "yu2026.cov.in_vivo_et_decidua_and_resorption",
+                "source_artifact_id": m9_art_id,
+                "reported_group_label": "In vivo transfer of Control vs Snanv PC-blastoids into E3.5 pseudopregnant ICR mice",
+                "group_label_status": "reported",
+                "counted_entity_kind": "embryo",
+                "counted_entity_label": "transferred mouse PC-blastoids and recovered decidua / snRNA-seq embryos",
+                "endpoint_label": "Decidua formation at E3.5 + 4 d and post-implantation survival through E3.5 + 5 d",
+                "population_frame": (
+                    f"{total_et} transferred PC-blastoids across {total_reps} transfers "
+                    f"({f8['con_transferred_total']} Control -> {f8['con_decidua_total']} decidua; "
+                    f"{f8['snanv_transferred_total']} Snanv -> {f8['snanv_decidua_total']} decidua); "
+                    f"exact E7.0/E8.5 embryo count omitted from Source Data 1; Day 5 resorption."
+                ),
+                "measurement_window": "E3.5 embryo transfer through E3.5 + 4 d / + 5 d",
+                "cohort_window_status": "source_reported_common",
+                "denominator": {
+                    "value": total_et,
                     "value_status": "reported",
-                    "quantity_kind": "count",
-                    "scope": "within_denominator",
-                    "reported_label": "28 decidua formed from 287 Control PC-blastoids (9.76% pooled)",
-                    "source_locator": "MOESM9 Fig 8b",
+                    "reported_label": (
+                        f"{total_et} PC-blastoids transferred across {total_reps} transfers "
+                        f"({f8['con_transferred_total']} Control + {f8['snanv_transferred_total']} Snanv in MOESM9 Fig 8b)"
+                    ),
+                    "source_locator": "Results > In vivo development of PC-blastoids & MOESM9 Fig 8b",
                 },
-                {
-                    "category": "attached",
-                    "value": 57,
-                    "value_status": "reported",
-                    "quantity_kind": "count",
-                    "scope": "within_denominator",
-                    "reported_label": "57 decidua formed from 440 Snanv PC-blastoids (12.95% pooled)",
-                    "source_locator": "MOESM9 Fig 8b",
+                "disposition_completeness": "partial",
+                "categories_mutually_exclusive": "source_reported_yes",
+                "categories_exhaustive": "source_reported_no",
+                "selection_definition": "PC-blastoids manually picked on day 5-6 and transferred into E3.5 ICR pseudopregnant recipients; only 3 Snanv-derived embryos were profiled by snRNA-seq; Day-5 transfers exhibited varying degrees of resorption.",
+                "selection_definition_source_locator": "Results > In vivo development of PC-blastoids",
+                "selection_statements": [
+                    {
+                        "text": "Average implantation rates were 9.43% for the control group and 14.7% for the Snanv group, with no significant difference... On day 5 following transfer at E3.5... embryos exhibited varying degrees of resorption.",
+                        "source_locator": "Results > In vivo development of PC-blastoids",
+                    }
+                ],
+                "declarations": [
+                    {
+                        "category": "attached",
+                        "value": f8["con_decidua_total"],
+                        "value_status": "reported",
+                        "quantity_kind": "count",
+                        "scope": "within_denominator",
+                        "reported_label": f"{f8['con_decidua_total']} decidua formed from {f8['con_transferred_total']} Control PC-blastoids ({f8['con_pooled_pct']:.2f}% pooled)",
+                        "source_locator": "MOESM9 Fig 8b",
+                    },
+                    {
+                        "category": "attached",
+                        "value": f8["snanv_decidua_total"],
+                        "value_status": "reported",
+                        "quantity_kind": "count",
+                        "scope": "within_denominator",
+                        "reported_label": f"{f8['snanv_decidua_total']} decidua formed from {f8['snanv_transferred_total']} Snanv PC-blastoids ({f8['snanv_pooled_pct']:.2f}% pooled)",
+                        "source_locator": "MOESM9 Fig 8b",
+                    },
+                    {
+                        "category": "assessed",
+                        "value": 3,
+                        "value_status": "reported",
+                        "quantity_kind": "count",
+                        "scope": "within_denominator",
+                        "reported_label": "3 Snanv-derived E3.5 + 4 d embryos profiled by snRNA-seq (2 full tri-lineage, 1 smaller with fewer cells)",
+                        "source_locator": "Results > In vivo development of PC-blastoids (Fig. 8h)",
+                    },
+                ],
+            }
+        ]
+    else:
+        cohort_coverage = [
+            {
+                "coverage_id": "yu2026.cov.in_vivo_et_decidua_and_resorption",
+                "source_artifact_id": xml_art_id,
+                "reported_group_label": "In vivo transfer of Control vs Snanv PC-blastoids into E3.5 pseudopregnant ICR mice",
+                "group_label_status": "reported",
+                "counted_entity_kind": "embryo",
+                "counted_entity_label": "transferred mouse PC-blastoids and recovered snRNA-seq embryos (XML-only run)",
+                "endpoint_label": "Decidua formation at E3.5 + 4 d and post-implantation survival through E3.5 + 5 d",
+                "population_frame": "JATS XML reports n = 6 transfer replicates per arm (9.43% Con vs 14.7% Snanv, ns), 3 snRNA-seq embryos in Fig. 8h, and Day-5 resorption; total transferred denominators are omitted from XML (pass --moesm9 to verify).",
+                "measurement_window": "E3.5 embryo transfer through E3.5 + 4 d / + 5 d",
+                "cohort_window_status": "unresolved",
+                "denominator": {
+                    "value": None,
+                    "value_status": "not_reported",
+                    "reported_label": "Total transferred PC-blastoid counts omitted from JATS XML (optional MOESM9 Source Data 1 not supplied in this run)",
+                    "source_locator": "Results > In vivo development of PC-blastoids & Fig. 8b",
                 },
-                {
-                    "category": "assessed",
-                    "value": 3,
-                    "value_status": "reported",
-                    "quantity_kind": "count",
-                    "scope": "within_denominator",
-                    "reported_label": "3 Snanv-derived E3.5 + 4 d embryos profiled by snRNA-seq (2 full tri-lineage, 1 smaller with fewer cells)",
-                    "source_locator": "Results > In vivo development of PC-blastoids (Fig. 8h)",
-                },
-            ],
-        }
-    ]
+                "disposition_completeness": "partial",
+                "categories_mutually_exclusive": "unknown",
+                "categories_exhaustive": "source_reported_no",
+                "selection_definition": "PC-blastoids manually picked on day 5-6 and transferred into E3.5 ICR pseudopregnant recipients; only 3 Snanv-derived embryos were profiled by snRNA-seq; Day-5 transfers exhibited varying degrees of resorption.",
+                "selection_definition_source_locator": "Results > In vivo development of PC-blastoids",
+                "selection_statements": [
+                    {
+                        "text": "Average implantation rates were 9.43% for the control group and 14.7% for the Snanv group, with no significant difference... On day 5 following transfer at E3.5... embryos exhibited varying degrees of resorption.",
+                        "source_locator": "Results > In vivo development of PC-blastoids",
+                    }
+                ],
+                "declarations": [
+                    {
+                        "category": "assessed",
+                        "value": 3,
+                        "value_status": "reported",
+                        "quantity_kind": "count",
+                        "scope": "unresolved",
+                        "reported_label": "3 Snanv-derived E3.5 + 4 d embryos profiled by snRNA-seq (2 full tri-lineage, 1 smaller with fewer cells)",
+                        "source_locator": "Results > In vivo development of PC-blastoids (Fig. 8h)",
+                    },
+                ],
+            }
+        ]
 
     artifacts_list = [
         {
@@ -982,6 +1202,24 @@ def audit_yu_2026_source(
             "local_path": MOESM7_PATH,
         },
     ]
+    if has_moesm9:
+        artifacts_list.append({
+            "artifact_id": m9_art_id,
+            "uri": MOESM9_URL,
+            "license": LICENSE_NOTE,
+            "sha256": MOESM9_SHA256,
+            "retrieved_on": "2026-12-08",
+            "local_path": MOESM9_PATH,
+        })
+
+    run_limits = list(LIMITS) if has_moesm9 else [
+        LIMITS[0],
+        LIMITS[1],
+        LIMITS[2],
+        "Optional MOESM9 Source Data 1 archive was not supplied in this run; pass --moesm9 to verify per-structure lineage sums and Fig. 8b embryo-transfer denominators.",
+        LIMITS[4],
+        LIMITS[5],
+    ]
 
     dataset = {
         "schema_version": 1,
@@ -1002,7 +1240,7 @@ def audit_yu_2026_source(
         "cohort_coverage": cohort_coverage,
         "measurement_pairs": [],
         "transitions": [],
-        "limitations": list(LIMITS),
+        "limitations": run_limits,
     }
     validate_dataset(dataset)
 
@@ -1028,6 +1266,11 @@ def audit_yu_2026_source(
         "license": LICENSE_NOTE,
         "external_source_required": True,
     }
+    if has_moesm9:
+        manifest["moesm9_path"] = MOESM9_PATH
+        manifest["moesm9_url"] = MOESM9_URL
+        manifest["moesm9_sha256"] = MOESM9_SHA256
+        manifest["moesm9_bytes"] = moesm9_result["size_bytes"]
     manifest_raw = json_bytes(manifest)
 
     supp_total = m5_total + m6_total + m7_total
@@ -1052,6 +1295,7 @@ def audit_yu_2026_source(
             "mouse_only_cord_blood_serum_confirmed": xml_cord_blood_serum_only,
             "day5_resorption_confirmed": xml_day5_resorption,
             "beating_ceased_confirmed": xml_beating_ceased,
+            "xml_summary_metrics_confirmed": xml_summary_metrics_confirmed,
             "xml_nab_tocris_6070_confirmed": xml_nab_tocris_6070,
             "xml_plab_tocris_6070_confirmed": xml_plab_tocris_6070,
             "moesm7_nab_catalog": nab_catalog_m7,
@@ -1061,7 +1305,9 @@ def audit_yu_2026_source(
             "moesm5_glycolysis_count": len(glyc_genes),
             "moesm5_duplicate_genes": m5_overlap,
             "moesm6_upregulated_degs": len(up_rows),
+            "moesm6_up_all_padj_lt_0p05": up_all_padj_lt_0p05,
             "moesm6_downregulated_degs": len(dn_rows),
+            "moesm6_down_all_padj_lt_0p05": dn_all_padj_lt_0p05,
             "moesm6_go_up_total": len(go_up_rows),
             "moesm6_go_up_fdr_gt_0p05": go_up_nonsig,
             "moesm6_go_down_total": len(go_dn_rows),
@@ -1076,13 +1322,13 @@ def audit_yu_2026_source(
         "human_review_status": "pending",
         "evidence_md_promoted": False,
         "model_calibration_performed": False,
-        "limits": list(LIMITS),
+        "limits": run_limits,
     }
 
     lines = [
         "# Yu et al. (2026, Nat Commun, PMC13752276) offline forensic source audit",
         "",
-        f"Audited 4 pinned CC BY-NC-ND 4.0 files locally (`PMC13752276.efetch.xml`, `MOESM5` = **{m5_total}** cells, "
+        f"Audited {5 if has_moesm9 else 4} pinned CC BY-NC-ND 4.0 files locally (`PMC13752276.efetch.xml`, `MOESM5` = **{m5_total}** cells, "
         f"`MOESM6` = **{m6_total:,}** cells, `MOESM7` = **{m7_total}** cells; total **{supp_total:,}** cells). "
         f"Optional `MOESM9_ESM.zip` status: `{moesm9_result['status']}`.",
         "No CC BY-NC-ND 4.0 source bytes or raw tables are redistributed in Git.",
@@ -1093,14 +1339,14 @@ def audit_yu_2026_source(
     for item in forensic_checks:
         lines.append(f"- **{item['check_id']}** (`{item['status']}`): {item['detail']}")
     lines.extend(["", "## Limits", ""])
-    lines.extend(f"- {item}" for item in LIMITS)
+    lines.extend(f"- {item}" for item in run_limits)
 
     metadata = {
         "source_sha256": MOESM6_SHA256,
         "xml_sha256": XML_SHA256,
         "source_review_status": "candidate",
-        "n_endpoints": supp_total + (moesm9_result["total_populated_cells"] if moesm9_result["status"] == "verified" else 0),
-        "n_reported_unit_ids": 6,
+        "n_endpoints": supp_total + (moesm9_result["total_populated_cells"] if has_moesm9 else 0),
+        "n_reported_unit_ids": 0,
         "model_calibration_performed": False,
     }
     files = {
@@ -1111,14 +1357,19 @@ def audit_yu_2026_source(
         "REPORT.md": ("\n".join(lines) + "\n").encode("utf-8"),
     }
     plan = reproduction_plan("published_endpoint_source_audit", files, metadata)
+    moesm9_flag = " --moesm9 <external-pinned-moesm9.zip>" if has_moesm9 else ""
     plan["command"] = (
         "wombmodels audit-yu-2026-source --xml <external-pinned-source.xml> "
         "--moesm5 <external-pinned-moesm5.xlsx> --moesm6 <external-pinned-moesm6.xlsx> "
-        "--moesm7 <external-pinned-moesm7.xlsx> --out <new-dir>"
+        f"--moesm7 <external-pinned-moesm7.xlsx>{moesm9_flag} --out <new-dir>"
     )
     plan["inputs"] = [
         "input_source_manifest.json",
-        "external pinned PMC13752276 JATS XML and MOESM5/6/7 workbooks (plus optional MOESM9 ZIP; not bundled)",
+        (
+            "external pinned PMC13752276 JATS XML, MOESM5/6/7 workbooks, and MOESM9 ZIP (not bundled)"
+            if has_moesm9
+            else "external pinned PMC13752276 JATS XML and MOESM5/6/7 workbooks (not bundled)"
+        ),
     ]
     files["reproduction_plan.json"] = json_bytes(plan)
     return publish_bundle(

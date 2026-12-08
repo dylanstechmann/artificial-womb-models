@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import shutil
+import struct
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -13,6 +14,7 @@ from wombmodels.bundle_verification import verify_bundle
 from wombmodels.cli import main
 from wombmodels.observations import observation_report
 from wombmodels.yu_2026_source import (
+    MAX_MOESM9_BYTES,
     MOESM5_BYTES,
     MOESM5_PATH,
     MOESM5_SHA256,
@@ -28,8 +30,11 @@ from wombmodels.yu_2026_source import (
     XML_BYTES,
     XML_PATH,
     XML_SHA256,
+    _extract_lineage_blocks,
     _open_bounded_zip,
+    _read_bounded_zip_member,
     _read_xlsx_sheets,
+    _two_sample_tests,
     audit_yu_2026_source,
 )
 
@@ -103,8 +108,91 @@ class Yu2026SourceAuditTests(unittest.TestCase):
         buf2 = io.BytesIO()
         with zipfile.ZipFile(buf2, "w") as zf:
             zf.writestr("dummy.txt", "hello")
-        with self.assertRaisesRegex(InputError, "XLSX structure invalid"):
+        with self.assertRaisesRegex(InputError, "member read failed"):
             _read_xlsx_sheets(buf2.getvalue(), "test")
+
+        buf_drive = io.BytesIO()
+        with zipfile.ZipFile(buf_drive, "w") as zf:
+            zf.writestr("C:evil.xml", "<x/>")
+        with self.assertRaisesRegex(InputError, "unsafe member path"):
+            _open_bounded_zip(buf_drive.getvalue(), label="test", max_uncompressed=1000, max_member=1000)
+
+        # Malformed XLSX: missing Target, out-of-range sharedStrings, empty <v/> with t="s"
+        def _zip(entries: dict[str, str]) -> bytes:
+            b = io.BytesIO()
+            with zipfile.ZipFile(b, "w") as zf:
+                for k, v in entries.items():
+                    zf.writestr(k, v)
+            return b.getvalue()
+
+        wb_xml = (
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            '<sheets><sheet name="S1" r:id="rId1"/></sheets></workbook>'
+        )
+        rels_ok = '<Relationships><Relationship Id="rId1" Target="worksheets/s1.xml"/></Relationships>'
+        ss_ok = '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>x</t></si></sst>'
+
+        with self.assertRaisesRegex(InputError, "XLSX structure invalid"):
+            _read_xlsx_sheets(
+                _zip({"xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1"/></Relationships>', "xl/workbook.xml": wb_xml}),
+                "test",
+            )
+        with self.assertRaisesRegex(InputError, "out of range"):
+            _read_xlsx_sheets(
+                _zip({
+                    "xl/_rels/workbook.xml.rels": rels_ok,
+                    "xl/workbook.xml": wb_xml,
+                    "xl/sharedStrings.xml": ss_ok,
+                    "xl/worksheets/s1.xml": '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>99</v></c></row></sheetData></worksheet>',
+                }),
+                "test",
+            )
+        with self.assertRaisesRegex(InputError, "empty sharedString index"):
+            _read_xlsx_sheets(
+                _zip({
+                    "xl/_rels/workbook.xml.rels": rels_ok,
+                    "xl/workbook.xml": wb_xml,
+                    "xl/sharedStrings.xml": ss_ok,
+                    "xl/worksheets/s1.xml": '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v/></c></row></sheetData></worksheet>',
+                }),
+                "test",
+            )
+
+        # Streaming decompressed ceiling and spoofed-header ZIP must both fail closed
+        payload = b"A" * 4096
+        buf_bomb = io.BytesIO()
+        with zipfile.ZipFile(buf_bomb, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("bomb.txt", payload)
+        with _open_bounded_zip(buf_bomb.getvalue(), label="bomb", max_uncompressed=10000, max_member=10000) as zf:
+            with self.assertRaisesRegex(InputError, "exceeds decompressed size bound"):
+                _read_bounded_zip_member(zf, "bomb.txt", limit=512, label="bomb")
+
+        raw_bomb = bytearray(buf_bomb.getvalue())
+        raw_bomb[22:26] = struct.pack("<I", 10)
+        cd = raw_bomb.find(b"PK\x01\x02")
+        raw_bomb[cd + 24 : cd + 28] = struct.pack("<I", 10)
+        with _open_bounded_zip(bytes(raw_bomb), label="bomb", max_uncompressed=1000, max_member=1000) as zf:
+            with self.assertRaisesRegex(InputError, "member read failed|exceeds decompressed size bound"):
+                _read_bounded_zip_member(zf, "bomb.txt", limit=512, label="bomb")
+
+        # Numeric & statistical edge-case guards
+        self.assertEqual(MAX_MOESM9_BYTES, 15_000_000)
+        with self.assertRaisesRegex(InputError, "non-zero variance"):
+            _two_sample_tests([1.0, 1.0], [2.0, 2.0])
+        with self.assertRaisesRegex(InputError, "must all be finite"):
+            _two_sample_tests([1.0, float("nan")], [2.0, 3.0])
+        with self.assertRaisesRegex(InputError, "non-positive DAPI"):
+            _extract_lineage_blocks([
+                (1, {"A": ("Grp", None)}),
+                (2, {"A": ("1", None), "B": ("2", None), "C": ("0", None)}),
+            ])
+        sci = _extract_lineage_blocks([
+            (1, {"A": ("Grp", None)}),
+            (2, {"A": ("1e1", None), "B": ("2", None), "C": ("10", None)}),
+        ])
+        self.assertEqual(sci[0]["n"], 1)
+        self.assertEqual(sci[0]["nanog_plus_cdx2_gt_dapi"], 1)
 
     def test_cli_exits_two_on_existing_destination(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -148,9 +236,12 @@ class Yu2026SourceAuditTests(unittest.TestCase):
             self.assertIn("6070", rc["moesm7_plab_catalog"])
             self.assertEqual(rc["moesm5_duplicate_genes"], ["Ak4", "Cyb5a", "Dld", "Got2"])
             self.assertEqual(rc["moesm6_upregulated_degs"], 141)
+            self.assertTrue(rc["moesm6_up_all_padj_lt_0p05"])
             self.assertEqual(rc["moesm6_downregulated_degs"], 128)
+            self.assertTrue(rc["moesm6_down_all_padj_lt_0p05"])
             self.assertEqual(rc["moesm6_go_up_fdr_gt_0p05"], 144)
             self.assertEqual(rc["moesm6_go_down_fdr_gt_0p05"], 72)
+            self.assertTrue(rc["xml_summary_metrics_confirmed"])
             self.assertTrue(rc["xml_sulcg1_typo_confirmed"])
             self.assertTrue(rc["xml_jin_lowercase_given_name"])
 
@@ -167,6 +258,8 @@ class Yu2026SourceAuditTests(unittest.TestCase):
             self.assertEqual(m9["fig8b_decidua_transfer"]["con_decidua_total"], 28)
             self.assertEqual(m9["fig8b_decidua_transfer"]["snanv_transferred_total"], 440)
             self.assertEqual(m9["fig8b_decidua_transfer"]["snanv_decidua_total"], 57)
+            self.assertAlmostEqual(m9["fig8b_decidua_transfer"]["printed_p_value"], 0.2486, places=4)
+            self.assertTrue(m9["fig8b_decidua_transfer"]["row15_16_formulas_missing"])
             self.assertAlmostEqual(
                 m9["fig8b_decidua_transfer"]["replicate_t_tests"]["student_p_two_tailed"],
                 0.248464,
@@ -177,6 +270,17 @@ class Yu2026SourceAuditTests(unittest.TestCase):
             self.assertTrue(m9["fig6b_snanv_pc_cells"]["row5_hardcoded_pct_formulas_missing"])
             self.assertTrue(m9["fig6e_stella_localization"]["precent_header_typo"])
             self.assertTrue(m9["fig4g_lastoids_typo"])
+            self.assertEqual(m9["all_sheets_comparision_typo_count"], 19)
+            self.assertEqual(m9["comparision_sheets_count"], 14)
+            self.assertEqual(m9["audited_sheets_comparision_typo_count"], 9)
+
+            # With MOESM9 verified, manifest, artifacts, and reproduction command must pin MOESM9
+            man = json.loads((out / "input_source_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(man["moesm9_sha256"], MOESM9_SHA256)
+            self.assertEqual(man["moesm9_bytes"], MOESM9_BYTES)
+            plan = json.loads((out / "reproduction_plan.json").read_text(encoding="utf-8"))
+            self.assertIn("--moesm9", plan["command"])
+            self.assertEqual(receipt["metadata"]["n_reported_unit_ids"], 0)
 
             xml_root = ET.fromstring(LOCAL_XML.read_bytes())
             xml_surnames = [
@@ -184,21 +288,48 @@ class Yu2026SourceAuditTests(unittest.TestCase):
                 for s in xml_root.findall('.//article-meta//contrib[@contrib-type="author"]//surname')
             ]
             obs_doc = json.loads((out / "candidate_observations.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(obs_doc["artifacts"]), 5)
+            self.assertEqual(obs_doc["cohort_coverage"][0]["denominator"]["value"], 727)
             inv_doc = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
             for surname in xml_surnames:
                 self.assertIn(surname, obs_doc["source_revision"]["citation"])
                 self.assertIn(surname, inv_doc["citation"])
 
+            # Tampered optional MOESM9 must fail closed without publishing
+            bad_m9 = Path(tmp) / "bad_m9.zip"
+            bad_m9.write_bytes(b"tampered")
+            out_bad = Path(tmp) / "audit-bad-m9"
+            with self.assertRaisesRegex(InputError, "does not match pinned"):
+                audit_yu_2026_source(LOCAL_XML, LOCAL_M5, LOCAL_M6, LOCAL_M7, out_bad, moesm9_path=bad_m9)
+            self.assertFalse(out_bad.exists())
+
     @requires_local_evidence("blastoids-2026-metabolic-reprogramming-2026-12-08")
     def test_emitted_dataset_validates_through_observation_report_with_source_root(self):
         with tempfile.TemporaryDirectory() as tmp:
-            audit_out = Path(tmp) / "audit"
-            val_out = Path(tmp) / "validated"
-            audit_yu_2026_source(LOCAL_XML, LOCAL_M5, LOCAL_M6, LOCAL_M7, audit_out)
-            receipt = observation_report(audit_out / "candidate_observations.json", val_out, source_root=ROOT)
-            self.assertEqual(receipt["metadata"]["source_file_verification_status"], "complete")
-            self.assertEqual(receipt["metadata"]["n_cohort_coverage_records"], 1)
-            self.assertTrue(verify_bundle(val_out, strict=True)["bytes_verified"])
+            # Without MOESM9: zero unverified MOESM9 counts leaked, 4 artifacts verified
+            audit_no9 = Path(tmp) / "audit-no9"
+            val_no9 = Path(tmp) / "validated-no9"
+            audit_yu_2026_source(LOCAL_XML, LOCAL_M5, LOCAL_M6, LOCAL_M7, audit_no9)
+            obs_no9_text = (audit_no9 / "candidate_observations.json").read_text(encoding="utf-8")
+            obs_no9 = json.loads(obs_no9_text)
+            self.assertEqual(len(obs_no9["artifacts"]), 4)
+            self.assertIsNone(obs_no9["cohort_coverage"][0]["denominator"]["value"])
+            self.assertEqual(obs_no9["cohort_coverage"][0]["denominator"]["value_status"], "not_reported")
+            self.assertNotIn("MOESM9 Fig 8b", obs_no9_text)
+            self.assertNotIn("727", obs_no9_text)
+            receipt_no9 = observation_report(audit_no9 / "candidate_observations.json", val_no9, source_root=ROOT)
+            self.assertEqual(receipt_no9["metadata"]["source_file_verification_status"], "complete")
+            self.assertEqual(receipt_no9["metadata"]["n_cohort_coverage_records"], 1)
+            self.assertTrue(verify_bundle(val_no9, strict=True)["bytes_verified"])
+
+            # With MOESM9: all 5 artifacts (including MOESM9 ZIP) verified through observation_report
+            audit_with9 = Path(tmp) / "audit-with9"
+            val_with9 = Path(tmp) / "validated-with9"
+            audit_yu_2026_source(LOCAL_XML, LOCAL_M5, LOCAL_M6, LOCAL_M7, audit_with9, moesm9_path=LOCAL_M9)
+            receipt_with9 = observation_report(audit_with9 / "candidate_observations.json", val_with9, source_root=ROOT)
+            self.assertEqual(receipt_with9["metadata"]["source_file_verification_status"], "complete")
+            self.assertEqual(receipt_with9["metadata"]["n_cohort_coverage_records"], 1)
+            self.assertTrue(verify_bundle(val_with9, strict=True)["bytes_verified"])
 
     @requires_local_evidence("blastoids-2026-metabolic-reprogramming-2026-12-08")
     def test_deterministic_publication_and_strict_relocation(self):

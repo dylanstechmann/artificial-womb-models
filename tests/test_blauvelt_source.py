@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import shutil
+import struct
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -14,10 +15,12 @@ from wombmodels.blauvelt_source import (
     DOCX_BYTES,
     DOCX_PATH,
     DOCX_SHA256,
+    MAX_DOCX_MEMBER,
     XML_BYTES,
     XML_PATH,
     XML_SHA256,
     _parse_docx_tables,
+    _parse_mean_pm,
     audit_blauvelt_source,
 )
 from wombmodels.bundle_verification import verify_bundle
@@ -100,6 +103,35 @@ class BlauveltSourceAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(InputError, "Invalid word/document.xml"):
             _parse_docx_tables(buf_badxml.getvalue())
 
+        buf_drive = io.BytesIO()
+        with zipfile.ZipFile(buf_drive, "w") as zf:
+            zf.writestr("C:word/document.xml", "<x/>")
+        with self.assertRaisesRegex(InputError, "unsafe member path"):
+            _parse_docx_tables(buf_drive.getvalue())
+
+        # Deflated ZIP member exceeding MAX_DOCX_MEMBER (and spoofed-header variant) must fail closed
+        payload = b" " * (MAX_DOCX_MEMBER + 4096)
+        buf_bomb = io.BytesIO()
+        with zipfile.ZipFile(buf_bomb, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("word/document.xml", payload)
+        with self.assertRaisesRegex(InputError, "exceeds size bound"):
+            _parse_docx_tables(buf_bomb.getvalue())
+
+        raw_bomb = bytearray(buf_bomb.getvalue())
+        real_sz = struct.pack("<I", len(payload))
+        fake_sz = struct.pack("<I", 64)
+        self.assertEqual(raw_bomb[22:26], real_sz)
+        raw_bomb[22:26] = fake_sz
+        cd_pos = raw_bomb.find(b"PK\x01\x02")
+        self.assertNotEqual(cd_pos, -1)
+        raw_bomb[cd_pos + 24 : cd_pos + 28] = fake_sz
+        with self.assertRaisesRegex(InputError, "Invalid DOCX ZIP|exceeds decompressed size bound"):
+            _parse_docx_tables(bytes(raw_bomb))
+
+        for bad_cell in ("nan +/- 1.0", "1.0 +/- inf", "-inf +/- 0.5"):
+            with self.assertRaisesRegex(InputError, "Non-finite"):
+                _parse_mean_pm(bad_cell, "unit-test")
+
     def test_cli_exits_two_on_existing_destination(self):
         with tempfile.TemporaryDirectory() as tmp:
             fake_xml = Path(tmp) / "fake.xml"
@@ -143,6 +175,7 @@ class BlauveltSourceAuditTests(unittest.TestCase):
             self.assertTrue(rc["vitara_coi_confirmed"])
             self.assertTrue(rc["eq1_missing_tp_confirmed"])
             self.assertTrue(rc["fig_s1_silicone_typo_confirmed"])
+            self.assertTrue(rc["xml_summary_metrics_confirmed"])
             self.assertEqual(rc["table_s1_expected_flow_range_mL_min"], [66.0, 114.0])
             self.assertAlmostEqual(rc["table_s1_implied_max_weight_g"], 665.0, places=1)
             self.assertAlmostEqual(rc["gen1_eq2_flux_10mL_recomputed_mL_min"], 0.0484, places=4)
@@ -164,6 +197,13 @@ class BlauveltSourceAuditTests(unittest.TestCase):
             ]
             obs_doc = json.loads((out / "candidate_observations.json").read_text(encoding="utf-8"))
             inv_doc = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
+            s4_literals = [
+                o["observation"]["summary_statistic"]["source_literal"]
+                for o in obs_doc["observations"]
+                if o["record_id"].startswith("blauvelt2025.gen2.") and o["record_id"].endswith("_pct")
+            ]
+            self.assertEqual(len(s4_literals), 8)
+            self.assertTrue(all("\u00b1" in lit for lit in s4_literals))
             for surname in xml_surnames:
                 self.assertIn(surname, obs_doc["source_revision"]["citation"])
                 self.assertIn(surname, inv_doc["citation"])

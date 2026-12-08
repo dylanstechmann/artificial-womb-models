@@ -15,6 +15,7 @@ gitignored ``artifacts/`` and is never redistributed in Git.
 """
 from __future__ import annotations
 
+import math
 from pathlib import Path, PurePosixPath
 import xml.etree.ElementTree as ET
 
@@ -76,9 +77,12 @@ def _read_pinned_xml(path: Path) -> bytes:
 def _parse_float_prefix(text: str, label: str) -> float:
     token = text.split("\u00b1")[0].replace("~", "").strip()
     try:
-        return float(token)
+        val = float(token)
     except ValueError as exc:
         raise InputError(f"Could not parse float from {label}: {text!r}") from exc
+    if not math.isfinite(val):
+        raise InputError(f"Non-finite float in {label}: {text!r}")
+    return val
 
 
 def audit_schubert_source(source_xml: Path, out_dir: Path) -> dict:
@@ -189,6 +193,21 @@ def audit_schubert_source(source_xml: Path, out_dir: Path) -> dict:
     inlet_po2_above_target_confirmed = "mean baseline of 46.71 mmHg ± 2.12 mmHg" in full_text
     no_stats_single_test_confirmed = "Since only one test was performed to demonstrate the feasibility of the novel design, no statistical analysis was conducted" in full_text
     no_human_animal_subjects_confirmed = "This study does not contain any studies with human or animal subjects performed by any of the authors" in full_text
+    xml_operating_points_confirmed = all(
+        tok in full_text
+        for tok in (
+            "39.095 mLO2/Lblood",
+            "17.44 mLO2/Lblood",
+            "19.30 mLO2/Lblood",
+            "30.32 mLO2/Lblood",
+            "30.69 mLO2/Lblood",
+            "57.06%",
+            "14.9 mmHg at 50 mL/min",
+            "73 mL – 96 mL",
+            "dilution caused by 5 mL",
+            "12.08 g/dL",
+        )
+    )
     duplicate_fig4_p_confirmed = any(
         _text(p).startswith("Figure 4—Blood gas values sO2, pO2 and pCO2")
         for p in root.findall(".//body//p")
@@ -326,7 +345,7 @@ def audit_schubert_source(source_xml: Path, out_dir: Path) -> dict:
             ],
         })
 
-    # Add 2 pressure-drop records (50 mL/min baseline & 90 mL/min threshold exceedance; 190 mmHg conflict preserved without silent normalization)
+    # Add 1 measured DC pressure-drop record (50 mL/min = 14.9 mmHg; 90 mL/min exceedance and 190 mmHg conflict preserved without silent normalization)
     observations.append({
         "schema_version": 1,
         "record_id": "schubert2026.bench.dc_50ml.pressure_drop",
@@ -485,6 +504,7 @@ def audit_schubert_source(source_xml: Path, out_dir: Path) -> dict:
             "inlet_po2_above_target_confirmed": inlet_po2_above_target_confirmed,
             "no_stats_single_test_confirmed": no_stats_single_test_confirmed,
             "no_human_animal_subjects_confirmed": no_human_animal_subjects_confirmed,
+            "xml_operating_points_confirmed": xml_operating_points_confirmed,
             "duplicate_fig4_p_confirmed": duplicate_fig4_p_confirmed,
             "editorial_typos": editorial_typos,
             "table1_ot_24w": ot_t1_24,
@@ -523,7 +543,7 @@ def audit_schubert_source(source_xml: Path, out_dir: Path) -> dict:
         "# Schubert et al. (2026, Pediatr Res, PMC13672049) A-Maze-Ox offline forensic JATS XML audit",
         "",
         f"Source SHA-256: `{SOURCE_SHA256}` ({len(raw)} bytes; CC BY 4.0 XML retained locally only, never redistributed).",
-        f"Scope: porcine-blood benchtop hardware characterization (parallel to Heyer 2024/2025; zero human or animal subjects).",
+        "Scope: porcine-blood benchtop hardware characterization (parallel to Heyer 2024/2025; zero human or animal subjects).",
         f"Extracted **{total_cells} literal Table 1 cells** ({nh} thead + {nb} tbody across 21 rows), "
         f"{len(observations)} operating-point observations, and {len(cohort_coverage)} `cohort_coverage` frame.",
         "",
@@ -539,7 +559,7 @@ def audit_schubert_source(source_xml: Path, out_dir: Path) -> dict:
         "source_sha256": SOURCE_SHA256,
         "source_review_status": "candidate",
         "n_endpoints": total_cells,
-        "n_reported_unit_ids": len(operating_points),
+        "n_reported_unit_ids": len({obs["independent_unit"]["id"] for obs in observations}),
         "model_calibration_performed": False,
     }
     files = {
