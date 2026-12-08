@@ -78,6 +78,7 @@ from .kurimoto_source import audit_kurimoto_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
 from .measurement_ledger import measurement_ledger
+from .dimensional_measurement_ledger import dimensional_measurement_ledger
 from .inventory_audit import audit_inventory
 from .shunt_redistribution import shunt_redistribution
 from .ovine_partial_support import ovine_partial_support
@@ -472,6 +473,14 @@ def main(argv=None) -> int:
     ledger.add_argument("--t34", type=Path, required=True)
     ledger.add_argument("--t35", type=Path, required=True)
     ledger.add_argument("--out", type=Path, required=True)
+    dim_ledger = commands.add_parser(
+        "dimensional-measurement-ledger",
+        help="Consolidate verified T36-T39 dimensional ovine bundles into one phase-scoped unpriced dimensional measurement ledger")
+    dim_ledger.add_argument("--t36", type=Path, required=True)
+    dim_ledger.add_argument("--t37", type=Path, required=True)
+    dim_ledger.add_argument("--t38", type=Path, required=True)
+    dim_ledger.add_argument("--t39", type=Path, required=True)
+    dim_ledger.add_argument("--out", type=Path, required=True)
     inv_audit = commands.add_parser(
         "audit-inventory",
         help="Deterministic read-only audit of all tracked observation cards, source inventories, evidence.json, and EVIDENCE.md table hygiene")
@@ -959,6 +968,14 @@ def main(argv=None) -> int:
                 t33_dir=args.t33,
                 t34_dir=args.t34,
                 t35_dir=args.t35,
+                output=args.out,
+            )
+        elif args.command == "dimensional-measurement-ledger":
+            receipt = dimensional_measurement_ledger(
+                t36_dir=args.t36,
+                t37_dir=args.t37,
+                t38_dir=args.t38,
+                t39_dir=args.t39,
                 output=args.out,
             )
         elif args.command == "audit-inventory":

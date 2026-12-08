@@ -84,6 +84,7 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_observability",
     "dimensional_ovine_handoff_compatibility",
     "dimensional_twin_3d_visualization",
+    "dimensional_measurement_ledger",
     "dimensionless_measurement_ledger",
     "dimensionless_habitat_support_interface",
     "dimensionless_habitat_multichannel_stress",
