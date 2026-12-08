@@ -21,6 +21,7 @@ DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_partial_fetal_support",
     "dimensional_ovine_support_extensions",
     "dimensional_ovine_observability",
+    "dimensional_ovine_handoff_compatibility",
     "dimensional_twin_3d_visualization",
 })
 
@@ -226,6 +227,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point ovine-support-extensions/1 --staged <staged-input-directory> --out <new-output-directory>",
         "dimensional_ovine_observability":
             "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point ovine-observability/1 --staged <staged-input-directory> --out <new-output-directory>",
+        "dimensional_ovine_handoff_compatibility":
+            "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point ovine-handoff-compatibility/1 --staged <staged-input-directory> --out <new-output-directory>",
         "dimensionless_measurement_ledger":
             "wombmodels measurement-ledger --platform <t25-bundle> --t32 <t32-bundle> --t33 <t33-bundle> --t34 <t34-bundle> --t35 <t35-bundle> --out <new-dir>",
         "dimensionless_habitat_support_interface":
@@ -265,7 +268,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    if kind == "early_interface_source_linkage_audit" else
                    ["input_phenotypes.json", "external source files for optional byte verification (not bundled)"]
                    if kind == "specimen_phenotype_intake" else
-                   ["input_config.json"] if kind in {"dimensionless_transport_identifiability", "dimensionless_collection_accounting", "dimensional_ovine_partial_fetal_support", "dimensional_ovine_support_extensions", "dimensional_ovine_observability"} else
+                   ["input_config.json"] if kind in {"dimensionless_transport_identifiability", "dimensionless_collection_accounting", "dimensional_ovine_partial_fetal_support", "dimensional_ovine_support_extensions", "dimensional_ovine_observability", "dimensional_ovine_handoff_compatibility"} else
                    ["input_dataset.json"] if kind in {"developmental_observation_intake", "mouse_embryo_length_split_audit"}
                    else ["input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json"]
                    if kind == "dimensionless_settlement_perfusion_bridge"
@@ -356,6 +359,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "ovine-support-extensions/1", ["input_config.json"], {"input_config.json": "config.json"}),
         "dimensional_ovine_observability": (
             "ovine-observability/1", ["input_config.json"], {"input_config.json": "config.json"}),
+        "dimensional_ovine_handoff_compatibility": (
+            "ovine-handoff-compatibility/1", ["input_config.json"], {"input_config.json": "config.json"}),
         "dimensionless_platform_requirements": (
             "platform-requirements-model/1",
             ["input_config.json", "consumed_spec_report.json"],

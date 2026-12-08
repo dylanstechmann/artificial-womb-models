@@ -438,6 +438,19 @@
       "decision": "Register Decision D27 and complete additive T38 (ovine_observability.py): import T36 and T37 strictly read-only (zero edits to any pinned T36 or T37 file) to construct a four-world synthetic dimensional Ovis aries observability counterexample (nominal_support, isoresistance_redistribution, umbilical_bypass_shunt, oxygenator_membrane_fouling) with exact IEEE 754 binary64 witnesses proving bulk/circuit-boundary channels separate 4/6 world pairs, bulk plus regional DO2 separates 5/6, bulk plus pre-remixing exchange separates 5/6, and combined regional DO2 plus pre-remixing exchange separates 6/6; publish unpriced_dimensional_channels.csv (price: null, procurement_authorized: false, clinical_setpoints: false), exact fresh/relocated replay (ovine-observability/1), and multi-series 4-trace dimensional visualize-twin preserving all 17 legacy dimensionless kinds and T36/T37 dimensional visualizations byte-identical. Zero biological or clinical gates advance.",
       "id": "D27",
       "rationale": "Translating T35's dimensionless shunt-observability proof into T37's dimensional causal blood/gas model demonstrates that remixed circuit return and bulk arterial/venous gases cannot separate internal cerebral/visceral redistribution or bypass shunting versus oxygenator membrane fouling without mutating any pinned T36/T37 numerical core or advancing biological/clinical claims."
+    },
+    {
+      "affected_items": [
+        "T37",
+        "T38",
+        "T39",
+        "U05",
+        "G3"
+      ],
+      "date": "2026-12-08",
+      "decision": "Register Decision D28 and complete additive T39 (ovine_handoff_compatibility.py): import T36, T37 and T38 strictly read-only (zero edits to any pinned T36, T37 or T38 file) to construct a four-world synthetic dimensional Ovis aries support-change handoff counterexample (staged_change, abrupt_change, late_change, overshoot_settle) in which every world reaches the identical final umbilical resistance and a bit-identical post-settle trajectory while the handoff transient cost differs; publish handoff_metrics.csv, pairwise_handoff_separation.csv proving 0.0 post-settle bulk identity on all 6 pairs, unpriced_handoff_channels.csv (price: null, procurement_authorized: false, clinical_setpoints: false), exact fresh/relocated replay (ovine-handoff-compatibility/1), and multi-series 4-trace dimensional visualize-twin with a non-axis phase column preserving all 17 legacy dimensionless kinds and T36/T37/T38 dimensional visualizations byte-identical. Zero biological or clinical gates advance.",
+      "id": "D28",
+      "rationale": "T38 proved a settled bulk state cannot separate internal redistribution from bypass/fouling; T39 adds the orthogonal handoff dimension for U05/G3 compatible support changes by holding the settled state constant and varying only the transient path. The counterexample shows that same-unit before/after settled checks need transient handoff channels (peak pressure, exchange-flow dip, cumulative cerebral DO2) to accept a staged change while rejecting abrupt, deferred and overshooting changes, without mutating any pinned numerical core or advancing biological claims."
     }
   ],
   "gate_policy": "Explicit integrator declarations only. Reporting checks pinned bytes and full task dependencies, never advances biological/clinical gates or asserts a success guarantee. G4-to-G5 is program policy; preparation and applicable execution planning run in parallel. Service access or sequential results do not complete the owner target.",
@@ -2278,6 +2291,52 @@
       "status": "complete",
       "stop_rule": "Synthetic dimensional offline software only. Units, species, and unpriced channel catalogs do not imply biological measurements, calibrated physiology, clinical relevance, pricing, procurement authorization, human prediction, or setpoints. Keep all T36 and T37 pinned files and all 17 dimensionless visualization kinds byte-identical; advance zero gates G1-G8.",
       "title": "Additive dimensional ovine multi-world observability counterexample and 4-trace dimensional viewer",
+      "uncertainty_id": "U05"
+    },
+    {
+      "acceptance": "Publish additive src/wombmodels/ovine_handoff_compatibility.py, examples/ovine_handoff_compatibility_fixture.json, OVINE_HANDOFF_COMPATIBILITY_QUALIFICATION_2026-12-08.md, and tests/test_ovine_handoff_compatibility.py while keeping all four dedicated T36 files, all four dedicated T37 files and the four T38 files 100% byte-identical; register CLI ovine-handoff-compatibility-model, bundle kind dimensional_ovine_handoff_compatibility (in KNOWN_BUNDLE_KINDS, DIMENSIONAL_BUNDLE_KINDS, and DIMENSIONAL_SOURCE_KINDS, disjoint from dimensionless registries), rerun entry ovine-handoff-compatibility/1, and multi-series 4-trace dimensional visualize-twin with default axes (time_s, arterial_pressure_mmHg, cerebral_do2_mL_per_s) plus a non-axis phase column. Verify that four worlds (staged_change, abrupt_change, late_change, overshoot_settle) reach the identical final umbilical resistance and share exact 0.0 post-settle bulk differences on all 6 pairs and bit-identical final rows, that staged_change is within all tolerances while each non-staged world violates at least one handoff tolerance and is separated by at least one handoff metric, unpriced_handoff_channels.csv (price: null, procurement_authorized: false, clinical_setpoints: false), conservation residuals <= 1e-12 mL, fail-closed validation, strict verification, and fresh/relocated exact replay. Advance zero biological or clinical gates.",
+      "actual_agent_hours": null,
+      "agent_hour_cap": 12,
+      "decision_consequence": "Establishes an additive dimensional support-change handoff compatibility counterexample and unpriced handoff channel catalog only. Dimensional values remain invented for numerical conditioning and establish no measured physiology, calibration, clinical relevance, pricing, procurement authorization, human prediction, setpoints or gate advancement.",
+      "depends_on": [
+        "T37",
+        "T38"
+      ],
+      "domain": "software",
+      "evidence": [
+        {
+          "note": "T39 settled-identity handoff witness, per-world metrics, tolerance verdicts, unpriced channel ledger, and replay/viewer qualification",
+          "path": "OVINE_HANDOFF_COMPATIBILITY_QUALIFICATION_2026-12-08.md",
+          "sha256": "cbed2c9384a38aac21f9b744c62027db0b0eb65cc7ef3422c20844c505fe11c8"
+        },
+        {
+          "note": "Additive T39 synthetic dimensional ovine support-change handoff compatibility counterexample module",
+          "path": "src/wombmodels/ovine_handoff_compatibility.py",
+          "sha256": "770acbfe9bc54bd8079e2de9c99b106f2ec1d643f544086663fba26d6e40f3c9"
+        },
+        {
+          "note": "Canonical invented T39 dimensional handoff fixture",
+          "path": "examples/ovine_handoff_compatibility_fixture.json",
+          "sha256": "95450b0f645cb1bd80229b85bec747d78e63e47af7f387b7f57ebd0286c286b1"
+        },
+        {
+          "note": "Thirty-one focused T39 settled-identity, tolerance-verdict, RK4 quadrature, continuous-seam, rebased-drift, seam-projection, schedule, conservation, unpriced-channel, multi-series viewer, failed-counterexample status, fail-closed, CLI, and fresh/relocated replay tests",
+          "path": "tests/test_ovine_handoff_compatibility.py",
+          "sha256": "ac962503e35755a9cbdffcebbf7b1b6b5a7f397a44887a348a117adacc107766"
+        }
+      ],
+      "gate_id": "G3",
+      "horizon": "completed 2026-12-08 under Decision D28",
+      "id": "T39",
+      "inputs": [
+        "T37 dimensional ovine support extensions core (preserved byte-identical)",
+        "T38 dimensional ovine multi-world observability counterexample (preserved byte-identical)",
+        "Minns et al. (2026, PMC13669406) and Morrison et al. (2026, PMC13252918) conceptual motivation only (no physiological fitting)"
+      ],
+      "result": "Completed additive T39 four-world dimensional ovine support-change handoff compatibility counterexample using T37/T38 read-only. Four worlds reached the identical final umbilical resistance 22.0 mmHg*s/mL and shared exact IEEE 754 binary64 0.0 post-settle bulk maximum difference on all 6 pairs and bit-identical final rows across all 56 numeric columns (integrating [38.0, 60.0] s continuously from the common staged_change seed with zero frozen-clock seam and explicit phase_seam_projection_delta disclosure). Phase-1 handoff metrics with O(h^4) RK4 substep cerebral DO2 quadrature separated every non-staged world from staged while staged stayed within all tolerances: abrupt_change exchange deficit 6.803886e-02 mL/s, late_change exchange deficit 6.803886e-02 mL/s plus cumulative cerebral DO2 deficit 4.831872e-02 mL, overshoot_settle peak pressure excess 3.361269e-01 mmHg plus exchange deficit 1.654415e-01 mL/s; counterexample_verified = true. Rebased conservation drift remained <= 1.989520e-13 mL across all 7 identities in all 4 worlds; unpriced_handoff_channels.csv enforced price: null and procurement_authorized: false; fresh and relocated reruns (ovine-handoff-compatibility/1) returned reproduced_exact; multi-series 4-trace dimensional visualize-twin strictly scoped and validated the phase column on T39 while preserving all 17 legacy dimensionless visualization kinds and T36/T37/T38 visualizations byte-identical to main. Zero biological or clinical gates advanced.",
+      "status": "complete",
+      "stop_rule": "Synthetic dimensional offline software only. Units, species, handoff schedules and unpriced channel catalogs do not imply biological measurements, calibrated physiology, clinical relevance, pricing, procurement authorization, human prediction, or setpoints. Keep all T36, T37 and T38 pinned files and all 17 dimensionless visualization kinds byte-identical; advance zero gates G1-G8.",
+      "title": "Additive dimensional ovine support-change handoff compatibility counterexample and 4-trace dimensional viewer",
       "uncertainty_id": "U05"
     }
   ],

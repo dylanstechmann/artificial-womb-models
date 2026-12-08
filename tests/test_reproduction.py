@@ -136,6 +136,7 @@ class ReproductionTests(unittest.TestCase):
             "dimensional_ovine_partial_fetal_support": "ovine-partial-support/1",
             "dimensional_ovine_support_extensions": "ovine-support-extensions/1",
             "dimensional_ovine_observability": "ovine-observability/1",
+            "dimensional_ovine_handoff_compatibility": "ovine-handoff-compatibility/1",
             "dimensionless_platform_requirements": "platform-requirements-model/1",
             "synthetic_exchange_design_sweep": "design-sweep/1",
             "reviewed_evidence_map": "evidence-report/1",

@@ -124,6 +124,7 @@ This view checks pinned local evidence and task dependencies. It never advances 
 | T36 Synthetic dimensional ovine partial-fetal-support research twin | G3 | no | 12 | none |
 | T37 Additive dimensional ovine extensions and unit-labeled dimensional 3D viewer | G3 | no | 12 | none |
 | T38 Additive dimensional ovine multi-world observability counterexample and 4-trace dimensional viewer | G3 | no | 12 | none |
+| T39 Additive dimensional ovine support-change handoff compatibility counterexample and 4-trace dimensional viewer | G3 | no | 12 | none |
 
 ## Uncertainties
 
@@ -257,5 +258,9 @@ This view checks pinned local evidence and task dependencies. It never advances 
 | T38 | src/wombmodels/ovine_observability.py | matches |
 | T38 | examples/ovine_observability_fixture.json | matches |
 | T38 | tests/test_ovine_observability.py | matches |
+| T39 | OVINE_HANDOFF_COMPATIBILITY_QUALIFICATION_2026-12-08.md | matches |
+| T39 | src/wombmodels/ovine_handoff_compatibility.py | matches |
+| T39 | examples/ovine_handoff_compatibility_fixture.json | matches |
+| T39 | tests/test_ovine_handoff_compatibility.py | matches |
 
 For the next work cycle, read PROGRAM_PLAN.md and the original task acceptance conditions. Match each claimed result to its gate and uncertainty. Hold a branch after two cycles with no usable new information. Do not contact authors or other people. No new process or automation is started by this status command.

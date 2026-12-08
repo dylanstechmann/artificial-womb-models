@@ -69,6 +69,7 @@ RERUN_ENTRY_POINTS = {
     "dimensional_ovine_partial_fetal_support": "ovine-partial-support/1",
     "dimensional_ovine_support_extensions": "ovine-support-extensions/1",
     "dimensional_ovine_observability": "ovine-observability/1",
+    "dimensional_ovine_handoff_compatibility": "ovine-handoff-compatibility/1",
     "dimensionless_platform_requirements": "platform-requirements-model/1",
     "synthetic_exchange_design_sweep": "design-sweep/1",
     "reviewed_evidence_map": "evidence-report/1",
@@ -119,6 +120,7 @@ _DECLARED_INPUTS = {
     "dimensional_ovine_partial_fetal_support": ["input_config.json"],
     "dimensional_ovine_support_extensions": ["input_config.json"],
     "dimensional_ovine_observability": ["input_config.json"],
+    "dimensional_ovine_handoff_compatibility": ["input_config.json"],
     "dimensionless_platform_requirements": ["input_config.json", "consumed_spec_report.json"],
     "synthetic_exchange_design_sweep": ["input_config.json", "sweep_plan.json"],
     "reviewed_evidence_map": ["input_ledger.json"],
@@ -169,6 +171,7 @@ _INPUT_MAPPINGS = {
     "dimensional_ovine_partial_fetal_support": {"input_config.json": "config.json"},
     "dimensional_ovine_support_extensions": {"input_config.json": "config.json"},
     "dimensional_ovine_observability": {"input_config.json": "config.json"},
+    "dimensional_ovine_handoff_compatibility": {"input_config.json": "config.json"},
     "dimensionless_platform_requirements": {
         "input_config.json": "config.json",
         "consumed_spec_report.json": "spec/acquisition_spec_report.json",
@@ -312,6 +315,19 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "pairwise_observability.csv",
         "unpriced_dimensional_channels.csv",
         "ovine_observability_report.json",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_ovine_handoff_compatibility": {
+        "input_config.json",
+        "trajectory_staged_change.csv",
+        "trajectory_abrupt_change.csv",
+        "trajectory_late_change.csv",
+        "trajectory_overshoot_settle.csv",
+        "handoff_metrics.csv",
+        "pairwise_handoff_separation.csv",
+        "unpriced_handoff_channels.csv",
+        "ovine_handoff_compatibility_report.json",
         "REPORT.md",
         "reproduction_plan.json",
     },
@@ -504,6 +520,11 @@ _METADATA_FIELDS = {
         "physiologically_calibrated", "human_gestation_prediction", "clinical_setpoints",
         "procurement_authorized", "qualification_status", "fixed_umbilical_circuit_volume_mL",
     },
+    "dimensional_ovine_handoff_compatibility": {
+        "species", "scope", "dimensional_fixture", "n_variants", "biological_measurements",
+        "physiologically_calibrated", "human_gestation_prediction", "clinical_setpoints",
+        "procurement_authorized", "qualification_status", "fixed_umbilical_circuit_volume_mL",
+    },
     "dimensionless_platform_requirements": {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "n_line_items", "n_non_requirements", "n_routes",
@@ -648,6 +669,10 @@ _LIMITATION_FIELDS = {
         "human_gestation_prediction", "clinical_setpoints",
     ),
     "dimensional_ovine_observability": (
+        "biological_measurements", "physiologically_calibrated",
+        "human_gestation_prediction", "clinical_setpoints", "procurement_authorized",
+    ),
+    "dimensional_ovine_handoff_compatibility": (
         "biological_measurements", "physiologically_calibrated",
         "human_gestation_prediction", "clinical_setpoints", "procurement_authorized",
     ),
@@ -880,7 +905,10 @@ def _validated_variants(config: dict, metadata: dict) -> list[str]:
 
 def _validate_qualification_status(kind: str, metadata: dict):
     if "qualification_status" in _METADATA_FIELDS[kind]:
-        if kind == "dimensional_ovine_observability":
+        if kind in {
+            "dimensional_ovine_observability",
+            "dimensional_ovine_handoff_compatibility",
+        }:
             allowed = {
                 "dimensional_software_checks_passed",
                 "dimensional_software_checks_failed",
@@ -938,6 +966,9 @@ def _expected_outputs_for_bundle(kind: str, inputs: dict[str, bytes], metadata: 
             if kind == "dimensional_ovine_observability":
                 if type(metadata.get("n_variants")) is not int or metadata["n_variants"] != 4:
                     raise InputError("Source receipt dimensional ovine observability n_variants must be 4")
+            if kind == "dimensional_ovine_handoff_compatibility":
+                if type(metadata.get("n_variants")) is not int or metadata["n_variants"] != 4:
+                    raise InputError("Source receipt dimensional ovine handoff compatibility n_variants must be 4")
         return _EXPECTED_DECLARED_OUTPUTS[kind]
 
     if kind == "dimensionless_fault_detector_benchmark":
@@ -1599,6 +1630,9 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "ovine-observability/1":
             from wombmodels.ovine_observability import ovine_observability
             ovine_observability(args.staged / "config.json", args.out)
+        elif args.entry_point == "ovine-handoff-compatibility/1":
+            from wombmodels.ovine_handoff_compatibility import ovine_handoff_compatibility
+            ovine_handoff_compatibility(args.staged / "config.json", args.out)
         elif args.entry_point == "platform-requirements-model/1":
             from wombmodels.platform_requirements import platform_requirements
             platform_requirements(args.staged / "config.json", args.staged / "spec", args.out)

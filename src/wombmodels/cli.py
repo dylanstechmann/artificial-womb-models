@@ -75,6 +75,7 @@ from .shunt_redistribution import shunt_redistribution
 from .ovine_partial_support import ovine_partial_support
 from .ovine_support_extensions import ovine_support_extensions
 from .ovine_observability import ovine_observability
+from .ovine_handoff_compatibility import ovine_handoff_compatibility
 from .roelofsen_source import audit_roelofsen_source
 from .guo_source import audit_guo_source
 from .yolk_sac_source import audit_yolk_sac_source
@@ -416,6 +417,11 @@ def main(argv=None) -> int:
         help="Run the T38 synthetic dimensional ovine 4-world observability counterexample (isoresistance redistribution and shunt vs membrane fouling); no calibration, pricing, or setpoints")
     ovine_obs.add_argument("--config", type=Path, required=True)
     ovine_obs.add_argument("--out", type=Path, required=True)
+    ovine_handoff = commands.add_parser(
+        "ovine-handoff-compatibility-model",
+        help="Run the T39 synthetic dimensional ovine support-change handoff compatibility counterexample (staged vs abrupt vs late vs overshoot, settled-identity witness); no calibration, pricing, or setpoints")
+    ovine_handoff.add_argument("--config", type=Path, required=True)
+    ovine_handoff.add_argument("--out", type=Path, required=True)
     ledger = commands.add_parser(
         "measurement-ledger",
         help="Consolidate verified T25 and T32-T35 bundles into one unpriced measurement-capability ledger")
@@ -884,6 +890,8 @@ def main(argv=None) -> int:
             receipt = ovine_support_extensions(args.config, args.out)
         elif args.command == "ovine-observability-model":
             receipt = ovine_observability(args.config, args.out)
+        elif args.command == "ovine-handoff-compatibility-model":
+            receipt = ovine_handoff_compatibility(args.config, args.out)
         elif args.command == "measurement-ledger":
             receipt = measurement_ledger(
                 platform_dir=args.platform,

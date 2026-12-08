@@ -1,4 +1,4 @@
-"""Tests for unit-labeled dimensional visualize-twin (T36, T37 & T38) and dimensionless byte-identity."""
+"""Tests for unit-labeled dimensional visualize-twin (T36, T37, T38 & T39) and dimensionless byte-identity."""
 from __future__ import annotations
 
 import contextlib
@@ -18,6 +18,7 @@ from wombmodels.bundle_verification import (
     verify_bundle,
 )
 from wombmodels.cli import main
+from wombmodels.ovine_handoff_compatibility import ovine_handoff_compatibility
 from wombmodels.ovine_observability import ovine_observability
 from wombmodels.ovine_partial_support import ovine_partial_support
 from wombmodels.ovine_support_extensions import ovine_support_extensions
@@ -57,6 +58,7 @@ class DimensionalVisualizationTests(unittest.TestCase):
                 "dimensional_ovine_partial_fetal_support",
                 "dimensional_ovine_support_extensions",
                 "dimensional_ovine_observability",
+                "dimensional_ovine_handoff_compatibility",
             }),
         )
         self.assertTrue(DIMENSIONAL_SOURCE_KINDS.isdisjoint(SOURCE_KINDS))
@@ -96,6 +98,19 @@ class DimensionalVisualizationTests(unittest.TestCase):
                     "umbilical_bypass_shunt",
                 ],
                 ["time_s", "cerebral_do2_mL_per_s", "effective_umbilical_o2_mL_per_dL"],
+            ),
+            (
+                "t39",
+                ovine_handoff_compatibility,
+                ROOT / "examples/ovine_handoff_compatibility_fixture.json",
+                "dimensional_ovine_handoff_compatibility",
+                [
+                    "abrupt_change",
+                    "late_change",
+                    "overshoot_settle",
+                    "staged_change",
+                ],
+                ["time_s", "arterial_pressure_mmHg", "cerebral_do2_mL_per_s"],
             ),
         )
         for label, producer, cfg_path, src_kind, expected_series, expected_defaults in cases:
@@ -317,6 +332,122 @@ class DimensionalVisualizationTests(unittest.TestCase):
                 sha256((t35_view / "trajectory.svg").read_bytes()),
                 "b2a21b99dacd09f7c0c44a33f1a13575e6d85d9d5c92052094e100f4a562c9fc",
             )
+
+    def test_phase_column_strictly_scoped_to_t39_and_validated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # 1. Injecting `phase` into T36, T37, or T38 must fail closed as unmapped column
+            for label, producer, cfg, csv_name in (
+                ("t36", ovine_partial_support, ROOT / "examples/ovine_partial_support_fixture.json", "trajectory.csv"),
+                ("t37", ovine_support_extensions, ROOT / "examples/ovine_support_extensions_fixture.json", "trajectory.csv"),
+                ("t38", ovine_observability, ROOT / "examples/ovine_observability_fixture.json", "trajectory_nominal_support.csv"),
+            ):
+                with self.subTest(inject_phase=label):
+                    src = root / f"{label}-src"
+                    producer(cfg, src)
+                    lines = (src / csv_name).read_text(encoding="utf-8").splitlines()
+                    mutated = [lines[0] + ",phase"] + [line + ",handoff" for line in lines[1:]]
+                    _rehash_file(src, csv_name, ("\n".join(mutated) + "\n").encode("utf-8"))
+                    out = root / f"{label}-phase-view"
+                    with self.assertRaisesRegex(InputError, "unmapped unit column.*phase"):
+                        publish_visualization(src, out)
+                    self.assertFalse(out.exists())
+
+            # 2. T39 must require `phase` and validate values, non-emptiness, and monotonicity
+            t39_base = root / "t39-base"
+            ovine_handoff_compatibility(ROOT / "examples/ovine_handoff_compatibility_fixture.json", t39_base)
+            csv_name = "trajectory_staged_change.csv"
+            base_lines = (t39_base / csv_name).read_text(encoding="utf-8").splitlines()
+
+            def _mutate_t39(tag: str, new_lines: list[str], pattern: str) -> None:
+                bad = root / f"t39-{tag}"
+                shutil.copytree(t39_base, bad)
+                _rehash_file(bad, csv_name, ("\n".join(new_lines) + "\n").encode("utf-8"))
+                out = root / f"t39-{tag}-view"
+                with self.assertRaisesRegex(InputError, pattern):
+                    publish_visualization(bad, out)
+                self.assertFalse(out.exists())
+
+            # (a) Missing `phase` column
+            no_phase = [",".join(line.split(",")[:-1]) for line in base_lines]
+            _mutate_t39("missing-phase", no_phase, "requires phase column")
+
+            # (b) Invalid phase value
+            bad_val = list(base_lines)
+            parts = bad_val[1].split(",")
+            parts[-1] = "bogus_phase"
+            bad_val[1] = ",".join(parts)
+            _mutate_t39("invalid-phase", bad_val, "invalid phase")
+
+            # (c) Single phase only (all handoff)
+            all_handoff = [base_lines[0]] + [
+                ",".join(line.split(",")[:-1] + ["handoff"]) for line in base_lines[1:]
+            ]
+            _mutate_t39("all-handoff", all_handoff, "non-empty handoff and post_settle")
+
+            # (d) Single phase only (all post_settle)
+            all_post = [base_lines[0]] + [
+                ",".join(line.split(",")[:-1] + ["post_settle"]) for line in base_lines[1:]
+            ]
+            _mutate_t39("all-post", all_post, "non-empty handoff and post_settle")
+
+            # (e) Non-monotonic transition (post_settle -> handoff)
+            non_mono = list(base_lines)
+            last_parts = non_mono[-1].split(",")
+            last_parts[-1] = "handoff"
+            non_mono[-1] = ",".join(last_parts)
+            _mutate_t39("non-monotonic", non_mono, "monotonically")
+
+    def test_t36_t37_t38_byte_identical_to_main_and_reject_boolean_n_variants(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for label, producer, cfg, html_hash, svg_hash in (
+                (
+                    "t36",
+                    ovine_partial_support,
+                    ROOT / "examples/ovine_partial_support_fixture.json",
+                    "ade4911fd131b580b65f63677736cd4673234da0d11f1e5acf835df7adf3217a",
+                    "41143adbd9fd56cd063d917a9353e3886b143e750a2fb1fd4c4a4d9a6c1aacc7",
+                ),
+                (
+                    "t37",
+                    ovine_support_extensions,
+                    ROOT / "examples/ovine_support_extensions_fixture.json",
+                    "b3f8eadb7a712c0e70c390686e531c66984a105ca49c6c14c260b16e0ae00a15",
+                    "fe1f90a2d4e1ccd514b9a1e3f1eb0906ef8db0bba076eabc914350872af29c7d",
+                ),
+                (
+                    "t38",
+                    ovine_observability,
+                    ROOT / "examples/ovine_observability_fixture.json",
+                    "19e99d96a54ccc1160348b87393448c44eca135f2cc5078a23d8b885e69e418f",
+                    "945381b95ccb85e06ae851039f7922a16a928fdc59cc39f13f54b04d8ad0d6b3",
+                ),
+            ):
+                with self.subTest(main_parity=label):
+                    src, view = root / f"{label}-src", root / f"{label}-view"
+                    producer(cfg, src)
+                    publish_visualization(src, view)
+                    self.assertTrue(verify_bundle(view, strict=True)["bytes_verified"])
+                    self.assertEqual(sha256((view / "index.html").read_bytes()), html_hash)
+                    self.assertEqual(sha256((view / "trajectory.svg").read_bytes()), svg_hash)
+
+            # Boolean n_variants must fail closed on multi-CSV bundles (T38 and T39)
+            t39_src = root / "t39-bool"
+            ovine_handoff_compatibility(ROOT / "examples/ovine_handoff_compatibility_fixture.json", t39_src)
+            for label, src_dir in (("t38", root / "t38-src"), ("t39", t39_src)):
+                for bad_bool in (True, False):
+                    with self.subTest(bool_n_variants=f"{label}_{bad_bool}"):
+                        bad = root / f"{label}-bool-{bad_bool}"
+                        shutil.copytree(src_dir, bad)
+                        rec = json.loads((bad / "receipt.json").read_text(encoding="utf-8"))
+                        rec["metadata"]["n_variants"] = bad_bool
+                        (bad / "receipt.json").write_bytes(json_bytes(rec))
+                        out = root / f"{label}-bool-{bad_bool}-view"
+                        with self.assertRaisesRegex(InputError, "n_variants"):
+                            publish_visualization(bad, out)
+                        self.assertFalse(out.exists())
 
 
 if __name__ == "__main__":

@@ -210,7 +210,10 @@ DIMENSIONAL_SOURCE_KINDS = frozenset({
     "dimensional_ovine_partial_fetal_support",
     "dimensional_ovine_support_extensions",
     "dimensional_ovine_observability",
+    "dimensional_ovine_handoff_compatibility",
 })
+DIMENSIONAL_TEXT_COLUMNS = frozenset({"phase"})
+DIMENSIONAL_HANDOFF_PHASES = frozenset({"handoff", "post_settle"})
 DIMENSIONAL_RESULT_KIND = "dimensional_twin_3d_visualization"
 DIMENSIONAL_NOTICE = (
     "Synthetic dimensional Ovis aries partial-fetal-support 3D trajectory view; "
@@ -287,6 +290,9 @@ DIMENSIONAL_KIND_DEFAULT_AXES = {
     ),
     "dimensional_ovine_observability": (
         "time_s", "cerebral_do2_mL_per_s", "effective_umbilical_o2_mL_per_dL",
+    ),
+    "dimensional_ovine_handoff_compatibility": (
+        "time_s", "arterial_pressure_mmHg", "cerebral_do2_mL_per_s",
     ),
 }
 
@@ -488,17 +494,25 @@ def _load_foundational_series(root, kind, outputs):
     return [{"name": "kelvin_voigt_wall", "rows": rows, "columns": columns, "raw": raw}]
 
 
-def _read_dimensional_trajectory(path, expected):
+def _read_dimensional_trajectory(path, expected, *, kind=None):
     raw = _read_verified_csv_bytes(path, expected)
+    allow_phase = kind == "dimensional_ovine_handoff_compatibility"
+    allowed_text_columns = DIMENSIONAL_TEXT_COLUMNS if allow_phase else frozenset()
     try:
         reader = csv.DictReader(io.StringIO(raw.decode("utf-8"), newline=""))
         columns = reader.fieldnames or []
         if len(columns) != len(set(columns)) or "time_s" not in columns:
             raise InputError("Dimensional trajectory needs unique columns and time_s")
-        unknown = [name for name in columns if name not in DIMENSIONAL_AXIS_UNITS]
+        unknown = [
+            name for name in columns
+            if name not in DIMENSIONAL_AXIS_UNITS and name not in allowed_text_columns
+        ]
         if unknown:
             raise InputError(f"Dimensional trajectory declares unmapped unit column(s): {', '.join(unknown)}")
+        if allow_phase and "phase" not in columns:
+            raise InputError("Dimensional handoff trajectory requires phase column")
         rows = []
+        phases = []
         excluded_nullable = set()
         previous = None
         for row in reader:
@@ -508,6 +522,12 @@ def _read_dimensional_trajectory(path, expected):
             for name, text in row.items():
                 if text is None:
                     raise InputError("Dimensional trajectory has a missing field")
+                if name in allowed_text_columns:
+                    if name == "phase":
+                        if text not in DIMENSIONAL_HANDOFF_PHASES:
+                            raise InputError(f"Dimensional handoff trajectory has invalid phase: {text!r}")
+                        phases.append(text)
+                    continue
                 if name in DIMENSIONAL_NULLABLE_FLOAT_COLUMNS and text == "":
                     excluded_nullable.add(name)
                     continue
@@ -525,7 +545,21 @@ def _read_dimensional_trajectory(path, expected):
         raise InputError("Dimensional trajectory must be bounded UTF-8 numeric CSV") from None
     if len(rows) < 2:
         raise InputError("Dimensional trajectory needs at least two samples")
-    plottable_columns = [col for col in columns if col not in excluded_nullable]
+    if allow_phase:
+        if "handoff" not in phases or "post_settle" not in phases:
+            raise InputError("Dimensional handoff trajectory requires non-empty handoff and post_settle phases")
+        seen_post_settle = False
+        for phase in phases:
+            if phase == "post_settle":
+                seen_post_settle = True
+            elif seen_post_settle:
+                raise InputError(
+                    "Dimensional handoff trajectory phases must transition monotonically from handoff to post_settle"
+                )
+    plottable_columns = [
+        col for col in columns
+        if col not in excluded_nullable and col not in allowed_text_columns
+    ]
     if excluded_nullable:
         for row in rows:
             for col in excluded_nullable:
@@ -541,8 +575,13 @@ def _load_dimensional_series(root, kind, metadata, outputs):
             or metadata.get("human_gestation_prediction") is not False
             or metadata.get("clinical_setpoints") is not False):
         raise InputError("Dimensional source receipt violates synthetic non-clinical metadata contract")
-    if kind == "dimensional_ovine_observability" and metadata.get("procurement_authorized") is not False:
-        raise InputError("Dimensional observability source receipt must keep procurement_authorized false")
+    if kind in {
+        "dimensional_ovine_observability",
+        "dimensional_ovine_handoff_compatibility",
+    } and metadata.get("procurement_authorized") is not False:
+        raise InputError(
+            "Dimensional observability or handoff source receipt must keep procurement_authorized false"
+        )
     multi_files = sorted(
         name for name in outputs
         if name.startswith("trajectory_") and name.endswith(".csv")
@@ -550,15 +589,36 @@ def _load_dimensional_series(root, kind, metadata, outputs):
     has_single = "trajectory.csv" in outputs
     if has_single and multi_files:
         raise InputError("Dimensional bundle cannot mix trajectory.csv and trajectory_*.csv")
-    if kind == "dimensional_ovine_observability" and not multi_files:
-        raise InputError("Dimensional observability bundle requires trajectory_*.csv world files")
+    if kind in {
+        "dimensional_ovine_observability",
+        "dimensional_ovine_handoff_compatibility",
+    } and not multi_files:
+        raise InputError(
+            "Dimensional observability or handoff bundle requires trajectory_*.csv world files"
+        )
     series = []
     if multi_files:
         if len(multi_files) > MAX_SERIES:
             raise InputError(f"Dimensional bundle exceeds the {MAX_SERIES}-series 3D visualization limit")
         declared_variants = metadata.get("n_variants")
-        if kind == "dimensional_ovine_observability" and declared_variants is None:
-            raise InputError("Dimensional observability source receipt must declare integer n_variants")
+        if declared_variants is None and kind in {
+            "dimensional_ovine_observability",
+            "dimensional_ovine_handoff_compatibility",
+        }:
+            raise InputError(
+                "Dimensional observability or handoff source receipt must declare integer n_variants"
+            )
+        if kind == "dimensional_ovine_handoff_compatibility":
+            expected_worlds = {
+                "staged_change", "abrupt_change", "late_change", "overshoot_settle",
+            }
+            if type(declared_variants) is not int or declared_variants != 4:
+                raise InputError("Dimensional handoff source receipt n_variants must be 4")
+            names = {filename[len("trajectory_"):-len(".csv")] for filename in multi_files}
+            if names != expected_worlds:
+                raise InputError(
+                    f"Dimensional handoff bundle requires the four handoff world trajectories; got {sorted(names)}"
+                )
         if declared_variants is not None:
             if isinstance(declared_variants, bool) or not isinstance(declared_variants, int) or declared_variants != len(multi_files):
                 raise InputError("Dimensional source receipt n_variants does not match trajectory_*.csv count")
@@ -566,7 +626,9 @@ def _load_dimensional_series(root, kind, metadata, outputs):
             name = filename[len("trajectory_"):-len(".csv")]
             if not name:
                 raise InputError("Trajectory variant name must not be empty")
-            raw, rows, columns, excluded = _read_dimensional_trajectory(root / filename, outputs[filename])
+            raw, rows, columns, excluded = _read_dimensional_trajectory(
+                root / filename, outputs[filename], kind=kind
+            )
             series.append({"name": name, "rows": rows, "columns": columns, "raw": raw, "excluded_nullable": excluded})
     elif has_single:
         trace_name = (
@@ -574,7 +636,9 @@ def _load_dimensional_series(root, kind, metadata, outputs):
             if kind == "dimensional_ovine_partial_fetal_support"
             else "ovine_support_extensions"
         )
-        raw, rows, columns, excluded = _read_dimensional_trajectory(root / "trajectory.csv", outputs["trajectory.csv"])
+        raw, rows, columns, excluded = _read_dimensional_trajectory(
+            root / "trajectory.csv", outputs["trajectory.csv"], kind=kind
+        )
         series.append({"name": trace_name, "rows": rows, "columns": columns, "raw": raw, "excluded_nullable": excluded})
     else:
         raise InputError("Dimensional source bundle is missing trajectory.csv or trajectory_*.csv")
@@ -595,7 +659,8 @@ def load_twin_bundle(directory):
             "mechanical-cue, shunt-redistribution, growth-scaling, "
             "spatial-delivery, growth-mechanics, exchange-fixture, "
             "transport-theory, mechanics-theory, ovine-partial-support, "
-            "ovine-support-extensions, or ovine-observability twin bundle"
+            "ovine-support-extensions, ovine-observability, or ovine-handoff-compatibility "
+            "twin bundle"
         )
     receipt, receipt_raw = read_json(root / "receipt.json")
     metadata = receipt.get("metadata", {})
