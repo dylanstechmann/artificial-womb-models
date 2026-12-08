@@ -22,7 +22,7 @@
 | --- | ---: | --- |
 | Existing [EVIDENCE.md](EVIDENCE.md) rows enriched | 3 | Lines 9, 10, 15 of [EVIDENCE.md](EVIDENCE.md) |
 | Newly promoted peer-reviewed rows added to [EVIDENCE.md](EVIDENCE.md) | 26 | Lines 35–60 of [EVIDENCE.md](EVIDENCE.md) (`28 → 54` total rows; clean single table lines `5–60`) |
-| Explicitly held items (not added to [EVIDENCE.md](EVIDENCE.md)) | 8 | Recorded below only (benchtop/non-biological, metadata-only, zero-table, or unreviewed bioRxiv v1 preprints) |
+| Explicitly held items (not added to [EVIDENCE.md](EVIDENCE.md)) | 8 | Recorded below only (benchtop/non-biological, metadata-only, partially audited/zero-table, or unreviewed bioRxiv v1 preprints) |
 | Software/governance rubric items (`R-02`, `R-07`, `R-11`, `R-13`, `R-15`) | 5 | Accepted as software/evidence-mapping baselines only (`0` biological/clinical gates moved) |
 | External-review / clinical gate items (`R-01`, `T05`, `T06`, `G1–G8`) | Unchanged | Held pending independent external specialist review |
 
@@ -106,7 +106,7 @@
 | --- | --- | --- | --- |
 | [Gurhan et al. (2026-11-19)](https://doi.org/10.64898/2026.11.17.767265) (`PRI-ExUt`) | **Hold** | Unreviewed bioRxiv v1 preprint (`cc_by_nd`); hold pending peer-reviewed journal publication while preserving the bounded attrition and pathology screen (`<1%` implied E9.5 yield, `0%` past E9.5, `57.1%` aberrant EPC wrapping, E8.5 neural-tube buckling). | [LATE_2026_PREPRINT_AND_GSE263528_REVIEW_PACKET_2026-12-06.md](LATE_2026_PREPRINT_AND_GSE263528_REVIEW_PACKET_2026-12-06.md) |
 | [Yao, Sun, Tan et al. (2026-11-25)](https://doi.org/10.64898/2026.11.20.767777) | **Hold** | Unreviewed bioRxiv v1 preprint (`cc_by_nc_nd`); full text gated (HTTP 403) and denominators unverified; hold pending peer-reviewed journal publication. | [LATE_2026_PREPRINT_AND_GSE263528_REVIEW_PACKET_2026-12-06.md](LATE_2026_PREPRINT_AND_GSE263528_REVIEW_PACKET_2026-12-06.md) |
-| [Jin et al. (2026)](https://doi.org/10.1038/s42003-026-10656-4) (`PMC13737210`) | **Hold** | Bounded XML screen only (`0` XML tables; `5` external Supplementary Data `.xlsx` workbooks not downloaded or audited). | [late_2026_umbilical_and_ap_hardware_addendum.json](config/source_inventories/late_2026_umbilical_and_ap_hardware_addendum.json) |
+| [Jin et al. (2026)](https://doi.org/10.1038/s42003-026-10656-4) (`PMC13737210`) | **Hold** | Already a **T02**-pinned candidate observation card ([jin_2026_yolk_sac_candidate.json](config/observations/jin_2026_yolk_sac_candidate.json)) with `Supplementary Data 5` (`MOESM8_ESM.xlsx`) already audited via `yolk_sac_source.py` (`0` XML tables; only `Supplementary Data 1–4` remain unaudited, and individual-unit pairing / `CRA024449` remain unqualified); held out of `EVIDENCE.md` on that bounded basis pending independent external specialist review (`T05`/`T06`). | [jin_yolk_sac_2026.json](config/source_inventories/jin_yolk_sac_2026.json), [late_2026_umbilical_and_ap_hardware_addendum.json](config/source_inventories/late_2026_umbilical_and_ap_hardware_addendum.json) |
 
 ---
 
