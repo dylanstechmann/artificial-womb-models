@@ -90,25 +90,27 @@ def fisher_exact_two_tailed_2x2(a: int, b: int, c: int, d: int) -> float:
     if n == 0:
         raise InputError("2x2 contingency table must have positive total")
 
-    def hypergeom(k: int) -> float:
-        return (math.comb(r1, k) * math.comb(r2, c1 - k)) / math.comb(n, c1)
-
-    p_obs = hypergeom(a)
+    num_obs = math.comb(r1, a) * math.comb(r2, c1 - a)
+    denom = math.comb(n, c1)
     lo = max(0, c1 - r2)
     hi = min(r1, c1)
-    total = 0.0
+    total_num = 0
     for k in range(lo, hi + 1):
-        pk = hypergeom(k)
-        if pk <= p_obs + 1e-15:
-            total += pk
-    return min(1.0, total)
+        num_k = math.comb(r1, k) * math.comb(r2, c1 - k)
+        if num_k <= num_obs:
+            total_num += num_k
+    return min(1.0, total_num / denom)
 
 
 def yates_chi2_2x2(a: int, b: int, c: int, d: int) -> tuple[float, float, float]:
     """Return (min_expected, yates_chi2, yates_p) for 2x2 table [[a, b], [c, d]]."""
+    if any(type(x) is not int or x < 0 for x in (a, b, c, d)):
+        raise InputError("2x2 contingency counts must be nonnegative integers")
     r1, r2 = a + b, c + d
     c1, c2 = a + c, b + d
     n = r1 + r2
+    if n == 0 or r1 == 0 or r2 == 0 or c1 == 0 or c2 == 0:
+        raise InputError("2x2 contingency table must have positive row and column marginals")
     min_exp = min(r1 * c1, r1 * c2, r2 * c1, r2 * c2) / n
     num = max(0.0, abs(a * d - b * c) - n / 2.0)
     chi2 = (n * num * num) / (r1 * r2 * c1 * c2)
@@ -136,10 +138,12 @@ def _audit_dataset_s2(s2_path: Path) -> dict:
     for row in rows:
         ts = [float(x) for x in row["Time"].split(",")]
         vs = [float(x) for x in row["Velocity"].split(",")]
-        if len(ts) != len(vs) or len(ts) < 2:
+        if len(ts) != len(vs) or len(ts) < 2 or not all(math.isfinite(x) for x in ts + vs):
             raise InputError("Malformed Doppler trace in Dataset_S2.csv")
         clean_t, clean_v = [ts[0]], [vs[0]]
         for t, v in zip(ts[1:], vs[1:]):
+            if t < clean_t[-1]:
+                raise InputError("Non-monotonic timestamp in Dataset_S2.csv")
             if t == clean_t[-1]:
                 dup_count += 1
                 max_dup_vdiff = max(max_dup_vdiff, abs(v - clean_v[-1]))
@@ -147,6 +151,8 @@ def _audit_dataset_s2(s2_path: Path) -> dict:
                 clean_t.append(t)
                 clean_v.append(v)
         t0, span = clean_t[0], clean_t[-1] - clean_t[0]
+        if span <= 0.0:
+            raise InputError("Zero time span in Dataset_S2.csv trace")
         phases = [(t - t0) / span for t in clean_t]
         vals = []
         j = 0
@@ -206,10 +212,14 @@ def _audit_roberts_xlsx(roberts_path: Path) -> dict:
     printed_headers = [cells[f"{col}7"][0] for col in "BCDEF"]
     col_stats = {}
     for col, hdr in zip("BCDEF", printed_headers):
+        col_pat = re.compile(rf"^{col}(\d+)$")
         vals = [
             float(v[0])
             for k, v in cells.items()
-            if k[0] == col and int(k[1:]) >= 8 and v[1] == "numeric" and v[0] is not None
+            if (m := col_pat.match(k)) is not None
+            and int(m.group(1)) >= 8
+            and v[1] == "numeric"
+            and v[0] is not None
         ]
         col_stats[col] = {
             "printed_header": hdr,
@@ -489,7 +499,8 @@ def audit_villanueva_source(
         "source_revision": {
             "revision_id": "villanueva-2025-pmc12124859-audit-2026-12-08",
             "citation": (
-                "Villanueva-Baxarias I, Crispi F, Butakoff C, Bernardino G, Garcia-Canadilla P, Bijnens B. "
+                "Villanueva-Baxarias I, Pellisé-Tintoré A, Pérez-Rodríguez M, Nogué L, Vaziraani P, "
+                "Soveral I, Crispi F, Gómez O, Garcia-Canadilla P, Camara O, Bijnens B, Bernardino G. "
                 "Understanding the hemodynamic changes in fetuses with coarctation of the aorta using a lumped "
                 "model of fetal circulation. PLOS Computational Biology. 2025;21(5):e1013096. "
                 "DOI 10.1371/journal.pcbi.1013096; PMID 40446209; PMC12124859."

@@ -8,7 +8,7 @@ import shutil
 import unittest
 from unittest.mock import patch
 
-from wombmodels.artifacts import InputError
+from wombmodels.artifacts import InputError, json_bytes, reproduction_plan
 from wombmodels.bundle_verification import verify_bundle
 from wombmodels.cli import main
 from wombmodels.mouse_length_splits import _group_holdouts, _match_panel_cells, audit_mouse_length_splits
@@ -189,6 +189,27 @@ class MouseLengthSplitsTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "external --workbook cannot be rerun standalone"):
                 rerun_bundle(matched_bundle, root / "rerun-out")
             self.assertFalse((root / "rerun-out").exists())
+
+            # Non-dict workbook_verification must not crash reproduction_plan() with AttributeError
+            bad_plan = reproduction_plan("mouse_embryo_length_split_audit", {}, {"workbook_verification": "corrupted"})
+            self.assertNotIn("entry_point", bad_plan)
+            # Tampered standalone bundles with malformed workbook_verification or bool zero fail closed
+            standalone = root / "standalone"
+            audit_mouse_length_splits(DATASET, standalone)
+            for label, mut in (
+                ("non_dict_wb", lambda r: r["metadata"].__setitem__("workbook_verification", "not_supplied")),
+                ("extra_wb_key", lambda r: r["metadata"].__setitem__("workbook_verification", {"status": "not_supplied", "extra": 1})),
+                ("bool_zero_embryo_id", lambda r: r["metadata"].__setitem__("records_with_reported_embryo_id", False)),
+            ):
+                with self.subTest(tamper=label):
+                    tampered = root / f"tampered-{label}"
+                    shutil.copytree(standalone, tampered)
+                    rec = json.loads((tampered / "receipt.json").read_bytes())
+                    mut(rec)
+                    (tampered / "receipt.json").write_bytes(json_bytes(rec))
+                    with self.assertRaises(InputError):
+                        rerun_bundle(tampered, root / f"out-{label}")
+                    self.assertFalse((root / f"out-{label}").exists())
 
     @requires_local_evidence("aguilera-castrejon-source-data-2026-10-11")
     def test_rerun_bundle_rejects_real_workbook_bundle(self):

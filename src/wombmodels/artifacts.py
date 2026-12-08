@@ -384,7 +384,11 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             ["input_interface.json"],
             {"input_interface.json": "interface.json"}),
     }
-    if (metadata.get("workbook_verification") or {}).get("status") in {None, "not_supplied"}:
+    workbook_verification = metadata.get("workbook_verification")
+    if workbook_verification is None or (
+        isinstance(workbook_verification, dict)
+        and workbook_verification.get("status") in {None, "not_supplied"}
+    ):
         rerun_contracts["mouse_embryo_length_split_audit"] = (
             "audit-mouse-length-splits/1",
             ["input_dataset.json"],

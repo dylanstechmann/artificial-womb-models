@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import csv
 import gzip
+import io
 import math
-import re
 from collections import defaultdict
 from pathlib import Path, PurePosixPath
 from statistics import mean
@@ -120,7 +120,7 @@ def _audit_geo_ena_counts(soft_path: Path, ena_path: Path, counts_path: Path) ->
         by_gsm[row["sample_alias"]].update(run=row["run_accession"], biosample=row["sample_accession"])
 
     meta = sorted(by_gsm.values(), key=lambda r: r["column"])
-    with gzip.open(counts_path, "rt", encoding="utf-8", newline="") as stream:
+    with gzip.open(io.BytesIO(counts_raw), "rt", encoding="utf-8", newline="") as stream:
         reader = csv.reader(stream)
         cols = next(reader)[1:]
         if len(cols) != 36 or sorted(cols) != [s["column"] for s in meta]:
@@ -447,7 +447,7 @@ def audit_cohen_source(
             "model_system": {
                 "kind": model_kind,
                 "label": f"Suffolk fetal sheep ({a['category']}, sex={a['sex']})",
-                "laboratory_id": "Children's Hospital of Philadelphia (CHOP) EXTEND",
+                "laboratory_id": "Duke University / Children's Hospital of Philadelphia (CHOP) EXTEND",
             },
             "assay": {
                 "name": "Cohen 2024 Table 1 animal metadata & brain RNA-seq necropsy cohort",
@@ -491,7 +491,7 @@ def audit_cohen_source(
                 "model_system": {
                     "kind": "other",
                     "label": f"Suffolk fetal sheep (EXTEND, sex={a['sex']})",
-                    "laboratory_id": "Children's Hospital of Philadelphia (CHOP) EXTEND",
+                    "laboratory_id": "Duke University / Children's Hospital of Philadelphia (CHOP) EXTEND",
                 },
                 "assay": {
                     "name": "Cohen 2024 Table 1 cannulation weight",
@@ -627,8 +627,8 @@ def audit_cohen_source(
         "source_revision": {
             "revision_id": "cohen-2024-pmc11582712-audit-2026-12-08",
             "citation": (
-                "Cohen H, Rossi M, Mears M, Rossidis A, Baumgarten H, Mejaddam A, Davey M, Flake A, "
-                "Peranteau WH, Partridge E. Extrauterine support of pre-term lambs achieves similar "
+                "Cohen JL, De Bie F, Viaene AN, O'Grady N, Rentas S, Coons B, Moon JK, Monson EE, "
+                "Myers RA, Kalish JM, Flake AW. Extrauterine support of pre-term lambs achieves similar "
                 "transcriptomic profiling to late pre-term lamb brains. Scientific Reports. 2024;14:28922. "
                 "DOI 10.1038/s41598-024-79095-7; PMID 39572605; PMC11582712."
             ),

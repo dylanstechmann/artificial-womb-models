@@ -252,6 +252,33 @@ class DimensionalVisualizationTests(unittest.TestCase):
                 publish_visualization(bad_meta, bad_out)
             self.assertFalse(bad_out.exists())
 
+            # T38 bundle must reject single trajectory.csv, procurement_authorized=True, and missing n_variants
+            t38_single = root / "t38-single"
+            shutil.copytree(src, t38_single)
+            t38_single_rec = json.loads((t38_single / "receipt.json").read_text(encoding="utf-8"))
+            t38_single_rec["bundle_kind"] = "dimensional_ovine_observability"
+            t38_single_rec["metadata"]["procurement_authorized"] = False
+            (t38_single / "receipt.json").write_bytes(json_bytes(t38_single_rec))
+            with self.assertRaisesRegex(InputError, r"trajectory_\*\.csv"):
+                publish_visualization(t38_single, root / "t38-single-view")
+            self.assertFalse((root / "t38-single-view").exists())
+
+            t38_src = root / "t38-src"
+            ovine_observability(ROOT / "examples/ovine_observability_fixture.json", t38_src)
+            for label, mut, pattern in (
+                ("procurement_true", lambda m: m.__setitem__("procurement_authorized", True), "procurement_authorized"),
+                ("missing_n_variants", lambda m: m.pop("n_variants", None), "n_variants"),
+            ):
+                with self.subTest(tamper=label):
+                    bad_t38 = root / f"bad-t38-{label}"
+                    shutil.copytree(t38_src, bad_t38)
+                    rec = json.loads((bad_t38 / "receipt.json").read_text(encoding="utf-8"))
+                    mut(rec["metadata"])
+                    (bad_t38 / "receipt.json").write_bytes(json_bytes(rec))
+                    with self.assertRaisesRegex(InputError, pattern):
+                        publish_visualization(bad_t38, root / f"bad-t38-{label}-view")
+                    self.assertFalse((root / f"bad-t38-{label}-view").exists())
+
     def test_cli_round_trip_and_dimensionless_outputs_stay_byte_identical(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

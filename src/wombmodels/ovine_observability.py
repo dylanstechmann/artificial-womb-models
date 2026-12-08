@@ -57,6 +57,7 @@ from .ovine_support_extensions import (
 from .visualizations import DIMENSIONAL_AXIS_UNITS
 
 RESULT_KIND = "dimensional_ovine_observability"
+QUALIFICATION_FAILED_STATUS = "dimensional_software_checks_failed"
 NOTICE = (
     "Explicitly synthetic dimensional Ovis aries multi-world observability counterexample "
     "software fixture (T38 / D27: nominal_support, isoresistance_redistribution, "
@@ -476,6 +477,9 @@ def ovine_observability(config_path: Path, output: Path) -> dict:
 
     channels_json, channels_csv = _unpriced_channel_catalog()
     fixed_circuit_vol = world_params["nominal_support"]["hemodynamics"]["fixed_umbilical_circuit_volume_mL"]
+    qualification_status = (
+        QUALIFICATION_STATUS if counterexample_verified else QUALIFICATION_FAILED_STATUS
+    )
     metadata = {
         "species": SPECIES,
         "scope": SCOPE,
@@ -486,7 +490,7 @@ def ovine_observability(config_path: Path, output: Path) -> dict:
         "human_gestation_prediction": False,
         "clinical_setpoints": False,
         "procurement_authorized": False,
-        "qualification_status": QUALIFICATION_STATUS,
+        "qualification_status": qualification_status,
         "fixed_umbilical_circuit_volume_mL": fixed_circuit_vol,
     }
 
@@ -505,7 +509,7 @@ def ovine_observability(config_path: Path, output: Path) -> dict:
         "human_gestation_prediction": False,
         "clinical_setpoints": False,
         "procurement_authorized": False,
-        "qualification_status": QUALIFICATION_STATUS,
+        "qualification_status": qualification_status,
         "counterexample_verified": counterexample_verified,
         "fixed_umbilical_circuit_volume_mL": fixed_circuit_vol,
         "observability_experiment": dict(experiment),

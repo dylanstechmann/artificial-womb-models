@@ -287,10 +287,26 @@ class OvineObservabilityTests(unittest.TestCase):
             ovine_partial_support(ROOT / "examples/ovine_partial_support_fixture.json", t36_src)
             publish_visualization(t36_src, t36_view)
             self.assertTrue(verify_bundle(t36_view, strict=True)["bytes_verified"])
+            self.assertEqual(
+                sha256((t36_view / "index.html").read_bytes()),
+                "ade4911fd131b580b65f63677736cd4673234da0d11f1e5acf835df7adf3217a",
+            )
+            self.assertEqual(
+                sha256((t36_view / "trajectory.svg").read_bytes()),
+                "41143adbd9fd56cd063d917a9353e3886b143e750a2fb1fd4c4a4d9a6c1aacc7",
+            )
             t37_src, t37_view = root / "t37", root / "t37-view"
             ovine_support_extensions(ROOT / "examples/ovine_support_extensions_fixture.json", t37_src)
             publish_visualization(t37_src, t37_view)
             self.assertTrue(verify_bundle(t37_view, strict=True)["bytes_verified"])
+            self.assertEqual(
+                sha256((t37_view / "index.html").read_bytes()),
+                "b3f8eadb7a712c0e70c390686e531c66984a105ca49c6c14c260b16e0ae00a15",
+            )
+            self.assertEqual(
+                sha256((t37_view / "trajectory.svg").read_bytes()),
+                "fe1f90a2d4e1ccd514b9a1e3f1eb0906ef8db0bba076eabc914350872af29c7d",
+            )
 
     def test_14_fail_closed_on_clinical_or_procurement_flags_or_bad_notice(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -437,6 +453,38 @@ class OvineObservabilityTests(unittest.TestCase):
             DIMENSIONAL_KIND_DEFAULT_AXES[RESULT_KIND],
             ("time_s", "cerebral_do2_mL_per_s", "effective_umbilical_o2_mL_per_dL"),
         )
+
+    def test_23_unverified_counterexample_sets_failed_qualification_status_and_replays_exact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Case A: excessive separation_threshold collapses pairwise separation -> counterexample fails
+            cfg_tol = self._base_config()
+            cfg_tol["observability_experiment"]["separation_threshold"] = 0.9
+            p_tol = root / "high_tol.json"
+            p_tol.write_bytes(json_bytes(cfg_tol))
+            out_tol = root / "out_tol"
+            rec_tol = ovine_observability(p_tol, out_tol)
+            rep_tol = json.loads((out_tol / "ovine_observability_report.json").read_text(encoding="utf-8"))
+            self.assertFalse(rep_tol["counterexample_verified"])
+            self.assertEqual(rec_tol["metadata"]["qualification_status"], "dimensional_software_checks_failed")
+            self.assertEqual(rep_tol["qualification_status"], "dimensional_software_checks_failed")
+            self.assertTrue(verify_bundle(out_tol, strict=True)["bytes_verified"])
+            rerun_tol = rerun_bundle(out_tol, root / "rerun_tol")
+            self.assertEqual(rerun_tol["reproduction_status"], "reproduced_exact")
+
+            # Case B: non-dyadic shunt/fouling breaks exact binary64 0.0 witness -> failed status
+            cfg_nd = self._base_config()
+            cfg_nd["observability_experiment"]["shunt_bypass_fraction"] = 0.3
+            cfg_nd["observability_experiment"]["membrane_fouling_scale"] = 0.7
+            p_nd = root / "nondyadic.json"
+            p_nd.write_bytes(json_bytes(cfg_nd))
+            out_nd = root / "out_nd"
+            rec_nd = ovine_observability(p_nd, out_nd)
+            rep_nd = json.loads((out_nd / "ovine_observability_report.json").read_text(encoding="utf-8"))
+            self.assertFalse(rep_nd["exact_binary64_witnesses"]["binary64_exact_confounding_verified"])
+            self.assertFalse(rep_nd["counterexample_verified"])
+            self.assertEqual(rec_nd["metadata"]["qualification_status"], "dimensional_software_checks_failed")
+            self.assertTrue(verify_bundle(out_nd, strict=True)["bytes_verified"])
 
 
 if __name__ == "__main__":

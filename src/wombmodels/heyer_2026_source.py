@@ -68,7 +68,14 @@ def _read_source(path: Path) -> bytes:
 
 def pearson_r_two_tailed_p(r_val: float, n: int) -> float:
     """Exact two-tailed Student-t p-value for Pearson r with df = n - 2."""
-    if type(n) is not int or n < 3 or not math.isfinite(r_val) or not -1.0 < r_val < 1.0:
+    if (
+        type(n) is not int
+        or n < 3
+        or isinstance(r_val, bool)
+        or not isinstance(r_val, (int, float))
+        or not math.isfinite(r_val)
+        or not -1.0 < r_val < 1.0
+    ):
         raise InputError(f"pearson_r_two_tailed_p requires integer n >= 3 and |r| < 1 (got r={r_val!r}, n={n!r})")
     df = float(n - 2)
     t_stat = r_val * math.sqrt(df / (1.0 - r_val * r_val))
@@ -77,7 +84,14 @@ def pearson_r_two_tailed_p(r_val: float, n: int) -> float:
 
 def critical_pearson_r(n: int, alpha: float = 0.05) -> float:
     """Two-tailed critical |r| at significance level alpha for df = n - 2."""
-    if type(n) is not int or n < 3 or not 0.0 < alpha < 1.0:
+    if (
+        type(n) is not int
+        or n < 3
+        or isinstance(alpha, bool)
+        or not isinstance(alpha, (int, float))
+        or not math.isfinite(alpha)
+        or not 0.0 < alpha < 1.0
+    ):
         raise InputError("critical_pearson_r requires n >= 3 and 0 < alpha < 1")
     lo, hi = 0.0, 1.0 - 1e-12
     for _ in range(80):
@@ -498,7 +512,7 @@ def audit_heyer_2026_source(source_xml: Path, out_dir: Path) -> dict:
         "source_revision": {
             "revision_id": "heyer-2026-pmc13593832-audit-2026-12-08",
             "citation": (
-                "Heyer J, Jeremiah L, Eichmann L, Melzer R, Orlikowsky T, Schoberer M, Jansen SV. "
+                "Heyer J, Jeremiah LG, Eichmann L, Melzer RS, Orlikowsky T, Schoberer M, Jansen SV. "
                 "Reperfused human umbilical cords: hydrodynamic and hemolytic analysis of the ex vivo "
                 "model for umbilical cord ECMO cannulation. Frontiers in Bioengineering and Biotechnology. "
                 "2026;14:1860486. DOI 10.3389/fbioe.2026.1860486; PMID 42774246; PMC13593832."

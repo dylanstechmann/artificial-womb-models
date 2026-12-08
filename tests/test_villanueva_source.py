@@ -2,9 +2,11 @@ import contextlib
 import csv
 import io
 import json
+import math
 import shutil
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from wombmodels.artifacts import InputError
@@ -55,8 +57,15 @@ class VillanuevaSourceAuditTests(unittest.TestCase):
         self.assertAlmostEqual(min_exp, 0.4375, places=6)
         self.assertAlmostEqual(yates_p, 0.89647, places=4)
         self.assertAlmostEqual(fisher_exact_two_tailed_2x2(1, 6, 0, 9), 0.4375, places=6)
+        # Exact integer hypergeometric comparison preserves accuracy even when p_obs << 1e-15
+        tiny_p = fisher_exact_two_tailed_2x2(0, 35, 35, 0)
+        exact_tiny_p = 2.0 / math.comb(70, 35)
+        self.assertAlmostEqual(tiny_p / exact_tiny_p, 1.0, places=12)
         with self.assertRaises(InputError):
             fisher_exact_two_tailed_2x2(-1, 6, 0, 9)
+        for bad_table in ((0, 7, 0, 9), (0, 0, 0, 0), (-1, 5, 1, 5), (True, 5, 1, 5)):
+            with self.subTest(bad_table=bad_table), self.assertRaises(InputError):
+                yates_chi2_2x2(*bad_table)
 
     def test_tampered_xml_and_symlink_rejected_without_publishing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -109,6 +118,16 @@ class VillanuevaSourceAuditTests(unittest.TestCase):
             self.assertTrue(rob["header_permutation_detected"])
             with (out / "tables_all_cells.csv").open(encoding="utf-8", newline="") as fh:
                 self.assertEqual(len(list(csv.DictReader(fh))), 68)
+            xml_root = ET.fromstring(LOCAL_XML.read_bytes())
+            xml_surnames = [
+                "".join(s.itertext()).strip()
+                for s in xml_root.findall('.//article-meta//contrib[@contrib-type="author"]//surname')
+            ]
+            obs_doc = json.loads((out / "candidate_observations.json").read_text(encoding="utf-8"))
+            inv_doc = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
+            for surname in xml_surnames:
+                self.assertIn(surname, obs_doc["source_revision"]["citation"])
+                self.assertIn(surname, inv_doc["citation"])
 
     @requires_local_evidence("villanueva-2025-fetal-coa-doppler-2026-12-08")
     def test_emitted_dataset_validates_through_observation_report_with_source_root(self):

@@ -70,7 +70,8 @@ def _read_source(path: Path) -> bytes:
 
 def _parse_mean_sd_cell(cell_text: str) -> tuple[float, float, str, int]:
     """Parse 'mean±SD[superscript]' returning (mean, sd, superscript, mean_decimal_places)."""
-    m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)±([0-9]+(?:\.[0-9]+)?)([a-z,]*)", cell_text.replace(" ", ""))
+    normalized = cell_text.replace(" ", "").replace("\u2212", "-")
+    m = re.fullmatch(r"(-?[0-9]+(?:\.[0-9]+)?)±([0-9]+(?:\.[0-9]+)?)([a-z,]*)", normalized)
     if m is None:
         raise InputError(f"Unable to parse Morrison Table 1 mean±SD cell: {cell_text!r}")
     mean_str, sd_str, sup = m.groups()
@@ -254,7 +255,7 @@ def audit_morrison_source(source_xml: Path, out_dir: Path) -> dict:
                 "model_system": {
                     "kind": "intact_organism",
                     "label": f"Normally grown Merino fetal sheep — {state_label}",
-                    "laboratory_id": "University of South Australia / SAHMRI / SickKids",
+                    "laboratory_id": "Adelaide University / SAHMRI / SickKids",
                 },
                 "assay": {
                     "name": "Morrison 2026 Table 1 fetal arterial blood gas & hematology",

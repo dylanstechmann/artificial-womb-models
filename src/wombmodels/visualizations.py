@@ -541,6 +541,8 @@ def _load_dimensional_series(root, kind, metadata, outputs):
             or metadata.get("human_gestation_prediction") is not False
             or metadata.get("clinical_setpoints") is not False):
         raise InputError("Dimensional source receipt violates synthetic non-clinical metadata contract")
+    if kind == "dimensional_ovine_observability" and metadata.get("procurement_authorized") is not False:
+        raise InputError("Dimensional observability source receipt must keep procurement_authorized false")
     multi_files = sorted(
         name for name in outputs
         if name.startswith("trajectory_") and name.endswith(".csv")
@@ -548,11 +550,15 @@ def _load_dimensional_series(root, kind, metadata, outputs):
     has_single = "trajectory.csv" in outputs
     if has_single and multi_files:
         raise InputError("Dimensional bundle cannot mix trajectory.csv and trajectory_*.csv")
+    if kind == "dimensional_ovine_observability" and not multi_files:
+        raise InputError("Dimensional observability bundle requires trajectory_*.csv world files")
     series = []
     if multi_files:
         if len(multi_files) > MAX_SERIES:
             raise InputError(f"Dimensional bundle exceeds the {MAX_SERIES}-series 3D visualization limit")
         declared_variants = metadata.get("n_variants")
+        if kind == "dimensional_ovine_observability" and declared_variants is None:
+            raise InputError("Dimensional observability source receipt must declare integer n_variants")
         if declared_variants is not None:
             if isinstance(declared_variants, bool) or not isinstance(declared_variants, int) or declared_variants != len(multi_files):
                 raise InputError("Dimensional source receipt n_variants does not match trajectory_*.csv count")

@@ -5,6 +5,7 @@ import json
 import shutil
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from wombmodels.artifacts import InputError
@@ -109,6 +110,17 @@ class CohenSourceAuditTests(unittest.TestCase):
             self.assertAlmostEqual(geo["lamb_a_tie_check"]["mean_distance_late"], 0.391086, places=6)
             with (out / "tables_all_cells.csv").open(encoding="utf-8", newline="") as fh:
                 self.assertEqual(len(list(csv.DictReader(fh))), 134)
+            # Verify emitted citation and inventory citation match every XML author surname
+            xml_root = ET.fromstring(LOCAL_XML.read_bytes())
+            xml_surnames = [
+                "".join(s.itertext()).strip().replace("\u2019", "'")
+                for s in xml_root.findall('.//article-meta//contrib[@contrib-type="author"]//surname')
+            ]
+            obs_doc = json.loads((out / "candidate_observations.json").read_text(encoding="utf-8"))
+            inv_doc = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
+            for surname in xml_surnames:
+                self.assertIn(surname, obs_doc["source_revision"]["citation"])
+                self.assertIn(surname, inv_doc["citation"])
 
     @requires_local_evidence("cohen-2024-extend-brain-rnaseq-2026-12-08")
     def test_emitted_dataset_validates_through_observation_report_with_source_root(self):

@@ -880,11 +880,18 @@ def _validated_variants(config: dict, metadata: dict) -> list[str]:
 
 def _validate_qualification_status(kind: str, metadata: dict):
     if "qualification_status" in _METADATA_FIELDS[kind]:
-        allowed = ({"dimensional_software_checks_passed"}
-                   if kind in DIMENSIONAL_BUNDLE_KINDS else {
-                       "dimensionless_software_checks_passed",
-                       "dimensionless_software_checks_failed",
-                   })
+        if kind == "dimensional_ovine_observability":
+            allowed = {
+                "dimensional_software_checks_passed",
+                "dimensional_software_checks_failed",
+            }
+        elif kind in DIMENSIONAL_BUNDLE_KINDS:
+            allowed = {"dimensional_software_checks_passed"}
+        else:
+            allowed = {
+                "dimensionless_software_checks_passed",
+                "dimensionless_software_checks_failed",
+            }
         if metadata.get("qualification_status") not in allowed:
             raise InputError("Source receipt qualification_status is invalid")
 

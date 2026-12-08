@@ -5,6 +5,7 @@ import json
 import shutil
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from wombmodels.artifacts import InputError
@@ -48,6 +49,8 @@ class MorrisonSourceAuditTests(unittest.TestCase):
     def test_mean_sd_parser_extracts_superscripts_and_decimal_places(self):
         self.assertEqual(_parse_mean_sd_cell("0.34±1.43b"), (0.34, 1.43, "b", 2))
         self.assertEqual(_parse_mean_sd_cell("103±8a,b"), (103.0, 8.0, "a,b", 0))
+        self.assertEqual(_parse_mean_sd_cell("-1.1±1.3a"), (-1.1, 1.3, "a", 1))
+        self.assertEqual(_parse_mean_sd_cell("\u22121.1±1.3"), (-1.1, 1.3, "", 1))
         with self.assertRaises(InputError):
             _parse_mean_sd_cell("not-a-number")
 
@@ -101,6 +104,16 @@ class MorrisonSourceAuditTests(unittest.TestCase):
             self.assertTrue(rc["rvco_cvo_unchanged_prose"])
             with (out / "tables_all_cells.csv").open(encoding="utf-8", newline="") as fh:
                 self.assertEqual(len(list(csv.DictReader(fh))), 45)
+            xml_root = ET.fromstring(LOCAL_XML.read_bytes())
+            xml_surnames = [
+                "".join(s.itertext()).strip()
+                for s in xml_root.findall('.//article-meta//contrib[@contrib-type="author"]//surname')
+            ]
+            obs_doc = json.loads((out / "candidate_observations.json").read_text(encoding="utf-8"))
+            inv_doc = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
+            for surname in xml_surnames:
+                self.assertIn(surname, obs_doc["source_revision"]["citation"])
+                self.assertIn(surname, inv_doc["citation"])
 
     @requires_local_evidence("morrison-2026-fetal-sheep-tadalafil-mri-2026-12-08")
     def test_emitted_dataset_validates_through_observation_report_with_source_root(self):

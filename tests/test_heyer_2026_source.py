@@ -5,6 +5,7 @@ import json
 import shutil
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from wombmodels.artifacts import InputError
@@ -55,6 +56,12 @@ class Heyer2026SourceAuditTests(unittest.TestCase):
             pearson_r_two_tailed_p(1.0, 5)
         with self.assertRaises(InputError):
             pearson_r_two_tailed_p(0.2, 2)
+        for bad_r in (False, True, "0.1", float("nan")):
+            with self.subTest(bad_r=bad_r), self.assertRaises(InputError):
+                pearson_r_two_tailed_p(bad_r, 5)
+        for bad_alpha in (False, True, "0.05", float("nan"), 0.0, 1.0):
+            with self.subTest(bad_alpha=bad_alpha), self.assertRaises(InputError):
+                critical_pearson_r(5, bad_alpha)
 
     def test_tampered_xml_and_symlink_rejected_without_publishing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -101,6 +108,16 @@ class Heyer2026SourceAuditTests(unittest.TestCase):
             self.assertTrue(rc["hoyos_citation_inconsistent"])
             with (out / "tables_all_cells.csv").open(encoding="utf-8", newline="") as fh:
                 self.assertEqual(len(list(csv.DictReader(fh))), 12)
+            xml_root = ET.fromstring(LOCAL_XML.read_bytes())
+            xml_surnames = [
+                "".join(s.itertext()).strip()
+                for s in xml_root.findall('.//article-meta//contrib[@contrib-type="author"]//surname')
+            ]
+            obs_doc = json.loads((out / "candidate_observations.json").read_text(encoding="utf-8"))
+            inv_doc = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
+            for surname in xml_surnames:
+                self.assertIn(surname, obs_doc["source_revision"]["citation"])
+                self.assertIn(surname, inv_doc["citation"])
 
     @requires_local_evidence("heyer-2026-human-umbilical-hemolysis-2026-12-08")
     def test_emitted_dataset_validates_through_observation_report_with_source_root(self):
