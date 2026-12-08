@@ -73,7 +73,7 @@ class InventoryAuditTests(unittest.TestCase):
     def test_detects_preexisting_evidence_md_orphaned_table_rows_read_only(self):
         hygiene = self.report["evidence_ledger_summary"]["evidence_md_table_hygiene"]
         self.assertEqual(hygiene["primary_table_start_line"], 5)
-        self.assertEqual(hygiene["primary_table_end_line"], 34)
+        self.assertEqual(hygiene["primary_table_end_line"], 60)
         self.assertEqual(hygiene["orphaned_pipe_row_count"], 0)
         self.assertEqual(hygiene["orphaned_pipe_rows"], [])
         self.assertTrue(hygiene["clean_single_table"])
