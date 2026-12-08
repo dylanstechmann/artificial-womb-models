@@ -1,6 +1,6 @@
 # Theoretical modules and future measured-data contract
 
-The legacy modules below turn two research questions into inspectable dimensionless equations. Their settings are dimensionless code fixtures. A developmental stage label organizes a question; it does not assign a biological mechanism, parameter, or time scale to that stage. T36 and additive T37 are separate, explicitly reviewed synthetic dimensional contracts and are not evidence that the legacy fixtures have units.
+The legacy modules below turn two research questions into inspectable dimensionless equations. Their settings are dimensionless code fixtures. A developmental stage label organizes a question; it does not assign a biological mechanism, parameter, or time scale to that stage. T36, additive T37, and additive T38 are separate, explicitly reviewed synthetic dimensional contracts and are not evidence that the legacy fixtures have units.
 
 ## Transport across two abstract compartments
 
@@ -45,6 +45,8 @@ T36 adds an offline Ovis aries partial-fetal-support state with seconds, mL bloo
 All dimensional values are invented for numerical conditioning. Units and the species/scope label do not make this a measured ovine model, a physiological calibration, a human prediction, a clinical recommendation or a device setpoint. The fixed circuit volume is not a conserved state, the pH surrogate has no feedback, and no developmental or clinical gate advances.
 
 Additive **T37** ([OVINE_SUPPORT_EXTENSIONS_QUALIFICATION_2026-12-07.md](OVINE_SUPPORT_EXTENSIONS_QUALIFICATION_2026-12-07.md), Decision D26) leaves T36 byte-identical while adding event-split circuit-resistance perturbation `R_u(t)`, conserved synthetic bicarbonate/buffer CO2 partitioning, a two-branch cerebral/visceral systemic split plus synthetic fetal shunt fraction, and unit-labeled dimensional `visualize-twin` (`dimensional_twin_3d_visualization`), reducing numerically to T36 when extensions are disabled and still advancing zero biological or clinical gates.
+
+Additive **T38** ([OVINE_OBSERVABILITY_QUALIFICATION_2026-12-08.md](OVINE_OBSERVABILITY_QUALIFICATION_2026-12-08.md), Decision D27) leaves both T36 and T37 byte-identical while constructing a four-world synthetic dimensional observability counterexample (`ovine-observability-model`, `dimensional_ovine_observability`, `ovine-observability/1`) using exact IEEE 754 binary64 witnesses (`(15.0, 7.5) <-> (7.5, 15.0)` isoresistance swap and dyadic `0.5` umbilical bypass shunt vs `0.5×` oxygenator fouling). Bulk and circuit-boundary channels separate only `4/6` pairs (`5/6` with regional `DO2` or pre-remixing exchange alone; `6/6` only when both unpriced dimensional channel families are observed together). All channel prices remain `null`, multi-series 4-trace dimensional `visualize-twin` preserves all 17 dimensionless kinds and T36/T37 byte-identically, and zero biological or clinical gates advance.
 
 ## Evidence and validation gate
 

@@ -1,4 +1,4 @@
-"""Tests for unit-labeled dimensional visualize-twin (T36 & T37) and dimensionless byte-identity."""
+"""Tests for unit-labeled dimensional visualize-twin (T36, T37 & T38) and dimensionless byte-identity."""
 from __future__ import annotations
 
 import contextlib
@@ -18,6 +18,7 @@ from wombmodels.bundle_verification import (
     verify_bundle,
 )
 from wombmodels.cli import main
+from wombmodels.ovine_observability import ovine_observability
 from wombmodels.ovine_partial_support import ovine_partial_support
 from wombmodels.ovine_support_extensions import ovine_support_extensions
 from wombmodels.shunt_redistribution import shunt_redistribution
@@ -55,6 +56,7 @@ class DimensionalVisualizationTests(unittest.TestCase):
             frozenset({
                 "dimensional_ovine_partial_fetal_support",
                 "dimensional_ovine_support_extensions",
+                "dimensional_ovine_observability",
             }),
         )
         self.assertTrue(DIMENSIONAL_SOURCE_KINDS.isdisjoint(SOURCE_KINDS))
@@ -81,6 +83,19 @@ class DimensionalVisualizationTests(unittest.TestCase):
                 "dimensional_ovine_support_extensions",
                 ["ovine_support_extensions"],
                 ["time_s", "umbilical_mL_per_s", "arterial_pco2_mmHg"],
+            ),
+            (
+                "t38",
+                ovine_observability,
+                ROOT / "examples/ovine_observability_fixture.json",
+                "dimensional_ovine_observability",
+                [
+                    "isoresistance_redistribution",
+                    "nominal_support",
+                    "oxygenator_membrane_fouling",
+                    "umbilical_bypass_shunt",
+                ],
+                ["time_s", "cerebral_do2_mL_per_s", "effective_umbilical_o2_mL_per_dL"],
             ),
         )
         for label, producer, cfg_path, src_kind, expected_series, expected_defaults in cases:
