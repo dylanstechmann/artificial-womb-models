@@ -53,7 +53,7 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertEqual(counts["total_observations"], 1714)
         self.assertEqual(counts["total_measurement_pairs"], 17)
         self.assertEqual(counts["total_cohort_coverage_records"], 248)
-        self.assertGreaterEqual(counts["source_inventory_jsons"], 37)
+        self.assertGreaterEqual(counts["source_inventory_jsons"], 65)
         self.assertEqual(counts["perfusion_observation_jsons"], 4)
         self.assertEqual(counts["evidence_json_sources"], 5)
         self.assertEqual(counts["evidence_json_claims"], 8)
@@ -201,7 +201,7 @@ class InventoryAuditTests(unittest.TestCase):
 
         roadmap = gov["roadmap_tracked_pins"]
         self.assertEqual(roadmap["status"], "audited")
-        self.assertGreaterEqual(roadmap["tracked_pins_checked"], 89)
+        self.assertEqual(roadmap["tracked_pins_checked"], 105)
         self.assertEqual(roadmap["tracked_pins_matched"], roadmap["tracked_pins_checked"])
         self.assertTrue(roadmap["all_tracked_match"])
         self.assertEqual(roadmap["tracked_pin_mismatches"], [])
@@ -215,7 +215,7 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertTrue(rm_struct["dag_acyclic"])
         self.assertEqual(rm_struct["duplicate_ids"], [])
         self.assertEqual(rm_struct["errors"], [])
-        self.assertGreaterEqual(rm_struct["unique_ids_checked"], 134)
+        self.assertEqual(rm_struct["unique_ids_checked"], 136)
         self.assertEqual(rm_struct["tasks_checked"], 39)
         self.assertLessEqual(rm_struct["max_agent_hour_cap_observed"], 48)
         self.assertEqual(rm_struct["assessment_date"], "2026-12-08")
@@ -246,7 +246,7 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertEqual(refs["status"], "audited")
         self.assertTrue(refs["clean"], refs)
         self.assertEqual(refs["missing_refs"], [])
-        self.assertGreaterEqual(refs["checked_refs"], 118)
+        self.assertGreaterEqual(refs["checked_refs"], 179)
 
         perf_refs = gov["perfusion_observation_refs"]
         self.assertEqual(perf_refs["status"], "audited")
@@ -273,9 +273,9 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertEqual(md_links["status"], "audited")
         self.assertTrue(md_links["clean"], md_links)
         self.assertEqual(md_links["broken_links"], [])
-        self.assertGreaterEqual(md_links["checked_docs"], 112)
+        self.assertGreaterEqual(md_links["checked_docs"], 123)
         self.assertGreater(md_links["checked_links"], 0)
-        self.assertGreaterEqual(md_links["checked_anchors"], 4)
+        self.assertGreaterEqual(md_links["checked_anchors"], 9)
 
         cli_parity = gov["cli_readme_parity"]
         self.assertEqual(cli_parity["status"], "audited")

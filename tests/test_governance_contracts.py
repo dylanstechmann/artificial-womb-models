@@ -94,7 +94,7 @@ def _extract_cli_source_commands(cli_path: Path) -> dict[str, set[str]]:
 class GovernanceContractTests(unittest.TestCase):
     def test_all_source_bundle_kind_literals_are_registered_in_known_bundle_kinds(self):
         discovered = _extract_bundle_kind_literals(SRC_DIR)
-        self.assertGreaterEqual(len(discovered), 64, "AST sweep discovered unexpectedly few bundle kind literals")
+        self.assertGreaterEqual(len(discovered), 92, "AST sweep discovered unexpectedly few bundle kind literals")
         unregistered = [
             (mod, target, kind)
             for mod, target, kind in discovered
@@ -121,6 +121,7 @@ class GovernanceContractTests(unittest.TestCase):
         )
         self.assertEqual(len(visualizations.SOURCE_KINDS), 17)
         self.assertEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 4)
+        self.assertEqual(len(dimensional), 6)
         self.assertTrue(
             viz_kinds <= dimensionless,
             f"SOURCE_KINDS outside DIMENSIONLESS_BUNDLE_KINDS: {sorted(viz_kinds - dimensionless)}",
@@ -144,7 +145,7 @@ class GovernanceContractTests(unittest.TestCase):
 
     def test_every_cli_registered_source_module_is_documented_in_readme_command_reference(self):
         module_to_commands = _extract_cli_source_commands(SRC_DIR / "cli.py")
-        self.assertGreaterEqual(len(module_to_commands), 20)
+        self.assertGreaterEqual(len(module_to_commands), 37)
 
         readme_text = README_PATH.read_text(encoding="utf-8")
         reference = readme_text[
