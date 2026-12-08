@@ -63,6 +63,10 @@ from .heyer_2024_source import audit_heyer_2024_source
 from .heyer_2025_source import audit_heyer_2025_source
 from .nanog_embryo_source import audit_nanog_embryo_source
 from .bioprinted_trophoblast_source import audit_bioprinted_trophoblast_source
+from .cohen_source import audit_cohen_source
+from .villanueva_source import audit_villanueva_source
+from .morrison_source import audit_morrison_source
+from .heyer_2026_source import audit_heyer_2026_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
 from .measurement_ledger import measurement_ledger
@@ -362,6 +366,31 @@ def main(argv=None) -> int:
     troph25.add_argument("--xml", type=Path, required=True)
     troph25.add_argument("--workbook", type=Path, required=True)
     troph25.add_argument("--out", type=Path, required=True)
+    cohen24 = commands.add_parser(
+        "audit-cohen-source",
+        help="Audit pinned Cohen et al. (2024, PMC11582712) CHOP EXTEND preterm lamb brain RNA-seq Tables 1-2 XML + optional GSE275228/ENA counts offline")
+    cohen24.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    cohen24.add_argument("--soft", type=Path, default=None, help="Optional pinned GSE275228 family.soft")
+    cohen24.add_argument("--ena", type=Path, default=None, help="Optional pinned normalized PRJNA1149839 ena.tsv")
+    cohen24.add_argument("--counts", type=Path, default=None, help="Optional pinned GSE275228_rawStarCounts.csv.gz")
+    cohen24.add_argument("--out", type=Path, required=True)
+    vill25 = commands.add_parser(
+        "audit-villanueva-source",
+        help="Audit pinned Villanueva-Baxarias et al. (2025, PMC12124859) fetal CoA Doppler Table 1 XML + optional Dataset_S2.csv & Roberts 2020 MOESM10 offline")
+    vill25.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    vill25.add_argument("--s2", type=Path, default=None, help="Optional pinned Dataset_S2.csv")
+    vill25.add_argument("--roberts-xlsx", type=Path, default=None, help="Optional pinned Roberts 2020 41467_2020_18790_MOESM10_ESM.xlsx")
+    vill25.add_argument("--out", type=Path, required=True)
+    morr26 = commands.add_parser(
+        "audit-morrison-source",
+        help="Audit pinned Morrison et al. (2026, PMC13252918) fetal-sheep tadalafil MRI Table 1 JATS XML offline")
+    morr26.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    morr26.add_argument("--out", type=Path, required=True)
+    heyer26 = commands.add_parser(
+        "audit-heyer-2026-source",
+        help="Audit pinned Heyer et al. (2026, PMC13593832) RWTH Aachen reperfused human umbilical cord Table 1 JATS XML offline")
+    heyer26.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    heyer26.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -833,6 +862,18 @@ def main(argv=None) -> int:
             receipt = audit_nanog_embryo_source(args.xml, args.moesm9, args.moesm10, args.moesm16, args.out)
         elif args.command == "audit-bioprinted-trophoblast-source":
             receipt = audit_bioprinted_trophoblast_source(args.xml, args.workbook, args.out)
+        elif args.command == "audit-cohen-source":
+            receipt = audit_cohen_source(
+                args.source, args.out, soft_path=args.soft, ena_path=args.ena, counts_path=args.counts
+            )
+        elif args.command == "audit-villanueva-source":
+            receipt = audit_villanueva_source(
+                args.source, args.out, s2_path=args.s2, roberts_xlsx_path=args.roberts_xlsx
+            )
+        elif args.command == "audit-morrison-source":
+            receipt = audit_morrison_source(args.source, args.out)
+        elif args.command == "audit-heyer-2026-source":
+            receipt = audit_heyer_2026_source(args.source, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":

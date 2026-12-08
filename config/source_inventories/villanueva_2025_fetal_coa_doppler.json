@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-08",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "villanueva_2025_pmc12124859",
+  "citation": "Villanueva-Baxarias I, Crispi F, Butakoff C, Bernardino G, Garcia-Canadilla P, Bijnens B. Understanding the hemodynamic changes in fetuses with coarctation of the aorta using a lumped model of fetal circulation. PLOS Computational Biology. 2025;21(5):e1013096.",
+  "doi": "10.1371/journal.pcbi.1013096",
+  "pmid": "40446209",
+  "pmcid": "PMC12124859",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_human_invivo",
+  "species": "Homo sapiens (third-trimester fetuses: n = 7 healthy controls, n = 9 CoA cases)",
+  "interval": "Third-trimester fetal echocardiography (~31.8-32.1 wk scan) and 0D lumped fetal circulation model",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/villanueva-2025-fetal-coa-doppler-2026-12-08/PMC12124859.efetch.xml",
+    "size_bytes": 178269,
+    "sha256": "526a107f30318c767de02d2fce9a0671bccf2cb038ee9283cd5fae7af3bccf67",
+    "redistributed_in_git": false
+  },
+  "optional_local_pins": {
+    "dataset_s2_csv": {
+      "relative_path": "artifacts/villanueva-2025-fetal-coa-doppler-2026-12-08/Dataset_S2.csv",
+      "size_bytes": 364843,
+      "sha256": "72ff3b9ed2ebc6caafde5e9b9d6e3daca30de0567971c58eb2e5c355a2a8ac72"
+    },
+    "roberts_2020_moesm10_xlsx": {
+      "relative_path": "artifacts/villanueva-2025-fetal-coa-doppler-2026-12-08/41467_2020_18790_MOESM10_ESM.xlsx",
+      "size_bytes": 23630,
+      "sha256": "91d6674b1526924219551f82e1454e0772bda9b99c0081fa849161af539d72f3",
+      "companion_doi": "10.1038/s41467-020-18790-1",
+      "correction_doi": "10.1038/s41467-020-20353-3"
+    }
+  },
+  "audit_module": "src/wombmodels/villanueva_source.py",
+  "audit_report": "EXTEND_RNASEQ_FETAL_DOPPLER_AND_UMBILICAL_AUDITS_2026-12-08.md",
+  "audit_cli": "wombmodels audit-villanueva-source --source artifacts/villanueva-2025-fetal-coa-doppler-2026-12-08/PMC12124859.efetch.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 4,
+    "table1_tbody": 64,
+    "total": 68
+  },
+  "forensic_catches": [
+    "Table 1 5-min Apgar < 7 (1/7 vs 0/9) violates Cochran's rule (minimum expected cell count 0.4375 < 1); published p = 0.896 matches Yates continuity-corrected chi-square (0.89647) rather than exact two-tailed Fisher's test (p = 0.4375).",
+    "Table 1 footnote defines 'mm: millimeters' even though zero Table 1 cells or headers use millimeters.",
+    "Figure 2 evaluates the healthy lumped fetal circulation model in-sample on the same n = 7 control fetuses used to tune it.",
+    "Optional Dataset_S2.csv contains 28 exact duplicate timestamps (max velocity diff 6.86e-14 cm/s); pure-stdlib 7-fold LOPO phase-template wins 56/56 traces against flat baseline (median RMSE 4.05 cm/s MCA to 14.58 cm/s DA).",
+    "Optional Roberts et al. (2020, MOESM10) Figure 6c prints B-F headers AAo, DA, DAo, MPA, SVC while column counts (26, 27, 28, 28, 23) and means (140.50, 126.59, 169.96, 75.57, 72.61 mL/min/kg) align with publication order AAo, DAo, MPA, SVC, DA."
+  ],
+  "relevance": "Human third-trimester fetal hemodynamic lumped-model and Doppler benchmark qualification: establishes statistical and header-permutation caveats plus a pure-stdlib LOPO baseline without calibrating repository models or advancing biological gates."
+}

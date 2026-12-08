@@ -4,7 +4,7 @@
   "human_review": "pending",
   "evidence_md_promoted": false,
   "inspected_on": "2026-12-06",
-  "scope": "Bounded Open-Access addendum screening five non-EXTEND artificial-placenta hardware, neonatal hemolysis, human-trial ethics, and fetal-sheep MRI shunting studies via Europe PMC REST metadata; Heyer (2024) and Heyer (2025) were subsequently upgraded to SHA-256-pinned offline JATS XML audits in Wave 12 (raw XMLs remain gitignored in artifacts/ and are never redistributed in Git).",
+  "scope": "Bounded Open-Access addendum screening five non-EXTEND artificial-placenta hardware, neonatal hemolysis, human-trial ethics, and fetal-sheep MRI shunting studies via Europe PMC REST metadata; Heyer (2024), Heyer (2025), and Morrison (2026) were subsequently upgraded to SHA-256-pinned offline JATS XML audits in Waves 12-13 (raw XMLs remain gitignored in artifacts/ and are never redistributed in Git).",
   "author_contact": false,
   "biological_gate_changes": 0,
   "redistributed_in_git": false,
@@ -85,7 +85,10 @@
       "source_class": "peer_reviewed_animal",
       "species": "Ovis aries (normally grown fetal sheep, n = 9)",
       "interval": "116-117 dGA catheterization; 119-123 dGA phase-contrast MRI & T2 oximetry before/after fetal tadalafil infusion",
-      "status": "metadata_screen_only",
+      "status": "fully_audited_in_morrison_source_py",
+      "audit_module": "src/wombmodels/morrison_source.py",
+      "audit_report": "EXTEND_RNASEQ_FETAL_DOPPLER_AND_UMBILICAL_AUDITS_2026-12-08.md",
+      "source_inventory": "config/source_inventories/morrison_2026_fetal_sheep_tadalafil_mri.json",
       "key_qualifications": [
         "Paired fetal-sheep MRI shunting study showing fetal tadalafil preserved RV/LV output while raising pulmonary blood flow, reducing ductus arteriosus and foramen ovale right-to-left shunting, narrowing ascending-aorta-to-MPA oxygenation gradient, and maintaining cerebral O2 delivery via increased carotid blood flow.",
         "Directly reinforces T35 shunt-redistribution observability: ventricular outputs remained unchanged while internal shunt fractions and regional oxygenation shifted materially (acute late-gestation ovine MRI under anesthesia; CC BY-NC 4.0)."
