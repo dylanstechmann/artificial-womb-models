@@ -21,14 +21,11 @@ from wombmodels.bundle_verification import (
 )
 from wombmodels.cli import main
 from wombmodels.ovine_handoff_compatibility import (
-    BULK_BOUNDARY_CHANNELS,
     DERIVED_METRIC_NAMES,
     HANDOFF_METRIC_COLUMNS,
     PAIRWISE_COLUMNS,
-    PRE_REMIXING_EXCHANGE_CHANNELS,
     PRIMARY_STATE_NAMES,
     REFERENCE_WORLD,
-    REGIONAL_DO2_CHANNELS,
     RESULT_KIND,
     TOLERANCE_KEYS,
     UNPRICED_CHANNEL_COLUMNS,

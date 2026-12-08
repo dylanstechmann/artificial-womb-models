@@ -2322,7 +2322,7 @@
         {
           "note": "Thirty-one focused T39 settled-identity, tolerance-verdict, RK4 quadrature, continuous-seam, rebased-drift, seam-projection, schedule, conservation, unpriced-channel, multi-series viewer, failed-counterexample status, fail-closed, CLI, and fresh/relocated replay tests",
           "path": "tests/test_ovine_handoff_compatibility.py",
-          "sha256": "ac962503e35755a9cbdffcebbf7b1b6b5a7f397a44887a348a117adacc107766"
+          "sha256": "a2d8400e01ec9696646b8a232776f58d2250ec4ec6af6af241f374a33d7a7642"
         }
       ],
       "gate_id": "G3",
