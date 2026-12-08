@@ -4,7 +4,7 @@
   "human_review": "pending",
   "evidence_md_promoted": false,
   "inspected_on": "2026-12-06",
-  "scope": "Bounded Open-Access addendum screening five non-EXTEND artificial-placenta hardware, neonatal hemolysis, human-trial ethics, and fetal-sheep MRI shunting studies via Europe PMC REST metadata; Heyer (2024), Heyer (2025), Morrison (2026), and de Boer (2025) were subsequently upgraded to SHA-256-pinned offline JATS XML audits in Waves 12-14 (raw XMLs remain gitignored in artifacts/ and are never redistributed in Git).",
+  "scope": "Bounded Open-Access addendum screening five non-EXTEND artificial-placenta hardware, neonatal hemolysis, human-trial ethics, and fetal-sheep MRI shunting studies via Europe PMC REST metadata; all five entries (Heyer 2024, Heyer 2025, Morrison 2026, de Boer 2025, and Blauvelt/Roy 2025) have now been upgraded to SHA-256-pinned offline JATS XML (+ DATA S1 DOCX for Blauvelt 2025) forensic audits across Waves 12-15 (5/5 closed; raw XML/DOCX files remain gitignored in artifacts/ and are never redistributed in Git).",
   "author_contact": false,
   "biological_gate_changes": 0,
   "redistributed_in_git": false,
@@ -17,12 +17,15 @@
       "pmcid": "PMC12478335",
       "license": "CC BY 4.0",
       "source_class": "peer_reviewed_animal",
-      "species": "Sus scrofa (neonatal swine 6-hour acute in vivo test)",
-      "interval": "Acute 6-hour neonatal swine bench/in-vivo oxygenator testing (UCSF Shuvo Roy silicon-membrane AP group)",
-      "status": "metadata_screen_only",
+      "species": "Sus scrofa (adult ~70 kg pigs post-hemodialysis explant for gas exchange; neonatal ~4 kg pigs for 6 h glass-PDMS mock hemocompatibility)",
+      "interval": "Acute adult ~70 kg swine gas-exchange testing (ACT 200-250 s) and 6-hour neonatal ~4 kg swine PDMS-coated glass mock hemocompatibility testing (UCSF Shuvo Roy group)",
+      "status": "fully_audited_in_blauvelt_source_py",
+      "audit_module": "src/wombmodels/blauvelt_source.py",
+      "audit_report": "AP_OXYGENATOR_AND_BLASTOID_FORENSIC_AUDITS_2026-12-08.md",
+      "source_inventory": "config/source_inventories/blauvelt_2025_silicon_oxygenator.json",
       "key_qualifications": [
-        "Generation 2 stacked silicon-membrane microfluidic oxygenator achieved 1.51 +/- 0.25 vol% O2 transfer (mean +/- SE) under minimal anticoagulation (ACT 120-180 s) across a 6-hour neonatal swine run.",
-        "Acute 6-hour swine hemocompatibility/gas-transfer test only (not multi-week fetal lamb survival or human gestational efficacy); first author is Blauvelt (UCSF Roy group, preceding the 2026 Kading/Roy ASAIO J paper)."
+        "Generation 2 stacked silicon-membrane microfluidic oxygenator achieved 1.51 +/- 0.25 vol% O2 transfer (50.3% of 3 vol% target), 0.34 +/- 0.14 vol% CO2 transfer (14.2% of 2.4 vol%), and 36.0 +/- 3.5 mmHg pressure drop (exceeding <30 mmHg target) in adult ~70 kg pigs at ACT 200-250 s, while the 6-hour neonatal ~4 kg swine minimal-anticoagulation study tested a non-porous PDMS-coated glass 'mock' oxygenator (1/4 no-heparin failed at 5 h, 4/4 & 4/5 inlet clots, <1 h pressure-port clotting).",
+        "DATA S1 DOCX audit (97 literal cells across Tables S1-S5) exposes Table S1 flow-rate arithmetic mismatch (67-133 vs 66-114 mL/min), 2.48x Table S4 multilayer delta-sO2 drop, 0 MATLAB .m files despite Methods claim, Table S5 Barrer diffusivity mislabel, Eq. (1) missing T/P factor, and senior-author Vitara Biomedical / Silicon Kidney COI."
       ]
     },
     {

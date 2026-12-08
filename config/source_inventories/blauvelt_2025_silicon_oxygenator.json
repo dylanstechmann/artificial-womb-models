@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-08",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "blauvelt_2025_pmc12478335",
+  "citation": "Blauvelt DG, Higgins NC, Hesek A, De BN, Wright N, Nithianandam P, Blaha C, Moyer J, Chui BW, Baltazar FJ, Roy S. A silicon membrane microfluidic oxygenator for use as an artificial placenta with minimal anticoagulation. Bioengineering & Translational Medicine. 2025;10(5):e70037.",
+  "doi": "10.1002/btm2.70037",
+  "pmid": "41030286",
+  "pmcid": "PMC12478335",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_animal",
+  "species": "Sus scrofa (adult ~70 kg pigs post-hemodialysis explant for gas exchange; neonatal ~4 kg pigs for 6 h glass-PDMS mock hemocompatibility)",
+  "interval": "Acute extracorporeal gas-exchange testing (adult ~70 kg swine, ACT 200-250 s) and 6-hour single-layer glass-PDMS mock hemocompatibility testing (neonatal ~4 kg swine, ACT 120-180 s or no heparin; UCSF Roy group)",
+  "local_artifact_pins": {
+    "xml": {
+      "relative_path": "artifacts/blauvelt-2025-silicon-oxygenator-2026-12-08/PMC12478335.efetch.xml",
+      "size_bytes": 122745,
+      "sha256": "928c7e25f848202afc196ec2c0c2098bb21483541f36e99c222b9d008f7810dc",
+      "redistributed_in_git": false
+    },
+    "data_s1_docx": {
+      "relative_path": "artifacts/blauvelt-2025-silicon-oxygenator-2026-12-08/BTM2-10-e70037-s001.docx",
+      "size_bytes": 15494398,
+      "sha256": "29efc05d2063ec3e175193ae794104889839ef6769f2e694edebfdb68ef51fb6",
+      "redistributed_in_git": false
+    }
+  },
+  "audit_module": "src/wombmodels/blauvelt_source.py",
+  "audit_report": "AP_OXYGENATOR_AND_BLASTOID_FORENSIC_AUDITS_2026-12-08.md",
+  "audit_cli": "wombmodels audit-blauvelt-source --source artifacts/blauvelt-2025-silicon-oxygenator-2026-12-08/PMC12478335.efetch.xml --supplement artifacts/blauvelt-2025-silicon-oxygenator-2026-12-08/BTM2-10-e70037-s001.docx --out <new-dir>",
+  "audited_cells": {
+    "xml_table_wraps": 0,
+    "table_s1_cells": 30,
+    "table_s2_cells": 15,
+    "table_s3_cells": 15,
+    "table_s4_cells": 25,
+    "table_s5_cells": 12,
+    "docx_tables_total": 97
+  },
+  "forensic_catches": [
+    "Abstract vs Methods dual-model and glass-mock device contradiction: gas exchange (Gen 1 n = 4, Gen 2 n = 5) was tested in adult ~70 kg pigs post-hemodialysis explant at ACT 200-250 s, whereas the 6 h neonatal ~4 kg swine hemocompatibility study (n = 4/5/4) tested a single-layer non-porous PDMS-coated glass 'mock' oxygenator at 10 mL/min with no gas exchange (contradicting Abstract's claim of testing 'the silicon membrane oxygenator' in vivo).",
+    "Table S1 target flow-rate arithmetic mismatch: 330-570 g x 200 mL/kg/min = 66.0-114.0 mL/min, yet Table S1 and Results print 67-133 mL/min (133 mL/min corresponds to a 665 g infant, +16.7% above 570 g).",
+    "Gen 2 (8-layer, 192 cm^2) misses all three core Table S1 engineering targets simultaneously: O2 transfer 1.51 +/- 0.25 vol% at 10 PSI (50.3% of 3 vol%; 1.208 mL/min -> 62.92 mL/min/m^2 matching Discussion 63 mL/min/m^2), CO2 transfer 0.34 +/- 0.14 vol% (14.2% of 2.4 vol%), and peristaltic-pumped pressure drop 36.0 +/- 3.5 mmHg (range 28-48 mmHg, exceeding <30 mmHg target); epoxy seals leak above 15 PSI.",
+    "Gen 1 Eq. (2) fluxes reconcile from Table S3 (0.0484 and 0.0801 vs reported 0.049 and 0.081 mL/min), but testing used non-fetal high-sO2 anemic adult venous blood (80.8% / 76.9% sO2 vs 50% UA target; 7.1 / 10.6 vs 15 g/dL Hgb) and pooled 6 repeated measures x 4 devices.",
+    "Table S4 (2 PSI) contradicts prose claim of uniform delta-sO2 across layers: delta-sO2 drops 2.48x (+6.2% at 10 mL/min to +2.5% at 60 mL/min) and delta-pO2 drops 4.00x (+6.0 to +1.5 mmHg) with n = 1 device per 6/7/8-layer configuration.",
+    "Zero MATLAB .m files exist in BTM2-10-e70037-s001.docx (48 ZIP members) despite Methods stating they are available in Supplementary Material; Table S5 mislabels PDMS permeability (309.5 Barrer) as Oxygen Diffusivity, omits the dimensionless unit line for Cooperative Binding Factor 2.8, lists Newtonian viscosity vs Methods Cross model; Methods Eq. (1) omits T/P molar-volume factor; Figure S1 caption misspells silicon as 'silicone'.",
+    "6 h glass-mock swine hemocompatibility suffered 1/4 (25%) no-heparin device thrombosis failure at 5 h, inlet clots in 4/4 no-heparin and 4/5 prophylactic-heparin devices, <1 h pressure-monitor port clotting forcing abandonment of continuous pressure monitoring, dehydration hemoconcentration (no maintenance fluids), underpowered n = 4/5/4 ANOVA, and senior-author Vitara Biomedical / Silicon Kidney COI."
+  ],
+  "relevance": "G3 non-EXTEND artificial-placenta microfluidic oxygenator qualification (closes 5/5 of the Wave 10 non-EXTEND addendum): characterizes UCSF silicon-membrane gas-exchange shortfalls and glass-mock anticoagulation limits without advancing any biological or clinical gate."
+}

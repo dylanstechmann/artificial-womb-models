@@ -75,6 +75,9 @@ from .erlich_source import audit_erlich_source
 from .charest_pekeski_source import audit_charest_pekeski_source
 from .de_boer_source import audit_de_boer_source
 from .kurimoto_source import audit_kurimoto_source
+from .blauvelt_source import audit_blauvelt_source
+from .yu_2026_source import audit_yu_2026_source
+from .schubert_source import audit_schubert_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
 from .measurement_ledger import measurement_ledger
@@ -434,6 +437,26 @@ def main(argv=None) -> int:
         help="Audit pinned Kurimoto et al. (2025, PMC12571632) 22-23 wk periviable NICU survival Tables 1-2 JATS XML offline")
     kurimoto25.add_argument("--source", "--xml", dest="source", type=Path, required=True)
     kurimoto25.add_argument("--out", type=Path, required=True)
+    blauvelt25 = commands.add_parser(
+        "audit-blauvelt-source",
+        help="Audit pinned Blauvelt, Roy et al. (2025, PMC12478335) UCSF silicon-membrane oxygenator JATS XML + DATA S1 DOCX (Tables S1-S5) offline")
+    blauvelt25.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    blauvelt25.add_argument("--supplement", "--docx", dest="supplement", type=Path, required=True)
+    blauvelt25.add_argument("--out", type=Path, required=True)
+    yu26 = commands.add_parser(
+        "audit-yu-2026-source",
+        help="Audit pinned Yu et al. (2026, Nat Commun, PMC13752276) mouse metabolically reprogrammed blastoids XML + MOESM5/6/7 (+ optional MOESM9) offline")
+    yu26.add_argument("--xml", "--source", dest="xml", type=Path, required=True)
+    yu26.add_argument("--moesm5", type=Path, required=True)
+    yu26.add_argument("--moesm6", type=Path, required=True)
+    yu26.add_argument("--moesm7", type=Path, required=True)
+    yu26.add_argument("--moesm9", type=Path, default=None, help="Optional pinned 41467_2026_78227_MOESM9_ESM.zip")
+    yu26.add_argument("--out", type=Path, required=True)
+    schubert26 = commands.add_parser(
+        "audit-schubert-source",
+        help="Audit pinned Schubert et al. (2026, Pediatr Res, PMC13672049) RWTH Aachen A-Maze-Ox Table 1 JATS XML offline")
+    schubert26.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    schubert26.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -949,6 +972,19 @@ def main(argv=None) -> int:
             receipt = audit_de_boer_source(args.source, args.out)
         elif args.command == "audit-kurimoto-source":
             receipt = audit_kurimoto_source(args.source, args.out)
+        elif args.command == "audit-blauvelt-source":
+            receipt = audit_blauvelt_source(args.source, args.supplement, args.out)
+        elif args.command == "audit-yu-2026-source":
+            receipt = audit_yu_2026_source(
+                args.xml,
+                args.moesm5,
+                args.moesm6,
+                args.moesm7,
+                args.out,
+                moesm9_path=args.moesm9,
+            )
+        elif args.command == "audit-schubert-source":
+            receipt = audit_schubert_source(args.source, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":
