@@ -271,7 +271,7 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertTrue(cli_parity["clean"], cli_parity)
         self.assertEqual(cli_parity["missing_from_readme"], [])
         self.assertEqual(cli_parity["extra_in_readme"], [])
-        self.assertEqual(cli_parity["cli_command_count"], 84)
+        self.assertEqual(cli_parity["cli_command_count"], 88)
         self.assertEqual(cli_parity["readme_command_count"], cli_parity["cli_command_count"])
 
         self.assertFalse(self.report["artifacts_directory_consulted"])

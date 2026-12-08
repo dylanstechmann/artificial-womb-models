@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-08",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "erlich_2019_pmc6469945",
+  "citation": "Erlich A, Pearce P, Plitman Mayo R, Jensen OE, Chernyavsky IL. Physical and geometric determinants of transport in fetoplacental microvascular networks. Science Advances. 2019;5(4):eaav6326.",
+  "doi": "10.1126/sciadv.aav6326",
+  "pmid": "31001587",
+  "pmcid": "PMC6469945",
+  "figshare_doi": "10.6084/m9.figshare.7016303.v2",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_human_invitro",
+  "species": "Homo sapiens (4 terminal-villus confocal subsamples from 2 peripheral lobules of 1 normal term cesarean placenta)",
+  "interval": "Term cesarean human placenta fixed ex vivo at 100 mmHg (Specimens 1-2) and 30 mmHg (Specimens 3-4); computational advection-diffusion transport",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/erlich-2019-placental-microct-2026-12-08/PMC6469945.efetch.xml",
+    "size_bytes": 112012,
+    "sha256": "9d685cbbafaede0abbb51a06033c018d69e21870bfb15e889ccc6771ed0c20ef",
+    "redistributed_in_git": false
+  },
+  "optional_local_pins": {
+    "specimen1_vasculature_stl": {
+      "relative_path": "artifacts/erlich-2019-placental-microct-2026-12-08/Specimen1_Vasculature.stl",
+      "size_bytes": 7587784,
+      "sha256": "378b1af68bbd581bd209f8c42d32d83856533ca946c9131bff2dbaf0af908d12"
+    },
+    "specimen1_villi_stl": {
+      "relative_path": "artifacts/erlich-2019-placental-microct-2026-12-08/Specimen1_Villi.stl",
+      "size_bytes": 1847784,
+      "sha256": "8f6b5c7bdcd686982a3aa834645d2c5efb1e3e8201b219c79a23a6acede71092"
+    }
+  },
+  "audit_module": "src/wombmodels/erlich_source.py",
+  "audit_report": "PLACENTAL_MICROCT_AP_PIG_AND_PERIVIABLE_AUDITS_2026-12-08.md",
+  "audit_cli": "wombmodels audit-erlich-source --source artifacts/erlich-2019-placental-microct-2026-12-08/PMC6469945.efetch.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 5,
+    "table1_tbody": 20,
+    "thead_total": 5,
+    "tbody_total": 20,
+    "total": 25
+  },
+  "forensic_catches": [
+    "Confocal laser scanning microscopy (not micro-CT) on 4 subsamples from two peripheral lobules ('peripherial lobules' typo in XML) of a single normal term cesarean human placenta (n = 1 donor pseudoreplication).",
+    "Fixation pressure is confounded with specimen identity: Specimens 1-2 fixed at 100 mmHg (R/eta = 7.4 and 3.5 x 10^7 mm^-3) vs Specimens 3-4 fixed at 30 mmHg (27.9 and 28.0 x 10^7 mm^-3; 5.13x mean jump, 8.00x max/min ratio).",
+    "Published 1-decimal L/Lc ratios diverge from recomputed Table 1 ratios on Specimen 2 (11.4 / 1.8 = 6.3333 vs 6.5, diff -0.1667) and Specimen 4 (17.9 / 2.3 = 7.7826 vs 7.7, diff +0.0826).",
+    "Optional Figshare v2 binary STL audit (10.6084/m9.figshare.7016303.v2) verifies Specimen1_Vasculature.stl (151,754 facets, 75,852 unique vertices, 6 zero-area degenerate triangles) and Specimen1_Villi.stl (36,954 facets, 18,479 unique vertices, 0 degenerate; raw vascular/villous volume fraction 0.279806); Specimens 2-4 have no open STL exports."
+  ],
+  "relevance": "G2 / G3 human placental microvascular transport geometry qualification: establishes exact geometric resistance/diffusive length bounds from confocal-imaged term villi while exposing single-placenta pseudoreplication, fixation-pressure confounding, and computational-only transport assumptions without advancing any biological gate."
+}

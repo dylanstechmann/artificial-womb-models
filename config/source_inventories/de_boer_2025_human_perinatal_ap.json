@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-08",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "de_boer_2025_pmc12411662",
+  "citation": "de Boer A, Krom A, Kalaai R, de Vries M, Hogeveen M, Obermann-Borst SA, Vermeulen M, van der Hout-van der Jagt MB, van Haren JS, Andriessen P, de Vries MC, Geurtzen R, Verweij EJT. Stakeholder Perspectives on the Design of First-In-Human Trials for Artificial Amnion and Placenta Technology: A Qualitative Study. BJOG. 2025;132(11):1574-1583.",
+  "doi": "10.1111/1471-0528.18189",
+  "pmid": "40302112",
+  "pmcid": "PMC12411662",
+  "license": "CC BY 4.0",
+  "source_class": "other",
+  "species": "Homo sapiens (Dutch TINY-3 qualitative interviews: 46 perinatal HCPs and 18 individual parents across 15 parent units / 17 birth cases)",
+  "interval": "Qualitative human first-in-human AAPT trial-design governance study (no biological or clinical intervention)",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/de-boer-2025-human-perinatal-ap-2026-12-08/PMC12411662.efetch.xml",
+    "size_bytes": 100288,
+    "sha256": "cb2a6ddec7abdf51c13cafda5ffa364e0f5009bb77bc51ae893291a3b4968cfb",
+    "redistributed_in_git": false
+  },
+  "audit_module": "src/wombmodels/de_boer_source.py",
+  "audit_report": "PLACENTAL_MICROCT_AP_PIG_AND_PERIVIABLE_AUDITS_2026-12-08.md",
+  "audit_cli": "wombmodels audit-de-boer-source --source artifacts/de-boer-2025-human-perinatal-ap-2026-12-08/PMC12411662.efetch.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 2,
+    "table1_tbody": 51,
+    "table2_thead": 2,
+    "table2_tbody": 86,
+    "table3_thead": 2,
+    "table3_tbody": 21,
+    "thead_total": 6,
+    "tbody_total": 158,
+    "total": 164
+  },
+  "forensic_catches": [
+    "Abstract vs Methods & Table 2 parent-count contradiction: Abstract states 'Fifteen parents ... were interviewed', whereas Methods reports 13 focus-group + 5 individual parents (= 18) and Table 2 prints Total parents interviewed = 18 (12 individual + 3 couples = 15 parent units = 18 individual parents).",
+    "Table 2 footnote 'a' double arithmetic error and typo ('birthincludes'): claims 17 cases arise from 'two ... experiencing more than two' plus '15 ... experiencing one', contradicting Table 2's 2 Yes + 13 No = 15 parent units (2x2 + 13x1 = 17 cases, whereas 2x>=3 + 15x1 >= 21).",
+    "Unlabeled four-way denominator shift inside Table 2 under one 'Parents | N' header: block totals shift across N = 18 (modality/age/education), N = 15 (parent units), N = 17 (birth cases), and N = 12 (self-reported consequences restricted to surviving cases).",
+    "Demographic and experience skew: 38/46 (82.6%) HCPs are female and 33/46 (71.7%) are NICU/neonatology vs 11/46 (23.9%) obstetrics/MFM; 7/17 (41.2%) parent birth cases delivered beyond 26+0 wk; qualitative study only with zero biological or clinical AAPT efficacy evidence."
+  ],
+  "relevance": "G4 / G5 human AAPT trial-design and governance boundary qualification: records stakeholder requirements for animal-model optimization, stop/success criteria, and post-AAPT incubator handoff while exposing table denominator/footnote inconsistencies and affirming zero clinical readiness or gate advancement."
+}

@@ -4,7 +4,7 @@
   "human_review": "pending",
   "evidence_md_promoted": false,
   "inspected_on": "2026-12-06",
-  "scope": "Bounded Open-Access addendum screening five non-EXTEND artificial-placenta hardware, neonatal hemolysis, human-trial ethics, and fetal-sheep MRI shunting studies via Europe PMC REST metadata; Heyer (2024), Heyer (2025), and Morrison (2026) were subsequently upgraded to SHA-256-pinned offline JATS XML audits in Waves 12-13 (raw XMLs remain gitignored in artifacts/ and are never redistributed in Git).",
+  "scope": "Bounded Open-Access addendum screening five non-EXTEND artificial-placenta hardware, neonatal hemolysis, human-trial ethics, and fetal-sheep MRI shunting studies via Europe PMC REST metadata; Heyer (2024), Heyer (2025), Morrison (2026), and de Boer (2025) were subsequently upgraded to SHA-256-pinned offline JATS XML audits in Waves 12-14 (raw XMLs remain gitignored in artifacts/ and are never redistributed in Git).",
   "author_contact": false,
   "biological_gate_changes": 0,
   "redistributed_in_git": false,
@@ -34,9 +34,12 @@
       "source_class": "other",
       "species": "Homo sapiens (qualitative stakeholder interviews: 15 parents, 46 perinatal HCPs)",
       "interval": "Qualitative trial-design study (Dutch Toward Individualised care of the Youngest / AquaWomb consortium)",
-      "status": "metadata_screen_only",
+      "status": "fully_audited_in_de_boer_source_py",
+      "audit_module": "src/wombmodels/de_boer_source.py",
+      "audit_report": "PLACENTAL_MICROCT_AP_PIG_AND_PERIVIABLE_AUDITS_2026-12-08.md",
+      "source_inventory": "config/source_inventories/de_boer_2025_human_perinatal_ap.json",
       "key_qualifications": [
-        "Eight focus-group and five individual interviews across 15 parents and 46 healthcare professionals establishing six trial-design themes including animal-model optimization, population selection, explicit stop/success criteria, and long-term follow-up.",
+        "Eight focus-group and five individual interviews across 18 individual parents (15 parent units / 17 birth cases; Abstract prints 15 parents) and 46 healthcare professionals establishing six trial-design themes including animal-model optimization, population selection, explicit stop/success criteria, and long-term follow-up.",
         "Qualitative governance/ethics study only; provides no preclinical or clinical efficacy evidence."
       ]
     },

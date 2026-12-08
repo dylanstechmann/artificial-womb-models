@@ -71,6 +71,10 @@ from .cohen_source import audit_cohen_source
 from .villanueva_source import audit_villanueva_source
 from .morrison_source import audit_morrison_source
 from .heyer_2026_source import audit_heyer_2026_source
+from .erlich_source import audit_erlich_source
+from .charest_pekeski_source import audit_charest_pekeski_source
+from .de_boer_source import audit_de_boer_source
+from .kurimoto_source import audit_kurimoto_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
 from .measurement_ledger import measurement_ledger
@@ -407,6 +411,28 @@ def main(argv=None) -> int:
         help="Audit pinned Heyer et al. (2026, PMC13593832) RWTH Aachen reperfused human umbilical cord Table 1 JATS XML offline")
     heyer26.add_argument("--source", "--xml", dest="source", type=Path, required=True)
     heyer26.add_argument("--out", type=Path, required=True)
+    erlich19 = commands.add_parser(
+        "audit-erlich-source",
+        help="Audit pinned Erlich et al. (2019, PMC6469945) human placental terminal-villus Table 1 JATS XML + optional Figshare binary STLs offline")
+    erlich19.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    erlich19.add_argument("--vasculature-stl", type=Path, default=None, help="Optional pinned Specimen1_Vasculature.stl")
+    erlich19.add_argument("--villi-stl", type=Path, default=None, help="Optional pinned Specimen1_Villi.stl")
+    erlich19.add_argument("--out", type=Path, required=True)
+    charest22 = commands.add_parser(
+        "audit-charest-pekeski-source",
+        help="Audit pinned Charest-Pekeski et al. (2022, PMC9356302) preterm miniature pig pumped vs pumpless AP Tables 1-2 JATS XML offline")
+    charest22.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    charest22.add_argument("--out", type=Path, required=True)
+    deboer25 = commands.add_parser(
+        "audit-de-boer-source",
+        help="Audit pinned de Boer et al. (2025, PMC12411662) Dutch TINY-3 AAPT trial-design qualitative Tables 1-3 JATS XML offline")
+    deboer25.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    deboer25.add_argument("--out", type=Path, required=True)
+    kurimoto25 = commands.add_parser(
+        "audit-kurimoto-source",
+        help="Audit pinned Kurimoto et al. (2025, PMC12571632) 22-23 wk periviable NICU survival Tables 1-2 JATS XML offline")
+    kurimoto25.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    kurimoto25.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -901,6 +927,19 @@ def main(argv=None) -> int:
             receipt = audit_morrison_source(args.source, args.out)
         elif args.command == "audit-heyer-2026-source":
             receipt = audit_heyer_2026_source(args.source, args.out)
+        elif args.command == "audit-erlich-source":
+            receipt = audit_erlich_source(
+                args.source,
+                args.out,
+                vasculature_stl=args.vasculature_stl,
+                villi_stl=args.villi_stl,
+            )
+        elif args.command == "audit-charest-pekeski-source":
+            receipt = audit_charest_pekeski_source(args.source, args.out)
+        elif args.command == "audit-de-boer-source":
+            receipt = audit_de_boer_source(args.source, args.out)
+        elif args.command == "audit-kurimoto-source":
+            receipt = audit_kurimoto_source(args.source, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":
