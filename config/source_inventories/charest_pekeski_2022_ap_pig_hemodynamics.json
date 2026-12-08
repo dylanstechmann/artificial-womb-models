@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-08",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "charest_pekeski_2022_pmc9356302",
+  "citation": "Charest-Pekeski AJ, Cho SKS, Aujla T, Sun L, Floh AA, McVey MJ, Sheta A, Estrada M, Crawford-Lean L, Foreman C, Mroczek D, Belik J, Saini BS, Lim JM, Moir OJ, Lee FT, Quinn M, Darby JRT, Seed M, Morrison JL, Haller C. Impact of the Addition of a Centrifugal Pump in a Preterm Miniature Pig Model of the Artificial Placenta. Frontiers in Physiology. 2022;13:925772.",
+  "doi": "10.3389/fphys.2022.925772",
+  "pmid": "35941934",
+  "pmcid": "PMC9356302",
+  "license": "CC BY 4.0",
+  "source_class": "peer_reviewed_animal",
+  "species": "Sus scrofa (preterm Yucatan miniature pigs: n = 13 maintained on pumped AP vs historical n = 12 maintained on pumpless AP)",
+  "interval": "93-107 dGA delivery (pumped AP support 3.4-177.8 h, mean 46.4 +/- 46.8 h, median 36.7 h; historical pumpless AP 11 +/- 13 h)",
+  "local_artifact_pin": {
+    "relative_path": "artifacts/charest-pekeski-2022-ap-pig-hemodynamics-2026-12-08/PMC9356302.efetch.xml",
+    "size_bytes": 195702,
+    "sha256": "56beed7a888008c53471eff3dcbdc01bc22b2f98015bab9cb9e39e32c6805cae",
+    "redistributed_in_git": false
+  },
+  "audit_module": "src/wombmodels/charest_pekeski_source.py",
+  "audit_report": "PLACENTAL_MICROCT_AP_PIG_AND_PERIVIABLE_AUDITS_2026-12-08.md",
+  "audit_cli": "wombmodels audit-charest-pekeski-source --source artifacts/charest-pekeski-2022-ap-pig-hemodynamics-2026-12-08/PMC9356302.efetch.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 28,
+    "table1_tbody": 20,
+    "table2_thead": 9,
+    "table2_tbody": 126,
+    "thead_total": 37,
+    "tbody_total": 146,
+    "total": 183
+  },
+  "forensic_catches": [
+    "Table 1 vs Table 2 baseline weight range contradiction: Table 1 prints pumped maintained body weight as '616 +/- 139 (390-890)', whereas the 13 individual animals in Table 2 range from 390 to 820 g (70 g overstatement in Table 1; mean 615.62 +/- 138.83 g).",
+    "Table 2 post-AP weight rounding and missingness: recomputed n = 9 non-NA post-AP weights give 791.22 +/- 271.48 g vs printed '792 +/- 272 (n = 9)', while 4/13 (30.8%) animals have NA post-AP weight.",
+    "High selection attrition and non-randomized historical confounding: only 13/89 (14.6%) total pumped fetal pigs (13/32 = 40.6% of cannulated) were maintained on AP (vs 12/77 = 15.6% total and 12/68 = 17.6% cannulated in 2021 pumpless comparator, with 5/12 pumpless weights missing; baseline GA p = 0.04, weight p < 0.0001).",
+    "Right-skewed duration (46.4 +/- 46.8 h, SD > mean, median 36.7 h) and hydrops-confounded weight gain: Delta Weight (280 +/- 277 g, n = 5/13) is driven by edematous hydrops including Pig 7 (+696 g / +145.0% in 177.8 h, terminated for 'Hydrops, cardiac dysfunction').",
+    "0/13 planned survival or postnatal transition: every pumped pig terminated for acute failure (4 UV occlusion, 4 heart failure/hydrops, 4 mechanical/equipment failure, 1 circuit thrombosis); known sex is 9/12 (75.0%) male."
+  ],
+  "relevance": "G3 / U05 non-ovine artificial-placenta hemodynamic qualification: documents why adding a centrifugal pump to sub-kg preterm miniature pigs improved short-term circuit flow relative to pumpless circuits yet still ended in 100% failure (UV occlusion, progressive UV flow/DO2 decline, right-heart failure, hydrops) without advancing any biological gate."
+}

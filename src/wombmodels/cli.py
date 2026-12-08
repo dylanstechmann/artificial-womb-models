@@ -41,6 +41,10 @@ from .crest_linkage import audit_crest_linkage
 from .collection_accounting import collection_accounting
 from .common_cause_fault import common_cause_fault
 from .fault_benchmark import DEFAULT_REPLICATES, benchmark_fault_detectors
+from .alarm_persistence import (
+    DEFAULT_REPLICATES as ALARM_PERSISTENCE_DEFAULT_REPLICATES,
+    benchmark_alarm_persistence,
+)
 from .multi_unit_contention import _run_experiment as run_multi_unit_contention
 from .transition_demand import transition_demand
 from .station_observability import station_observability
@@ -67,6 +71,10 @@ from .cohen_source import audit_cohen_source
 from .villanueva_source import audit_villanueva_source
 from .morrison_source import audit_morrison_source
 from .heyer_2026_source import audit_heyer_2026_source
+from .erlich_source import audit_erlich_source
+from .charest_pekeski_source import audit_charest_pekeski_source
+from .de_boer_source import audit_de_boer_source
+from .kurimoto_source import audit_kurimoto_source
 from .cue_divergence import cue_divergence
 from .mechanical_cue import mechanical_cue
 from .measurement_ledger import measurement_ledger
@@ -75,6 +83,7 @@ from .shunt_redistribution import shunt_redistribution
 from .ovine_partial_support import ovine_partial_support
 from .ovine_support_extensions import ovine_support_extensions
 from .ovine_observability import ovine_observability
+from .ovine_handoff_compatibility import ovine_handoff_compatibility
 from .roelofsen_source import audit_roelofsen_source
 from .guo_source import audit_guo_source
 from .yolk_sac_source import audit_yolk_sac_source
@@ -198,6 +207,17 @@ def main(argv=None) -> int:
                             help="Compare fixed and control-calibrated thresholds on fresh paired evaluation runs")
     comparison.add_argument("--compare-actuator-thresholds", action="store_true",
                             help="Compare shared and separately fitted actuator thresholds on paired evaluation runs")
+    alarm_persist = commands.add_parser(
+        "benchmark-alarm-persistence",
+        help="Evaluate 2-sample vs 3-sample actuator confirmation across dimensionless offset durations and AR(1) meter-noise correlations")
+    alarm_persist.add_argument("--config", type=Path, required=True)
+    alarm_persist.add_argument("--out", type=Path, required=True)
+    alarm_persist.add_argument(
+        "--replicates",
+        type=int,
+        default=ALARM_PERSISTENCE_DEFAULT_REPLICATES,
+        help="Number of paired dimensionless noise replicates (default %(default)s)",
+    )
     visualization = commands.add_parser("visualize-twin", help="Render an offline interactive 3D view of a published twin")
     visualization.add_argument("--bundle", type=Path, required=True)
     visualization.add_argument("--out", type=Path, required=True)
@@ -391,6 +411,28 @@ def main(argv=None) -> int:
         help="Audit pinned Heyer et al. (2026, PMC13593832) RWTH Aachen reperfused human umbilical cord Table 1 JATS XML offline")
     heyer26.add_argument("--source", "--xml", dest="source", type=Path, required=True)
     heyer26.add_argument("--out", type=Path, required=True)
+    erlich19 = commands.add_parser(
+        "audit-erlich-source",
+        help="Audit pinned Erlich et al. (2019, PMC6469945) human placental terminal-villus Table 1 JATS XML + optional Figshare binary STLs offline")
+    erlich19.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    erlich19.add_argument("--vasculature-stl", type=Path, default=None, help="Optional pinned Specimen1_Vasculature.stl")
+    erlich19.add_argument("--villi-stl", type=Path, default=None, help="Optional pinned Specimen1_Villi.stl")
+    erlich19.add_argument("--out", type=Path, required=True)
+    charest22 = commands.add_parser(
+        "audit-charest-pekeski-source",
+        help="Audit pinned Charest-Pekeski et al. (2022, PMC9356302) preterm miniature pig pumped vs pumpless AP Tables 1-2 JATS XML offline")
+    charest22.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    charest22.add_argument("--out", type=Path, required=True)
+    deboer25 = commands.add_parser(
+        "audit-de-boer-source",
+        help="Audit pinned de Boer et al. (2025, PMC12411662) Dutch TINY-3 AAPT trial-design qualitative Tables 1-3 JATS XML offline")
+    deboer25.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    deboer25.add_argument("--out", type=Path, required=True)
+    kurimoto25 = commands.add_parser(
+        "audit-kurimoto-source",
+        help="Audit pinned Kurimoto et al. (2025, PMC12571632) 22-23 wk periviable NICU survival Tables 1-2 JATS XML offline")
+    kurimoto25.add_argument("--source", "--xml", dest="source", type=Path, required=True)
+    kurimoto25.add_argument("--out", type=Path, required=True)
     mech_cue = commands.add_parser(
         "mechanical-cue-model",
         help="Run the anisotropic mechanical boundary-cueing and axis-polarity counterexample")
@@ -416,6 +458,11 @@ def main(argv=None) -> int:
         help="Run the T38 synthetic dimensional ovine 4-world observability counterexample (isoresistance redistribution and shunt vs membrane fouling); no calibration, pricing, or setpoints")
     ovine_obs.add_argument("--config", type=Path, required=True)
     ovine_obs.add_argument("--out", type=Path, required=True)
+    ovine_handoff = commands.add_parser(
+        "ovine-handoff-compatibility-model",
+        help="Run the T39 synthetic dimensional ovine support-change handoff compatibility counterexample (staged vs abrupt vs late vs overshoot, settled-identity witness); no calibration, pricing, or setpoints")
+    ovine_handoff.add_argument("--config", type=Path, required=True)
+    ovine_handoff.add_argument("--out", type=Path, required=True)
     ledger = commands.add_parser(
         "measurement-ledger",
         help="Consolidate verified T25 and T32-T35 bundles into one unpriced measurement-capability ledger")
@@ -800,6 +847,12 @@ def main(argv=None) -> int:
                 calibrate_thresholds=args.calibrate_thresholds,
                 compare_actuator_thresholds=args.compare_actuator_thresholds,
             )
+        elif args.command == "benchmark-alarm-persistence":
+            receipt = benchmark_alarm_persistence(
+                args.config,
+                args.out,
+                replicates=args.replicates,
+            )
         elif args.command == "visualize-twin":
             receipt = publish_visualization(args.bundle, args.out)
         elif args.command == "identifiability-report":
@@ -874,6 +927,19 @@ def main(argv=None) -> int:
             receipt = audit_morrison_source(args.source, args.out)
         elif args.command == "audit-heyer-2026-source":
             receipt = audit_heyer_2026_source(args.source, args.out)
+        elif args.command == "audit-erlich-source":
+            receipt = audit_erlich_source(
+                args.source,
+                args.out,
+                vasculature_stl=args.vasculature_stl,
+                villi_stl=args.villi_stl,
+            )
+        elif args.command == "audit-charest-pekeski-source":
+            receipt = audit_charest_pekeski_source(args.source, args.out)
+        elif args.command == "audit-de-boer-source":
+            receipt = audit_de_boer_source(args.source, args.out)
+        elif args.command == "audit-kurimoto-source":
+            receipt = audit_kurimoto_source(args.source, args.out)
         elif args.command == "mechanical-cue-model":
             receipt = mechanical_cue(args.config, args.out)
         elif args.command == "shunt-redistribution-model":
@@ -884,6 +950,8 @@ def main(argv=None) -> int:
             receipt = ovine_support_extensions(args.config, args.out)
         elif args.command == "ovine-observability-model":
             receipt = ovine_observability(args.config, args.out)
+        elif args.command == "ovine-handoff-compatibility-model":
+            receipt = ovine_handoff_compatibility(args.config, args.out)
         elif args.command == "measurement-ledger":
             receipt = measurement_ledger(
                 platform_dir=args.platform,

@@ -114,13 +114,13 @@ class GovernanceContractTests(unittest.TestCase):
         viz_kinds = set(visualizations.SOURCE_KINDS)
         dim_viz_kinds = set(visualizations.DIMENSIONAL_SOURCE_KINDS)
 
-        self.assertEqual(len(reproduction.RERUN_ENTRY_POINTS), 37)
+        self.assertEqual(len(reproduction.RERUN_ENTRY_POINTS), 39)
         self.assertTrue(
             rerun_kinds <= known,
             f"RERUN_ENTRY_POINTS outside KNOWN_BUNDLE_KINDS: {sorted(rerun_kinds - known)}",
         )
         self.assertEqual(len(visualizations.SOURCE_KINDS), 17)
-        self.assertEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 3)
+        self.assertEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 4)
         self.assertTrue(
             viz_kinds <= dimensionless,
             f"SOURCE_KINDS outside DIMENSIONLESS_BUNDLE_KINDS: {sorted(viz_kinds - dimensionless)}",
@@ -170,7 +170,7 @@ class GovernanceContractTests(unittest.TestCase):
         fixture_paths = sorted(
             list(EXAMPLES_DIR.glob("*.json")) + list(EXAMPLES_DIR.glob("settlement-*/*.json"))
         )
-        self.assertEqual(len(fixture_paths), 50)
+        self.assertEqual(len(fixture_paths), 51)
         for fixture_path in fixture_paths:
             with self.subTest(fixture=fixture_path.relative_to(ROOT).as_posix()):
                 self.assertFalse(fixture_path.is_symlink(), f"Fixture must not be a symlink: {fixture_path}")
@@ -193,7 +193,7 @@ class GovernanceContractTests(unittest.TestCase):
         live_parser = captured["parser"]
 
         known = sorted(bundle_verification.KNOWN_BUNDLE_KINDS)
-        self.assertEqual(len(known), 57)
+        self.assertEqual(len(known), 59)
         for kind in known:
             with self.subTest(bundle_kind=kind):
                 plan = artifacts.reproduction_plan(kind, {}, {})
@@ -227,7 +227,7 @@ class GovernanceContractTests(unittest.TestCase):
             live_parser.parse_args(["audit-inventory", "--root", "."])
         self.assertEqual(raised.exception.code, 2)
 
-    def test_readme_d12_table_covers_all_t17_through_t38_and_cli_references(self):
+    def test_readme_d12_table_covers_all_t17_through_t39_and_cli_references(self):
         readme_text = README_PATH.read_text(encoding="utf-8")
         section_start = readme_text.index("### In silico design and modeling")
         section_end = readme_text.index("\nT32 proves", section_start)
@@ -239,7 +239,7 @@ class GovernanceContractTests(unittest.TestCase):
             if match:
                 rows[match.group(1)] = match.group(2)
 
-        expected_tasks = [f"T{n}" for n in range(17, 39)]
+        expected_tasks = [f"T{n}" for n in range(17, 40)]
         self.assertEqual(list(rows.keys()), expected_tasks)
 
         expected_cli_by_task = {
@@ -262,6 +262,7 @@ class GovernanceContractTests(unittest.TestCase):
             "T36": "ovine-partial-support-model",
             "T37": "ovine-support-extensions-model",
             "T38": "ovine-observability-model",
+            "T39": "ovine-handoff-compatibility-model",
         }
         for tid, cmd in expected_cli_by_task.items():
             self.assertIn(f"`{cmd}`", rows[tid], f"{tid} row missing CLI command `{cmd}`")
