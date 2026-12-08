@@ -5,7 +5,8 @@
   "inspected_on": "2026-12-06",
   "author_contact": false,
   "evidence_md_promoted": false,
-  "scope": "Bounded metadata-only screen of two additional 2025 OA ex-vivo human placental perfusion studies surfaced via Europe PMC (no raw XML or supplement files downloaded or redistributed).",
+  "scope": "Bounded Open-Access screen of two 2025 ex-vivo human placental perfusion studies surfaced via Europe PMC; both Bryant (2025) and Schoenmakers (2025) were subsequently upgraded to SHA-256-pinned offline JATS XML cell audits (raw XMLs remain gitignored in artifacts/ and are never redistributed in Git).",
+  "audit_report": "PERFUSION_2025_FORENSIC_AUDITS_AND_MATRIX_2026-12-06.md",
   "records": [
     {
       "id": "bryant2025_jpet_pritelivir",
@@ -14,12 +15,16 @@
       "pmid": "40334585",
       "pmcid": "PMC12817888",
       "license": "CC BY-NC-ND 4.0",
+      "status": "fully_audited_in_bryant_source_py",
+      "audit_module": "src/wombmodels/bryant_source.py",
+      "audit_report": "PERFUSION_2025_FORENSIC_AUDITS_AND_MATRIX_2026-12-06.md",
+      "source_inventory": "config/source_inventories/bryant_2025_pritelivir_perfusion.json",
       "xml_tables": 3,
       "supplement_files": [
         "mmc1.pdf"
       ],
       "relevance": "U01 / U02 perfusion comparability: bidirectional term human placental perfusion with 3 XML tables covering patient characteristics, O2/glucose consumption, and hCG/lactate production.",
-      "limits": "Metadata-only screen; CC BY-NC-ND 4.0 XML not bundled; term ex-vivo cotyledon perfusion only."
+      "limits": "Upgraded from 2026-12-06 metadata screen to offline 198-cell JATS audit (audit-bryant-source); CC BY-NC-ND 4.0 XML not bundled in Git; term ex-vivo cotyledon perfusion only."
     },
     {
       "id": "schoenmakers2025_bcp_betamethasone",
@@ -28,12 +33,16 @@
       "pmid": "40083164",
       "pmcid": "PMC12304831",
       "license": "CC BY-NC 4.0",
+      "status": "fully_audited_in_schoenmakers_source_py",
+      "audit_module": "src/wombmodels/schoenmakers_source.py",
+      "audit_report": "PERFUSION_2025_FORENSIC_AUDITS_AND_MATRIX_2026-12-06.md",
+      "source_inventory": "config/source_inventories/schoenmakers_2025_betamethasone_perfusion.json",
       "xml_tables": 3,
       "supplement_files": [
         "BCP-91-2327-s001.docx"
       ],
       "relevance": "U01 / U02 perfusion comparability: combined in-vivo (n = 28) and ex-vivo dual-sided human cotyledon perfusion comparing pre-eclamptic vs normotensive placentas (Table 3: 198 cells).",
-      "limits": "Metadata-only screen; CC BY-NC 4.0 XML not bundled; term/pre-eclamptic ex-vivo cotyledon pharmacokinetics only."
+      "limits": "Upgraded from 2026-12-06 metadata screen to offline 354-cell JATS audit (audit-schoenmakers-source); CC BY-NC 4.0 XML not bundled in Git; term/pre-eclamptic ex-vivo cotyledon pharmacokinetics only."
     }
   ]
 }

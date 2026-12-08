@@ -32,6 +32,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [RECIPROCAL_COUPLING_QUALIFICATION_2026-10-24.md](RECIPROCAL_COUPLING_QUALIFICATION_2026-10-24.md) | T27: dimensionless damage-gated wall-to-fluidic feedback qualification |
 | [SENSOR_FAILOVER_QUALIFICATION_2026-11-01.md](SENSOR_FAILOVER_QUALIFICATION_2026-11-01.md) | T28: independent-sensor disagreement, fault detection and frozen-supplement fallback |
 | [COMMON_CAUSE_FAULT_QUALIFICATION_2026-11-12.md](COMMON_CAUSE_FAULT_QUALIFICATION_2026-11-12.md) | T29: shared-reference common-cause sensor and supplement-actuator fault qualification |
+| [FAULT_DETECTOR_BENCHMARK_QUALIFICATION_2026-12-08.md](FAULT_DETECTOR_BENCHMARK_QUALIFICATION_2026-12-08.md) | Wave 13A: held-out onset-schedule, shared-calibration, and separate-actuator fault-detector benchmark qualification (`benchmark-fault-detectors/1`) |
 | [MULTI_UNIT_CONTENTION_QUALIFICATION_2026-11-12.md](MULTI_UNIT_CONTENTION_QUALIFICATION_2026-11-12.md) | T30: multi-unit shared-service contention and boundary-blindness qualification |
 | [TRANSITION_DEMAND_QUALIFICATION_2026-11-13.md](TRANSITION_DEMAND_QUALIFICATION_2026-11-13.md) | T31: concurrent transition demand and shared-station contention qualification |
 | [STATION_OBSERVABILITY_QUALIFICATION_2026-11-15.md](STATION_OBSERVABILITY_QUALIFICATION_2026-11-15.md) | T32: delay-matched shared-station observability counterexample and operational measurement addendum |

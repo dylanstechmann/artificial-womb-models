@@ -59,6 +59,7 @@ RERUN_ENTRY_POINTS = {
     "dimensionless_reciprocal_twin": "reciprocal-twin-model/1",
     "dimensionless_sensor_failover": "sensor-failover-model/1",
     "dimensionless_common_cause_fault": "common-cause-fault-model/1",
+    "dimensionless_fault_detector_benchmark": "benchmark-fault-detectors/1",
     "dimensionless_multi_unit_contention": "multi-unit-contention-model/1",
     "dimensionless_transition_demand": "transition-demand-model/1",
     "dimensionless_station_observability": "station-observability/1",
@@ -71,6 +72,7 @@ RERUN_ENTRY_POINTS = {
     "synthetic_exchange_design_sweep": "design-sweep/1",
     "reviewed_evidence_map": "evidence-report/1",
     "developmental_observation_intake": "validate-observations/1",
+    "mouse_embryo_length_split_audit": "audit-mouse-length-splits/1",
     "specimen_phenotype_intake": "validate-phenotypes/1",
     "machine_schematic": "schematics/1",
     "dimensionless_settlement_perfusion_bridge": "settlement-contribution/1",
@@ -106,6 +108,7 @@ _DECLARED_INPUTS = {
     "dimensionless_reciprocal_twin": ["input_config.json"],
     "dimensionless_sensor_failover": ["input_config.json"],
     "dimensionless_common_cause_fault": ["source_config.json"],
+    "dimensionless_fault_detector_benchmark": ["source_config.json", "benchmark_plan.json"],
     "dimensionless_multi_unit_contention": ["source_config.json"],
     "dimensionless_transition_demand": ["source_config.json"],
     "dimensionless_station_observability": ["source_config.json"],
@@ -118,6 +121,7 @@ _DECLARED_INPUTS = {
     "synthetic_exchange_design_sweep": ["input_config.json", "sweep_plan.json"],
     "reviewed_evidence_map": ["input_ledger.json"],
     "developmental_observation_intake": ["input_dataset.json"],
+    "mouse_embryo_length_split_audit": ["input_dataset.json"],
     "specimen_phenotype_intake": ["input_phenotypes.json"],
     "machine_schematic": ["layout_snapshot.json"],
     "dimensionless_settlement_perfusion_bridge": [
@@ -150,6 +154,10 @@ _INPUT_MAPPINGS = {
     "dimensionless_reciprocal_twin": {"input_config.json": "config.json"},
     "dimensionless_sensor_failover": {"input_config.json": "config.json"},
     "dimensionless_common_cause_fault": {"source_config.json": "config.json"},
+    "dimensionless_fault_detector_benchmark": {
+        "source_config.json": "config.json",
+        "benchmark_plan.json": "benchmark_plan.json",
+    },
     "dimensionless_multi_unit_contention": {"source_config.json": "config.json"},
     "dimensionless_transition_demand": {"source_config.json": "config.json"},
     "dimensionless_station_observability": {"source_config.json": "config.json"},
@@ -168,6 +176,7 @@ _INPUT_MAPPINGS = {
     },
     "reviewed_evidence_map": {"input_ledger.json": "ledger.json"},
     "developmental_observation_intake": {"input_dataset.json": "dataset.json"},
+    "mouse_embryo_length_split_audit": {"input_dataset.json": "dataset.json"},
     "specimen_phenotype_intake": {"input_phenotypes.json": "dataset.json"},
     "machine_schematic": {"layout_snapshot.json": "layout.json"},
     "dimensionless_settlement_perfusion_bridge": {
@@ -263,6 +272,9 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "shared_unit_membership.csv", "source_interval_checks.csv", "cohort_coverage.csv",
         "cohort_dispositions.csv", "cohort_coverage_checks.csv", "source_scopes.csv",
         "REPORT.md", "reproduction_plan.json",
+    },
+    "mouse_embryo_length_split_audit": {
+        "input_dataset.json", "splits.json", "REPORT.md", "reproduction_plan.json",
     },
     "specimen_phenotype_intake": {
         "input_phenotypes.json", "phenotype_report.json", "phenotype_outcomes.csv",
@@ -434,6 +446,10 @@ _METADATA_FIELDS = {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "n_variants", "n_modes", "qualification_status",
     },
+    "dimensionless_fault_detector_benchmark": {
+        "replicates", "variant", "biological_measurements",
+        "physiologically_calibrated", "human_gestation_prediction",
+    },
     "dimensionless_multi_unit_contention": {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "n_variants", "n_modes", "qualification_status",
@@ -484,6 +500,11 @@ _METADATA_FIELDS = {
         "n_cohort_coverage_records", "source_file_verification_status",
         "biological_assay_performed",
     },
+    "mouse_embryo_length_split_audit": {
+        "source_measurement_count", "records_with_reported_embryo_id",
+        "source_revision_id", "source_review_status",
+        "split_specimen_independence", "workbook_verification",
+    },
     "specimen_phenotype_intake": {
         "source_review_status", "contains_synthetic_fixture",
         "biological_assay_performed", "effect_estimation",
@@ -508,6 +529,10 @@ _METADATA_FIELDS = {
     },
 }
 _OPTIONAL_METADATA_FIELDS = {
+    "dimensionless_fault_detector_benchmark": {
+        "calibrate_thresholds",
+        "compare_actuator_thresholds",
+    },
     "dimensionless_habitat_occupancy_rollup": {
         "per_site_missing_channels",
         "per_site_undeclared_field_cases",
@@ -569,6 +594,9 @@ _LIMITATION_FIELDS = {
     "dimensionless_common_cause_fault": (
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
     ),
+    "dimensionless_fault_detector_benchmark": (
+        "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
+    ),
     "dimensionless_multi_unit_contention": (
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
     ),
@@ -611,6 +639,7 @@ _LIMITATION_FIELDS = {
     "developmental_observation_intake": (
         "biological_assay_performed",
     ),
+    "mouse_embryo_length_split_audit": (),
     "specimen_phenotype_intake": (
         "biological_assay_performed",
     ),
@@ -877,6 +906,39 @@ def _expected_outputs_for_bundle(kind: str, inputs: dict[str, bytes], metadata: 
                 raise InputError("Source receipt dimensional ovine fixture metadata is invalid")
         return _EXPECTED_DECLARED_OUTPUTS[kind]
 
+    if kind == "dimensionless_fault_detector_benchmark":
+        from wombmodels.fault_benchmark import MAX_REPLICATES
+        replicates = metadata.get("replicates")
+        if type(replicates) is not int or not 1 <= replicates <= MAX_REPLICATES:
+            raise InputError("Fault benchmark metadata has an invalid replicates count")
+        if metadata.get("variant") != "synthetic":
+            raise InputError("Fault benchmark metadata variant must be synthetic")
+        if "calibrate_thresholds" in metadata and metadata["calibrate_thresholds"] is not True:
+            raise InputError("Fault benchmark metadata calibrate_thresholds must be literal true when present")
+        if "compare_actuator_thresholds" in metadata and metadata["compare_actuator_thresholds"] is not True:
+            raise InputError("Fault benchmark metadata compare_actuator_thresholds must be literal true when present")
+        calibrate = metadata.get("calibrate_thresholds", False) is True
+        compare_actuator = metadata.get("compare_actuator_thresholds", False) is True
+        if calibrate and compare_actuator:
+            raise InputError("Fault benchmark metadata cannot enable both threshold comparisons")
+        plan_obj, _ = read_json_from_bytes(inputs["benchmark_plan.json"])
+        if (set(plan_obj) != {"schema_version", "replicates", "calibrate_thresholds", "compare_actuator_thresholds"}
+                or type(plan_obj.get("schema_version")) is not int or plan_obj["schema_version"] != 1
+                or type(plan_obj.get("replicates")) is not int or plan_obj["replicates"] != replicates
+                or type(plan_obj.get("calibrate_thresholds")) is not bool
+                or type(plan_obj.get("compare_actuator_thresholds")) is not bool
+                or plan_obj["calibrate_thresholds"] != calibrate
+                or plan_obj["compare_actuator_thresholds"] != compare_actuator):
+            raise InputError("Fault benchmark plan disagrees with receipt metadata")
+        core = {
+            "source_config.json", "benchmark_plan.json",
+            "benchmark_runs.csv", "benchmark_report.json",
+            "REPORT.md", "reproduction_plan.json",
+        }
+        if calibrate or compare_actuator:
+            core.add("calibration_runs.csv")
+        return core
+
     cfg_name = _DECLARED_INPUTS[kind][0]
     config, _ = read_json_from_bytes(inputs[cfg_name])
     variants = _validated_variants(config, metadata)
@@ -976,6 +1038,11 @@ def _load_rerun_source(bundle: Path) -> dict:
         raise InputError("Source bundle has no safe reproduction plan")
     plan, plan_raw = read_json(plan_path)
     _validate_version_metadata(plan, "Source reproduction plan")
+    if kind == "mouse_embryo_length_split_audit":
+        if metadata.get("workbook_verification") != {"status": "not_supplied"}:
+            raise InputError(
+                "Mouse length split bundles verified against an external --workbook cannot be rerun standalone"
+            )
     declared_files = {name: b"" for name in outputs if name != "reproduction_plan.json"}
     expected_plan = reproduction_plan(kind, declared_files, metadata)
     # Receipt-bound versions keep the structural plan check separate from the
@@ -1010,6 +1077,19 @@ def _load_rerun_source(bundle: Path) -> dict:
     elif kind == "developmental_observation_intake":
         if metadata.get("source_file_verification_status") != "not_requested":
             raise InputError("Observation intake bundles verified against external --source-root files cannot be rerun standalone")
+    elif kind == "mouse_embryo_length_split_audit":
+        from wombmodels.mouse_length_splits import DATASET_SHA256
+        if (metadata.get("source_review_status") != "candidate"
+                or metadata.get("split_specimen_independence") != "unresolved"
+                or type(metadata.get("records_with_reported_embryo_id")) is not int
+                or metadata.get("records_with_reported_embryo_id") != 0
+                or type(metadata.get("source_measurement_count")) is not int
+                or metadata.get("source_measurement_count") <= 0
+                or not isinstance(metadata.get("source_revision_id"), str)
+                or not metadata["source_revision_id"]):
+            raise InputError("Mouse length split audit receipt metadata violates the pinned candidate contract")
+        if sha256(inputs["input_dataset.json"]) != DATASET_SHA256:
+            raise InputError("Mouse length split audit input_dataset.json does not match the pinned DATASET_SHA256")
     elif kind == "specimen_phenotype_intake":
         if metadata.get("effect_estimation") != "not_performed":
             raise InputError("Phenotype intake receipt must keep effect_estimation as not_performed")
@@ -1440,6 +1520,24 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "common-cause-fault-model/1":
             from wombmodels.common_cause_fault import common_cause_fault
             common_cause_fault(args.staged / "config.json", args.out)
+        elif args.entry_point == "benchmark-fault-detectors/1":
+            from wombmodels.fault_benchmark import MAX_REPLICATES, benchmark_fault_detectors
+            bplan, _ = read_json(args.staged / "benchmark_plan.json")
+            if (not isinstance(bplan, dict)
+                    or set(bplan) != {"schema_version", "replicates", "calibrate_thresholds", "compare_actuator_thresholds"}
+                    or type(bplan.get("schema_version")) is not int or bplan["schema_version"] != 1
+                    or type(bplan.get("replicates")) is not int or not 1 <= bplan["replicates"] <= MAX_REPLICATES
+                    or type(bplan.get("calibrate_thresholds")) is not bool
+                    or type(bplan.get("compare_actuator_thresholds")) is not bool
+                    or (bplan["calibrate_thresholds"] and bplan["compare_actuator_thresholds"])):
+                raise InputError("Staged fault benchmark plan is invalid")
+            benchmark_fault_detectors(
+                args.staged / "config.json",
+                args.out,
+                replicates=bplan["replicates"],
+                calibrate_thresholds=bplan["calibrate_thresholds"],
+                compare_actuator_thresholds=bplan["compare_actuator_thresholds"],
+            )
         elif args.entry_point == "multi-unit-contention-model/1":
             from wombmodels.multi_unit_contention import _run_experiment as run_multi_unit_contention
             run_multi_unit_contention(args.staged / "config.json", args.out)
@@ -1480,6 +1578,9 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "validate-observations/1":
             from wombmodels.observations import observation_report
             observation_report(args.staged / "dataset.json", args.out, source_root=None)
+        elif args.entry_point == "audit-mouse-length-splits/1":
+            from wombmodels.mouse_length_splits import audit_mouse_length_splits
+            audit_mouse_length_splits(args.staged / "dataset.json", args.out)
         elif args.entry_point == "validate-phenotypes/1":
             from wombmodels.phenotype_intake import phenotype_report
             phenotype_report(args.staged / "dataset.json", args.out, source_root=None)
