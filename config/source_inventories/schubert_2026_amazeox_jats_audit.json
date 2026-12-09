@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-08",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "schubert_2026_pmc13672049",
+  "citation": "Schubert F, Heyer J, Lunemann M, Arens J, Steinseifer U, Jansen SV, Schoberer M. A-Maze-Ox: a novel gas-exchange-area-adjustable oxygenator for extremely preterm infants—design and proof of concept. Pediatric Research. 2026;100(3):1453-1460.",
+  "doi": "10.1038/s41390-025-04740-4",
+  "pmid": "41547963",
+  "pmcid": "PMC13672049",
+  "license": "CC BY 4.0",
+  "source_class": "other",
+  "scope_classification": "porcine_blood_benchtop_hardware_characterization_parallel_to_heyer_2024_2025",
+  "species": "Porcine-blood benchtop hardware characterization (abattoir adult Sus scrofa blood under ISO 7199; zero human or animal subjects per Consent statement)",
+  "interval": "Single-run in-vitro benchtop proof-of-concept test across 5 operating points (SC 50/100/125 and DC 125/150 mL/min; DC pressure sweep 50-190 mL/min; RWTH Aachen A-Maze-Ox)",
+  "legacy_manifests_preserved_untouched": [
+    "config/source_inventories/schubert_2026_amazeox_oxygen_transfer.json",
+    "config/source_inventories/schubert_2026_amazeox_transfer_hydraulics.json",
+    "config/source_inventories/schubert_2026_amazeox_target_provenance_cycle328.json"
+  ],
+  "local_artifact_pin": {
+    "relative_path": "artifacts/schubert-2026-amazeox-2026-12-08/PMC13672049.efetch.xml",
+    "size_bytes": 96034,
+    "sha256": "a42397807d2efe642a47b30a2bc5856de6d7a2b3475b87cbbfede83272366389",
+    "redistributed_in_git": false
+  },
+  "audit_module": "src/wombmodels/schubert_source.py",
+  "audit_report": "AP_OXYGENATOR_AND_BLASTOID_FORENSIC_AUDITS_2026-12-08.md",
+  "audit_cli": "wombmodels audit-schubert-source --source artifacts/schubert-2026-amazeox-2026-12-08/PMC13672049.efetch.xml --out <new-dir>",
+  "audited_cells": {
+    "table1_thead": 4,
+    "table1_tbody": 73,
+    "thead_total": 4,
+    "tbody_total": 73,
+    "total": 77
+  },
+  "forensic_catches": [
+    "XML Results > Pressure loss literally prints 'culminating in 45.4 mmHg pressure loss at 190 mmHg' (flow-unit typo for 190 mL/min per Methods 50-190 mL/min sweep and Fig. 5); DC pressure drop exceeded 20 mmHg already at 90 mL/min (2.27x limit at 190 mL/min before cannula/tubing losses).",
+    "Solved Table 1 vs Results/Discussion OT target discrepancy: Table 1 prints 55.82 and 59.04 mL O2/L (multiplying by 66.6 and 110.4 mL/min to match Table 1 OTR 3.72 and 6.52 mL O2/min), whereas Results/Discussion print 55.96 (+0.14) and 59.19 (+0.15) matching 10*(1.34*Hb*0.34 + 0.0031*12) = 55.9552 and 59.1900; moreover both versions use sO2_UV = 72% despite Methods setting Max. sO2 in UV = 82% as the oxygenator threshold.",
+    "Neither 24-wk nor 28-wk OT target was achieved at any operating point (overall max SC 50 = 39.095 mL O2/L = 70.04% of Table 1 24-wk target; DC 150 = 30.69 = 54.98%); SC->DC switching at 125 mL/min gave +57.10% recomputed vs +57.06% printed (far below ~100% assumed doubling; hypothesized internal shunt flow).",
+    "2/10 inlet samples exceeded ISO 7199 sO2 65 +/- 5% (71.7% at 100 mL/min SC, 70.1% at 125 mL/min SC) and were retained; mean ISO 7199 inlet pO2 (46.71 +/- 2.12 mmHg) already exceeded the 31 mmHg UV target (+50.7%; mislabeled 'arterial target value' in Results) and 19 mmHg UA baseline (2.46x).",
+    "Methods hemodilution drop 12.91 -> 12.08 g/dL reproduces 12.91 * 73 / 78 = 12.0824 g/dL, pairing 28-wk Table 1 Hb (12.91 g/dL) with 26-wk blood volume (73 mL); at 28-wk 96 mL BV diluted Hb is 12.27 g/dL.",
+    "Body XML duplicates Figure 4 caption verbatim as a standalone paragraph and carries 5 literal typos ('intrventricular hemorrhage', 'hemoglobine', 'allogen fetal or adult blood', '15.000 I.E Heparin', '24th weeks of GA').",
+    "Porcine-blood benchtop hardware characterization only (parallel to Heyer 2024 and Heyer 2025): single n = 1 test, 0 statistical analysis, 0 hemolysis/durability testing, 0 human or animal subjects."
+  ],
+  "relevance": "Additive SHA-256-pinned JATS XML audit for RWTH Aachen A-Maze-Ox (leaving legacy Cycles 325/326/328 manifests untouched): resolves oxygen-target arithmetic provenance, verifies the 190 mmHg flow-unit typo directly in XML, and explicitly bounds scope to porcine-blood benchtop hardware characterization without advancing G3."
+}

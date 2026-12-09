@@ -23,6 +23,7 @@ DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_observability",
     "dimensional_ovine_handoff_compatibility",
     "dimensional_twin_3d_visualization",
+    "dimensional_measurement_ledger",
 })
 
 
@@ -235,6 +236,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point ovine-handoff-compatibility/1 --staged <staged-input-directory> --out <new-output-directory>",
         "dimensionless_measurement_ledger":
             "wombmodels measurement-ledger --platform <t25-bundle> --t32 <t32-bundle> --t33 <t33-bundle> --t34 <t34-bundle> --t35 <t35-bundle> --out <new-dir>",
+        "dimensional_measurement_ledger":
+            "wombmodels dimensional-measurement-ledger --t36 <t36-bundle> --t37 <t37-bundle> --t38 <t38-bundle> --t39 <t39-bundle> --out <new-dir>",
         "dimensionless_habitat_support_interface":
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_multichannel_stress":
@@ -276,7 +279,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    ["input_dataset.json"] if kind in {"developmental_observation_intake", "mouse_embryo_length_split_audit"}
                    else ["input_scenario.json", "input_occupancy_fixture.json", "input_farm_water_fixture.json"]
                    if kind == "dimensionless_settlement_perfusion_bridge"
-                   else ["upstream_receipts_manifest.json"] if kind == "dimensionless_measurement_ledger"
+                   else ["upstream_receipts_manifest.json"] if kind in {"dimensionless_measurement_ledger", "dimensional_measurement_ledger"}
                    else ["inventory_audit_manifest.json"] if kind == "evidence_inventory_audit"
                    else ["input_interface.json"] if "input_interface.json" in files
                    else ["source_config.json"] if "source_config.json" in files else []),

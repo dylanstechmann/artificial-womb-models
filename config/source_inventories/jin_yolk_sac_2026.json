@@ -4,6 +4,11 @@
   "human_review": "pending",
   "inspected_on": "2026-10-09",
   "article_url": "https://doi.org/10.1038/s42003-026-10656-4",
+  "pmid": "42443464",
+  "pmcid": "PMC13737210",
+  "audit_module": "src/wombmodels/yolk_sac_source.py",
+  "candidate_observation_card": "config/observations/jin_2026_yolk_sac_candidate.json",
+  "source_inventory": "config/source_inventories/late_2026_umbilical_and_ap_hardware_addendum.json",
   "source_class": "peer_reviewed_animal",
   "article_revision": "accepted unedited article in press, received 2025-08-13, accepted 2026-06-26, published 2026-07-13",
   "rendered_primary_copy": {
@@ -70,7 +75,7 @@
   "repository_file_and_sample_qualification": "not_qualified",
   "source_review_issues": [
     "Selected well-expanded YS pools. Aggregate screen counts and global batch replicate definition recovered; individual roster/losses and cross-assay pairing unqualified.",
-    "Supplementary Data 5 has Figure 2/4/5/6 sheets but no Figure 1 sheet or selected uptake/CFU quantitative panels.",
+    "Supplementary Data 5 has Figure 2/4/5/6 sheets but no Figure 1 sheet or selected uptake/CFU quantitative panels; audited under T02 via src/wombmodels/yolk_sac_source.py into pinned config/observations/jin_2026_yolk_sac_candidate.json, while Supplementary Data 1-4 remain unaudited.",
     "Figure 5 physical concentration units, NC definition and scalar-column hierarchy unqualified.",
     "APOA source table/caption versus APOA1 Results specificity unqualified.",
     "VEGFA text D2/D6 versus table mean local maxima D1/D5, preserve discrepancy.",

@@ -22,7 +22,7 @@
 | --- | ---: | --- |
 | Existing [EVIDENCE.md](EVIDENCE.md) rows enriched | 3 | Lines 9, 10, 15 of [EVIDENCE.md](EVIDENCE.md) |
 | Newly promoted peer-reviewed rows added to [EVIDENCE.md](EVIDENCE.md) | 26 | Lines 35–60 of [EVIDENCE.md](EVIDENCE.md) (`28 → 54` total rows; clean single table lines `5–60`) |
-| Explicitly held items (not added to [EVIDENCE.md](EVIDENCE.md)) | 8 | Recorded below only (benchtop/non-biological, metadata-only, partially audited/zero-table, or unreviewed bioRxiv v1 preprints) |
+| Explicitly held items (not added to [EVIDENCE.md](EVIDENCE.md)) | 8 | Recorded below only (benchtop/non-biological, metadata-only, bounded-T02, or unreviewed bioRxiv v1 preprints) |
 | Software/governance rubric items (`R-02`, `R-07`, `R-11`, `R-13`, `R-15`) | 5 | Accepted as software/evidence-mapping baselines only (`0` biological/clinical gates moved) |
 | External-review / clinical gate items (`R-01`, `T05`, `T06`, `G1–G8`) | Unchanged | Held pending independent external specialist review |
 
@@ -118,5 +118,5 @@
   - **R-11:** Decision **D26 / T37** additive dimensional ovine extensions, unit-labeled dimensional `visualize-twin`, `audit-mouse-length-splits`, and hardened `non_redistribution` scan.
   - **R-13:** Wave 13A standalone rerun parity (`audit-mouse-length-splits/1`, `benchmark-fault-detectors/1`) and Decision **D27 / T38** 4-world dimensional ovine observability counterexample + 4-trace dimensional viewer.
   - **R-15:** Wave 14A hardened Decision **D28 / T39** 4-world dimensional ovine handoff compatibility counterexample + scoped-phase 4-trace viewer and Wave 14B `benchmark-alarm-persistence/1`.
-- **Owner-reviewed literature / evidence curation applied above (`R-03`, `R-04`, `R-05`, `R-06`, `R-08`, `R-09`, `R-10`, `R-12`, `R-14`, `R-16`):** Peer-reviewed primary-source audits promoted into [EVIDENCE.md](EVIDENCE.md) (`26` new rows + `3` enriched rows); `8` non-biological/benchtop/metadata/preprint items explicitly held above. All promoted entries remain subject to future independent external specialist review.
+- **Owner-reviewed literature / evidence curation applied above (`R-03`, `R-04`, `R-05`, `R-06`, `R-08`, `R-09`, `R-10`, `R-12`, `R-14`, `R-16`):** Peer-reviewed primary-source audits promoted into [EVIDENCE.md](EVIDENCE.md) (`26` new rows + `3` enriched rows); `8` non-biological/benchtop/metadata/bounded-T02/preprint items explicitly held above. All promoted entries remain subject to future independent external specialist review.
 - **Unchanged / pending independent external specialist review:** **R-01** (`T05` provisional source challenge & `T02` 8-card metadata boundary), **T05** (`held`), **T06** (`waiting_dependency`), **T09** (`waiting_dependency`), and **G1–G8** (`0` gates advanced).

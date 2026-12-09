@@ -23,6 +23,7 @@ readiness only — never scientific acceptance or biological gate movement.
 from __future__ import annotations
 
 import contextlib
+import datetime
 import io
 import math
 import os
@@ -90,6 +91,7 @@ _MD_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$", re.MULTILINE)
 _INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 _README_CMD_ROW_RE = re.compile(r"^\| `([a-z0-9-]+)` \|", re.MULTILINE)
 _CLI_HELP_CMDS_RE = re.compile(r"\{([a-z0-9-]+(?:,[a-z0-9-]+)+)\}")
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _FORBIDDEN_APPROVAL_STATES = {"approved", "accepted", "complete", "promoted", "verified"}
 _ALLOWED_BIO_CLINICAL_GATE_STATES = {"not_established", "unassessed"}
 _DOCMAP_UNLISTED = {"README.md", "DOCUMENT_MAP.md"}
@@ -156,6 +158,7 @@ _EXTERNAL_UPSTREAM_REF_CONTAINERS = frozenset({
 FORBIDDEN_REDISTRIBUTION_EXTENSIONS = frozenset({
     ".xml", ".xlsx", ".xls", ".docx", ".pdf", ".zip",
     ".7z", ".doc", ".gz", ".ods", ".ppt", ".pptx", ".rar", ".tar", ".tgz",
+    ".stl", ".soft", ".pzfx", ".fastq", ".bam", ".mtx", ".h5ad",
 })
 _SKIP_WALK_DIRS = frozenset({
     "__pycache__",
@@ -384,6 +387,15 @@ def _audit_document_map(repo_root: Path, manifest_files: dict[str, dict]) -> dic
     }
 
 
+def _parse_iso_date(value: object) -> datetime.date | None:
+    if not isinstance(value, str) or not _ISO_DATE_RE.fullmatch(value):
+        return None
+    try:
+        return datetime.date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def _audit_roadmap_structure(register: dict) -> dict:
     """Pure structural and DAG integrity audit of roadmap.json without reading artifacts/."""
     sections = ("requirements", "gates", "milestones", "achievements", "tasks", "uncertainties", "decision_log")
@@ -496,6 +508,62 @@ def _audit_roadmap_structure(register: dict) -> dict:
         if color.get(tid, 0) == 0:
             _dfs(tid, [tid])
 
+    raw_dec_log = register.get("decision_log")
+    decision_log_malformed = (
+        (raw_dec_log is not None and not isinstance(raw_dec_log, list))
+        or (isinstance(raw_dec_log, list) and len(section_items["decision_log"]) != len(raw_dec_log))
+    )
+    has_assessment_key = "assessment_date" in register
+    raw_assessment = register.get("assessment_date")
+    assessment_date_obj = _parse_iso_date(raw_assessment) if has_assessment_key else None
+    if has_assessment_key and assessment_date_obj is None:
+        errors.append(f"invalid assessment_date {raw_assessment!r} (expected YYYY-MM-DD)")
+
+    has_invalid_decision_date = False
+    dated_decisions: list[datetime.date] = []
+    undated_decisions: list[dict] = []
+    for dec in section_items["decision_log"]:
+        if "date" in dec:
+            parsed = _parse_iso_date(dec["date"])
+            if parsed is None:
+                has_invalid_decision_date = True
+                errors.append(
+                    f"decision {dec.get('id')} has invalid date {dec['date']!r} (expected YYYY-MM-DD)"
+                )
+            else:
+                dated_decisions.append(parsed)
+        else:
+            undated_decisions.append(dec)
+
+    if dated_decisions and undated_decisions:
+        has_invalid_decision_date = True
+        for dec in undated_decisions:
+            errors.append(f"decision {dec.get('id')} is missing date (expected YYYY-MM-DD)")
+
+    max_decision_date: str | None = None
+    assessment_date_current: bool | None = None
+    if dated_decisions:
+        max_dec_obj = max(dated_decisions)
+        max_decision_date = max_dec_obj.isoformat()
+        if not has_assessment_key:
+            errors.append(
+                f"missing assessment_date while decision_log contains dated entries through {max_decision_date}"
+            )
+            assessment_date_current = False
+        elif assessment_date_obj is None:
+            assessment_date_current = False
+        elif assessment_date_obj < max_dec_obj:
+            errors.append(
+                f"assessment_date {raw_assessment} precedes latest decision_log date {max_decision_date}"
+            )
+            assessment_date_current = False
+        else:
+            assessment_date_current = not has_invalid_decision_date and not decision_log_malformed
+    elif has_invalid_decision_date or decision_log_malformed:
+        assessment_date_current = False
+    elif has_assessment_key:
+        assessment_date_current = assessment_date_obj is not None
+
     return {
         "status": "audited",
         "unique_ids_checked": len(seen_ids),
@@ -503,6 +571,9 @@ def _audit_roadmap_structure(register: dict) -> dict:
         "tasks_checked": len(tasks),
         "dag_acyclic": dag_acyclic,
         "max_agent_hour_cap_observed": max_cap,
+        "assessment_date": raw_assessment if isinstance(raw_assessment, str) else None,
+        "max_decision_log_date": max_decision_date,
+        "assessment_date_gte_max_decision_date": assessment_date_current,
         "errors": sorted(set(errors)),
         "clean": len(errors) == 0,
     }
@@ -1413,11 +1484,19 @@ def audit_inventory(root: Path, output: Path) -> dict:
     else:
         lines.append("- **`config/program/roadmap.json` tracked pins:** `not_present_in_root`")
     if roadmap_structure_audit.get("status") == "audited":
+        date_summary = (
+            f", `assessment_date ({roadmap_structure_audit['assessment_date']}) >= "
+            f"max(decision_log.date) ({roadmap_structure_audit['max_decision_log_date']}) = "
+            f"{roadmap_structure_audit['assessment_date_gte_max_decision_date']}`"
+            if roadmap_structure_audit.get("max_decision_log_date") is not None
+            else ""
+        )
         lines.append(
             f"- **`config/program/roadmap.json` structural/DAG check:** `clean = {roadmap_structure_audit['clean']}` "
             f"(`{roadmap_structure_audit['unique_ids_checked']}` unique IDs, "
             f"`{roadmap_structure_audit['tasks_checked']}` tasks, "
-            f"`dag_acyclic = {roadmap_structure_audit['dag_acyclic']}`, "
+            f"`dag_acyclic = {roadmap_structure_audit['dag_acyclic']}`"
+            f"{date_summary}, "
             f"`{len(roadmap_structure_audit['errors'])}` errors)"
         )
     else:

@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "review_status": "candidate",
+  "human_review": "pending",
+  "evidence_md_promoted": false,
+  "inspected_on": "2026-12-08",
+  "author_contact": false,
+  "biological_gate_changes": 0,
+  "redistributed_in_git": false,
+  "source_id": "yu_2026_pmc13752276",
+  "citation": "Yu Y, Yin G, Ye X, Feng G, Li J, Liu C, Lu J, Jin K, Wang Z, Xu S, Wu X, Liu L. Metabolically reprogrammed blastoids from totipotent-like stem cells exhibit enhanced tissue-specific organ-like development and placental formation. Nature Communications. 2026;17:11600.",
+  "doi": "10.1038/s41467-026-78227-z",
+  "pmid": "43009485",
+  "pmcid": "PMC13752276",
+  "license": "CC BY-NC-ND 4.0",
+  "source_class": "peer_reviewed_animal",
+  "species": "Mus musculus (129xC57BL/6 mESCs & ICR pseudopregnant surrogates; human umbilical cord blood used solely as culture-medium serum reagent)",
+  "interval": "Mouse ESC/PC-blastoid formation (days 0-6), lineage-specific in vitro induction (to day 14), and E3.5 uterine transfer through E3.5 + 4 d / + 5 d (universal Day-5 resorption)",
+  "local_artifact_pins": {
+    "xml": {
+      "relative_path": "artifacts/blastoids-2026-metabolic-reprogramming-2026-12-08/PMC13752276.efetch.xml",
+      "size_bytes": 284903,
+      "sha256": "c7bf5c0292794ba7b417bb815600413001a48e0723ea7f0a4b4f0abac9963f27",
+      "redistributed_in_git": false
+    },
+    "moesm5": {
+      "relative_path": "artifacts/blastoids-2026-metabolic-reprogramming-2026-12-08/41467_2026_78227_MOESM5_ESM.xlsx",
+      "size_bytes": 12305,
+      "sha256": "b62f9fe6b685ca0d63aca593fdaad15652d10c0a5c6d69eb555b5793580ce851",
+      "redistributed_in_git": false
+    },
+    "moesm6": {
+      "relative_path": "artifacts/blastoids-2026-metabolic-reprogramming-2026-12-08/41467_2026_78227_MOESM6_ESM.xlsx",
+      "size_bytes": 48653,
+      "sha256": "e5d806c40d1c466df7340a4b9e8c1f8bd83fe01589a07089b3e65c0cd2995767",
+      "redistributed_in_git": false
+    },
+    "moesm7": {
+      "relative_path": "artifacts/blastoids-2026-metabolic-reprogramming-2026-12-08/41467_2026_78227_MOESM7_ESM.xlsx",
+      "size_bytes": 14803,
+      "sha256": "e4c819a3bfa90ef2b1b662a780adf7ad815b14c3425584a660f65ff50aeae9c4",
+      "redistributed_in_git": false
+    }
+  },
+  "optional_local_pins": {
+    "moesm9_zip": {
+      "relative_path": "artifacts/blastoids-2026-metabolic-reprogramming-2026-12-08/41467_2026_78227_MOESM9_ESM.zip",
+      "size_bytes": 5178312,
+      "sha256": "6c8ae595e85072a0778292958cc0beb3790ff797772a059ff5cfec2d8d0e64ee",
+      "redistributed_in_git": false
+    }
+  },
+  "audit_module": "src/wombmodels/yu_2026_source.py",
+  "audit_report": "AP_OXYGENATOR_AND_BLASTOID_FORENSIC_AUDITS_2026-12-08.md",
+  "audit_cli": "wombmodels audit-yu-2026-source --xml artifacts/blastoids-2026-metabolic-reprogramming-2026-12-08/PMC13752276.efetch.xml --moesm5 artifacts/blastoids-2026-metabolic-reprogramming-2026-12-08/41467_2026_78227_MOESM5_ESM.xlsx --moesm6 artifacts/blastoids-2026-metabolic-reprogramming-2026-12-08/41467_2026_78227_MOESM6_ESM.xlsx --moesm7 artifacts/blastoids-2026-metabolic-reprogramming-2026-12-08/41467_2026_78227_MOESM7_ESM.xlsx --out <new-dir>",
+  "audited_cells": {
+    "xml_table_wraps": 0,
+    "moesm5_total": 117,
+    "moesm6_total": 2152,
+    "moesm7_total": 247,
+    "moesm5_6_7_total": 2516,
+    "optional_moesm9_source_data_1_total": 273390
+  },
+  "forensic_catches": [
+    "Strictly mouse (Mus musculus) mESC blastoid model (human umbilical cord blood used only as serum reagent in EUCM culture medium, IRB-2023-KY-001); in vivo transferred PC-blastoids exhibit universal Day-5 post-transfer resorption, reversed mesometrial attachment, and blood-cell infiltration; in vitro beating heart-like structures ceased and required separate directed-differentiation systems from gonad-like induction.",
+    "XML Methods prints identical catalog number 'Tocris, 6070' for both NaB and PlaB, contradicting MOESM7 (Supplementary Data 3 rows 62-63: NaB = Sigma-Aldrich Cat# B5887, PlaB = Tocris Cat# 6070).",
+    "MOESM5 duplicates 4 genes (Ak4, Cyb5a, Dld, Got2) across OXPHOS (80) and Glycolysis (34) lists; XML and Source Data print 'Sulcg1' typo (for Suclg1) and lowercase XML author given-name 'kairang'.",
+    "MOESM6 GO summary tables include 144/182 (79.1%) upregulated and 72/82 (87.8%) downregulated GO terms with FDR q > 0.05 despite all 141 upregulated and 128 downregulated DEGs passing p_val_adj < 0.05.",
+    "Optional MOESM9 Source Data 1 (5.18 MB ZIP; 273,390 cells across 29 sheets) exposes Nanog+ + Cdx2+ > DAPI in 79/290 (27.2%) structures across Fig 1e,f (31/145, max 135.1%) and Fig 3f (48/145, max 137.1%) with zero replicate IDs despite n = 4 biological replicate claims.",
+    "Results prose mixes single-cohort Fig 1d Snanv count (88/126 = 69.84%; Con 8/127 verbatim reused as fig S2d rep 1) into a list of 3-replicate unweighted means from fig S2d (where Snanv is 72.40% unweighted / 72.73% pooled), while PC-blastoids (Fig 3e) drop -17.8 pp to 76/146 = 52.05%.",
+    "Fig 8b in vivo decidua efficiency is non-significant (Con 28/287 = 9.76% pooled vs Snanv 57/440 = 12.95% pooled; Student p = 0.2485 matching printed 0.2486 ns, Welch p = 0.2591, Fisher p = 0.1966) across 4.4x varying transfer sizes (25-110) with zero Source Data 1 denominators for E7.0-E8.5 embryos (only 3 snRNA-seq embryos in Fig 8h).",
+    "Panel-label shift ('Fig 5f' Tfap2c+ sheet maps to paper Fig 5e, Student p = 0.0119), small Fig 6b gonad count (n = 28 total cells in Snanv PC-blastoids with missing row-5 pct formulas), Fig 6e non-significant localization shift (Fisher p = 0.1853) with 'Precent (%)' header typo, 'ESC_Snanv_lastoids' (Fig 4g), 'Source Data 1 .xlsx' filename space, and 19 'Comparision' typos across 14 of 29 Source Data 1 sheets (9 in the 12 detail-audited sheets)."
+  ],
+  "relevance": "G1 / G2 mouse stem-cell blastoid metabolic-reprogramming qualification: demonstrates OXPHOS-linked murine TE improvement while bounding developmental continuity at Day-5 in vivo resorption, non-significant decidua rates, lineage-sum anomalies, and mouse-only scope without advancing G1/G2."
+}
