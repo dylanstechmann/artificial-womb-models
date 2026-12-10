@@ -24,6 +24,7 @@ EMPIRICAL_BENCHMARK_BUNDLE_KINDS = frozenset({
     "dimensional_placental_transport_benchmark",
     "dimensional_niche_relaxation_benchmark",
     "dimensional_avascular_diffusion_benchmark",
+    "dimensional_carbon_partitioning_benchmark",
 })
 SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_partial_fetal_support",
@@ -388,6 +389,26 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             if (metadata.get("opt_in_bondarenko_dims_supplied") or metadata.get("opt_in_external_input_supplied"))
             else "wombmodels avascular-diffusion-benchmark --root <repo-root> --out <new-dir>"
         ),
+        "dimensional_carbon_partitioning_benchmark": (
+            "wombmodels carbon-partitioning-benchmark "
+            "--solmonson-fig2 <external-solmonson-source-fig2.xlsx> "
+            "--solmonson-edfig5 <external-solmonson-source-edfig5.xlsx> --out <new-dir>"
+            if (
+                (metadata.get("opt_in_solmonson_fig2_supplied") and metadata.get("opt_in_solmonson_edfig5_supplied"))
+                or metadata.get("opt_in_external_input_supplied")
+            )
+            else (
+                "wombmodels carbon-partitioning-benchmark "
+                "--solmonson-fig2 <external-solmonson-source-fig2.xlsx> --out <new-dir>"
+                if metadata.get("opt_in_solmonson_fig2_supplied")
+                else (
+                    "wombmodels carbon-partitioning-benchmark "
+                    "--solmonson-edfig5 <external-solmonson-source-edfig5.xlsx> --out <new-dir>"
+                    if metadata.get("opt_in_solmonson_edfig5_supplied")
+                    else "wombmodels carbon-partitioning-benchmark --out <new-dir>"
+                )
+            )
+        ),
         "dimensionless_habitat_support_interface":
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_multichannel_stress":
@@ -432,7 +453,16 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    else ["upstream_receipts_manifest.json"] if kind in {"dimensionless_measurement_ledger", "dimensional_measurement_ledger"}
                    else ["inventory_audit_manifest.json"] if kind == "evidence_inventory_audit"
                    else (
-                       ["input_manifest.json", "external opt-in local CSV (not bundled)"]
+                       ["input_manifest.json", "external opt-in local workbook (not bundled)"]
+                       if (
+                           kind == "dimensional_carbon_partitioning_benchmark"
+                           and (
+                               metadata.get("opt_in_solmonson_fig2_supplied")
+                               or metadata.get("opt_in_solmonson_edfig5_supplied")
+                               or metadata.get("opt_in_external_input_supplied")
+                           )
+                       )
+                       else ["input_manifest.json", "external opt-in local CSV (not bundled)"]
                        if (
                            (
                                kind == "dimensional_placental_transport_benchmark"

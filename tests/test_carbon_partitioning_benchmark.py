@@ -1,0 +1,532 @@
+"""Tests for Wave C Module 2B: 13C carbon-partitioning & flux-identifiability benchmark."""
+
+from __future__ import annotations
+
+import contextlib
+import csv
+import io
+import json
+import os
+import shutil
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from local_evidence import requires_local_evidence
+from wombmodels.artifacts import (
+    DIMENSIONAL_BUNDLE_KINDS,
+    EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
+    InputError,
+    SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
+)
+from wombmodels.benchmarks import carbon_partitioning_audit as cpa
+from wombmodels.benchmarks._io import neutralize_csv_formula, sanitize_md_inline
+from wombmodels.bundle_verification import (
+    DIMENSIONLESS_BUNDLE_KINDS,
+    KNOWN_BUNDLE_KINDS,
+    verify_bundle,
+)
+from wombmodels.cli import main as cli_main
+from wombmodels.physics import metabolic_partitioning as mp
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+FIG2_XLSX = REPO_ROOT / "artifacts" / "midgestation-frontier-2026-10-09" / "solmonson-source-fig2.xlsx"
+EDFIG5_XLSX = REPO_ROOT / "artifacts" / "midgestation-frontier-2026-10-09" / "solmonson-source-edfig5.xlsx"
+
+
+def _build_synthetic_xlsx_bytes(
+    sheet_xml: str,
+    *,
+    sheet_name: str = "Sheet1",
+    rel_target: str = "worksheets/sheet1.xml",
+    extra_members: dict[str, bytes] | None = None,
+    shared_strings_xml: str | None = None,
+) -> bytes:
+    """Build a minimal valid (or deliberately adversarial) in-memory OOXML .xlsx archive."""
+    wb_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        f'<sheets><sheet name="{sheet_name}" sheetId="1" r:id="rId1"/></sheets>'
+        "</workbook>"
+    )
+    rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="{rel_target}"/>'
+        "</Relationships>"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("xl/workbook.xml", wb_xml.encode("utf-8"))
+        zf.writestr("xl/_rels/workbook.xml.rels", rels_xml.encode("utf-8"))
+        if shared_strings_xml is not None:
+            zf.writestr("xl/sharedStrings.xml", shared_strings_xml.encode("utf-8"))
+        if not rel_target.startswith("..") and not rel_target.startswith("/"):
+            zf.writestr(f"xl/{rel_target}", sheet_xml.encode("utf-8"))
+        if extra_members:
+            for mname, mbytes in extra_members.items():
+                zf.writestr(mname, mbytes)
+    return buf.getvalue()
+
+
+class MetabolicPartitioningPhysicsTests(unittest.TestCase):
+    """Unit tests for 16-state TCA isotopomer physics, ODEs, G6P/PPP, and 5 theorems."""
+
+    def test_tca_exact_first_turn_second_turn_closed_loop_and_orbit_equivalence(self) -> None:
+        pyr = (0.72, 0.06, 0.05, 0.17)
+        # 1. Exact first-turn match (unlabeled OAA: phi_unlab_oaa=1.0, phi_pc=0.0)
+        r_ft = mp.TcaFluxRatios(alpha_pdh=0.65, phi_pc=0.0, phi_unlab_oaa=1.0, phi_gln=0.20, phi_post_akg=0.15)
+        sol_ft = mp.solve_tca_steady_state(pyr, r_ft)
+        ana_ft = mp.solve_tca_first_turn_analytic(pyr, alpha_pdh=0.65, phi_gln=0.20, phi_post_akg=0.15)
+        self.assertLess(sol_ft["max_sum_error"], 1e-14)
+        for metab in ("citrate", "glutamate", "succinate", "malate"):
+            for a, b in zip(sol_ft["mids"][metab], ana_ft[metab]):
+                self.assertAlmostEqual(a, b, places=15)
+
+        # 2. Closed-loop stationary-row replacement (rho == 1.0) across alpha_pdh in {0, 0.5, 1}
+        for alpha in (0.0, 0.5, 1.0):
+            r_cl = mp.TcaFluxRatios(alpha_pdh=alpha, phi_pc=0.0, phi_unlab_oaa=0.0, phi_gln=0.0, phi_post_akg=0.0)
+            sol_cl = mp.solve_tca_steady_state((0.0, 0.0, 0.0, 1.0), r_cl)
+            self.assertTrue(sol_cl["stationary_row_replaced"])
+            self.assertLess(sol_cl["max_sum_error"], 1e-14)
+            if alpha == 0.0:
+                self.assertAlmostEqual(sol_cl["mids"]["citrate"][0], 1.0, places=14)
+            elif alpha == 1.0:
+                # Pure [U-13C]AcCoA closed loop converges to fully labeled OAA (m+4) & Citrate (m+6)
+                self.assertAlmostEqual(sol_cl["mids"]["malate"][4], 1.0, places=14)
+                self.assertAlmostEqual(sol_cl["mids"]["citrate"][6], 1.0, places=14)
+
+        # 3. 10-orbit palindromic symmetry reduction reproduces 16-state to < 1e-15
+        r_gen = mp.TcaFluxRatios(alpha_pdh=0.68, phi_pc=0.16, phi_unlab_oaa=0.12, phi_gln=0.22, phi_post_akg=0.15)
+        sol16 = mp.solve_tca_steady_state(pyr, r_gen, pc_oaa_scrambling=0.5)
+        obs_keys = ("citrate", "glutamate", "succinate", "malate")
+        x_pyr = mp.pyruvate_mid_to_positional(pyr)
+        x_pc = mp._build_oaa_pc_vector(x_pyr, 0.0, 0.5)
+        x_pc_orb = tuple(sum(x_pc[s] for s in orb) for orb in mp._SYM_ORBITS)
+        v10 = mp._eval_tca_mids_fast(
+            x_pyr, x_pc, 0.68, 0.16, 0.12, 0.22, 0.15, obs_keys, x_oaa_pc_orbit=x_pc_orb
+        )
+        v16 = mp._flatten_mids(sol16["mids"], obs_keys)
+        self.assertLess(max(abs(a - b) for a, b in zip(v10, v16)), 1e-14)
+
+        # 4. Asymmetric PC path (pc_oaa_scrambling=0.0) & labeled CO2 produce distinct Glu m+3
+        sol_scram = mp.solve_tca_steady_state((0.0, 0.0, 0.0, 1.0), r_gen, pc_oaa_scrambling=0.5)
+        sol_unscram = mp.solve_tca_steady_state((0.0, 0.0, 0.0, 1.0), r_gen, pc_oaa_scrambling=0.0)
+        self.assertGreater(sol_scram["mids"]["glutamate"][3], sol_unscram["mids"]["glutamate"][3])
+        sol_co2 = mp.solve_tca_steady_state((0.0, 0.0, 0.0, 1.0), r_gen, co2_labeled_frac=0.5)
+        self.assertGreater(sol_co2["mids"]["malate"][4], sol_scram["mids"]["malate"][4])
+
+    def test_three_compartment_ode_matches_rk4_including_coinciding_rates(self) -> None:
+        def _rk4_end(kb: float, kbp: float, kpe: float, t_end: float = 120.0, dt: float = 0.05) -> tuple[float, float, float]:
+            ei, gbp, gpe = 0.35, 0.90, 0.95
+            s = (0.0, 0.0, 0.0)
+            steps = int(round(t_end / dt))
+            for _ in range(steps):
+                k1 = (kb * (ei - s[0]), kbp * (gbp * s[0] - s[1]), kpe * (gpe * s[1] - s[2]))
+                s2 = (s[0] + 0.5 * dt * k1[0], s[1] + 0.5 * dt * k1[1], s[2] + 0.5 * dt * k1[2])
+                k2 = (kb * (ei - s2[0]), kbp * (gbp * s2[0] - s2[1]), kpe * (gpe * s2[1] - s2[2]))
+                s3 = (s[0] + 0.5 * dt * k2[0], s[1] + 0.5 * dt * k2[1], s[2] + 0.5 * dt * k2[2])
+                k3 = (kb * (ei - s3[0]), kbp * (gbp * s3[0] - s3[1]), kpe * (gpe * s3[1] - s3[2]))
+                s4 = (s[0] + dt * k3[0], s[1] + dt * k3[1], s[2] + dt * k3[2])
+                k4 = (kb * (ei - s4[0]), kbp * (gbp * s4[0] - s4[1]), kpe * (gpe * s4[1] - s4[2]))
+                s = tuple(s[i] + (dt / 6.0) * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]) for i in range(3))
+            return s
+
+        for rates in (
+            (0.05, 0.03, 0.02),
+            (0.04, 0.04, 0.02),
+            (0.05, 0.03, 0.03),
+            (0.04, 0.04 + 1e-9, 0.04 - 1e-9),
+            (0.035, 0.035, 0.035),
+        ):
+            ref = _rk4_end(*rates)
+            ana = mp.eval_three_compartment_transfer(
+                [0.0, 120.0],
+                e_inf=0.35,
+                k_b=rates[0],
+                k_bp=rates[1],
+                gamma_bp=0.90,
+                k_pe=rates[2],
+                gamma_pe=0.95,
+            )
+            self.assertEqual(ana["blood"][0], 0.0)
+            self.assertEqual(ana["placenta"][0], 0.0)
+            self.assertEqual(ana["embryo"][0], 0.0)
+            err = max(
+                abs(ref[0] - ana["blood"][1]),
+                abs(ref[1] - ana["placenta"][1]),
+                abs(ref[2] - ana["embryo"][1]),
+            )
+            self.assertLess(err, 1e-10)
+
+    def test_g6p_shuffling_ppp_routing_and_input_validation_guards(self) -> None:
+        g6p = mp.decompose_g6p_shuffling(
+            (0.60, 0.02, 0.01, 0.02, 0.01, 0.02, 0.32),
+            (0.75, 0.01, 0.02, 0.03, 0.05, 0.02, 0.12),
+        )
+        self.assertAlmostEqual(g6p["f_hk"], 0.12 / 0.32, places=12)
+        self.assertTrue(g6p["g6p_m4_gt_m3"])
+        self.assertAlmostEqual(g6p["fraction_sum"], 1.0, places=12)
+
+        ppp = mp.analyze_ppp_purine_routing(
+            (0.60, 0.02, 0.01, 0.02, 0.01, 0.02, 0.32),
+            (0.85, 0.01, 0.02, 0.01, 0.01, 0.10),
+            {"IMP": (0.80, 0.01, 0.02, 0.01, 0.01, 0.11, 0.02, 0.01, 0.01, 0.0, 0.0)},
+        )
+        self.assertAlmostEqual(ppp["r5p_m5_over_labeled"], 0.10 / 0.15, places=12)
+        self.assertAlmostEqual(ppp["purines"]["IMP"]["gt_m5_ring_excess_fraction"], 0.04, places=12)
+
+        # Invalid inputs fail closed
+        with self.assertRaises(InputError):
+            mp.TcaFluxRatios(0.5, 0.6, 0.5, 0.1, 0.1).validate()
+        with self.assertRaises(InputError):
+            mp.TcaFluxRatios(True, 0.1, 0.1, 0.1, 0.1).validate()  # type: ignore[arg-type]
+        with self.assertRaises(InputError):
+            mp.validate_mid((0.5, 0.1, 0.1, 0.1), 4, "bad_sum")
+        with self.assertRaises(InputError):
+            mp.validate_mid((1.0, -0.05, 0.02, 0.03), 4, "neg_mid")
+        with self.assertRaises(InputError):
+            mp.eval_three_compartment_transfer([0.0, 30.0], e_inf=0.3, k_b=0.0, k_bp=0.04, gamma_bp=0.9, k_pe=0.03, gamma_pe=0.9)
+
+    def test_bundle_kind_registration_is_empirical_dimensional_not_dimensionless(self) -> None:
+        kind = cpa.RESULT_KIND
+        self.assertEqual(kind, "dimensional_carbon_partitioning_benchmark")
+        self.assertIn(kind, EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
+        self.assertIn(kind, DIMENSIONAL_BUNDLE_KINDS)
+        self.assertIn(kind, KNOWN_BUNDLE_KINDS)
+        self.assertNotIn(kind, DIMENSIONLESS_BUNDLE_KINDS)
+        self.assertNotIn(kind, SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS)
+
+
+class SafeOoxmlReaderSecurityTests(unittest.TestCase):
+    """Fail-closed OOXML reader security, DoS, DTD, and shared-formula-follower tests."""
+
+    def test_shared_formula_follower_rejected_fail_closed_in_raw_cells_and_audited_read_only(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            "<sheetData>"
+            '<row r="1">'
+            '<c r="A1"><v>0.25</v></c>'
+            '<c r="B1"><f t="shared" ref="B1:C1" si="0">A1*2</f><v>0.50</v></c>'
+            '<c r="C1"><f t="shared" si="0"/><v>0.50</v></c>'
+            "</row>"
+            "</sheetData></worksheet>"
+        )
+        raw_xlsx = _build_synthetic_xlsx_bytes(sheet_xml)
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "shared_formula.xlsx"
+            p.write_bytes(raw_xlsx)
+            _, sheets = cpa.read_safe_ooxml_workbook(p, "synthetic shared formula workbook")
+            sh = sheets["Sheet1"]
+            # Raw cell A1 passes
+            self.assertAlmostEqual(cpa._require_raw_float(sh, 1, 1, "raw A1"), 0.25, places=12)
+            # Shared master B1 fails closed
+            with self.assertRaises(InputError):
+                cpa._require_raw_float(sh, 2, 1, "master B1")
+            # Shared follower C1 (where f.text is None!) ALSO fails closed!
+            self.assertTrue(sh.cells[(3, 1)].has_formula)
+            self.assertIsNone(sh.cells[(3, 1)].formula_text)
+            with self.assertRaises(InputError):
+                cpa._require_raw_float(sh, 3, 1, "follower C1")
+            # Read-only formula audit tracks 1 master + 1 follower without executing formulas
+            audit = cpa._audit_formula_region(sh, 1, 1)
+            self.assertEqual(audit["total_formula_cells"], 2)
+            self.assertEqual(audit["shared_formula_masters"], 1)
+            self.assertEqual(audit["shared_formula_followers"], 1)
+            self.assertFalse(audit["formulas_executed"])
+
+    def test_ooxml_rejects_dtd_traversal_excess_members_and_bad_zip(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+
+            # 1. Malformed non-ZIP file
+            bad_zip = td_path / "not_a_zip.xlsx"
+            bad_zip.write_bytes(b"definitely not a zip file")
+            with self.assertRaises(InputError):
+                cpa.read_safe_ooxml_workbook(bad_zip, "bad zip")
+
+            # 2. DTD / ENTITY injection rejected before XML parsing
+            dtd_xml = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<!DOCTYPE worksheet [<!ENTITY xxe "boom">]>'
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>'
+            )
+            dtd_path = td_path / "dtd.xlsx"
+            dtd_path.write_bytes(_build_synthetic_xlsx_bytes(dtd_xml))
+            with self.assertRaises(InputError):
+                cpa.read_safe_ooxml_workbook(dtd_path, "dtd xlsx")
+
+            # 3. Path traversal in archive member name
+            trav_path = td_path / "traversal.xlsx"
+            trav_path.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>',
+                    extra_members={"../escape.xml": b"<x/>"},
+                )
+            )
+            with self.assertRaises(InputError):
+                cpa.read_safe_ooxml_workbook(trav_path, "traversal xlsx")
+
+            # 4. Relationship target escaping xl/
+            rel_esc_path = td_path / "rel_escape.xlsx"
+            rel_esc_path.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>',
+                    rel_target="../outside.xml",
+                )
+            )
+            with self.assertRaises(InputError):
+                cpa.read_safe_ooxml_workbook(rel_esc_path, "rel escape xlsx")
+
+            # 5. Excess archive members (> 256)
+            extras = {f"xl/extra_{i}.xml": b"<a/>" for i in range(260)}
+            many_path = td_path / "too_many.xlsx"
+            many_path.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>',
+                    extra_members=extras,
+                )
+            )
+            with self.assertRaises(InputError):
+                cpa.read_safe_ooxml_workbook(many_path, "too many members")
+
+
+class CarbonPartitioningBenchmarkTests(unittest.TestCase):
+    """End-to-end CLI, governance, relocation, tampering, and opt-in Solmonson tests."""
+
+    _tmp_dir: tempfile.TemporaryDirectory[str]
+    _bundle_dir: Path
+    _report: dict
+    _receipt: dict
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp_dir = tempfile.TemporaryDirectory()
+        cls._bundle_dir = Path(cls._tmp_dir.name) / "clean_bundle"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = cli_main(["carbon-partitioning-benchmark", "--out", str(cls._bundle_dir)])
+        if rc != 0:
+            raise RuntimeError(f"CLI returned non-zero exit code: {rc}")
+        cls._report = json.loads((cls._bundle_dir / "carbon_partitioning_report.json").read_text(encoding="utf-8"))
+        cls._receipt = json.loads((cls._bundle_dir / "receipt.json").read_text(encoding="utf-8"))
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._tmp_dir.cleanup()
+
+    def test_cli_succeeds_strict_relocation_tamper_and_recursive_implementation_hashes(self) -> None:
+        expected_files = {
+            "carbon_partitioning_report.json",
+            "identifiability_theorems.csv",
+            "tca_fits_and_bounds.csv",
+            "kinetic_and_g6p_summary.csv",
+            "input_manifest.json",
+            "REPORT.md",
+            "reproduction_plan.json",
+            "receipt.json",
+        }
+        self.assertEqual({p.name for p in self._bundle_dir.iterdir()}, expected_files)
+
+        ver = verify_bundle(self._bundle_dir, strict=True)
+        self.assertTrue(ver["bytes_verified"])
+        self.assertEqual(ver["errors"], [])
+
+        # Recursive implementation_sha256 includes Wave C Module 2B & shared linear algebra files
+        impl_hashes = self._receipt["implementation_sha256"]
+        self.assertIn("src/wombmodels/physics/_fitting.py", impl_hashes)
+        self.assertIn("src/wombmodels/physics/metabolic_partitioning.py", impl_hashes)
+        self.assertIn("src/wombmodels/benchmarks/carbon_partitioning_audit.py", impl_hashes)
+
+        # Relocate bundle and verify strict pass, then tamper 1 byte and verify strict failure
+        with tempfile.TemporaryDirectory() as td:
+            reloc = Path(td) / "relocated_bundle"
+            shutil.copytree(self._bundle_dir, reloc)
+            v_reloc = verify_bundle(reloc, strict=True)
+            self.assertTrue(v_reloc["bytes_verified"])
+            self.assertEqual(v_reloc["errors"], [])
+
+            csv_p = reloc / "identifiability_theorems.csv"
+            csv_p.write_bytes(csv_p.read_bytes() + b" ")
+            v_tamper = verify_bundle(reloc, strict=True)
+            self.assertFalse(v_tamper["bytes_verified"])
+            self.assertTrue(v_tamper["errors"])
+
+    def test_five_identifiability_theorems_csv_contracts_and_guardrails(self) -> None:
+        rep = self._report
+        self.assertEqual(rep["execution_mode"], "clean_checkout_mathematical_identifiability_only")
+        self.assertIsNone(rep["opt_in_solmonson_fig2"])
+        self.assertIsNone(rep["opt_in_solmonson_edfig5"])
+
+        # Literal-False guardrails
+        g = rep["guardrails"]
+        self.assertEqual(g["biological_gates_advanced"], 0)
+        for key in (
+            "biological_validation_claim",
+            "clinical_setpoints",
+            "procurement_authorized",
+            "protocol_instruction",
+            "cross_species_pooling",
+            "author_contacted",
+            "artifacts_directory_consulted",
+            "formulas_executed",
+        ):
+            self.assertIs(g[key], False, f"Guardrail {key} must be literal False")
+
+        suite = rep["clean_checkout_identifiability_suite"]
+        self.assertTrue(suite["all_passed"])
+        th = suite["theorems"]
+        self.assertEqual(th["T1_flux_scale_invariance"]["max_abs_mid_diff"], 0.0)
+        self.assertEqual(th["T2_kinetic_turnover_pool_confounding"]["max_abs_trajectory_diff"], 0.0)
+        self.assertLessEqual(th["T3_pre_vs_post_akgdh_confounding_without_glutamate"]["max_abs_diff_cit_suc_mal"], 1e-14)
+        self.assertGreater(th["T3_pre_vs_post_akgdh_confounding_without_glutamate"]["max_abs_diff_glutamate"], 0.01)
+        self.assertEqual(th["T4_spectral_conditioning_and_profile_bounds"]["full_panel_cit_glu_suc_mal"]["effective_rank"], 5)
+        self.assertLess(th["T4_spectral_conditioning_and_profile_bounds"]["reduced_panel_cit_mal_only"]["effective_rank"], 5)
+        self.assertLess(th["T5_synthetic_recovery_and_nuisance_bands"]["max_param_recovery_error"], 1e-4)
+
+        # Static CSV schema headers verified verbatim
+        for fname, cols in (
+            ("identifiability_theorems.csv", cpa.IDENTIFIABILITY_THEOREM_COLUMNS),
+            ("tca_fits_and_bounds.csv", cpa.TCA_FIT_COLUMNS),
+            ("kinetic_and_g6p_summary.csv", cpa.KINETIC_G6P_COLUMNS),
+        ):
+            with (self._bundle_dir / fname).open("r", encoding="utf-8", newline="") as fh:
+                reader = csv.DictReader(fh)
+                self.assertEqual(tuple(reader.fieldnames or ()), cols)
+                rows = list(reader)
+                self.assertGreaterEqual(len(rows), 2)
+
+        # Reproduction plan clean-checkout command omits opt-in flags
+        plan = json.loads((self._bundle_dir / "reproduction_plan.json").read_text(encoding="utf-8"))
+        self.assertEqual(plan["command"], "wombmodels carbon-partitioning-benchmark --out <new-dir>")
+        self.assertEqual(plan["inputs"], ["input_manifest.json"])
+
+    def test_preflight_rejections_and_csv_md_sanitization(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            # Existing --out rejected
+            existing = td_path / "exists"
+            existing.mkdir()
+            with self.assertRaises(InputError):
+                cpa.carbon_partitioning_benchmark(existing)
+
+            # Missing opt-in Fig2 rejected before computation
+            with self.assertRaises(InputError):
+                cpa.carbon_partitioning_benchmark(
+                    td_path / "out_missing",
+                    solmonson_fig2_xlsx=td_path / "does_not_exist.xlsx",
+                )
+
+            # Symlink opt-in ED5 rejected before computation
+            real_f = td_path / "dummy.xlsx"
+            real_f.write_bytes(b"abc")
+            sym_f = td_path / "link.xlsx"
+            os.symlink(real_f, sym_f)
+            with self.assertRaises(InputError):
+                cpa.carbon_partitioning_benchmark(
+                    td_path / "out_sym",
+                    solmonson_edfig5_xlsx=sym_f,
+                )
+
+        # Formula neutralization and inline Markdown sanitization helpers
+        self.assertEqual(neutralize_csv_formula("=CMD|' /C calc'!A0"), "'=CMD|' /C calc'!A0")
+        self.assertNotIn("|", sanitize_md_inline("a|b<script>`x`"))
+
+    @requires_local_evidence("midgestation-frontier-2026-10-09")
+    def test_opt_in_local_solmonson_2022_fig2_and_edfig5_empirical_and_replay(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out1 = Path(td) / "solmonson_run1"
+            out2 = Path(td) / "solmonson_run2"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc1 = cli_main([
+                    "carbon-partitioning-benchmark",
+                    "--solmonson-fig2", str(FIG2_XLSX),
+                    "--solmonson-edfig5", str(EDFIG5_XLSX),
+                    "--out", str(out1),
+                ])
+                rc2 = cli_main([
+                    "carbon-partitioning-benchmark",
+                    "--solmonson-fig2", str(FIG2_XLSX),
+                    "--solmonson-edfig5", str(EDFIG5_XLSX),
+                    "--out", str(out2),
+                ])
+            self.assertEqual(rc1, 0)
+            self.assertEqual(rc2, 0)
+
+            v1 = verify_bundle(out1, strict=True)
+            v2 = verify_bundle(out2, strict=True)
+            self.assertTrue(v1["bytes_verified"] and not v1["errors"])
+            self.assertTrue(v2["bytes_verified"] and not v2["errors"])
+            # Deterministic byte-for-byte replay
+            self.assertEqual(v1["receipt_sha256"], v2["receipt_sha256"])
+
+            rep = json.loads((out1 / "carbon_partitioning_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(rep["guardrails"]["artifacts_directory_consulted"])
+            self.assertIs(rep["guardrails"]["clinical_setpoints"], False)
+            self.assertIs(rep["guardrails"]["formulas_executed"], False)
+
+            # Figure 2 assertions
+            f2 = rep["opt_in_solmonson_fig2"]
+            self.assertEqual(f2["raw_formula_cells_detected"], 0)
+            self.assertEqual(f2["figure_2b_glucose_transfer"]["sample_counts"], {"blood": 25, "placenta": 37, "embryo": 37})
+            self.assertTrue(f2["figure_2b_glucose_transfer"]["kinetic_fit"]["destructive_serial_litter_sampling"])
+            self.assertFalse(f2["figure_2b_glucose_transfer"]["kinetic_fit"]["same_embryo_longitudinal_trajectory"])
+            self.assertEqual(f2["figure_2c_glutamine_transfer"]["sample_counts"], {"blood": 14, "placenta": 18, "embryo": 18})
+            quirks = f2["figure_2c_glutamine_transfer"]["source_quirks"]
+            self.assertEqual(len(quirks), 1)
+            self.assertEqual(quirks[0]["cell_ref"], "E17")
+            self.assertEqual(quirks[0]["raw_tissue_header"], "BLOOD")
+            self.assertEqual(quirks[0]["sample_id"], "WT111.P1.30")
+            self.assertTrue(f2["figure_2d_g6p_shuffling"]["decompositions"]["placenta"]["180min"]["g6p_m4_gt_m3"])
+            self.assertTrue(f2["figure_2d_g6p_shuffling"]["decompositions"]["embryo"]["180min"]["g6p_m4_gt_m3"])
+            self.assertAlmostEqual(f2["figure_2d_g6p_shuffling"]["decompositions"]["placenta"]["180min"]["f_hk"], 0.1270, places=3)
+            self.assertAlmostEqual(f2["figure_2d_g6p_shuffling"]["decompositions"]["embryo"]["180min"]["f_hk"], 0.4729, places=3)
+            self.assertEqual(f2["figure_2e_ppp_purine_routing"]["embryo"]["n_samples"], 13)
+            self.assertEqual(f2["figure_2f_15n_glutamine"]["embryo"]["n_samples"], 10)
+
+            # Extended Data 5d assertions
+            ed5d = rep["opt_in_solmonson_edfig5"]["extended_data_5d"]
+            self.assertTrue(ed5d["b22_b23_label_formula_inversion_detected"])
+            self.assertEqual(len(ed5d["cross_specimen_denominator_anomalies"]), 2)
+            self.assertEqual(
+                {a["embryo_sample_id"] for a in ed5d["cross_specimen_denominator_anomalies"]},
+                {"202 E5", "F1.E8"},
+            )
+            self.assertEqual(ed5d["block2_e95_placenta_to_embryo"]["n_paired_specimens"], 39)
+            self.assertEqual(ed5d["block3_e105_placenta_to_embryo"]["n_paired_specimens"], 95)
+            q_recs = ed5d["block3_e105_placenta_to_embryo"]["question_mark_genotype_records"]
+            self.assertEqual(len(q_recs), 1)
+            self.assertEqual(q_recs[0]["placenta_sample_id"], "N300.P8")
+            self.assertEqual(q_recs[0]["embryo_sample_id"], "N300.E8")
+
+            # Extended Data 5g assertions (139 placentas, E10.5 MUT Cit2/Pyr3 inversion vs Suc2/Cit2 & Mal2/Cit2)
+            ed5g = rep["opt_in_solmonson_edfig5"]["extended_data_5g"]
+            self.assertEqual(ed5g["total_placentas"], 139)
+            self.assertEqual(ed5g["raw_region_formula_cells"], 0)
+            self.assertEqual(ed5g["derived_region_formula_audit"]["total_formula_cells"], 1558)
+            self.assertEqual(ed5g["derived_region_formula_audit"]["plain_formulas"], 6)
+            self.assertEqual(ed5g["derived_region_formula_audit"]["shared_formula_masters"], 34)
+            self.assertEqual(ed5g["derived_region_formula_audit"]["shared_formula_followers"], 1518)
+            self.assertEqual(len(ed5g["natural_abundance_clamped_cells"]), 1)
+            self.assertEqual(ed5g["natural_abundance_clamped_cells"][0]["cell_ref"], "AR38")
+
+            contrast = ed5g["e105_mut_vs_wt_contrast"]
+            self.assertTrue(contrast["cit2_over_pyr3_inverts_upward_in_mut"])
+            self.assertTrue(contrast["precursor_invariant_suc2_and_mal2_drop_in_mut"])
+            self.assertAlmostEqual(contrast["wt_cit2_over_pyr3_rom"], 0.6988, places=3)
+            self.assertAlmostEqual(contrast["mut_cit2_over_pyr3_rom"], 0.9192, places=3)
+            self.assertAlmostEqual(contrast["wt_suc2_over_cit2_rom"], 0.8034, places=3)
+            self.assertAlmostEqual(contrast["mut_suc2_over_cit2_rom"], 0.6571, places=3)
+            self.assertAlmostEqual(contrast["wt_mal2_over_cit2_rom"], 0.6956, places=3)
+            self.assertAlmostEqual(contrast["mut_mal2_over_cit2_rom"], 0.5226, places=3)
+
+            # Reproduction plan records both opt-in flags
+            plan = json.loads((out1 / "reproduction_plan.json").read_text(encoding="utf-8"))
+            self.assertIn("--solmonson-fig2", plan["command"])
+            self.assertIn("--solmonson-edfig5", plan["command"])
+
+
+if __name__ == "__main__":
+    unittest.main()

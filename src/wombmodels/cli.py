@@ -105,6 +105,7 @@ from .transport_identifiability import transport_identifiability
 from .benchmarks.placental_transport import placental_transport_benchmark
 from .benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
 from .benchmarks.avascular_diffusion_audit import avascular_diffusion_benchmark
+from .benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
 
 
 def main(argv=None) -> int:
@@ -572,6 +573,28 @@ def main(argv=None) -> int:
         type=Path,
         required=True,
         help="Exclusive new output directory for the published Module 2A bundle",
+    )
+    carbon_bench = commands.add_parser(
+        "carbon-partitioning-benchmark",
+        help="Run the Wave C Module 2B 13C carbon-partitioning and flux-identifiability benchmark (optional local Solmonson 2022 Fig 2 / ED Fig 5 workbooks)",
+    )
+    carbon_bench.add_argument(
+        "--solmonson-fig2",
+        type=Path,
+        default=None,
+        help="Optional local Solmonson et al. (2022) MOESM5 Figure 2 .xlsx workbook (never read unless explicitly passed)",
+    )
+    carbon_bench.add_argument(
+        "--solmonson-edfig5",
+        type=Path,
+        default=None,
+        help="Optional local Solmonson et al. (2022) MOESM10 Extended Data Fig 5 .xlsx workbook (never read unless explicitly passed)",
+    )
+    carbon_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 2B bundle",
     )
     interface = commands.add_parser(
         "habitat-interface",
@@ -1087,6 +1110,12 @@ def main(argv=None) -> int:
         elif args.command == "avascular-diffusion-benchmark":
             receipt = avascular_diffusion_benchmark(
                 args.root, args.out, bondarenko_dims_csv=args.bondarenko_dims
+            )
+        elif args.command == "carbon-partitioning-benchmark":
+            receipt = carbon_partitioning_benchmark(
+                args.out,
+                solmonson_fig2_xlsx=args.solmonson_fig2,
+                solmonson_edfig5_xlsx=args.solmonson_edfig5,
             )
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)

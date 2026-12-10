@@ -96,6 +96,7 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "dimensional_placental_transport_benchmark",
     "dimensional_niche_relaxation_benchmark",
     "dimensional_avascular_diffusion_benchmark",
+    "dimensional_carbon_partitioning_benchmark",
     "dimensionless_measurement_ledger",
     "dimensionless_habitat_support_interface",
     "dimensionless_habitat_multichannel_stress",
