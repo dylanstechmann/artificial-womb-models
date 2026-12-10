@@ -76,6 +76,19 @@ GUO_REPORTED_SUMMARY_SCALES_S = {
 _MAX_CSV_BYTES = 16_000_000
 
 
+def _fmt_opt(value: float | None, spec: str = ".2f", fallback: str = "n/a") -> str:
+    if value is None:
+        return fallback
+    return format(value, spec)
+
+
+def _decode_utf8_text(raw: bytes, label: str) -> str:
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise InputError(f"{label} must be valid UTF-8 text") from exc
+
+
 def _ensure_safe_file(path: Path, label: str) -> bytes:
     if path.is_symlink() or not path.is_file():
         raise InputError(f"Expected regular non-symlink {label}: {path.name}")
@@ -102,7 +115,7 @@ def run_synthetic_verification_and_mechanism_comparison() -> dict:
     )
 
     kww_kernel = lambda u: 1.0 if u <= 0.0 else 0.04 + 0.96 * math.exp(-((u / 130.0) ** 0.60))
-    kww_conv = nm.verify_ramp_convolution_convergence(kww_kernel, t_hold, 4.0)
+    kww_conv = nm.verify_ramp_convolution_convergence(kww_kernel, t_hold, 4.0, endpoint_power=3)
 
     # 2. Synthetic ground-truth recovery across all 4 constitutive laws (deterministic, ~40 timepoints)
     t_syn = [0.0] + [1000.0 * ((i / 39.0) ** 1.6) for i in range(1, 40)]
@@ -128,7 +141,7 @@ def run_synthetic_verification_and_mechanism_comparison() -> dict:
         (
             "synthetic_Poroelastic",
             "Poroelastic_Diffusive",
-            nm.poroelastic_relaxation(t_syn, 0.10, 3000.0, n_modes=20),
+            nm.poroelastic_relaxation(t_syn, 0.10, 3000.0),
             {"g_inf": 0.10, "tau_poro_s": 3000.0},
         ),
     ]
@@ -241,7 +254,7 @@ def run_synthetic_verification_and_mechanism_comparison() -> dict:
 def analyze_guo_profile_csv(csv_path: Path) -> dict:
     """Opt-in local analysis of Guo (2026) Sup 10 I profile_cells.csv (CC BY-NC-ND 4.0, no raw redistribution)."""
     raw = _ensure_safe_file(csv_path, "Guo profile_cells CSV")
-    reader = csv.DictReader(raw.decode("utf-8").splitlines())
+    reader = csv.DictReader(_decode_utf8_text(raw, "Guo profile_cells CSV").splitlines())
     req = {"column_role", "source_condition", "value"}
     if reader.fieldnames is None or not req <= set(reader.fieldnames):
         raise InputError("Guo profile_cells CSV missing required columns")
@@ -249,6 +262,8 @@ def analyze_guo_profile_csv(csv_path: Path) -> dict:
     times: list[float] = []
     curves: dict[str, list[float]] = {}
     for row in reader:
+        if any(row.get(col) is None for col in req):
+            raise InputError("Truncated CSV row in Guo profile_cells CSV")
         role = row["column_role"].strip()
         try:
             val = float(row["value"])
@@ -259,6 +274,10 @@ def analyze_guo_profile_csv(csv_path: Path) -> dict:
         if role == "source_time_coordinate":
             if val < 0.0:
                 raise InputError(f"Negative time coordinate in Guo profile CSV: {val}")
+            if times and val <= times[-1]:
+                raise InputError(
+                    f"Time coordinates in Guo profile CSV must be strictly increasing: {val} after {times[-1]}"
+                )
             times.append(val)
         elif role == "source_response_profile":
             cond = row["source_condition"].strip()
@@ -398,7 +417,9 @@ def _render_report_markdown(report: dict) -> str:
         t40s = row["short_40s_fitted_sls_decay_half_time_s"]
         ratio = row["shift_ratio_long_over_window_end_t50"]
         lines.append(
-            f"| `{row['material_case']}` | {t1000:.2f} | {t40w:.2f} | {t40s:.2f} | {ratio:.2f}x | {row['short_window_end_normalized_stress']:.3f} |"
+            f"| `{row['material_case']}` | {_fmt_opt(t1000, '.2f')} | {_fmt_opt(t40w, '.2f')} | "
+            f"{_fmt_opt(t40s, '.2f')} | {_fmt_opt(ratio, '.2f') + 'x' if ratio is not None else 'n/a'} | "
+            f"{row['short_window_end_normalized_stress']:.3f} |"
         )
 
     gap_r = mb["predicted_poroelastic_ratio_gap_vs_indent"]
@@ -417,15 +438,16 @@ def _render_report_markdown(report: dict) -> str:
 
     if guo is not None:
         disc = guo["explicit_data_disclosures"]
+        jump_summary = ", ".join(
+            f"`{c}: {cnt}`" for c, cnt in sorted(disc["non_monotonic_upward_jumps_by_condition"].items())
+        )
         lines.extend([
             "",
             "## 3. Opt-In Local Guo (2026) Sup 10 I Profile Fit & Hold-Window Propagation",
             "",
             f"- **Disclosures:** `n = {disc['curves_per_condition']}` curve per condition (`unmapped` to `Sup 10J n = 3`); "
             f"missing `t = 0` row (first sample at `t = {disc['first_recorded_time_s']:.1f} s`); "
-            f"raw non-monotonic upward jumps preserved unsmoothed (`40-MG: {disc['non_monotonic_upward_jumps_by_condition'].get('40-MG')}`, "
-            f"`40-MGN: {disc['non_monotonic_upward_jumps_by_condition'].get('40-MGN')}`, "
-            f"`40-MGT: {disc['non_monotonic_upward_jumps_by_condition'].get('40-MGT')}`); "
+            f"raw non-monotonic upward jumps preserved unsmoothed ({jump_summary}); "
             "`CC BY-NC-ND 4.0` non-redistribution enforced.",
             "",
             "| Condition | SLS RMSE | Prony2 RMSE | KWW RMSE (`beta`) | Poroelastic RMSE | Best BIC | Best 4-block CV | KWW 40 s pred `tau_1/2` (s) | Obs Fig 4D (s) | KWW 1,000 s `tau_1/2` (s) | Obs Sup 10J (s) |",
@@ -440,8 +462,8 @@ def _render_report_markdown(report: dict) -> str:
                 f"{ms['KWW_StretchedExponential']['rmse']:.4f} (`{ms['KWW_StretchedExponential']['beta']:.2f}`) | "
                 f"{ms['Poroelastic_Diffusive']['rmse']:.4f} | `{cd['constitutive_fits_on_t_rel']['best_by_bic']}` | "
                 f"`{cd['temporal_block_cv']['best_by_temporal_block_cv']}` | "
-                f"{kw['short_40s_window_end_Pinf_half_time_s']:.2f} | {ob.get('fig4d_nano_mean_s', 0.0):.2f} | "
-                f"{kw['long_1000s_abs_half_time_s']:.2f} | {ob.get('sup10j_rheo_mean_s', 0.0):.2f} |"
+                f"{_fmt_opt(kw['short_40s_window_end_Pinf_half_time_s'], '.2f')} | {_fmt_opt(ob.get('fig4d_nano_mean_s'), '.2f')} | "
+                f"{_fmt_opt(kw['long_1000s_abs_half_time_s'], '.2f')} | {_fmt_opt(ob.get('sup10j_rheo_mean_s'), '.2f')} |"
             )
 
     lines.extend([
@@ -465,7 +487,9 @@ def niche_relaxation_benchmark(
         raise InputError(f"Output already exists: {out_path}")
 
     syn_res = run_synthetic_verification_and_mechanism_comparison()
-    guo_res = analyze_guo_profile_csv(Path(guo_profile_csv)) if guo_profile_csv is not None else None
+    guo_path = Path(guo_profile_csv) if guo_profile_csv is not None else None
+    guo_res = analyze_guo_profile_csv(guo_path) if guo_path is not None else None
+    artifacts_consulted = bool(guo_path is not None and "artifacts" in guo_path.parts)
 
     input_manifest = {
         "schema_version": 1,
@@ -495,7 +519,7 @@ def niche_relaxation_benchmark(
         "procurement_authorized": False,
         "protocol_instruction": False,
         "author_contacted": False,
-        "artifacts_directory_consulted": False,
+        "artifacts_directory_consulted": artifacts_consulted,
         "opt_in_guo_profile_supplied": guo_res is not None,
         "scientific_review": "not_established_by_this_tool",
         "clean_checkout_benchmark": syn_res,
@@ -508,11 +532,11 @@ def niche_relaxation_benchmark(
             "t_ramp_s": f"{r['t_ramp_s']:.2f}",
             "short_hold_s": f"{r['short_hold_s']:.2f}",
             "long_hold_s": f"{r['long_hold_s']:.2f}",
-            "long_1000s_abs_half_time_s": f"{r['long_1000s_abs_half_time_s']:.4f}",
-            "short_40s_window_end_Pinf_half_time_s": f"{r['short_40s_window_end_Pinf_half_time_s']:.4f}",
-            "short_40s_fitted_sls_decay_half_time_s": f"{r['short_40s_fitted_sls_decay_half_time_s']:.4f}",
-            "shift_ratio_long_over_window_end": f"{r['shift_ratio_long_over_window_end_t50']:.4f}",
-            "shift_ratio_long_over_fitted_sls": f"{r['shift_ratio_long_over_fitted_sls_t50']:.4f}",
+            "long_1000s_abs_half_time_s": _fmt_opt(r["long_1000s_abs_half_time_s"], ".4f", ""),
+            "short_40s_window_end_Pinf_half_time_s": _fmt_opt(r["short_40s_window_end_Pinf_half_time_s"], ".4f", ""),
+            "short_40s_fitted_sls_decay_half_time_s": _fmt_opt(r["short_40s_fitted_sls_decay_half_time_s"], ".4f", ""),
+            "shift_ratio_long_over_window_end": _fmt_opt(r["shift_ratio_long_over_window_end_t50"], ".4f", ""),
+            "shift_ratio_long_over_fitted_sls": _fmt_opt(r["shift_ratio_long_over_fitted_sls_t50"], ".4f", ""),
             "short_window_end_stress": f"{r['short_window_end_normalized_stress']:.6f}",
         }
         for r in syn_res["mechanism_a_hold_window_truncation"]
@@ -561,7 +585,7 @@ def niche_relaxation_benchmark(
         "procurement_authorized": False,
         "protocol_instruction": False,
         "author_contacted": False,
-        "artifacts_directory_consulted": False,
+        "artifacts_directory_consulted": artifacts_consulted,
         "opt_in_guo_profile_supplied": guo_res is not None,
         "scientific_review": "not_established_by_this_tool",
     }

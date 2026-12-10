@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 from wombmodels.artifacts import (MAX_JSON_BYTES, MAX_JSON_DEPTH, MAX_JSON_INTEGER_DIGITS,
                                  InputError, _python_implementation_hashes, decode_json,
-                                 implementation_hashes, publish_bundle, read_json, sha256)
+                                 implementation_hashes, publish_bundle, read_json,
+                                 reproduction_plan, sha256)
 
 
 class ArtifactTests(unittest.TestCase):
@@ -122,6 +123,7 @@ class ArtifactTests(unittest.TestCase):
             (pkg / "benchmarks" / "__pycache__" / "nested_stale.py").write_bytes(b"IGNORED = 2\n")
             (pkg / "symlinked_file.py").symlink_to(pkg / "top.py")
             (pkg / "symlinked_dir").symlink_to(pkg / "physics")
+            (pkg / "physics" / "symlink_loop").symlink_to(pkg)
 
             hashes = _python_implementation_hashes(pkg)
             self.assertEqual(
@@ -143,6 +145,21 @@ class ArtifactTests(unittest.TestCase):
             self.assertIn("src/wombmodels/artifacts.py", live)
             self.assertTrue(all("__pycache__" not in key for key in live))
             self.assertTrue(all("\\" not in key for key in live))
+
+            # Verify D29 empirical benchmark reproduction_plan tracks opt-in local CSV inputs
+            plan_default = reproduction_plan("dimensional_placental_transport_benchmark", {}, {})
+            self.assertNotIn("--mathiesen", plan_default["command"])
+            self.assertEqual(plan_default["inputs"], ["input_manifest.json"])
+            plan_opt = reproduction_plan(
+                "dimensional_placental_transport_benchmark", {}, {"opt_in_mathiesen_supplied": True}
+            )
+            self.assertIn("--mathiesen", plan_opt["command"])
+            self.assertIn("external opt-in local CSV (not bundled)", plan_opt["inputs"])
+            plan_niche_opt = reproduction_plan(
+                "dimensional_niche_relaxation_benchmark", {}, {"opt_in_guo_profile_supplied": True}
+            )
+            self.assertIn("--guo-profile", plan_niche_opt["command"])
+            self.assertIn("external opt-in local CSV (not bundled)", plan_niche_opt["inputs"])
 
 
 if __name__ == "__main__":

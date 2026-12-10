@@ -55,6 +55,73 @@ MATHIESEN_PROTOCOL_RATIO_GRID: tuple[float, ...] = (0.70, 0.85, 1.0, 1.15, 1.30,
 _MAX_CSV_BYTES = 16_000_000
 
 
+def _fmt_opt(value: float | None, spec: str = ".4f", fallback: str = "n/a") -> str:
+    if value is None:
+        return fallback
+    return format(value, spec)
+
+
+def _decode_utf8_csv_rows(raw: bytes, label: str, required_cols: set[str]) -> list[dict[str, str]]:
+    """Decode UTF-8 CSV, validate required columns, and reject truncated/empty rows."""
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise InputError(f"{label} must be valid UTF-8 text") from exc
+    reader = csv.DictReader(text.splitlines())
+    if reader.fieldnames is None or not required_cols <= set(reader.fieldnames):
+        raise InputError(f"{label} missing required columns")
+    rows = list(reader)
+    if not rows:
+        raise InputError(f"{label} has no data rows")
+    for idx, row in enumerate(rows, start=2):
+        if any(row.get(col) is None for col in required_cols):
+            raise InputError(f"Truncated CSV row {idx} in {label}")
+    return rows
+
+
+def _validate_times(times: list[float], *, min_points: int = 1) -> None:
+    if len(times) < min_points:
+        raise InputError(f"Time grid must have at least {min_points} points, got {len(times)}")
+    prev = -1.0
+    for t in times:
+        if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t) or t < 0.0:
+            raise InputError(f"Time must be finite and non-negative: {t!r}")
+        if t < prev:
+            raise InputError("Time grid must be monotonically non-decreasing")
+        prev = float(t)
+
+
+def _validate_nonneg_finite(value: float, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0.0:
+        raise InputError(f"{name} must be finite and non-negative: {value!r}")
+    return float(value)
+
+
+def _int_exp(m: float, t: float) -> float:
+    """Exact ``int_0^t exp(-m*s) ds`` without small-``m`` cancellation."""
+    if m <= 1e-15:
+        return t
+    return -math.expm1(-m * t) / m
+
+
+def _int_t_exp(m: float, t: float) -> float:
+    """Exact ``int_0^t s * exp(-m*s) ds`` without small-``m`` cancellation."""
+    if m <= 1e-15:
+        return 0.5 * t * t
+    mt = m * t
+    if mt < 1e-4:
+        return t * t * (0.5 - mt / 3.0 + (mt * mt) / 8.0 - (mt ** 3) / 30.0)
+    return (1.0 - (1.0 + mt) * math.exp(-mt)) / (m * m)
+
+
+def _conv_exp(k: float, m: float, t: float) -> float:
+    """Exact ``int_0^t exp(-k*(t-s)) * exp(-m*s) ds`` without near-resonant cancellation."""
+    dm = (k - m) * t
+    if abs(dm) < 1e-7:
+        return math.exp(-m * t) * t * (1.0 - 0.5 * dm + (dm * dm) / 6.0 - (dm ** 3) / 24.0)
+    return (math.exp(-m * t) - math.exp(-k * t)) / (k - m)
+
+
 def _ensure_safe_file(path: Path, label: str) -> bytes:
     """Read a bounded non-symlink regular file; reject symlinks, directories, or oversize files."""
     if path.is_symlink() or not path.is_file():
@@ -192,7 +259,14 @@ def _clamp(value: float, low: float, high: float) -> float:
 
 def solve_open_circuit_washin(times: list[float], ftr_inf: float, tau_min: float) -> list[float]:
     """Single-pass open-circuit wash-in transfer ratio ``FTR(t) = FTR_inf * (1 - exp(-t / tau))``."""
-    if ftr_inf < 0.0 or tau_min <= 0.0 or not (math.isfinite(ftr_inf) and math.isfinite(tau_min)):
+    _validate_times(times)
+    if (
+        isinstance(ftr_inf, bool)
+        or isinstance(tau_min, bool)
+        or ftr_inf < 0.0
+        or tau_min <= 0.0
+        or not (math.isfinite(ftr_inf) and math.isfinite(tau_min))
+    ):
         raise InputError("Invalid open-circuit wash-in parameters")
     return [0.0 if t <= 0.0 else ftr_inf * (1.0 - math.exp(-t / tau_min)) for t in times]
 
@@ -208,8 +282,12 @@ def solve_open_circuit_two_stage(
     Exact step response of:
         ``tau_hyd * dx/dt + x = ftr_inf``, ``tau_tissue * dy/dt + y = x``, ``x(0) = y(0) = 0``.
     """
+    _validate_times(times)
     if (
-        ftr_inf < 0.0
+        isinstance(ftr_inf, bool)
+        or isinstance(tau_hyd, bool)
+        or isinstance(tau_tissue, bool)
+        or ftr_inf < 0.0
         or tau_hyd <= 0.0
         or tau_tissue < 0.0
         or not (math.isfinite(ftr_inf) and math.isfinite(tau_hyd) and math.isfinite(tau_tissue))
@@ -355,12 +433,17 @@ def solve_closed_m0(
         ``dC_m/dt = -k_mf * (C_m - C_f)``
         ``dC_f/dt =  k_fm * (C_m - C_f)``
     """
+    _validate_times(times)
+    c_m0 = _validate_nonneg_finite(c_m0, "c_m0")
+    k_mf = _validate_nonneg_finite(k_mf, "k_mf")
+    k_fm = _validate_nonneg_finite(k_fm, "k_fm")
+    c_f0 = _validate_nonneg_finite(c_f0, "c_f0")
     lam = k_mf + k_fm
     if lam <= 1e-15:
         return [c_m0 for _ in times], [c_f0 for _ in times]
     c_eq = (k_fm * c_m0 + k_mf * c_f0) / lam
-    cm = [c_eq + (c_m0 - c_eq) * math.exp(-lam * t) for t in times]
-    cf = [c_eq + (c_f0 - c_eq) * math.exp(-lam * t) for t in times]
+    cm = [c_m0 if t == 0.0 else c_eq + (c_m0 - c_eq) * math.exp(-lam * t) for t in times]
+    cf = [c_f0 if t == 0.0 else c_eq + (c_f0 - c_eq) * math.exp(-lam * t) for t in times]
     return cm, cf
 
 
@@ -377,6 +460,12 @@ def solve_closed_m2(
         ``dC_m/dt = -(k_mf + k_loss) * C_m + k_mf * C_f``
         ``dC_f/dt =  k_fm * (C_m - C_f)``
     """
+    _validate_times(times)
+    c_m0 = _validate_nonneg_finite(c_m0, "c_m0")
+    k_mf = _validate_nonneg_finite(k_mf, "k_mf")
+    k_fm = _validate_nonneg_finite(k_fm, "k_fm")
+    k_loss = _validate_nonneg_finite(k_loss, "k_loss")
+    c_f0 = _validate_nonneg_finite(c_f0, "c_f0")
     if k_loss <= 1e-15:
         return solve_closed_m0(times, c_m0, k_mf, k_fm, c_f0)
     a = k_mf + k_loss
@@ -389,16 +478,16 @@ def solve_closed_m2(
     dcm0 = -a * c_m0 + k_mf * c_f0
     dcf0 = k_fm * (c_m0 - c_f0)
     if abs(m1 - m2) < 1e-12:
-        cm = [(c_m0 + (dcm0 + m1 * c_m0) * t) * math.exp(-m1 * t) for t in times]
-        cf = [(c_f0 + (dcf0 + m1 * c_f0) * t) * math.exp(-m1 * t) for t in times]
+        cm = [c_m0 if t == 0.0 else (c_m0 + (dcm0 + m1 * c_m0) * t) * math.exp(-m1 * t) for t in times]
+        cf = [c_f0 if t == 0.0 else (c_f0 + (dcf0 + m1 * c_f0) * t) * math.exp(-m1 * t) for t in times]
         return cm, cf
     diff = m1 - m2
     a1 = -(dcm0 + m2 * c_m0) / diff
     a2 = (dcm0 + m1 * c_m0) / diff
     b1 = -(dcf0 + m2 * c_f0) / diff
     b2 = (dcf0 + m1 * c_f0) / diff
-    cm = [a1 * math.exp(-m1 * t) + a2 * math.exp(-m2 * t) for t in times]
-    cf = [b1 * math.exp(-m1 * t) + b2 * math.exp(-m2 * t) for t in times]
+    cm = [c_m0 if t == 0.0 else a1 * math.exp(-m1 * t) + a2 * math.exp(-m2 * t) for t in times]
+    cf = [c_f0 if t == 0.0 else b1 * math.exp(-m1 * t) + b2 * math.exp(-m2 * t) for t in times]
     return cm, cf
 
 
@@ -420,6 +509,13 @@ def solve_closed_m1(
     Returns ``(C_m(t), C_f(t), X_t(t))`` satisfying exact conservation
     ``C_m(t) + X_t(t) + (k_mf / k_fm) * C_f(t) == C_m0 + (k_mf / k_fm) * C_f0``.
     """
+    _validate_times(times)
+    c_m0 = _validate_nonneg_finite(c_m0, "c_m0")
+    k_mf = _validate_nonneg_finite(k_mf, "k_mf")
+    k_fm = _validate_nonneg_finite(k_fm, "k_fm")
+    k_mt = _validate_nonneg_finite(k_mt, "k_mt")
+    k_tm = _validate_nonneg_finite(k_tm, "k_tm")
+    c_f0 = _validate_nonneg_finite(c_f0, "c_f0")
     if k_mt <= 1e-15:
         cm, cf = solve_closed_m0(times, c_m0, k_mf, k_fm, c_f0)
         return cm, cf, [0.0 for _ in times]
@@ -430,11 +526,7 @@ def solve_closed_m1(
         xt = [max(0.0, m0_tot - m - r_inv * f) for m, f in zip(cm, cf)]
         return cm, cf, xt
     if k_fm <= 1e-15:
-        lam = k_mt + k_tm
-        c_eq = c_m0 * k_tm / lam
-        cm = [c_eq + (c_m0 - c_eq) * math.exp(-lam * t) for t in times]
-        xt = [c_m0 - m for m in cm]
-        return cm, [c_f0 for _ in times], xt
+        return solve_closed_m1_loss(times, c_m0, k_mf, 0.0, k_mt, k_tm, 0.0, c_f0)
 
     b = k_mf + k_fm + k_mt + k_tm
     c = k_mf * k_tm + k_mt * k_fm + k_tm * k_fm
@@ -451,17 +543,17 @@ def solve_closed_m1(
     ym0 = c_m0 - c_eq
     yf0 = c_f0 - c_eq
     if abs(m1 - m2) < 1e-12:
-        cm = [c_eq + (ym0 + (dcm0 + m1 * ym0) * t) * math.exp(-m1 * t) for t in times]
-        cf = [c_eq + (yf0 + (dcf0 + m1 * yf0) * t) * math.exp(-m1 * t) for t in times]
+        cm = [c_m0 if t == 0.0 else c_eq + (ym0 + (dcm0 + m1 * ym0) * t) * math.exp(-m1 * t) for t in times]
+        cf = [c_f0 if t == 0.0 else c_eq + (yf0 + (dcf0 + m1 * yf0) * t) * math.exp(-m1 * t) for t in times]
     else:
         diff = m1 - m2
         a1 = -(dcm0 + m2 * ym0) / diff
         a2 = (dcm0 + m1 * ym0) / diff
         b1 = -(dcf0 + m2 * yf0) / diff
         b2 = (dcf0 + m1 * yf0) / diff
-        cm = [c_eq + a1 * math.exp(-m1 * t) + a2 * math.exp(-m2 * t) for t in times]
-        cf = [c_eq + b1 * math.exp(-m1 * t) + b2 * math.exp(-m2 * t) for t in times]
-    xt = [m0_tot - m - r_inv * f for m, f in zip(cm, cf)]
+        cm = [c_m0 if t == 0.0 else c_eq + a1 * math.exp(-m1 * t) + a2 * math.exp(-m2 * t) for t in times]
+        cf = [c_f0 if t == 0.0 else c_eq + b1 * math.exp(-m1 * t) + b2 * math.exp(-m2 * t) for t in times]
+    xt = [0.0 if t == 0.0 else m0_tot - m - r_inv * f for t, m, f in zip(times, cm, cf)]
     return cm, cf, xt
 
 
@@ -478,31 +570,122 @@ def solve_closed_m1_loss(
     """Exact 3x3 real-symmetric eigendecomposition solver for combined reversible tissue + irreversible loss.
 
     Symmetrizes ``A`` via ``S = D A D^-1`` with ``D = diag(1, sqrt(k_tm/k_mt), sqrt(k_mf/k_fm))``,
-    diagonalizes ``S`` to ``~1e-15`` with cyclic 3x3 Jacobi rotations, and evaluates the exact
-    matrix exponential without time-stepping error or stiffness sensitivity.
+    diagonalizes ``S`` to ``~1e-15`` with cyclic 3x3 Jacobi rotations, and uses exact closed-form
+    decoupled branches when any rate ``k_mt``, ``k_tm``, ``k_mf``, ``k_fm``, or ``k_loss`` sits at
+    zero so no ``1/sqrt(eps)`` cancellation can occur.
     """
+    _validate_times(times)
+    c_m0 = _validate_nonneg_finite(c_m0, "c_m0")
+    k_mf = _validate_nonneg_finite(k_mf, "k_mf")
+    k_fm = _validate_nonneg_finite(k_fm, "k_fm")
+    k_mt = _validate_nonneg_finite(k_mt, "k_mt")
+    k_tm = _validate_nonneg_finite(k_tm, "k_tm")
+    k_loss = _validate_nonneg_finite(k_loss, "k_loss")
+    c_f0 = _validate_nonneg_finite(c_f0, "c_f0")
+
     if k_mt <= 1e-15:
         cm, cf = solve_closed_m2(times, c_m0, k_mf, k_fm, k_loss, c_f0)
         return cm, cf, [0.0 for _ in times]
+    if k_tm <= 1e-15:
+        # Exact irreversible tissue trapping + irreversible loss: (Cm, Cf) solves M2(k_loss + k_mt),
+        # and Xt(t) = k_mt * int_0^t Cm(s) ds without cancellation.
+        k_tot = k_loss + k_mt
+        a = k_mf + k_tot
+        b = k_mf + k_fm + k_tot
+        c = k_tot * k_fm
+        s = math.sqrt(max(0.0, b * b - 4.0 * c))
+        m1 = 0.5 * (b + s)
+        m2 = 0.5 * (b - s)
+        dcm0 = -a * c_m0 + k_mf * c_f0
+        dcf0 = k_fm * (c_m0 - c_f0)
+        if abs(m1 - m2) < 1e-12:
+            cm = [c_m0 if t == 0.0 else (c_m0 + (dcm0 + m1 * c_m0) * t) * math.exp(-m1 * t) for t in times]
+            cf = [c_f0 if t == 0.0 else (c_f0 + (dcf0 + m1 * c_f0) * t) * math.exp(-m1 * t) for t in times]
+            xt = [0.0 if t == 0.0 else k_mt * (c_m0 * _int_exp(m1, t) + (dcm0 + m1 * c_m0) * _int_t_exp(m1, t)) for t in times]
+        else:
+            diff = m1 - m2
+            a1 = -(dcm0 + m2 * c_m0) / diff
+            a2 = (dcm0 + m1 * c_m0) / diff
+            b1 = -(dcf0 + m2 * c_f0) / diff
+            b2 = (dcf0 + m1 * c_f0) / diff
+            cm = [c_m0 if t == 0.0 else a1 * math.exp(-m1 * t) + a2 * math.exp(-m2 * t) for t in times]
+            cf = [c_f0 if t == 0.0 else b1 * math.exp(-m1 * t) + b2 * math.exp(-m2 * t) for t in times]
+            xt = [0.0 if t == 0.0 else k_mt * (a1 * _int_exp(m1, t) + a2 * _int_exp(m2, t)) for t in times]
+        return cm, cf, xt
+    if k_fm <= 1e-15:
+        # Exact zero fetal transfer: Cf(t) == c_f0 constant; (Cm, Xt) is a 2x2 forced linear ODE.
+        if k_mf + k_loss <= 1e-15:
+            lam = k_mt + k_tm
+            c_eq = c_m0 * k_tm / lam
+            cm = [c_m0 if t == 0.0 else c_eq + (c_m0 - c_eq) * math.exp(-lam * t) for t in times]
+            xt = [0.0 if t == 0.0 else c_m0 - m for t, m in zip(times, cm)]
+            return cm, [c_f0 for _ in times], xt
+        a = k_mf + k_mt + k_loss
+        c_meq = (k_mf * c_f0) / (k_mf + k_loss)
+        x_teq = (k_mt / k_tm) * c_meq
+        ym0 = c_m0 - c_meq
+        yx0 = -x_teq
+        b = a + k_tm
+        c = (k_mf + k_loss) * k_tm
+        s = math.sqrt(max(0.0, b * b - 4.0 * c))
+        m1 = 0.5 * (b + s)
+        m2 = 0.5 * (b - s)
+        dym0 = -a * ym0 + k_tm * yx0
+        dyx0 = k_mt * ym0 - k_tm * yx0
+        if abs(m1 - m2) < 1e-12:
+            cm = [c_m0 if t == 0.0 else c_meq + (ym0 + (dym0 + m1 * ym0) * t) * math.exp(-m1 * t) for t in times]
+            xt = [0.0 if t == 0.0 else x_teq + (yx0 + (dyx0 + m1 * yx0) * t) * math.exp(-m1 * t) for t in times]
+        else:
+            diff = m1 - m2
+            a1 = -(dym0 + m2 * ym0) / diff
+            a2 = (dym0 + m1 * ym0) / diff
+            x1 = -(dyx0 + m2 * yx0) / diff
+            x2 = (dyx0 + m1 * yx0) / diff
+            cm = [c_m0 if t == 0.0 else c_meq + a1 * math.exp(-m1 * t) + a2 * math.exp(-m2 * t) for t in times]
+            xt = [0.0 if t == 0.0 else x_teq + x1 * math.exp(-m1 * t) + x2 * math.exp(-m2 * t) for t in times]
+        return cm, [c_f0 for _ in times], xt
     if k_loss <= 1e-15:
         return solve_closed_m1(times, c_m0, k_mf, k_fm, k_mt, k_tm, c_f0)
-    k_tm_eff = max(k_tm, 1e-15)
-    k_mf_eff = max(k_mf, 1e-15)
-    k_fm_eff = max(k_fm, 1e-15)
-    a = k_mf_eff + k_mt + k_loss
-    d1 = math.sqrt(k_tm_eff / k_mt)
-    d2 = math.sqrt(k_mf_eff / k_fm_eff)
-    s1 = math.sqrt(k_mt * k_tm_eff)
-    s2 = math.sqrt(k_mf_eff * k_fm_eff)
-    s_mat = [[-a, s1, s2], [s1, -k_tm_eff, 0.0], [s2, 0.0, -k_fm_eff]]
+    if k_mf <= 1e-15:
+        # Exact zero maternal back-flux: (Cm, Xt) decouples; Cf integrates Cm via integrating factor.
+        a = k_mt + k_loss
+        b = a + k_tm
+        c = k_loss * k_tm
+        s = math.sqrt(max(0.0, b * b - 4.0 * c))
+        m1 = 0.5 * (b + s)
+        m2 = 0.5 * (b - s)
+        dcm0 = -a * c_m0
+        dxt0 = k_mt * c_m0
+        diff = m1 - m2
+        a1 = -(dcm0 + m2 * c_m0) / diff
+        a2 = (dcm0 + m1 * c_m0) / diff
+        x1 = -dxt0 / diff
+        x2 = dxt0 / diff
+        cm = [c_m0 if t == 0.0 else a1 * math.exp(-m1 * t) + a2 * math.exp(-m2 * t) for t in times]
+        xt = [0.0 if t == 0.0 else x1 * math.exp(-m1 * t) + x2 * math.exp(-m2 * t) for t in times]
+        cf = [
+            c_f0
+            if t == 0.0
+            else c_f0 * math.exp(-k_fm * t) + k_fm * (a1 * _conv_exp(k_fm, m1, t) + a2 * _conv_exp(k_fm, m2, t))
+            for t in times
+        ]
+        return cm, cf, xt
+
+    a = k_mf + k_mt + k_loss
+    d1 = math.sqrt(k_tm / k_mt)
+    d2 = math.sqrt(k_mf / k_fm)
+    s1 = math.sqrt(k_mt * k_tm)
+    s2 = math.sqrt(k_mf * k_fm)
+    s_mat = [[-a, s1, s2], [s1, -k_tm, 0.0], [s2, 0.0, -k_fm]]
     v_mat = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-    tol_off = 1e-15 * max(1.0, a + k_tm_eff + k_fm_eff)
-    for _ in range(12):
+    mat_scale = max(a + k_tm + k_fm, 1e-30)
+    tol_off = 1e-15 * mat_scale
+    for _ in range(20):
         if abs(s_mat[0][1]) + abs(s_mat[0][2]) + abs(s_mat[1][2]) <= tol_off:
             break
         for p, q in ((0, 1), (0, 2), (1, 2)):
             spq = s_mat[p][q]
-            if abs(spq) <= 1e-16:
+            if abs(spq) <= 1e-30 * max(abs(s_mat[p][p]), abs(s_mat[q][q]), 1e-30):
                 continue
             tau = (s_mat[q][q] - s_mat[p][p]) / (2.0 * spq)
             t_rot = (
@@ -537,6 +720,11 @@ def solve_closed_m1_loss(
     cf_out: list[float] = []
     xt_out: list[float] = []
     for t in times:
+        if t == 0.0:
+            cm_out.append(c_m0)
+            xt_out.append(0.0)
+            cf_out.append(c_f0)
+            continue
         e0 = math.exp(min(0.0, lam0 * t))
         e1 = math.exp(min(0.0, lam1 * t))
         e2 = math.exp(min(0.0, lam2 * t))
@@ -558,10 +746,16 @@ def solve_closed_m1_loss_rk4(
 ) -> tuple[list[float], list[float], list[float]]:
     """Adaptive-substep RK4 solver for combined reversible tissue binding + irreversible loss.
 
-    Used both for profile-likelihood ridge tracing with simultaneous reversible
-    sequestration and slow irreversible loss, and to cross-verify exact closed-form
-    ``M0/M1/M2`` solutions.
+    Used to cross-verify exact closed-form ``M0/M1/M2/M1+loss`` solutions.
     """
+    _validate_times(times)
+    c_m0 = _validate_nonneg_finite(c_m0, "c_m0")
+    k_mf = _validate_nonneg_finite(k_mf, "k_mf")
+    k_fm = _validate_nonneg_finite(k_fm, "k_fm")
+    k_mt = _validate_nonneg_finite(k_mt, "k_mt")
+    k_tm = _validate_nonneg_finite(k_tm, "k_tm")
+    k_loss = _validate_nonneg_finite(k_loss, "k_loss")
+    c_f0 = _validate_nonneg_finite(c_f0, "c_f0")
     u0, u1, u2 = c_m0, 0.0, c_f0
     t_cur = 0.0
     cm_out: list[float] = []
@@ -642,11 +836,18 @@ def fit_closed_circuit_models(
     r_bounds: tuple[float, float] = (0.5, 2.5),
 ) -> dict:
     """Fit nested concentration-space [1/min] models M0, M1, M2 within study-declared ``r = V_m/V_f`` bounds."""
-    if len(times) < 5 or len(times) != len(cm_obs) or len(times) != len(cf_obs):
+    _validate_times(times, min_points=5)
+    if len(times) != len(cm_obs) or len(times) != len(cf_obs):
         raise InputError("Closed-circuit series must have >= 5 paired timepoints")
-    if r_bounds[0] <= 0.0 or r_bounds[1] <= r_bounds[0]:
+    cm_obs = [_validate_nonneg_finite(v, "cm_obs") for v in cm_obs]
+    cf_obs = [_validate_nonneg_finite(v, "cf_obs") for v in cf_obs]
+    if r_bounds[0] <= 0.0 or r_bounds[1] <= r_bounds[0] or not all(math.isfinite(x) for x in r_bounds):
         raise InputError(f"Invalid r_bounds: {r_bounds}")
-    c_scale = max(cm_obs[0], max(cm_obs), 1e-9)
+    # When anchoring C_f(t_start) = cf_obs[0] (fit_c_f0=True, e.g. Mathiesen runs starting at t=2 min),
+    # rebase elapsed time to t_eval = t - times[0] so the autonomous ODE initial condition is exact.
+    t_offset = times[0] if fit_c_f0 else 0.0
+    t_eval = [t - t_offset for t in times] if t_offset > 0.0 else list(times)
+    c_scale = max(max(cm_obs), max(cf_obs) if fit_c_f0 else 0.0, 1e-9)
     inv_s2 = 1.0 / (c_scale * c_scale)
     cf0_fixed = cf_obs[0] if fit_c_f0 else 0.0
     use_proj = not fit_c_f0
@@ -664,7 +865,7 @@ def fit_closed_circuit_models(
         def obj_m0(p: list[float]) -> float:
             kfm = math.exp(_clamp(p[0], -14.0, 1.0))
             r_val = _bounded_ratio(p[1], r_bounds)
-            cm_u, cf_u = solve_closed_m0(times, 1.0, kfm / r_val, kfm, 0.0)
+            cm_u, cf_u = solve_closed_m0(t_eval, 1.0, kfm / r_val, kfm, 0.0)
             _, sse = _optimal_linear_c0(cm_u, cf_u, cm_obs, cf_obs, c_scale)
             return sse * inv_s2
 
@@ -674,7 +875,7 @@ def fit_closed_circuit_models(
         kfm_m0 = math.exp(_clamp(p0[0], -14.0, 1.0))
         r_m0 = _bounded_ratio(p0[1], r_bounds)
         kmf_m0 = kfm_m0 / r_m0
-        cm_u, cf_u = solve_closed_m0(times, 1.0, kmf_m0, kfm_m0, 0.0)
+        cm_u, cf_u = solve_closed_m0(t_eval, 1.0, kmf_m0, kfm_m0, 0.0)
         c0_m0, sse_m0 = _optimal_linear_c0(cm_u, cf_u, cm_obs, cf_obs, c_scale)
         p0_tail = p0
     else:
@@ -682,7 +883,7 @@ def fit_closed_circuit_models(
             c0 = c_scale * math.exp(_clamp(p[0], -0.6, 0.6))
             kfm = math.exp(_clamp(p[1], -14.0, 1.0))
             r_val = _bounded_ratio(p[2], r_bounds)
-            cm, cf = solve_closed_m0(times, c0, kfm / r_val, kfm, cf0_fixed)
+            cm, cf = solve_closed_m0(t_eval, c0, kfm / r_val, kfm, cf0_fixed)
             return _norm_sse(cm, cf)
 
         p0, f0_n = _multistart_optimize(
@@ -694,7 +895,7 @@ def fit_closed_circuit_models(
         kmf_m0 = kfm_m0 / r_m0
         sse_m0 = f0_n * c_scale * c_scale
         p0_tail = p0[1:]
-    cm_m0, cf_m0 = solve_closed_m0(times, c0_m0, kmf_m0, kfm_m0, cf0_fixed)
+    cm_m0, cf_m0 = solve_closed_m0(t_eval, c0_m0, kmf_m0, kfm_m0, cf0_fixed)
     aicc_m0, bic_m0 = aicc_bic(sse_m0, n_obs, 3)
 
     # M2: (c_m0, k_fm, r in r_bounds, k_loss) -> k_params = 4 (strictly nests M0)
@@ -703,7 +904,7 @@ def fit_closed_circuit_models(
             kfm = math.exp(_clamp(p[0], -14.0, 1.0))
             r_val = _bounded_ratio(p[1], r_bounds)
             kl = math.exp(_clamp(p[2], -16.0, 1.0))
-            cm_u, cf_u = solve_closed_m2(times, 1.0, kfm / r_val, kfm, kl, 0.0)
+            cm_u, cf_u = solve_closed_m2(t_eval, 1.0, kfm / r_val, kfm, kl, 0.0)
             _, sse = _optimal_linear_c0(cm_u, cf_u, cm_obs, cf_obs, c_scale)
             return sse * inv_s2
 
@@ -717,15 +918,16 @@ def fit_closed_circuit_models(
         r_m2 = _bounded_ratio(p2[1], r_bounds)
         kmf_m2 = kfm_m2 / r_m2
         kl_m2 = math.exp(_clamp(p2[2], -16.0, 1.0))
-        cm_u, cf_u = solve_closed_m2(times, 1.0, kmf_m2, kfm_m2, kl_m2, 0.0)
+        cm_u, cf_u = solve_closed_m2(t_eval, 1.0, kmf_m2, kfm_m2, kl_m2, 0.0)
         c0_m2, sse_m2 = _optimal_linear_c0(cm_u, cf_u, cm_obs, cf_obs, c_scale)
+        p2_tail = p2
     else:
         def obj_m2(p: list[float]) -> float:
             c0 = c_scale * math.exp(_clamp(p[0], -0.6, 0.6))
             kfm = math.exp(_clamp(p[1], -14.0, 1.0))
             r_val = _bounded_ratio(p[2], r_bounds)
             kl = math.exp(_clamp(p[3], -16.0, 1.0))
-            cm, cf = solve_closed_m2(times, c0, kfm / r_val, kfm, kl, cf0_fixed)
+            cm, cf = solve_closed_m2(t_eval, c0, kfm / r_val, kfm, kl, cf0_fixed)
             return _norm_sse(cm, cf)
 
         p2, f2_n = _multistart_optimize(
@@ -740,19 +942,20 @@ def fit_closed_circuit_models(
         kmf_m2 = kfm_m2 / r_m2
         kl_m2 = math.exp(_clamp(p2[3], -16.0, 1.0))
         sse_m2 = f2_n * c_scale * c_scale
+        p2_tail = p2[1:]
     if sse_m2 > sse_m0:
         c0_m2, kmf_m2, kfm_m2, kl_m2, sse_m2 = c0_m0, kmf_m0, kfm_m0, 0.0, sse_m0
-    cm_m2, cf_m2 = solve_closed_m2(times, c0_m2, kmf_m2, kfm_m2, kl_m2, cf0_fixed)
+    cm_m2, cf_m2 = solve_closed_m2(t_eval, c0_m2, kmf_m2, kfm_m2, kl_m2, cf0_fixed)
     aicc_m2, bic_m2 = aicc_bic(sse_m2, n_obs, 4)
 
-    # M1: (c_m0, k_fm, r in r_bounds, k_mt, k_tm) -> k_params = 5 (strictly nests M0)
+    # M1: (c_m0, k_fm, r in r_bounds, k_mt, k_tm) -> k_params = 5 (strictly nests both M0 and M2 as k_tm -> 0)
     if use_proj:
         def obj_m1(p: list[float]) -> float:
             kfm = math.exp(_clamp(p[0], -14.0, 1.0))
             r_val = _bounded_ratio(p[1], r_bounds)
             kmt = math.exp(_clamp(p[2], -14.0, 1.5))
             ktm = math.exp(_clamp(p[3], -14.0, 2.0))
-            cm_u, cf_u, _ = solve_closed_m1(times, 1.0, kfm / r_val, kfm, kmt, ktm, 0.0)
+            cm_u, cf_u, _ = solve_closed_m1(t_eval, 1.0, kfm / r_val, kfm, kmt, ktm, 0.0)
             _, sse = _optimal_linear_c0(cm_u, cf_u, cm_obs, cf_obs, c_scale)
             return sse * inv_s2
 
@@ -761,7 +964,7 @@ def fit_closed_circuit_models(
             [
                 [p0_tail[0], p0_tail[1], -3.2, -2.0],
                 [-5.3, -1.0, -2.5, -1.2],
-                [-6.5, 0.0, -4.0, -6.0],
+                [p2_tail[0], p2_tail[1], _clamp(p2_tail[2], -14.0, 1.5), -13.5],
             ],
             max_iter=240,
             polish=False,
@@ -771,7 +974,7 @@ def fit_closed_circuit_models(
         kmf_m1 = kfm_m1 / r_m1
         kmt_m1 = math.exp(_clamp(p1[2], -14.0, 1.5))
         ktm_m1 = math.exp(_clamp(p1[3], -14.0, 2.0))
-        cm_u, cf_u, _ = solve_closed_m1(times, 1.0, kmf_m1, kfm_m1, kmt_m1, ktm_m1, 0.0)
+        cm_u, cf_u, _ = solve_closed_m1(t_eval, 1.0, kmf_m1, kfm_m1, kmt_m1, ktm_m1, 0.0)
         c0_m1, sse_m1 = _optimal_linear_c0(cm_u, cf_u, cm_obs, cf_obs, c_scale)
     else:
         def obj_m1(p: list[float]) -> float:
@@ -780,14 +983,14 @@ def fit_closed_circuit_models(
             r_val = _bounded_ratio(p[2], r_bounds)
             kmt = math.exp(_clamp(p[3], -14.0, 1.5))
             ktm = math.exp(_clamp(p[4], -14.0, 2.0))
-            cm, cf, _ = solve_closed_m1(times, c0, kfm / r_val, kfm, kmt, ktm, cf0_fixed)
+            cm, cf, _ = solve_closed_m1(t_eval, c0, kfm / r_val, kfm, kmt, ktm, cf0_fixed)
             return _norm_sse(cm, cf)
 
         p1, f1_n = _multistart_optimize(
             obj_m1,
             [
                 [p0[0], p0[1], p0[2], -3.2, -2.0],
-                [0.0, -6.5, 0.0, -4.0, -6.0],
+                [p2[0], p2[1], p2[2], _clamp(p2[3], -14.0, 1.5), -13.5],
             ],
             max_iter=260,
             polish=False,
@@ -799,9 +1002,11 @@ def fit_closed_circuit_models(
         kmt_m1 = math.exp(_clamp(p1[3], -14.0, 1.5))
         ktm_m1 = math.exp(_clamp(p1[4], -14.0, 2.0))
         sse_m1 = f1_n * c_scale * c_scale
+    if sse_m1 > sse_m2:
+        c0_m1, kmf_m1, kfm_m1, kmt_m1, ktm_m1, sse_m1 = c0_m2, kmf_m2, kfm_m2, kl_m2, 0.0, sse_m2
     if sse_m1 > sse_m0:
         c0_m1, kmf_m1, kfm_m1, kmt_m1, ktm_m1, sse_m1 = c0_m0, kmf_m0, kfm_m0, 0.0, 1.0, sse_m0
-    cm_m1, cf_m1, xt_m1 = solve_closed_m1(times, c0_m1, kmf_m1, kfm_m1, kmt_m1, ktm_m1, cf0_fixed)
+    cm_m1, cf_m1, xt_m1 = solve_closed_m1(t_eval, c0_m1, kmf_m1, kfm_m1, kmt_m1, ktm_m1, cf0_fixed)
     aicc_m1, bic_m1 = aicc_bic(sse_m1, n_obs, 5)
     m1_cons_err = (
         max(
@@ -889,7 +1094,16 @@ def trace_profile_likelihood_ridge(
     (``r``, ``K_tissue``/``k_loss`` split, and dimensional ``PS = k_fm * V_f``)
     slide freely along a non-identifiability ridge.
     """
-    c_scale = max(cm_obs[0], max(cm_obs), 1e-9)
+    _validate_times(times, min_points=3)
+    if len(times) != len(cm_obs) or len(times) != len(cf_obs):
+        raise InputError("Closed-circuit ridge series length mismatch")
+    if not r_grid or any(isinstance(r, bool) or not isinstance(r, (int, float)) or not math.isfinite(r) or r <= 0.0 for r in r_grid):
+        raise InputError(f"Invalid r_grid: {r_grid!r}")
+    cm_obs = [_validate_nonneg_finite(v, "cm_obs") for v in cm_obs]
+    cf_obs = [_validate_nonneg_finite(v, "cf_obs") for v in cf_obs]
+    t_offset = times[0] if fit_c_f0 else 0.0
+    t_eval = [t - t_offset for t in times] if t_offset > 0.0 else list(times)
+    c_scale = max(max(cm_obs), max(cf_obs) if fit_c_f0 else 0.0, 1e-9)
     cf0_fixed = cf_obs[0] if fit_c_f0 else 0.0
     n_obs = 2 * len(times)
     inv_s2 = 1.0 / (c_scale * c_scale)
@@ -903,12 +1117,12 @@ def trace_profile_likelihood_ridge(
                 def obj(q: list[float]) -> float:
                     kfm = math.exp(_clamp(q[0], -14.0, 1.0))
                     kl = math.exp(_clamp(q[1], -16.0, 1.0))
-                    cm_u, cf_u = solve_closed_m2(times, 1.0, kfm / r_val, kfm, kl, 0.0)
+                    cm_u, cf_u = solve_closed_m2(t_eval, 1.0, kfm / r_val, kfm, kl, 0.0)
                     _, sse = _optimal_linear_c0(cm_u, cf_u, cm_obs, cf_obs, c_scale)
                     return sse * inv_s2
 
-                starts = ([prev_q] if prev_q is not None else [[-6.0, -8.0], [-5.5, -5.0]])
-                q, fn_val = _multistart_optimize(obj, starts, max_iter=120, polish=False)
+                starts = ([prev_q] if prev_q is not None else []) + [[-6.0, -8.0], [-5.5, -5.0]]
+                q, fn_val = _multistart_optimize(obj, starts, max_iter=150, polish=True)
                 prev_q = q
                 kfm = math.exp(_clamp(q[0], -14.0, 1.0))
                 kl = math.exp(_clamp(q[1], -16.0, 1.0))
@@ -917,14 +1131,14 @@ def trace_profile_likelihood_ridge(
                     c0 = c_scale * math.exp(_clamp(q[0], -0.5, 0.5))
                     kfm = math.exp(_clamp(q[1], -14.0, 1.0))
                     kl = math.exp(_clamp(q[2], -16.0, 1.0))
-                    cm, cf = solve_closed_m2(times, c0, kfm / r_val, kfm, kl, cf0_fixed)
+                    cm, cf = solve_closed_m2(t_eval, c0, kfm / r_val, kfm, kl, cf0_fixed)
                     return inv_s2 * (
                         sum((a - b) ** 2 for a, b in zip(cm, cm_obs))
                         + sum((a - b) ** 2 for a, b in zip(cf, cf_obs))
                     )
 
-                starts = ([prev_q] if prev_q is not None else [[0.0, -6.0, -8.0], [0.0, -5.5, -5.0]])
-                q, fn_val = _multistart_optimize(obj, starts, max_iter=140, polish=False)
+                starts = ([prev_q] if prev_q is not None else []) + [[0.0, -6.0, -8.0], [0.0, -5.5, -5.0]]
+                q, fn_val = _multistart_optimize(obj, starts, max_iter=160, polish=True)
                 prev_q = q
                 kfm = math.exp(_clamp(q[1], -14.0, 1.0))
                 kl = math.exp(_clamp(q[2], -16.0, 1.0))
@@ -948,12 +1162,16 @@ def trace_profile_likelihood_ridge(
                     kfm = math.exp(_clamp(q[0], -14.0, 1.0))
                     kmt = math.exp(_clamp(q[1], -14.0, 1.5))
                     ktm = math.exp(_clamp(q[2], -14.0, 2.0))
-                    cm_u, cf_u, _ = solve_closed_m1(times, 1.0, kfm / r_val, kfm, kmt, ktm, 0.0)
+                    cm_u, cf_u, _ = solve_closed_m1(t_eval, 1.0, kfm / r_val, kfm, kmt, ktm, 0.0)
                     _, sse = _optimal_linear_c0(cm_u, cf_u, cm_obs, cf_obs, c_scale)
                     return sse * inv_s2
 
-                starts = ([prev_q] if prev_q is not None else [[-5.3, -3.5, -2.0], [-5.3, -4.5, -5.0]])
-                q, fn_val = _multistart_optimize(obj, starts, max_iter=140, polish=False)
+                # Multi-basin starts: warm-start + fast reversible Basin A + slow/irreversible Basin B (M2 limit)
+                starts = ([prev_q] if prev_q is not None else []) + [
+                    [-5.3, -3.0, -1.5],
+                    [-6.0, -6.5, -13.5],
+                ]
+                q, fn_val = _multistart_optimize(obj, starts, max_iter=180, polish=True)
                 prev_q = q
                 kfm = math.exp(_clamp(q[0], -14.0, 1.0))
                 kmt = math.exp(_clamp(q[1], -14.0, 1.5))
@@ -964,14 +1182,17 @@ def trace_profile_likelihood_ridge(
                     kfm = math.exp(_clamp(q[1], -14.0, 1.0))
                     kmt = math.exp(_clamp(q[2], -14.0, 1.5))
                     ktm = math.exp(_clamp(q[3], -14.0, 2.0))
-                    cm, cf, _ = solve_closed_m1(times, c0, kfm / r_val, kfm, kmt, ktm, cf0_fixed)
+                    cm, cf, _ = solve_closed_m1(t_eval, c0, kfm / r_val, kfm, kmt, ktm, cf0_fixed)
                     return inv_s2 * (
                         sum((a - b) ** 2 for a, b in zip(cm, cm_obs))
                         + sum((a - b) ** 2 for a, b in zip(cf, cf_obs))
                     )
 
-                starts = ([prev_q] if prev_q is not None else [[0.0, -5.3, -3.5, -2.0]])
-                q, fn_val = _multistart_optimize(obj, starts, max_iter=160, polish=False)
+                starts = ([prev_q] if prev_q is not None else []) + [
+                    [0.0, -5.3, -3.0, -1.5],
+                    [0.0, -6.0, -6.5, -13.5],
+                ]
+                q, fn_val = _multistart_optimize(obj, starts, max_iter=200, polish=True)
                 prev_q = q
                 kfm = math.exp(_clamp(q[1], -14.0, 1.0))
                 kmt = math.exp(_clamp(q[2], -14.0, 1.5))
@@ -994,41 +1215,62 @@ def trace_profile_likelihood_ridge(
         elif mode == "M1_tissue_plus_loss":
             if use_proj:
                 def obj(q: list[float]) -> float:
-                    kfm = math.exp(_clamp(q[0], -12.0, 0.5))
-                    kmt = math.exp(_clamp(q[1], -12.0, 1.0))
-                    ktm = math.exp(_clamp(q[2], -12.0, 1.5))
-                    kl = math.exp(_clamp(q[3], -15.0, -0.5))
-                    cm_u, cf_u, _ = solve_closed_m1_loss(times, 1.0, kfm / r_val, kfm, kmt, ktm, kl, 0.0)
+                    kfm = math.exp(_clamp(q[0], -14.0, 1.0))
+                    kmt = math.exp(_clamp(q[1], -14.0, 1.5))
+                    ktm = math.exp(_clamp(q[2], -14.0, 2.0))
+                    kl = math.exp(_clamp(q[3], -16.0, 1.0))
+                    cm_u, cf_u, _ = solve_closed_m1_loss(t_eval, 1.0, kfm / r_val, kfm, kmt, ktm, kl, 0.0)
                     _, sse = _optimal_linear_c0(cm_u, cf_u, cm_obs, cf_obs, c_scale)
                     return sse * inv_s2
 
-                starts = ([prev_q] if prev_q is not None else [[-5.3, -3.0, -1.5, -6.5]])
-                q, fn_val = _multistart_optimize(obj, starts, max_iter=180, polish=False)
+                starts = ([prev_q] if prev_q is not None else []) + [
+                    [-5.3, -2.8, -1.1, -6.5],
+                    [-5.3, -3.5, -2.0, -14.0],
+                ]
+                q, fn_val = _multistart_optimize(obj, starts, max_iter=220, polish=True)
                 prev_q = q
-                kfm = math.exp(_clamp(q[0], -12.0, 0.5))
-                kmt = math.exp(_clamp(q[1], -12.0, 1.0))
-                ktm = math.exp(_clamp(q[2], -12.0, 1.5))
-                kl = math.exp(_clamp(q[3], -15.0, -0.5))
+                kfm = math.exp(_clamp(q[0], -14.0, 1.0))
+                kmt = math.exp(_clamp(q[1], -14.0, 1.5))
+                ktm = math.exp(_clamp(q[2], -14.0, 2.0))
+                kl = math.exp(_clamp(q[3], -16.0, 1.0))
+                # Check exact k_loss = 0 boundary so M1_tissue_plus_loss strictly nests M1_reversible_tissue
+                cm_0, cf_0, _ = solve_closed_m1(t_eval, 1.0, kfm / r_val, kfm, kmt, ktm, 0.0)
+                _, sse_0 = _optimal_linear_c0(cm_0, cf_0, cm_obs, cf_obs, c_scale)
+                if sse_0 * inv_s2 < fn_val:
+                    fn_val = sse_0 * inv_s2
+                    kl = 0.0
             else:
                 def obj(q: list[float]) -> float:
-                    c0 = c_scale * math.exp(_clamp(q[0], -0.4, 0.4))
-                    kfm = math.exp(_clamp(q[1], -12.0, 0.5))
-                    kmt = math.exp(_clamp(q[2], -12.0, 1.0))
-                    ktm = math.exp(_clamp(q[3], -12.0, 1.5))
-                    kl = math.exp(_clamp(q[4], -15.0, -0.5))
-                    cm, cf, _ = solve_closed_m1_loss(times, c0, kfm / r_val, kfm, kmt, ktm, kl, cf0_fixed)
+                    c0 = c_scale * math.exp(_clamp(q[0], -0.5, 0.5))
+                    kfm = math.exp(_clamp(q[1], -14.0, 1.0))
+                    kmt = math.exp(_clamp(q[2], -14.0, 1.5))
+                    ktm = math.exp(_clamp(q[3], -14.0, 2.0))
+                    kl = math.exp(_clamp(q[4], -16.0, 1.0))
+                    cm, cf, _ = solve_closed_m1_loss(t_eval, c0, kfm / r_val, kfm, kmt, ktm, kl, cf0_fixed)
                     return inv_s2 * (
                         sum((a - b) ** 2 for a, b in zip(cm, cm_obs))
                         + sum((a - b) ** 2 for a, b in zip(cf, cf_obs))
                     )
 
-                starts = ([prev_q] if prev_q is not None else [[0.0, -5.3, -3.0, -1.5, -6.5]])
-                q, fn_val = _multistart_optimize(obj, starts, max_iter=200, polish=False)
+                starts = ([prev_q] if prev_q is not None else []) + [
+                    [0.0, -5.3, -2.8, -1.1, -6.5],
+                    [0.0, -5.3, -3.5, -2.0, -14.0],
+                ]
+                q, fn_val = _multistart_optimize(obj, starts, max_iter=240, polish=True)
                 prev_q = q
-                kfm = math.exp(_clamp(q[1], -12.0, 0.5))
-                kmt = math.exp(_clamp(q[2], -12.0, 1.0))
-                ktm = math.exp(_clamp(q[3], -12.0, 1.5))
-                kl = math.exp(_clamp(q[4], -15.0, -0.5))
+                c0_v = c_scale * math.exp(_clamp(q[0], -0.5, 0.5))
+                kfm = math.exp(_clamp(q[1], -14.0, 1.0))
+                kmt = math.exp(_clamp(q[2], -14.0, 1.5))
+                ktm = math.exp(_clamp(q[3], -14.0, 2.0))
+                kl = math.exp(_clamp(q[4], -16.0, 1.0))
+                cm_0, cf_0, _ = solve_closed_m1(t_eval, c0_v, kfm / r_val, kfm, kmt, ktm, cf0_fixed)
+                fn_0 = inv_s2 * (
+                    sum((a - b) ** 2 for a, b in zip(cm_0, cm_obs))
+                    + sum((a - b) ** 2 for a, b in zip(cf_0, cf_obs))
+                )
+                if fn_0 < fn_val:
+                    fn_val = fn_0
+                    kl = 0.0
             kmf = kfm / r_val
             k_t = kmt / ktm
             sse = fn_val * c_scale * c_scale
@@ -1062,8 +1304,6 @@ def trace_profile_likelihood_ridge(
 def analyze_faure_bardon_open_circuit(csv_path: Path) -> dict:
     """Analyze open-circuit paired drug-vs-antipyrine wash-in in Faure Bardon 2020."""
     raw = _ensure_safe_file(csv_path, "Faure Bardon CSV")
-    text = raw.decode("utf-8")
-    reader = csv.DictReader(text.splitlines())
     required_cols = {
         "study_drug",
         "source_placenta_label",
@@ -1074,12 +1314,7 @@ def analyze_faure_bardon_open_circuit(csv_path: Path) -> dict:
         "value_status",
         "source_cell",
     }
-    if reader.fieldnames is None or not required_cols <= set(reader.fieldnames):
-        raise InputError("Faure Bardon CSV missing required columns")
-
-    rows = list(reader)
-    if len(rows) == 0:
-        raise InputError("Faure Bardon CSV has no data rows")
+    rows = _decode_utf8_csv_rows(raw, "Faure Bardon CSV", required_cols)
 
     by_series: dict[tuple[str, str, str], dict[float, dict[str, float]]] = {}
     blank_count = 0
@@ -1118,12 +1353,19 @@ def analyze_faure_bardon_open_circuit(csv_path: Path) -> dict:
             if not ap_map or not sd_map:
                 raise InputError(f"Missing paired antipyrine/study_drug series for {drug} {label}")
             times_all = sorted(set(ap_map) & set(sd_map))
-            if len(times_all) < 5:
-                raise InputError(f"Insufficient shared timepoints for {drug} {label}")
             times_pos = [t for t in times_all if t > 0.0]
+            if len(times_pos) < 5:
+                raise InputError(f"Insufficient shared positive timepoints ({len(times_pos)}) for {drug} {label}")
             ap_ftr: list[float] = []
             dr_ftr: list[float] = []
             for t in times_pos:
+                if (
+                    "fetal_concentration" not in ap_map[t]
+                    or "maternal_concentration" not in ap_map[t]
+                    or "fetal_concentration" not in sd_map[t]
+                    or "maternal_concentration" not in sd_map[t]
+                ):
+                    raise InputError(f"Missing paired maternal/fetal concentration at t={t} for {drug} {label}")
                 ap_fc = ap_map[t]["fetal_concentration"]
                 ap_mc = ap_map[t]["maternal_concentration"]
                 dr_fc = sd_map[t]["fetal_concentration"]
@@ -1216,7 +1458,11 @@ def analyze_faure_bardon_open_circuit(csv_path: Path) -> dict:
                 "best_by_aicc": min(
                     ("O0_hydraulic_only", "O1_retarded_washin", "O2_two_stage_tissue_lag"),
                     key=lambda m: (
-                        o0_aicc if m == "O0_hydraulic_only" else o1_aicc if m == "O1_retarded_washin" else o2_aicc
+                        (o0_aicc if o0_aicc is not None else float("inf"))
+                        if m == "O0_hydraulic_only"
+                        else (o1_aicc if o1_aicc is not None else float("inf"))
+                        if m == "O1_retarded_washin"
+                        else (o2_aicc if o2_aicc is not None else float("inf"))
                     ),
                 ),
             }
@@ -1314,6 +1560,7 @@ def _closed_circuit_lopo_cv(
     for idx, held in enumerate(series_list):
         train = [s for j, s in enumerate(series_list) if j != idx]
         ts = held["times"]
+        t_eval = [t - ts[0] for t in ts] if (fit_c_f0 and ts[0] > 0.0) else ts
         cm_obs = held["cm"]
         cf_obs = held["cf"]
         c0_h = cm_obs[0]
@@ -1323,7 +1570,7 @@ def _closed_circuit_lopo_cv(
         # M0 median rates
         kmf0 = statistics.median(s["fit"]["models"]["M0_passive_2comp"]["k_mf_per_min"] for s in train)
         kfm0 = statistics.median(s["fit"]["models"]["M0_passive_2comp"]["k_fm_per_min"] for s in train)
-        pm0, pf0 = solve_closed_m0(ts, c0_h, kmf0, kfm0, cf0_h)
+        pm0, pf0 = solve_closed_m0(t_eval, c0_h, kmf0, kfm0, cf0_h)
         r0 = math.sqrt((sum((a - b) ** 2 for a, b in zip(pm0, cm_obs)) + sum((a - b) ** 2 for a, b in zip(pf0, cf_obs))) / n_obs)
 
         # M1 median rates
@@ -1331,14 +1578,14 @@ def _closed_circuit_lopo_cv(
         kfm1 = statistics.median(s["fit"]["models"]["M1_reversible_tissue"]["k_fm_per_min"] for s in train)
         kmt1 = statistics.median(s["fit"]["models"]["M1_reversible_tissue"]["k_mt_per_min"] for s in train)
         ktm1 = statistics.median(s["fit"]["models"]["M1_reversible_tissue"]["k_tm_per_min"] for s in train)
-        pm1, pf1, _ = solve_closed_m1(ts, c0_h, kmf1, kfm1, kmt1, ktm1, cf0_h)
+        pm1, pf1, _ = solve_closed_m1(t_eval, c0_h, kmf1, kfm1, kmt1, ktm1, cf0_h)
         r1 = math.sqrt((sum((a - b) ** 2 for a, b in zip(pm1, cm_obs)) + sum((a - b) ** 2 for a, b in zip(pf1, cf_obs))) / n_obs)
 
         # M2 median rates
         kmf2 = statistics.median(s["fit"]["models"]["M2_irreversible_loss"]["k_mf_per_min"] for s in train)
         kfm2 = statistics.median(s["fit"]["models"]["M2_irreversible_loss"]["k_fm_per_min"] for s in train)
         kl2 = statistics.median(s["fit"]["models"]["M2_irreversible_loss"]["k_loss_per_min"] for s in train)
-        pm2, pf2 = solve_closed_m2(ts, c0_h, kmf2, kfm2, kl2, cf0_h)
+        pm2, pf2 = solve_closed_m2(t_eval, c0_h, kmf2, kfm2, kl2, cf0_h)
         r2 = math.sqrt((sum((a - b) ** 2 for a, b in zip(pm2, cm_obs)) + sum((a - b) ** 2 for a, b in zip(pf2, cf_obs))) / n_obs)
 
         folds.append({
@@ -1358,13 +1605,8 @@ def _closed_circuit_lopo_cv(
 def analyze_eliesen_closed_circuit(csv_path: Path) -> dict:
     """Analyze Eliesen 2024 closed-circuit tofacitinib (n=3 + no-placenta system control)."""
     raw = _ensure_safe_file(csv_path, "Eliesen CSV")
-    reader = csv.DictReader(raw.decode("utf-8").splitlines())
     req = {"perfusion_label", "unit_role", "compartment", "measurement_time", "value_numeric", "measurement_status"}
-    if reader.fieldnames is None or not req <= set(reader.fieldnames):
-        raise InputError("Eliesen CSV missing required columns")
-    rows = list(reader)
-    if not rows:
-        raise InputError("Eliesen CSV is empty")
+    rows = _decode_utf8_csv_rows(raw, "Eliesen CSV", req)
 
     placentas: dict[str, dict[str, dict[float, float]]] = {}
     control_pts: dict[float, float] = {}
@@ -1395,7 +1637,11 @@ def analyze_eliesen_closed_circuit(csv_path: Path) -> dict:
     ctrl_ts = sorted(control_pts)
     if len(ctrl_ts) < 3:
         raise InputError("Insufficient numeric no-placenta system-control points in Eliesen CSV")
+    if not placentas:
+        raise InputError("Eliesen CSV contains no placenta_perfusion series")
     ctrl_ys = [control_pts[t] for t in ctrl_ts]
+    if ctrl_ys[0] <= 0.0:
+        raise InputError("Non-positive initial no-placenta system-control concentration in Eliesen CSV")
     # Unconstrained log-linear slope: ln(C(t)) = a - k_sys * t
     log_ys = [math.log(max(y, 1e-12)) for y in ctrl_ys]
     t_mean = sum(ctrl_ts) / len(ctrl_ts)
@@ -1406,6 +1652,14 @@ def analyze_eliesen_closed_circuit(csv_path: Path) -> dict:
     k_sys_nonneg = max(0.0, k_sys_unconstrained)
     c0_ctrl = math.exp(ly_mean + k_sys_unconstrained * t_mean)
     ctrl_end_ratio = ctrl_ys[-1] / ctrl_ys[0]
+    ctrl_span_min = ctrl_ts[-1] - ctrl_ts[0]
+    ctrl_interpretation = (
+        f"No downward tubing/system sorption decay observed in no-placenta control "
+        f"({ctrl_ys[0]:.1f} -> {ctrl_ys[-1]:.1f} nM over {ctrl_span_min:.0f} min; k_sys_nonneg = 0.0 /min)."
+        if k_sys_nonneg == 0.0
+        else f"Downward no-placenta control decay observed ({ctrl_ys[0]:.1f} -> {ctrl_ys[-1]:.1f} nM over "
+        f"{ctrl_span_min:.0f} min; k_sys_nonneg = {k_sys_nonneg:.5f} /min)."
+    )
 
     series_list: list[dict] = []
     ridge_rows: list[dict] = []
@@ -1455,10 +1709,7 @@ def analyze_eliesen_closed_circuit(csv_path: Path) -> dict:
             "k_sys_unconstrained_per_min": k_sys_unconstrained,
             "k_sys_nonnegative_sorption_per_min": k_sys_nonneg,
             "c0_loglinear_nM": c0_ctrl,
-            "interpretation": (
-                "No downward tubing/system sorption decay observed in no-placenta control "
-                "(100.9 -> 122.8 nM over 180 min; minor upward drift/noise, k_sys_nonneg = 0.0 /min)."
-            ),
+            "interpretation": ctrl_interpretation,
         },
         "per_placenta_fits": [
             {"placenta_label": s["label"], **s["fit"]} for s in series_list
@@ -1484,7 +1735,6 @@ def analyze_eliesen_closed_circuit(csv_path: Path) -> dict:
 def analyze_mandelbrot_closed_circuit(csv_path: Path) -> dict:
     """Analyze Mandelbrot 2019 closed-circuit dolutegravir + antipyrine (n=5 placentas)."""
     raw = _ensure_safe_file(csv_path, "Mandelbrot CSV")
-    reader = csv.DictReader(raw.decode("utf-8").splitlines())
     req = {
         "perfusion_label",
         "measurement_time_min_numeric",
@@ -1493,11 +1743,7 @@ def analyze_mandelbrot_closed_circuit(csv_path: Path) -> dict:
         "antipyrine_maternal_mg_l_value_numeric",
         "antipyrine_fetal_mg_l_value_numeric",
     }
-    if reader.fieldnames is None or not req <= set(reader.fieldnames):
-        raise InputError("Mandelbrot CSV missing required columns")
-    rows = list(reader)
-    if not rows:
-        raise InputError("Mandelbrot CSV is empty")
+    rows = _decode_utf8_csv_rows(raw, "Mandelbrot CSV", req)
 
     by_placenta: dict[str, list[dict]] = {}
     for row in rows:
@@ -1535,6 +1781,8 @@ def analyze_mandelbrot_closed_circuit(csv_path: Path) -> dict:
         ap_ts = [p["t"] for p in pts if p["ap_f"] is not None or p["t"] == 0.0]
         ap_cm = [p["ap_m"] for p in pts if p["ap_f"] is not None or p["t"] == 0.0]
         ap_cf = [0.0 if p["ap_f"] is None else p["ap_f"] for p in pts if p["ap_f"] is not None or p["t"] == 0.0]
+        if len(ap_ts) < 3:
+            raise InputError(f"Insufficient paired antipyrine points ({len(ap_ts)}) for {label}")
         ap_scale = max(ap_cm[0], max(ap_cm), 1e-9)
         ap_inv_s2 = 1.0 / (ap_scale * ap_scale)
         def _ap_obj(p: list[float]) -> float:
@@ -1632,13 +1880,8 @@ def analyze_mandelbrot_closed_circuit(csv_path: Path) -> dict:
 def analyze_mathiesen_optional(csv_path: Path) -> dict:
     """Opt-in local extension for Mathiesen 2020 (n=22 runs, Cortisol & Tryptophan within OK window)."""
     raw = _ensure_safe_file(csv_path, "Mathiesen cell_observations CSV")
-    reader = csv.DictReader(raw.decode("utf-8").splitlines())
     req = {"analyte", "compartment", "time_min", "perfusion_id", "antagonist", "window_status", "value_nM"}
-    if reader.fieldnames is None or not req <= set(reader.fieldnames):
-        raise InputError("Mathiesen CSV missing required columns")
-    rows = list(reader)
-    if not rows:
-        raise InputError("Mathiesen CSV is empty")
+    rows = _decode_utf8_csv_rows(raw, "Mathiesen cell_observations CSV", req)
 
     grouped: dict[tuple[str, str], dict[str, dict[float, float]]] = {}
     antagonist_by_run: dict[str, str] = {}
@@ -1751,6 +1994,9 @@ def analyze_mathiesen_optional(csv_path: Path) -> dict:
             ],
         }
 
+    if sum(res["n_valid_runs"] for res in analyte_results.values()) == 0:
+        raise InputError("Mathiesen CSV contained zero valid within-OK paired Cortisol/Tryptophan runs")
+
     return {
         "study": "Mathiesen et al. (2020), PLoS ONE 15(8):e0233979 (opt-in local extension)",
         "source_csv_basename": csv_path.name,
@@ -1862,6 +2108,11 @@ def analyze_ashley_mass_balance(json_path: Path) -> dict:
     tot_tis = sum(r["tissue_retained_pmol_min_g"] for r in rows)
     overest = [r["naive_maternal_loss_as_fetal_overestimation_factor"] for r in rows]
 
+    d125_ratios = [
+        r["d125_maternal_over_fetal_export_ratio"]
+        for r in rows
+        if r["d125_maternal_over_fetal_export_ratio"] is not None
+    ]
     return {
         "study": "Ashley et al. (2022), eLife 11:e71094",
         "analyte": "13C-25(OH)D3 (pmol/min/g) and 1,25(OH)2D3 (fmol/min/g)",
@@ -1881,10 +2132,9 @@ def analyze_ashley_mass_balance(json_path: Path) -> dict:
             "naive_overestimation_factor_max": max(overest),
             "naive_overestimation_factor_mean": statistics.mean(overest),
             "flux_weighted_naive_overestimation_factor": tot_ml / tot_ft,
-            "d125_maternal_over_fetal_ratio_range": [
-                min(r["d125_maternal_over_fetal_export_ratio"] for r in rows if r["d125_maternal_over_fetal_export_ratio"] is not None),
-                max(r["d125_maternal_over_fetal_export_ratio"] for r in rows if r["d125_maternal_over_fetal_export_ratio"] is not None),
-            ],
+            "d125_maternal_over_fetal_ratio_range": (
+                [min(d125_ratios), max(d125_ratios)] if d125_ratios else None
+            ),
         },
         "per_placenta_mass_balance": rows,
         "excluded_discrepancies_retained": (
@@ -1928,25 +2178,31 @@ def _render_report_markdown(report: dict) -> str:
             f"| `{drug}` | {grp['n_placentas']} | {grp['median_antipyrine_tau_hyd_min']:.2f} | "
             f"{grp['median_drug_tau_O1_min']:.2f} | {grp['median_tissue_lag_tau_O2_min']:.2f} | "
             f"{grp['n_cotyledons_lag_beats_hydraulic_aicc']}/{grp['n_placentas']} | "
-            f"{grp['lopo_mean_rmse_O0']:.4f} | {grp['lopo_mean_rmse_O1']:.4f} | {grp['lopo_mean_rmse_O2']:.4f} |"
+            f"{_fmt_opt(grp['lopo_mean_rmse_O0'], '.4f')} | {_fmt_opt(grp['lopo_mean_rmse_O1'], '.4f')} | "
+            f"{_fmt_opt(grp['lopo_mean_rmse_O2'], '.4f')} |"
         )
 
+    missing_180_text = (
+        ", ".join(f"`{lbl}`" for lbl in mb["missing_180min_labels_preserved"])
+        if mb["missing_180min_labels_preserved"]
+        else "none"
+    )
     lines.extend([
         "",
         "## 2A-ii. Closed-Circuit Concentration-Space Identifiability & Profile-Likelihood Ridge",
         "",
         "### Eliesen et al. (2024) — Tofacitinib (`n = 3` + No-Placenta System Control)",
         "",
-        f"- No-placenta system control (`n = {el['system_control_sorption']['n_numeric_points']}` numeric points, `1` `N/A` preserved): "
+        f"- No-placenta system control (`n = {el['system_control_sorption']['n_numeric_points']}` numeric points, `{el['not_assessed_rows_preserved']}` `N/A` preserved): "
         f"`{el['system_control_sorption']['c_start_nM']:.1f} -> {el['system_control_sorption']['c_end_nM']:.1f} nM`, "
-        f"`k_sys_nonneg = {el['system_control_sorption']['k_sys_nonnegative_sorption_per_min']:.5f} /min` (zero downward sorption).",
-        f"- LOPO-CV mean RMSE (`nM`): `M0 = {el['lopo_cv']['mean_rmse_M0']:.2f}`, `M1 = {el['lopo_cv']['mean_rmse_M1']:.2f}`, `M2 = {el['lopo_cv']['mean_rmse_M2']:.2f}`.",
+        f"`k_sys_nonneg = {el['system_control_sorption']['k_sys_nonnegative_sorption_per_min']:.5f} /min`.",
+        f"- LOPO-CV mean RMSE (`nM`): `M0 = {_fmt_opt(el['lopo_cv']['mean_rmse_M0'], '.2f')}`, `M1 = {_fmt_opt(el['lopo_cv']['mean_rmse_M1'], '.2f')}`, `M2 = {_fmt_opt(el['lopo_cv']['mean_rmse_M2'], '.2f')}`.",
         f"- Across a `5x` sweep of unmeasured `Vm/Vf in [0.5, 2.5]`, `k_fm` varies by at most `{el['ridge_summary']['max_k_fm_variation_factor_across_5x_volume_ratio']:.2f}x` while `(Vm/Vf, K_tissue, k_loss)` trade off along the profile ridge and dimensional `PS = k_fm * Vf` remains unidentifiable.",
         "",
         "### Mandelbrot et al. (2019) — Dolutegravir + Paired Antipyrine (`n = 5`)",
         "",
-        f"- Source rows: `{mb['total_csv_rows']}` (`Placenta 3` missing `180 min` row preserved without imputation).",
-        f"- LOPO-CV mean RMSE (`ng/mL`): `M0 = {mb['lopo_cv']['mean_rmse_M0']:.1f}`, `M1 = {mb['lopo_cv']['mean_rmse_M1']:.1f}`, `M2 = {mb['lopo_cv']['mean_rmse_M2']:.1f}`.",
+        f"- Source rows: `{mb['total_csv_rows']}` (missing `180 min` labels preserved without imputation: {missing_180_text}).",
+        f"- LOPO-CV mean RMSE (`ng/mL`): `M0 = {_fmt_opt(mb['lopo_cv']['mean_rmse_M0'], '.1f')}`, `M1 = {_fmt_opt(mb['lopo_cv']['mean_rmse_M1'], '.1f')}`, `M2 = {_fmt_opt(mb['lopo_cv']['mean_rmse_M2'], '.1f')}`.",
         "- `M2` profile-likelihood ridge over `r = Vm/Vf in [1.0, 2.5]`:",
         "",
         "| Placenta | RMSE spread across `r in [1.0, 2.5]` (%) | `k_fm` range (`/min`) | `k_mf` fold-change | `k_loss` range (`/min`) |",
@@ -1977,6 +2233,12 @@ def _render_report_markdown(report: dict) -> str:
                 )
 
     cs = ash["cohort_summary"]
+    d125_range = cs.get("d125_maternal_over_fetal_ratio_range")
+    d125_line = (
+        f"- Active `1,25(OH)2D3` export asymmetry (`maternal / fetal`): `{d125_range[0]:.2f}x` to `{d125_range[1]:.2f}x`."
+        if d125_range is not None
+        else "- Active `1,25(OH)2D3` export asymmetry: `n/a`."
+    )
     lines.extend([
         "",
         "## 2A-iii. Closed 4-Part Mass Balance (Ashley 2022, `n = 5` Placentas)",
@@ -1984,7 +2246,7 @@ def _render_report_markdown(report: dict) -> str:
         f"- Exact 4-part conservation (`maternal_loss = fetal_transfer + metabolized + tissue_retained`): max residual `{ash['max_conservation_abs_residual_pmol_min_g']:.2e} pmol/min/g` (`<= 1e-12`: `{ash['conservation_closed_within_1e12']}`).",
         f"- Mean fate fractions: fetal transfer `{100*cs['mean_fraction_fetal_transfer']:.1f}%`, metabolized `{100*cs['mean_fraction_metabolized']:.1f}%`, tissue retained `{100*cs['mean_fraction_tissue_retained']:.1f}%`.",
         f"- Naive maternal-loss proxy overestimates true fetal delivery by **`{cs['naive_overestimation_factor_min']:.2f}x` to `{cs['naive_overestimation_factor_max']:.2f}x`** (mean `{cs['naive_overestimation_factor_mean']:.2f}x`, flux-weighted `{cs['flux_weighted_naive_overestimation_factor']:.2f}x`).",
-        f"- Active `1,25(OH)2D3` export asymmetry (`maternal / fetal`): `{cs['d125_maternal_over_fetal_ratio_range'][0]:.2f}x` to `{cs['d125_maternal_over_fetal_ratio_range'][1]:.2f}x`.",
+        d125_line,
         "",
         "## Limitations",
         "",
@@ -2017,7 +2279,9 @@ def placental_transport_benchmark(
     el_res = analyze_eliesen_closed_circuit(el_path)
     mb_res = analyze_mandelbrot_closed_circuit(mb_path)
     ash_res = analyze_ashley_mass_balance(ash_path)
-    math_res = analyze_mathiesen_optional(Path(mathiesen_csv)) if mathiesen_csv is not None else None
+    math_path = Path(mathiesen_csv) if mathiesen_csv is not None else None
+    math_res = analyze_mathiesen_optional(math_path) if math_path is not None else None
+    artifacts_consulted = bool(math_path is not None and "artifacts" in math_path.parts)
 
     input_manifest = {
         "schema_version": 1,
@@ -2052,7 +2316,7 @@ def placental_transport_benchmark(
         "protocol_instruction": False,
         "cross_lab_parameter_borrowing": False,
         "author_contacted": False,
-        "artifacts_directory_consulted": False,
+        "artifacts_directory_consulted": artifacts_consulted,
         "opt_in_mathiesen_supplied": math_res is not None,
         "scientific_review": "not_established_by_this_tool",
         "sub_benchmarks": {
@@ -2076,16 +2340,16 @@ def placental_transport_benchmark(
             "ap_tau_hyd_min": f"{r['antipyrine_tau_hyd_min']:.4f}",
             "o0_kappa": f"{r['O0_hydraulic_only']['clearance_index_kappa']:.6f}",
             "o0_rmse": f"{r['O0_hydraulic_only']['rmse']:.6f}",
-            "o0_aicc": f"{r['O0_hydraulic_only']['aicc']:.4f}",
+            "o0_aicc": _fmt_opt(r["O0_hydraulic_only"]["aicc"], ".4f", ""),
             "o1_kappa": f"{r['O1_retarded_washin']['clearance_index_kappa']:.6f}",
             "o1_tau_drug_min": f"{r['O1_retarded_washin']['tau_drug_min']:.4f}",
             "o1_retardation_factor": f"{r['O1_retarded_washin']['retardation_factor_tau_drug_over_hyd']:.4f}",
             "o1_rmse": f"{r['O1_retarded_washin']['rmse']:.6f}",
-            "o1_aicc": f"{r['O1_retarded_washin']['aicc']:.4f}",
+            "o1_aicc": _fmt_opt(r["O1_retarded_washin"]["aicc"], ".4f", ""),
             "o2_kappa": f"{r['O2_two_stage_tissue_lag']['clearance_index_kappa']:.6f}",
             "o2_tau_tissue_min": f"{r['O2_two_stage_tissue_lag']['tau_tissue_min']:.4f}",
             "o2_rmse": f"{r['O2_two_stage_tissue_lag']['rmse']:.6f}",
-            "o2_aicc": f"{r['O2_two_stage_tissue_lag']['aicc']:.4f}",
+            "o2_aicc": _fmt_opt(r["O2_two_stage_tissue_lag"]["aicc"], ".4f", ""),
             "best_by_aicc": r["best_by_aicc"],
         }
         for r in fb_res["per_cotyledon_fits"]
@@ -2189,7 +2453,7 @@ def placental_transport_benchmark(
         "protocol_instruction": False,
         "cross_lab_parameter_borrowing": False,
         "author_contacted": False,
-        "artifacts_directory_consulted": False,
+        "artifacts_directory_consulted": artifacts_consulted,
         "opt_in_mathiesen_supplied": math_res is not None,
         "scientific_review": "not_established_by_this_tool",
     }

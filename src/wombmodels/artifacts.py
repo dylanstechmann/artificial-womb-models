@@ -302,10 +302,17 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels measurement-ledger --platform <t25-bundle> --t32 <t32-bundle> --t33 <t33-bundle> --t34 <t34-bundle> --t35 <t35-bundle> --out <new-dir>",
         "dimensional_measurement_ledger":
             "wombmodels dimensional-measurement-ledger --t36 <t36-bundle> --t37 <t37-bundle> --t38 <t38-bundle> --t39 <t39-bundle> --out <new-dir>",
-        "dimensional_placental_transport_benchmark":
-            "wombmodels placental-transport-benchmark --root <repo-root> --out <new-dir>",
-        "dimensional_niche_relaxation_benchmark":
-            "wombmodels niche-relaxation-benchmark --out <new-dir>",
+        "dimensional_placental_transport_benchmark": (
+            "wombmodels placental-transport-benchmark --root <repo-root> "
+            "--mathiesen <external-mathiesen-cell-observations.csv> --out <new-dir>"
+            if metadata.get("opt_in_mathiesen_supplied")
+            else "wombmodels placental-transport-benchmark --root <repo-root> --out <new-dir>"
+        ),
+        "dimensional_niche_relaxation_benchmark": (
+            "wombmodels niche-relaxation-benchmark --guo-profile <external-guo-profile-cells.csv> --out <new-dir>"
+            if metadata.get("opt_in_guo_profile_supplied")
+            else "wombmodels niche-relaxation-benchmark --out <new-dir>"
+        ),
         "dimensionless_habitat_support_interface":
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_multichannel_stress":
@@ -349,7 +356,14 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    if kind == "dimensionless_settlement_perfusion_bridge"
                    else ["upstream_receipts_manifest.json"] if kind in {"dimensionless_measurement_ledger", "dimensional_measurement_ledger"}
                    else ["inventory_audit_manifest.json"] if kind == "evidence_inventory_audit"
-                   else ["input_manifest.json"] if kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS
+                   else (
+                       ["input_manifest.json", "external opt-in local CSV (not bundled)"]
+                       if (
+                           kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS
+                           and (metadata.get("opt_in_mathiesen_supplied") or metadata.get("opt_in_guo_profile_supplied"))
+                       )
+                       else ["input_manifest.json"]
+                   ) if kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS
                    else ["input_interface.json"] if "input_interface.json" in files
                    else ["source_config.json"] if "source_config.json" in files else []),
         "parent_bundle_receipt": parent,

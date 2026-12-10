@@ -63,15 +63,22 @@ class NicheMechanicsPhysicsTests(unittest.TestCase):
         self.assertGreater(conv["levels"][1]["refinement_ratio"], 14.0)
         self.assertGreater(conv["levels"][2]["refinement_ratio"], 14.0)
 
-        # 3. KWW numerical convergence (singular derivative at u=0 for beta<1 still converges monotonically)
+        # 3. KWW numerical convergence (endpoint_power=3 removes u=0 derivative singularity -> O(h^4)!)
         kww_kernel = lambda u: 1.0 if u <= 0.0 else 0.05 + 0.95 * math.exp(-((u / 130.0) ** 0.6))
         kww_conv = nm.verify_ramp_convolution_convergence(
-            kww_kernel, t_hold, 4.0, subinterval_counts=(8, 16, 32, 64)
+            kww_kernel, t_hold, 4.0, subinterval_counts=(8, 16, 32, 64), endpoint_power=3
         )
         kww_errs = [lv["max_abs_error"] for lv in kww_conv["levels"]]
         for prev_e, cur_e in zip(kww_errs, kww_errs[1:]):
             self.assertLess(cur_e, prev_e)
-        self.assertLess(kww_errs[-1], 2e-5)
+        self.assertGreater(kww_conv["levels"][1]["refinement_ratio"], 14.0)
+        self.assertLess(kww_errs[-1], 1e-8)
+
+        # Extreme weakly singular KWW (beta=0.1) achieves < 1e-6 error with endpoint_power=3
+        kww01 = lambda u: 1.0 if u <= 0.0 else 0.05 + 0.95 * math.exp(-((u / 130.0) ** 0.1))
+        v64 = nm.boltzmann_ramp_hold_numerical(kww01, [0.0, 1.0, 4.0, 40.0], 4.0, n_subintervals=64, endpoint_power=3)
+        v1024 = nm.boltzmann_ramp_hold_numerical(kww01, [0.0, 1.0, 4.0, 40.0], 4.0, n_subintervals=1024, endpoint_power=3)
+        self.assertLess(max(abs(a - b) for a, b in zip(v64, v1024)), 1e-6)
 
     def test_poroelastic_scaling_and_kernel_boundaries(self):
         self.assertAlmostEqual(nm.poroelastic_timescale_s(10e-6, 1e-11), 10.0, places=12)
@@ -81,6 +88,22 @@ class NicheMechanicsPhysicsTests(unittest.TestCase):
         self.assertGreater(curve[0], curve[1])
         self.assertGreater(curve[1], curve[2])
         self.assertAlmostEqual(curve[-1], 0.1, delta=1e-6)
+
+        # Exact Fickian spherical diffusion matches high-order modal sum to < 1e-13 across [1e-5, 0.5]
+        for xi in (1e-5, 1e-4, 1e-3, 1e-2, 0.049, 0.05, 0.1, 0.5):
+            ref = (6.0 / (math.pi * math.pi)) * sum(
+                math.exp(-n * n * math.pi * math.pi * xi) / (n * n)
+                for n in range(1, 20001)
+                if n * n * math.pi * math.pi * xi < 700.0
+            )
+            self.assertAlmostEqual(nm.poroelastic_relaxation([xi], 0.0, 1.0)[0], ref, delta=1e-13)
+
+        # Sub-second poroelastic timescale (tau=0.5s) is recovered cleanly without 1.0s clamping
+        t_fast = [0.0, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0]
+        y_fast = nm.poroelastic_relaxation(t_fast, 0.12, 0.5)
+        fit_fast = nm.fit_poroelastic_to_curve(t_fast, y_fast)
+        self.assertAlmostEqual(fit_fast["tau_poro_s"], 0.5, delta=1e-4)
+        self.assertLess(fit_fast["rmse"], 1e-6)
 
     def test_hold_window_shift_proof_40s_vs_1000s_and_sls_contrast(self):
         # Broad KWW hydrogel (beta=0.58, tau=130s): BOTH P_inf=P(40s) AND free-P_inf SLS fit collapse ~5x-7x!
@@ -110,6 +133,16 @@ class NicheMechanicsPhysicsTests(unittest.TestCase):
             nm.poroelastic_timescale_s(0.0, 1e-11)
         with self.assertRaises(InputError):
             nm.boltzmann_ramp_hold_numerical(lambda u: 1.0, [0.0, 1.0], 4.0, n_subintervals=5)
+        with self.assertRaises(InputError):
+            nm.fit_sls_to_curve([0.0, 1.0, 2.0, 3.0], [1.0, 0.8, 0.6])
+        with self.assertRaises(InputError):
+            nm.fit_sls_to_curve([0.0, 1.0, 2.0, 3.0], [1.0, float("nan"), 0.6, 0.5])
+        with self.assertRaises(InputError):
+            nm.fit_kww_to_curve([0.0, 1.0, 2.0, 3.0], [1.0, float("inf"), 0.6, 0.5])
+        with self.assertRaises(InputError):
+            nm.fit_prony2_to_curve([0.0, 1.0, 2.0, 3.0, 4.0], [1.0, float("nan"), 0.6, 0.5, 0.4])
+        with self.assertRaises(InputError):
+            nm.evaluate_hold_window_confound(lambda u: 1.0, t_ramp_s=0.0)
 
 
 class NicheRelaxationBenchmarkTests(unittest.TestCase):
@@ -200,6 +233,44 @@ class NicheRelaxationBenchmarkTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "non-symlink"):
                 gra.analyze_guo_profile_csv(link)
 
+            # Invalid UTF-8, truncated row, and duplicate/non-increasing timestamps rejected with InputError
+            bad_utf8 = Path(tmp) / "bad_utf8.csv"
+            bad_utf8.write_bytes(b"\xff\xfe\x00bad")
+            with self.assertRaisesRegex(InputError, "valid UTF-8"):
+                gra.analyze_guo_profile_csv(bad_utf8)
+
+            trunc_csv = Path(tmp) / "trunc.csv"
+            trunc_csv.write_text("column_role,source_condition,value\nsource_time_coordinate\n", encoding="utf-8")
+            with self.assertRaisesRegex(InputError, "Truncated CSV row"):
+                gra.analyze_guo_profile_csv(trunc_csv)
+
+            dup_csv = Path(tmp) / "dup_t.csv"
+            dup_lines = ["column_role,source_condition,value"]
+            for t in [5.0, 5.0] + [10.0 + i * 5.0 for i in range(20)]:
+                dup_lines.append(f"source_time_coordinate,,{t}")
+            for i in range(22):
+                dup_lines.append(f"source_response_profile,40-MG,{1.0 - 0.01 * i}")
+            dup_csv.write_text("\n".join(dup_lines) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(InputError, "strictly increasing"):
+                gra.analyze_guo_profile_csv(dup_csv)
+
+            # Slow/non-crossing custom condition renders cleanly with 'n/a' instead of NoneType format crash
+            slow_csv = Path(tmp) / "custom_slow.csv"
+            slow_lines = ["column_role,source_condition,value"]
+            for i in range(24):
+                slow_lines.append(f"source_time_coordinate,,{5.0 + 5.0 * i}")
+            for i in range(24):
+                slow_lines.append(f"source_response_profile,CUSTOM-SLOW,{0.95 - 0.001 * i}")
+            slow_csv.write_text("\n".join(slow_lines) + "\n", encoding="utf-8")
+            slow_out = Path(tmp) / "out_slow"
+            gra.niche_relaxation_benchmark(slow_out, guo_profile_csv=slow_csv)
+            slow_md = (slow_out / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("`CUSTOM-SLOW`", slow_md)
+            self.assertIn("n/a", slow_md)
+            slow_plan = json.loads((slow_out / "reproduction_plan.json").read_bytes())
+            self.assertIn("--guo-profile", slow_plan["command"])
+            self.assertIn("external opt-in local CSV (not bundled)", slow_plan["inputs"])
+
     @requires_local_evidence("guo-niche-audit-2026-10-10-v12")
     def test_opt_in_local_guo_2026_profile_fit_and_disclosures(self):
         guo_csv = ROOT / "artifacts/guo-niche-audit-2026-10-10-v12/profile_cells.csv"
@@ -212,6 +283,7 @@ class NicheRelaxationBenchmarkTests(unittest.TestCase):
 
             rep = json.loads((out / "niche_relaxation_report.json").read_bytes())
             self.assertTrue(rep["opt_in_guo_profile_supplied"])
+            self.assertTrue(rep["artifacts_directory_consulted"])
             guo = rep["opt_in_guo_2026_profile_fit"]
             disc = guo["explicit_data_disclosures"]
             self.assertEqual(disc["curves_per_condition"], 1)
