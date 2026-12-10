@@ -1,10 +1,13 @@
 import io
 import json
+import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from wombmodels import artifacts as artifacts_mod
 from wombmodels.artifacts import (MAX_JSON_BYTES, MAX_JSON_DEPTH, MAX_JSON_INTEGER_DIGITS,
                                  InputError, _python_implementation_hashes, decode_json,
                                  implementation_hashes, publish_bundle, read_json,
@@ -121,9 +124,12 @@ class ArtifactTests(unittest.TestCase):
             (pkg / "benchmarks" / "transport.py").write_bytes(bench_bytes)
             (pkg / "__pycache__" / "stale.py").write_bytes(b"IGNORED = 1\n")
             (pkg / "benchmarks" / "__pycache__" / "nested_stale.py").write_bytes(b"IGNORED = 2\n")
-            (pkg / "symlinked_file.py").symlink_to(pkg / "top.py")
-            (pkg / "symlinked_dir").symlink_to(pkg / "physics")
-            (pkg / "physics" / "symlink_loop").symlink_to(pkg)
+            try:
+                (pkg / "symlinked_file.py").symlink_to(pkg / "top.py")
+                (pkg / "symlinked_dir").symlink_to(pkg / "physics", target_is_directory=True)
+                (pkg / "physics" / "symlink_loop").symlink_to(pkg, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("this platform does not permit creating test symlinks")
 
             hashes = _python_implementation_hashes(pkg)
             self.assertEqual(
@@ -146,20 +152,128 @@ class ArtifactTests(unittest.TestCase):
             self.assertTrue(all("__pycache__" not in key for key in live))
             self.assertTrue(all("\\" not in key for key in live))
 
-            # Verify D29 empirical benchmark reproduction_plan tracks opt-in local CSV inputs
-            plan_default = reproduction_plan("dimensional_placental_transport_benchmark", {}, {})
-            self.assertNotIn("--mathiesen", plan_default["command"])
-            self.assertEqual(plan_default["inputs"], ["input_manifest.json"])
-            plan_opt = reproduction_plan(
-                "dimensional_placental_transport_benchmark", {}, {"opt_in_mathiesen_supplied": True}
-            )
-            self.assertIn("--mathiesen", plan_opt["command"])
-            self.assertIn("external opt-in local CSV (not bundled)", plan_opt["inputs"])
-            plan_niche_opt = reproduction_plan(
-                "dimensional_niche_relaxation_benchmark", {}, {"opt_in_guo_profile_supplied": True}
-            )
-            self.assertIn("--guo-profile", plan_niche_opt["command"])
-            self.assertIn("external opt-in local CSV (not bundled)", plan_niche_opt["inputs"])
+    def test_d29_empirical_benchmark_reproduction_plans_isolate_opt_in_flags(self):
+        plan_default = reproduction_plan("dimensional_placental_transport_benchmark", {}, {})
+        self.assertNotIn("--mathiesen", plan_default["command"])
+        self.assertEqual(plan_default["inputs"], ["input_manifest.json"])
+
+        plan_opt = reproduction_plan(
+            "dimensional_placental_transport_benchmark", {}, {"opt_in_mathiesen_supplied": True}
+        )
+        self.assertIn("--mathiesen", plan_opt["command"])
+        self.assertIn("external opt-in local CSV (not bundled)", plan_opt["inputs"])
+
+        # Cross-kind flag must NEVER bleed into placental transport inputs or command
+        plan_cross = reproduction_plan(
+            "dimensional_placental_transport_benchmark", {}, {"opt_in_guo_profile_supplied": True}
+        )
+        self.assertNotIn("--mathiesen", plan_cross["command"])
+        self.assertEqual(plan_cross["inputs"], ["input_manifest.json"])
+
+        plan_niche_opt = reproduction_plan(
+            "dimensional_niche_relaxation_benchmark", {}, {"opt_in_guo_profile_supplied": True}
+        )
+        self.assertIn("--guo-profile", plan_niche_opt["command"])
+        self.assertIn("external opt-in local CSV (not bundled)", plan_niche_opt["inputs"])
+
+        plan_niche_cross = reproduction_plan(
+            "dimensional_niche_relaxation_benchmark", {}, {"opt_in_mathiesen_supplied": True}
+        )
+        self.assertNotIn("--guo-profile", plan_niche_cross["command"])
+        self.assertEqual(plan_niche_cross["inputs"], ["input_manifest.json"])
+
+        # Standardized opt_in_external_input_supplied works for both empirical benchmark kinds
+        for kind, flag in (
+            ("dimensional_placental_transport_benchmark", "--mathiesen"),
+            ("dimensional_niche_relaxation_benchmark", "--guo-profile"),
+        ):
+            plan_std = reproduction_plan(kind, {}, {"opt_in_external_input_supplied": True})
+            self.assertIn(flag, plan_std["command"])
+            self.assertIn("external opt-in local CSV (not bundled)", plan_std["inputs"])
+
+    def test_sha256_stat_cache_population_hit_invalidation_and_eviction(self):
+        if os.name == "nt":
+            self.skipTest("stat cache is intentionally disabled on Windows")
+        with tempfile.TemporaryDirectory() as directory:
+            pkg = Path(directory) / "pkg"
+            pkg.mkdir()
+            target = pkg / "mod.py"
+            payload_v1 = b"X = 1\n"
+            target.write_bytes(payload_v1)
+            st1 = os.lstat(target)
+            if st1.st_ino == 0:
+                self.skipTest("filesystem reports st_ino == 0; stat cache disabled")
+            future_ns = max(st1.st_mtime_ns, st1.st_ctime_ns) + artifacts_mod._SHA256_RACY_WINDOW_NS + 10_000_000_000
+            saved_cache = dict(artifacts_mod._SHA256_STAT_CACHE)
+            try:
+                artifacts_mod._SHA256_STAT_CACHE.clear()
+                # 1. Stable call populates cache
+                with patch("wombmodels.artifacts.time.time_ns", return_value=future_ns):
+                    h1 = _python_implementation_hashes(pkg)
+                self.assertEqual(h1["src/wombmodels/mod.py"], sha256(payload_v1))
+                self.assertIn(os.fspath(target), artifacts_mod._SHA256_STAT_CACHE)
+
+                # 2. Second stable call hits cache without re-opening the file
+                with (
+                    patch("wombmodels.artifacts.time.time_ns", return_value=future_ns),
+                    patch("wombmodels.artifacts.os.open", side_effect=AssertionError("expected stat cache hit")),
+                ):
+                    h2 = _python_implementation_hashes(pkg)
+                self.assertEqual(h2, h1)
+
+                # 3. File modification invalidates cache entry (different size/mtime)
+                payload_v2 = b"X = 2000\n"
+                target.write_bytes(payload_v2)
+                st2 = os.lstat(target)
+                future_ns2 = max(st2.st_mtime_ns, st2.st_ctime_ns) + artifacts_mod._SHA256_RACY_WINDOW_NS + 10_000_000_000
+                with patch("wombmodels.artifacts.time.time_ns", return_value=future_ns2):
+                    h3 = _python_implementation_hashes(pkg)
+                self.assertEqual(h3["src/wombmodels/mod.py"], sha256(payload_v2))
+
+                # 4. Cache eviction clears when >= 4096 entries
+                artifacts_mod._SHA256_STAT_CACHE.clear()
+                for i in range(4096):
+                    artifacts_mod._SHA256_STAT_CACHE[f"/fake/{i}.py"] = ((0, 0, 0, 0, 0), "0" * 64)
+                with patch("wombmodels.artifacts.time.time_ns", return_value=future_ns2):
+                    _python_implementation_hashes(pkg)
+                self.assertEqual(len(artifacts_mod._SHA256_STAT_CACHE), 1)
+                self.assertIn(os.fspath(target), artifacts_mod._SHA256_STAT_CACHE)
+            finally:
+                artifacts_mod._SHA256_STAT_CACHE.clear()
+                artifacts_mod._SHA256_STAT_CACHE.update(saved_cache)
+
+    def test_read_json_and_publish_bundle_reject_symlinks_and_invalid_parents(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            real = root / "real.json"
+            real.write_text('{"ok": true}\n', encoding="utf-8")
+            with self.assertRaisesRegex(InputError, "regular file"):
+                read_json(root)
+            link = root / "link.json"
+            try:
+                link.symlink_to(real)
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                with self.assertRaisesRegex(InputError, "non-symlink"):
+                    read_json(link)
+            file_parent = root / "not_a_dir"
+            file_parent.write_bytes(b"x")
+            with self.assertRaisesRegex(InputError, "not a directory"):
+                publish_bundle(file_parent / "out", kind="fixture", input_raw=b"{}", files={"a.json": b"{}"}, metadata={})
+            for bad_dest in (Path("."), Path("..")):
+                with self.assertRaisesRegex(InputError, "invalid"):
+                    publish_bundle(bad_dest, kind="fixture", input_raw=b"{}", files={"a.json": b"{}"}, metadata={})
+            real_dir = root / "real_dir"
+            real_dir.mkdir()
+            link_dir = root / "link_dir"
+            try:
+                link_dir.symlink_to(real_dir, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                with self.assertRaisesRegex(InputError, "symlinked parent"):
+                    publish_bundle(link_dir / "out", kind="fixture", input_raw=b"{}", files={"a.json": b"{}"}, metadata={})
 
 
 if __name__ == "__main__":

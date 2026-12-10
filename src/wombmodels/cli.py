@@ -109,7 +109,10 @@ from .benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Evidence and synthetic artificial-gestation research fixtures")
     commands = parser.add_subparsers(dest="command", required=True)
-    evidence = commands.add_parser("evidence-report", help="Validate and report a reviewed evidence ledger")
+    evidence = commands.add_parser(
+        "evidence-report",
+        help="Validate a reviewed evidence ledger and emit CSV tables plus an offline SVG/HTML Gestation Coverage & Failure-Wall Atlas",
+    )
     evidence.add_argument("--ledger", type=Path, required=True)
     evidence.add_argument("--out", type=Path, required=True)
     observations = commands.add_parser("validate-observations", help="Validate source-linked developmental observations and preserve exact-unit groups")
@@ -514,14 +517,24 @@ def main(argv=None) -> int:
     plac_bench = commands.add_parser(
         "placental-transport-benchmark",
         help="Run Benchmark 2A (D29): physically separated ex-vivo human placental transport & partial-identifiability suite on tracked Git data (optional --mathiesen local extension)")
-    plac_bench.add_argument("--root", type=Path, default=Path("."))
+    plac_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/perfusion_observations and config/observations inputs (default: .)",
+    )
     plac_bench.add_argument(
         "--mathiesen",
         type=Path,
         default=None,
-        help="Optional local Mathiesen 2020 cell_observations.csv path (never auto-read from artifacts/)",
+        help="Optional external Mathiesen 2020 cell_observations.csv path (never auto-read from artifacts/)",
     )
-    plac_bench.add_argument("--out", type=Path, required=True)
+    plac_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Benchmark 2A bundle",
+    )
     niche_bench = commands.add_parser(
         "niche-relaxation-benchmark",
         help="Run Module 1B (D29): viscoelastic/poroelastic niche mechanics & Guo (2026) hold-window truncation vs L^2/D benchmark (optional --guo-profile local extension)")
@@ -529,9 +542,14 @@ def main(argv=None) -> int:
         "--guo-profile",
         type=Path,
         default=None,
-        help="Optional local Guo 2026 profile_cells.csv path (never auto-read from artifacts/)",
+        help="Optional external Guo 2026 profile_cells.csv path (never auto-read from artifacts/)",
     )
-    niche_bench.add_argument("--out", type=Path, required=True)
+    niche_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 1B bundle",
+    )
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")

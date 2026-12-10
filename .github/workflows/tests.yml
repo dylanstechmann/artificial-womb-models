@@ -321,11 +321,139 @@ jobs:
           wombmodels verify-bundle --bundle artifacts/placental-bench-ci --strict
           wombmodels niche-relaxation-benchmark --out artifacts/niche-bench-ci
           wombmodels verify-bundle --bundle artifacts/niche-bench-ci --strict
-          python -c "import json, pathlib; p_rec = json.loads(pathlib.Path('artifacts/placental-bench-ci/receipt.json').read_bytes()); p_rep = json.loads(pathlib.Path('artifacts/placental-bench-ci/placental_transport_report.json').read_bytes()); assert p_rec['bundle_kind'] == 'dimensional_placental_transport_benchmark'; assert 'src/wombmodels/benchmarks/placental_transport.py' in p_rec['implementation_sha256'] and 'src/wombmodels/physics/niche_mechanics.py' in p_rec['implementation_sha256']; assert p_rep['biological_validation_claim'] is False and p_rep['clinical_setpoints'] is False and p_rep['procurement_authorized'] is False and p_rep['artifacts_directory_consulted'] is False; assert p_rep['sub_benchmarks']['2A_i_open_circuit_faure_bardon']['total_csv_rows'] == 912; assert p_rep['sub_benchmarks']['2A_iii_ashley_mass_balance']['conservation_closed_within_1e12'] is True and p_rep['sub_benchmarks']['2A_iii_ashley_mass_balance']['max_conservation_abs_residual_pmol_min_g'] <= 1e-12; n_rec = json.loads(pathlib.Path('artifacts/niche-bench-ci/receipt.json').read_bytes()); n_rep = json.loads(pathlib.Path('artifacts/niche-bench-ci/niche_relaxation_report.json').read_bytes()); assert n_rec['bundle_kind'] == 'dimensional_niche_relaxation_benchmark'; assert 'src/wombmodels/physics/niche_mechanics.py' in n_rec['implementation_sha256'] and 'src/wombmodels/benchmarks/guo_relaxation_audit.py' in n_rec['implementation_sha256']; assert n_rep['biological_validation_claim'] is False and n_rep['clinical_setpoints'] is False and n_rep['procurement_authorized'] is False and n_rep['artifacts_directory_consulted'] is False; assert n_rep['clean_checkout_benchmark']['ramp_convolution_verification']['prony2_vs_analytic']['finest_max_abs_error'] < 1e-12; synth = n_rep['clean_checkout_benchmark']['synthetic_recovery']; assert len(synth) == 4 and all(c['best_by_bic'] == c['expected_model'] and c['expected_model_rmse'] < 1e-5 for c in synth)"
+          python - <<'PY'
+          import json
+          import pathlib
+
+          p_rec = json.loads(pathlib.Path("artifacts/placental-bench-ci/receipt.json").read_bytes())
+          p_rep = json.loads(pathlib.Path("artifacts/placental-bench-ci/placental_transport_report.json").read_bytes())
+          assert p_rec["bundle_kind"] == "dimensional_placental_transport_benchmark", (
+              f"unexpected placental bundle_kind: {p_rec['bundle_kind']!r}"
+          )
+          for impl_key in (
+              "src/wombmodels/benchmarks/placental_transport.py",
+              "src/wombmodels/benchmarks/_io.py",
+              "src/wombmodels/physics/niche_mechanics.py",
+              "src/wombmodels/physics/_fitting.py",
+          ):
+              assert impl_key in p_rec["implementation_sha256"], (
+                  f"recursive implementation_sha256 missing {impl_key}"
+              )
+          for flag in (
+              "biological_validation_claim",
+              "clinical_setpoints",
+              "procurement_authorized",
+              "artifacts_directory_consulted",
+          ):
+              assert p_rep[flag] is False, f"placental_transport_report.{flag} must be False, got {p_rep[flag]!r}"
+          fb_rows = p_rep["sub_benchmarks"]["2A_i_open_circuit_faure_bardon"]["total_csv_rows"]
+          assert fb_rows == 912, f"expected 912 Faure Bardon rows, got {fb_rows}"
+          ash = p_rep["sub_benchmarks"]["2A_iii_ashley_mass_balance"]
+          assert ash["conservation_closed_within_1e12"] is True, f"Ashley conservation failed: {ash}"
+          assert ash["max_conservation_abs_residual_pmol_min_g"] <= 1e-12, (
+              f"Ashley residual exceeded 1e-12: {ash['max_conservation_abs_residual_pmol_min_g']}"
+          )
+
+          n_rec = json.loads(pathlib.Path("artifacts/niche-bench-ci/receipt.json").read_bytes())
+          n_rep = json.loads(pathlib.Path("artifacts/niche-bench-ci/niche_relaxation_report.json").read_bytes())
+          assert n_rec["bundle_kind"] == "dimensional_niche_relaxation_benchmark", (
+              f"unexpected niche bundle_kind: {n_rec['bundle_kind']!r}"
+          )
+          for impl_key in (
+              "src/wombmodels/physics/niche_mechanics.py",
+              "src/wombmodels/benchmarks/guo_relaxation_audit.py",
+          ):
+              assert impl_key in n_rec["implementation_sha256"], (
+                  f"recursive implementation_sha256 missing {impl_key}"
+              )
+          for flag in (
+              "biological_validation_claim",
+              "clinical_setpoints",
+              "procurement_authorized",
+              "artifacts_directory_consulted",
+          ):
+              assert n_rep[flag] is False, f"niche_relaxation_report.{flag} must be False, got {n_rep[flag]!r}"
+          prony_err = n_rep["clean_checkout_benchmark"]["ramp_convolution_verification"]["prony2_vs_analytic"]["finest_max_abs_error"]
+          assert prony_err < 1e-12, f"Prony2 ramp convolution error too large: {prony_err}"
+          synth = n_rep["clean_checkout_benchmark"]["synthetic_recovery"]
+          assert len(synth) == 4, f"expected 4 synthetic recovery cases, got {len(synth)}"
+          for case in synth:
+              assert case["best_by_bic"] == case["expected_model"], (
+                  f"synthetic BIC mismatch for {case['case_id']}: {case['best_by_bic']} != {case['expected_model']}"
+              )
+              assert case["expected_model_rmse"] < 1e-5, (
+                  f"synthetic RMSE too high for {case['case_id']}: {case['expected_model_rmse']}"
+              )
+          PY
           echo "CI_WAVE_AB_SMOKE_OK"
       - name: Comprehensive audit-inventory v5 governance CI checks
         run: |
           wombmodels audit-inventory --root . --out artifacts/inventory-audit-ci
           wombmodels verify-bundle --bundle artifacts/inventory-audit-ci --strict
-          python -c "import json, pathlib, xml.etree.ElementTree as ET; from wombmodels.reproduction import RERUN_ENTRY_POINTS; rep = json.loads(pathlib.Path('artifacts/inventory-audit-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; hyg = rep['evidence_ledger_summary']['evidence_md_table_hygiene']; assert hyg['clean_single_table'] is True and hyg['orphaned_pipe_row_count'] == 0 and hyg['primary_table_end_line'] >= 60; assert rep['evidence_ledger_summary']['all_human_transitions_not_reported'] is True; assert rep['counts']['evidence_json_sources'] == 54 and rep['counts']['evidence_json_human_transitions'] == 5; svg = pathlib.Path('artifacts/relocated/renamed-evidence/gestation_atlas.svg').read_text(encoding='utf-8'); html = pathlib.Path('artifacts/relocated/renamed-evidence/gestation_atlas.html').read_text(encoding='utf-8'); ET.fromstring(svg); assert 'http://' not in svg.replace('http://www.w3.org/2000/svg', '') and 'https://' not in svg and 'http://' not in html.replace('http://www.w3.org/2000/svg', '') and 'https://' not in html; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True and gov['roadmap_tracked_pins']['tracked_pins_checked'] >= 105 and gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert gov['roadmap_structure']['clean'] is True and gov['roadmap_structure']['dag_acyclic'] is True and gov['roadmap_structure']['duplicate_ids'] == [] and gov['roadmap_structure']['tasks_checked'] >= 39 and gov['roadmap_structure']['unique_ids_checked'] >= 137 and gov['roadmap_structure']['assessment_date_gte_max_decision_date'] is True; assert gov['schemas']['clean'] is True and gov['schemas']['schema_count'] >= 4 and gov['schemas']['enum_mismatches'] == []; assert gov['source_inventory_refs']['clean'] is True and gov['source_inventory_refs']['checked_refs'] >= 179; assert gov['perfusion_observation_refs']['clean'] is True and gov['perfusion_observation_refs']['checked_refs'] >= 14; assert gov['non_redistribution']['clean'] is True and len(gov['non_redistribution']['forbidden_extensions']) >= 22; assert gov['markdown_links']['clean'] is True and gov['markdown_links']['checked_docs'] >= 123 and gov['markdown_links']['checked_anchors'] >= 9; assert gov['cli_readme_parity']['clean'] is True and gov['cli_readme_parity']['cli_command_count'] >= 94 and gov['cli_readme_parity']['readme_command_count'] == gov['cli_readme_parity']['cli_command_count']; assert len(RERUN_ENTRY_POINTS) >= 39; assert rep['artifacts_directory_consulted'] is False"
+          python - <<'PY'
+          import json
+          import pathlib
+          import xml.etree.ElementTree as ET
+          from wombmodels.reproduction import RERUN_ENTRY_POINTS
+
+          rep = json.loads(pathlib.Path("artifacts/inventory-audit-ci/inventory_audit_report.json").read_bytes())
+          gov = rep["governance_checks"]
+          hyg = rep["evidence_ledger_summary"]["evidence_md_table_hygiene"]
+          assert hyg["clean_single_table"] is True, f"EVIDENCE.md table hygiene failed: {hyg}"
+          assert hyg["orphaned_pipe_row_count"] == 0, f"orphaned pipe rows found: {hyg['orphaned_pipe_row_count']}"
+          assert hyg["primary_table_end_line"] >= 60, f"unexpected primary_table_end_line: {hyg['primary_table_end_line']}"
+          assert rep["evidence_ledger_summary"]["all_human_transitions_not_reported"] is True, (
+              "expected all human transitions to remain not_reported"
+          )
+          assert rep["counts"]["evidence_json_sources"] == 54, (
+              f"expected 54 evidence.json sources, got {rep['counts']['evidence_json_sources']}"
+          )
+          assert rep["counts"]["evidence_json_human_transitions"] == 5, (
+              f"expected 5 human transitions, got {rep['counts']['evidence_json_human_transitions']}"
+          )
+
+          svg = pathlib.Path("artifacts/relocated/renamed-evidence/gestation_atlas.svg").read_text(encoding="utf-8")
+          html = pathlib.Path("artifacts/relocated/renamed-evidence/gestation_atlas.html").read_text(encoding="utf-8")
+          ET.fromstring(svg)
+          for label, payload in (("svg", svg), ("html", html)):
+              stripped = payload.replace("http://www.w3.org/2000/svg", "")
+              assert "http://" not in stripped, f"unexpected http:// reference in atlas {label}"
+              assert "https://" not in stripped, f"unexpected https:// reference in atlas {label}"
+
+          assert gov["document_map"]["clean"] is True, f"document_map check failed: {gov['document_map']}"
+          pins = gov["roadmap_tracked_pins"]
+          assert pins["all_tracked_match"] is True, f"tracked pin mismatch: {pins}"
+          assert pins["tracked_pins_checked"] >= 105, f"expected >= 105 tracked pins, got {pins['tracked_pins_checked']}"
+          assert pins["biological_gates_advanced"] == 0, f"biological gates advanced: {pins['biological_gates_advanced']}"
+
+          rs = gov["roadmap_structure"]
+          assert rs["clean"] is True, f"roadmap_structure failed: {rs}"
+          assert rs["dag_acyclic"] is True, "roadmap DAG is cyclic"
+          assert rs["duplicate_ids"] == [], f"duplicate roadmap IDs: {rs['duplicate_ids']}"
+          assert rs["tasks_checked"] >= 39, f"expected >= 39 tasks, got {rs['tasks_checked']}"
+          assert rs["unique_ids_checked"] >= 137, f"expected >= 137 unique IDs, got {rs['unique_ids_checked']}"
+          assert rs["assessment_date_gte_max_decision_date"] is True, "assessment_date < max decision date"
+
+          assert gov["schemas"]["clean"] is True and gov["schemas"]["schema_count"] >= 4 and gov["schemas"]["enum_mismatches"] == [], (
+              f"schema parity check failed: {gov['schemas']}"
+          )
+          assert gov["source_inventory_refs"]["clean"] is True and gov["source_inventory_refs"]["checked_refs"] >= 179, (
+              f"source_inventory_refs failed: {gov['source_inventory_refs']}"
+          )
+          assert gov["perfusion_observation_refs"]["clean"] is True and gov["perfusion_observation_refs"]["checked_refs"] >= 14, (
+              f"perfusion_observation_refs failed: {gov['perfusion_observation_refs']}"
+          )
+          assert gov["non_redistribution"]["clean"] is True and len(gov["non_redistribution"]["forbidden_extensions"]) >= 22, (
+              f"non_redistribution failed: {gov['non_redistribution']}"
+          )
+          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 123 and gov["markdown_links"]["checked_anchors"] >= 9, (
+              f"markdown_links failed: {gov['markdown_links']}"
+          )
+          parity = gov["cli_readme_parity"]
+          assert parity["clean"] is True and parity["cli_command_count"] >= 94 and parity["readme_command_count"] == parity["cli_command_count"], (
+              f"cli_readme_parity failed: {parity}"
+          )
+          assert len(RERUN_ENTRY_POINTS) >= 39, f"expected >= 39 rerun entry points, got {len(RERUN_ENTRY_POINTS)}"
+          assert rep["artifacts_directory_consulted"] is False, "audit-inventory must not consult artifacts/"
+          PY
           echo "CI_GOVERNANCE_AUDIT_OK"

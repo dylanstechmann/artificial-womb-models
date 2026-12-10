@@ -12,10 +12,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from wombmodels.artifacts import InputError, implementation_hashes, json_bytes, sha256
+from wombmodels.artifacts import InputError, implementation_hashes, json_bytes, reproduction_plan, sha256
 from wombmodels.bundle_verification import verify_bundle
 from wombmodels.cli import main
 from wombmodels.cue_divergence import cue_divergence
+from wombmodels.evidence import evidence_report
 from wombmodels.exchange import simulate
 from wombmodels.identifiability import analyze
 from wombmodels.mechanical_cue import mechanical_cue
@@ -808,6 +809,65 @@ class ReproductionTests(unittest.TestCase):
         rec["metadata"]["n_worlds"] = 2
         (bad_worlds / "receipt.json").write_bytes(json_bytes(rec))
         self.assert_rerun_rejected_without_child(bad_worlds, self.root / "t35-worlds-out")
+
+    def test_pre_d29_8file_evidence_and_116key_identifiability_report_could_not_run(self):
+        # 1. Pre-PR #14 8-file reviewed_evidence_map (non-matching older implementation_sha256) -> could_not_run cleanly
+        ev_orig = self.root / "ev-orig"
+        evidence_report(Path(__file__).resolve().parents[1] / "config/evidence.json", ev_orig)
+
+        def _make_8file_evidence(dest: Path, impl_map: dict[str, str]):
+            shutil.copytree(ev_orig, dest)
+            for removed in ("sources.csv", "gestation_atlas.svg", "gestation_atlas.html"):
+                (dest / removed).unlink()
+            rec = self.receipt(dest)
+            for removed in ("sources.csv", "gestation_atlas.svg", "gestation_atlas.html"):
+                rec["outputs"].pop(removed)
+            rec["implementation_sha256"] = impl_map
+            declared = {name: b"" for name in rec["outputs"] if name != "reproduction_plan.json"}
+            plan = reproduction_plan("reviewed_evidence_map", declared, rec["metadata"])
+            plan["package_version"] = rec["package_version"]
+            plan["python_version"] = rec["python_version"]
+            plan_raw = json_bytes(plan)
+            (dest / "reproduction_plan.json").write_bytes(plan_raw)
+            rec["outputs"]["reproduction_plan.json"] = {"sha256": sha256(plan_raw), "size_bytes": len(plan_raw)}
+            (dest / "receipt.json").write_bytes(json_bytes(rec))
+
+        # Genuine legacy pre-PR #14 implementation hashes (top-level only, no subpackages)
+        legacy_impl = {
+            k: v for k, v in implementation_hashes().items()
+            if not k.startswith("src/wombmodels/benchmarks/") and not k.startswith("src/wombmodels/physics/")
+        }
+        ev_legacy = self.root / "ev-legacy-8file"
+        _make_8file_evidence(ev_legacy, legacy_impl)
+        legacy_out = self.root / "ev-legacy-rerun"
+        with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+            rep = rerun_bundle(ev_legacy, legacy_out)
+        execute.assert_not_called()
+        self.assertEqual(rep["reproduction_status"], "could_not_run")
+        self.assertFalse(rep["implementation_match"])
+        self.assertTrue(verify_bundle(legacy_out, strict=True)["bytes_verified"])
+
+        # Forged 8-file bundle claiming CURRENT implementation_sha256 must STILL be rejected!
+        ev_forged = self.root / "ev-forged-8file"
+        _make_8file_evidence(ev_forged, implementation_hashes())
+        self.assert_rerun_rejected_without_child(ev_forged, self.root / "ev-forged-rerun")
+
+        # 2. Pre-PR #14 synthetic_exchange_observability_diagnostic with older matching keyset in receipt & parent -> could_not_run
+        ident_legacy = self.root / "ident-legacy"
+        shutil.copytree(self.identifiability, ident_legacy)
+        parent = json.loads((ident_legacy / "source_receipt.json").read_text(encoding="utf-8"))
+        parent["implementation_sha256"] = dict(legacy_impl)
+        self.rewrite_identifiability_parent(ident_legacy, parent)
+        rec_i = self.receipt(ident_legacy)
+        rec_i["implementation_sha256"] = dict(legacy_impl)
+        (ident_legacy / "receipt.json").write_bytes(json_bytes(rec_i))
+        ident_out = self.root / "ident-legacy-rerun"
+        with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+            rep_i = rerun_bundle(ident_legacy, ident_out)
+        execute.assert_not_called()
+        self.assertEqual(rep_i["reproduction_status"], "could_not_run")
+        self.assertFalse(rep_i["implementation_match"])
+        self.assertTrue(verify_bundle(ident_out, strict=True)["bytes_verified"])
 
 
 if __name__ == "__main__":

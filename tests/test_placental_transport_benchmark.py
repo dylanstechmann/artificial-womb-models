@@ -6,7 +6,6 @@ import csv
 import io
 import json
 import math
-import os
 import shutil
 import tempfile
 import unittest
@@ -16,6 +15,7 @@ from local_evidence import requires_local_evidence
 from wombmodels.artifacts import (
     DIMENSIONAL_BUNDLE_KINDS,
     EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
+    SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
 )
 from wombmodels.benchmarks import placental_transport as pt
@@ -36,6 +36,7 @@ class PlacentalTransportSolverTests(unittest.TestCase):
         self.assertIn(pt.RESULT_KIND, KNOWN_BUNDLE_KINDS)
         self.assertIn(pt.RESULT_KIND, DIMENSIONAL_BUNDLE_KINDS)
         self.assertIn(pt.RESULT_KIND, EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
+        self.assertNotIn(pt.RESULT_KIND, SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS)
         self.assertNotIn(pt.RESULT_KIND, DIMENSIONLESS_BUNDLE_KINDS)
 
     def test_closed_form_solvers_match_rk4_and_conserve_mass(self):
@@ -57,11 +58,13 @@ class PlacentalTransportSolverTests(unittest.TestCase):
         cm_rl, cf_rl, xt_rl = pt.solve_closed_m1_loss_rk4(times, 95.0, 0.0045, 0.0045, 0.06, 0.25, 0.002, c_f0=1.5)
         self.assertLess(max(abs(a - b) for a, b in zip(cm_jl + cf_jl + xt_jl, cm_rl + cf_rl + xt_rl)), 1e-8)
 
-        # Zero-rate exact boundary branches (k_tm=0, k_mf=0, k_fm=0, stiff k_fm=1e-9/k_tm=10) and exact t=0 values
+        # Zero-rate & degenerate exact boundary branches vs RK4 (incl. M1 k_tm=0, k_fm=0, k_mf>0 and M1+loss k_mf=0 degenerate root)
         for args in (
             (100.0, 0.004, 0.006, 0.05, 0.0, 0.01, 2.0),
             (100.0, 0.0, 0.006, 0.05, 0.10, 0.01, 5.0),
+            (100.0, 0.0, 0.01, 1e-14, 1e-14, 1e-14, 5.0),
             (100.0, 0.004, 0.0, 0.05, 0.10, 0.01, 5.0),
+            (100.0, 0.01, 0.0, 0.05, 1e-14, 0.02, 50.0),
             (100.0, 1e-9, 1e-9, 1e-3, 10.0, 0.01, 0.0),
         ):
             cm_b, cf_b, xt_b = pt.solve_closed_m1_loss(times, *args)
@@ -71,6 +74,23 @@ class PlacentalTransportSolverTests(unittest.TestCase):
             self.assertEqual(xt_b[0], 0.0)
             self.assertLess(max(abs(a - b) for a, b in zip(cm_b + cf_b + xt_b, cm_br + cf_br + xt_br)), 1e-7)
 
+        # Direct M1 boundary branches: k_tm=0, k_fm=0, k_mf>0 AND tiny k_fm=1e-14 with c_f0=50 (no cancellation!)
+        for m1_args in (
+            (100.0, 0.01, 0.0, 0.05, 0.0, 20.0),
+            (100.0, 0.01, 1e-14, 0.05, 0.10, 50.0),
+        ):
+            cm_m1, cf_m1, xt_m1 = pt.solve_closed_m1(times, *m1_args)
+            cm_r1, cf_r1, xt_r1 = pt.solve_closed_m1_loss_rk4(
+                times, m1_args[0], m1_args[1], m1_args[2], m1_args[3], m1_args[4], 0.0, m1_args[5]
+            )
+            self.assertLess(max(abs(a - b) for a, b in zip(cm_m1 + cf_m1 + xt_m1, cm_r1 + cf_r1 + xt_r1)), 1e-7)
+
+        # Huge rates (>= 1e154) must not overflow sqrt(k_mt * k_tm); stiff RK4 fails closed cleanly
+        cm_h, cf_h, xt_h = pt.solve_closed_m1_loss([0.0, 1.0], 100.0, 1e160, 1e160, 1e160, 1e160, 1e160, 0.0)
+        self.assertTrue(all(math.isfinite(v) for v in cm_h + cf_h + xt_h))
+        with self.assertRaisesRegex(InputError, "stability bound"):
+            pt.solve_closed_m1_loss_rk4([0.0, 100.0], 100.0, 1e4, 1e4, 1e4, 1e4, 1e4, 0.0)
+
         # Exact t=0 non-negativity (no -1e-15 cancellation dust) and invalid solver inputs rejected
         _, cf_zero, xt_zero = pt.solve_closed_m1(times, 100.0, 0.005, 0.005, 0.08, 0.20)
         self.assertEqual(cf_zero[0], 0.0)
@@ -79,6 +99,18 @@ class PlacentalTransportSolverTests(unittest.TestCase):
             pt.solve_closed_m1_loss([-1.0, 5.0], 100.0, 0.004, 0.006, 0.05, 0.1, 0.01)
         with self.assertRaises(InputError):
             pt.solve_closed_m1_loss(times, 100.0, 0.004, 0.006, -0.05, 0.1, 0.01)
+        with self.assertRaises(InputError):
+            pt.fit_open_circuit_single_exp([5.0, 10.0], [0.1])
+        with self.assertRaises(InputError):
+            pt.fit_open_circuit_two_stage([5.0, 10.0], [0.1], tau_hyd=2.0)
+        with self.assertRaises(InputError):
+            pt.fit_open_circuit_single_exp([5.0, 10.0], [0.1, float("nan")])
+        with self.assertRaises(InputError):
+            pt.fit_closed_circuit_models(times[:5], [1e200] * 5, [0.0] * 5)
+        with self.assertRaises(InputError):
+            pt.fit_closed_circuit_models(times[:5], [100.0] * 5, [0.0] * 5, r_bounds=(True, 2.5))
+        with self.assertRaisesRegex(InputError, "M2_irreversible_loss"):
+            pt.trace_profile_likelihood_ridge(times[:5], [100.0] * 5, [0.0] * 5, (1.0,), mode="bad_mode")
 
     def test_synthetic_open_circuit_parameter_recovery(self):
         times = [float(t) for t in range(5, 95, 5)]
@@ -127,11 +159,13 @@ class PlacentalTransportSolverTests(unittest.TestCase):
         self.assertAlmostEqual(res2["models"]["M2_irreversible_loss"]["k_fm_per_min"], 0.002, delta=3e-4)
         self.assertLess(res2["models"]["M2_irreversible_loss"]["rmse"], 3.0)
         self.assertGreater(res2["models"]["M0_passive_2comp"]["rmse"], 40.0)
-        # Strict nesting invariant: M1 nests both M0 and M2 (as k_tm -> 0)
+        # Strict nesting invariant: M1 nests both M0 and M2 (as k_tm -> 0), with explicit fallback & K_tissue=None at irreversible limit
         self.assertLessEqual(
             res2["models"]["M1_reversible_tissue"]["sse"],
             res2["models"]["M2_irreversible_loss"]["sse"] + 1e-9,
         )
+        if res2["models"]["M1_reversible_tissue"]["boundary_fallback"] == "M2_irreversible_limit":
+            self.assertIsNone(res2["models"]["M1_reversible_tissue"]["K_tissue_equiv"])
 
         # Non-zero start time (fit_c_f0=True, e.g. Mathiesen t0=2 min) rebasing invariance
         cm_shift, cf_shift = pt.solve_closed_m2(times, 500.0, 0.002, 0.002, 0.03, c_f0=5.0)
@@ -165,6 +199,21 @@ class PlacentalTransportSolverTests(unittest.TestCase):
         self.assertLess(max(kfms) / min(kfms), 1.05)
         self.assertGreater(max(kmfs) / min(kmfs), 2.3)
         self.assertGreater(kls[-1], kls[0] + 0.0004)
+        # Verify profile_delta_nll properties and strict 3-mode nesting (M1_tissue_plus_loss <= M1 <= M2) for both fit_c_f0 modes
+        n_obs = 2 * len(times)
+        min_sse = max(min(row["sse"] for row in ridge), 1e-18)
+        self.assertAlmostEqual(min(row["profile_delta_nll"] for row in ridge), 0.0, places=12)
+        for row in ridge:
+            expected_dnll = 0.5 * n_obs * math.log(max(row["sse"], 1e-18) / min_sse)
+            self.assertAlmostEqual(row["profile_delta_nll"], expected_dnll, places=10)
+        for fit_cf0 in (False, True):
+            r_grid = (0.75, 1.0, 1.5, 2.5)
+            r_m2 = pt.trace_profile_likelihood_ridge(times, cm, cf, r_grid, mode="M2_irreversible_loss", fit_c_f0=fit_cf0)
+            r_m1 = pt.trace_profile_likelihood_ridge(times, cm, cf, r_grid, mode="M1_reversible_tissue", fit_c_f0=fit_cf0)
+            r_m1l = pt.trace_profile_likelihood_ridge(times, cm, cf, r_grid, mode="M1_tissue_plus_loss", fit_c_f0=fit_cf0)
+            for a, b, c in zip(r_m2, r_m1, r_m1l):
+                self.assertLessEqual(c["sse"], b["sse"] + 1e-9, (fit_cf0, a["r_vm_over_vf"]))
+                self.assertLessEqual(b["sse"], a["sse"] + 1e-9, (fit_cf0, a["r_vm_over_vf"]))
 
 
 class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
@@ -275,26 +324,158 @@ class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
         self.assertEqual(mb["total_csv_rows"], 94)
         self.assertEqual(mb["missing_180min_labels_preserved"], ["Placenta 3"])
         self.assertEqual(len(mb["per_placenta_fits"]), 5)
-        # Exact fit & ridge nesting on Mandelbrot: M1 <= M2 <= M0 on every placenta and ridge grid point
+        # Exact fit & ridge nesting on Mandelbrot: M1 <= M2 <= M0 on every placenta and all 35/35 ridge points
         for pf in mb["per_placenta_fits"]:
             self.assertLessEqual(
                 pf["models"]["M1_reversible_tissue"]["sse"],
-                pf["models"]["M2_irreversible_loss"]["sse"] + 1e-3,
+                pf["models"]["M2_irreversible_loss"]["sse"] + 1e-9,
                 pf["placenta_label"],
             )
             r_m2 = [r for r in mb["profile_likelihood_ridges"] if r["placenta_label"] == pf["placenta_label"] and r["model"] == "M2_irreversible_loss"]
             r_m1 = [r for r in mb["profile_likelihood_ridges"] if r["placenta_label"] == pf["placenta_label"] and r["model"] == "M1_reversible_tissue"]
             for a, b in zip(r_m2, r_m1):
-                self.assertLessEqual(b["rmse"], a["rmse"] + 0.1, (pf["placenta_label"], a["r_vm_over_vf"]))
+                self.assertLessEqual(b["sse"], a["sse"] + 1e-9, (pf["placenta_label"], a["r_vm_over_vf"]))
+                if b["ktm_at_lower_bound"]:
+                    self.assertIsNone(b["K_tissue_equiv"])
+                    self.assertIsNone(b["distribution_capacity_proxy"])
+        # Verify strict M1_tissue_plus_loss <= M1_reversible_tissue <= M2 on Mandelbrot Placentas 1 & 4 (both fit_c_f0 modes)
+        with (ROOT / pt.MANDELBROT_REL).open(encoding="utf-8", newline="") as fh:
+            mb_raw_rows = list(csv.DictReader(fh))
+        for target_lbl in ("Placenta 1", "Placenta 4"):
+            pts = sorted(
+                (r for r in mb_raw_rows if r["perfusion_label"].strip() == target_lbl),
+                key=lambda r: float(r["measurement_time_min_numeric"]),
+            )
+            ts = [float(r["measurement_time_min_numeric"]) for r in pts]
+            cm = [float(r["dtg_maternal_ng_ml_value_numeric"]) for r in pts]
+            cf = [float(r["dtg_fetal_ng_ml_value_numeric"]) for r in pts]
+            for fcf in (False, True):
+                r2 = pt.trace_profile_likelihood_ridge(ts, cm, cf, pt.UNMEASURED_VOLUME_RATIO_GRID, mode="M2_irreversible_loss", fit_c_f0=fcf)
+                if target_lbl == "Placenta 1":
+                    r1 = pt.trace_profile_likelihood_ridge(
+                        ts, cm, cf, pt.UNMEASURED_VOLUME_RATIO_GRID, mode="M1_reversible_tissue", fit_c_f0=fcf, _nested_reference=r2
+                    )
+                    r1l = pt.trace_profile_likelihood_ridge(
+                        ts, cm, cf, pt.UNMEASURED_VOLUME_RATIO_GRID, mode="M1_tissue_plus_loss", fit_c_f0=fcf, _nested_reference=r1
+                    )
+                else:
+                    # Standalone calls without _nested_reference must also enforce strict nesting
+                    r1 = pt.trace_profile_likelihood_ridge(ts, cm, cf, pt.UNMEASURED_VOLUME_RATIO_GRID, mode="M1_reversible_tissue", fit_c_f0=fcf)
+                    r1l = pt.trace_profile_likelihood_ridge(ts, cm, cf, pt.UNMEASURED_VOLUME_RATIO_GRID, mode="M1_tissue_plus_loss", fit_c_f0=fcf)
+                for a, b, c in zip(r2, r1, r1l):
+                    self.assertLessEqual(c["sse"], b["sse"] + 1e-9, (target_lbl, fcf, a["r_vm_over_vf"]))
+                    self.assertLessEqual(b["sse"], a["sse"] + 1e-9, (target_lbl, fcf, a["r_vm_over_vf"]))
         # Placenta 1, 2, 3 exhibit razor-flat (< 2% RMSE spread) M2 non-identifiability ridges over r in [1.0, 2.5]
         by_lbl = {r["placenta_label"]: r for r in mb["ridge_summary"]["per_placenta_M2_ridge_r_1_to_2p5"]}
         for lbl in ("Placenta 1", "Placenta 2", "Placenta 3"):
             self.assertLess(by_lbl[lbl]["rmse_relative_spread_pct"], 2.0)
             self.assertGreater(by_lbl[lbl]["k_mf_fold_change_across_r_1_to_2p5"], 2.0)
 
+        # Verify CSV schemas & row counts across all 4 published CSV tables
+        with (self.out / "open_circuit_fits.csv").open(encoding="utf-8", newline="") as fh:
+            open_reader = csv.DictReader(fh)
+            self.assertEqual(tuple(open_reader.fieldnames), pt.OPEN_CIRCUIT_COLUMNS)
+            open_csv = list(open_reader)
+        self.assertEqual(len(open_csv), 8)
+        self.assertEqual(sum(1 for r in open_csv if r["ap_tau_at_sampling_floor"] == "True"), 5)
+
+        with (self.out / "closed_circuit_fits.csv").open(encoding="utf-8", newline="") as fh:
+            closed_reader = csv.DictReader(fh)
+            self.assertEqual(tuple(closed_reader.fieldnames), pt.CLOSED_CIRCUIT_COLUMNS)
+            closed_csv = list(closed_reader)
+        self.assertEqual(len(closed_csv), 24)  # (3 Eliesen + 5 Mandelbrot) * 3 models
+
         with (self.out / "profile_likelihood_ridges.csv").open(encoding="utf-8", newline="") as fh:
-            ridge_csv = list(csv.DictReader(fh))
+            ridge_reader = csv.DictReader(fh)
+            self.assertEqual(tuple(ridge_reader.fieldnames), pt.RIDGE_COLUMNS)
+            ridge_csv = list(ridge_reader)
         self.assertGreaterEqual(len(ridge_csv), 100)
+
+        with (self.out / "ashley_mass_balance.csv").open(encoding="utf-8", newline="") as fh:
+            ash_reader = csv.DictReader(fh)
+            self.assertEqual(tuple(ash_reader.fieldnames), pt.ASHLEY_COLUMNS)
+            ash_csv = list(ash_reader)
+        self.assertEqual(len(ash_csv), 5)
+
+    def test_byte_identical_determinism_and_clean_checkout_synthetic_mathiesen_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_replay = Path(tmp) / "bench2a_replay"
+            pt.placental_transport_benchmark(ROOT, out_replay)
+            for fname in sorted(self.receipt["outputs"]) + ["receipt.json"]:
+                self.assertEqual((self.out / fname).read_bytes(), (out_replay / fname).read_bytes(), fname)
+
+            # Synthetic --mathiesen CLI end-to-end test in clean checkout (artifacts_directory_consulted=False)
+            syn_math = Path(tmp) / "synthetic_mathiesen.csv"
+            ts = [2.0, 15.0, 30.0, 60.0, 120.0, 180.0, 240.0]
+            lines = ["analyte,compartment,time_min,perfusion_id,antagonist,window_status,value_nM"]
+            for pid, antag, kl, kfm in (
+                ("1", "none", 0.04, 0.0012),
+                ("2", "none", 0.038, 0.0011),
+                ("3", "carbenoxolone", 0.022, 0.0022),
+                ("4", "carbenoxolone", 0.024, 0.0021),
+            ):
+                cm_c, cf_c = pt.solve_closed_m2([t - 2.0 for t in ts], 500.0, kfm, kfm, kl, c_f0=10.0)
+                lines.append(f"Cortisol,maternal,0.0,{pid},{antag},within_source_reported_ok_duration,500.0")
+                for t, m_v, f_v in zip(ts, cm_c, cf_c):
+                    lines.append(f"Cortisol,maternal,{t},{pid},{antag},within_source_reported_ok_duration,{m_v:.4f}")
+                    lines.append(f"Cortisol,fetal,{t},{pid},{antag},within_source_reported_ok_duration,{f_v:.4f}")
+                # Tryptophan including a cf0 > cm0 case on run 2
+                cm0_t, cf0_t = (275.0, 890.0) if pid == "2" else (1000.0, 20.0)
+                cm_t, cf_t = pt.solve_closed_m0([t - 2.0 for t in ts], cm0_t, 0.004, 0.004, c_f0=cf0_t)
+                for t, m_v, f_v in zip(ts, cm_t, cf_t):
+                    lines.append(f"Tryptophan,maternal,{t},{pid},{antag},within_source_reported_ok_duration,{m_v:.4f}")
+                    lines.append(f"Tryptophan,fetal,{t},{pid},{antag},within_source_reported_ok_duration,{f_v:.4f}")
+            # Include short run (< 5 pts), unmodeled analyte, blank cell, and outside-OK row
+            for t in (2.0, 15.0, 30.0):
+                lines.append(f"Cortisol,maternal,{t},10,carbenoxolone,within_source_reported_ok_duration,400.0")
+                lines.append(f"Cortisol,fetal,{t},10,carbenoxolone,within_source_reported_ok_duration,20.0")
+            lines.append("Cortisone,maternal,15.0,1,none,within_source_reported_ok_duration,50.0")
+            lines.append("Cortisol,fetal,,1,none,within_source_reported_ok_duration,")
+            lines.append("Cortisol,maternal,360.0,1,none,after_source_reported_ok_duration,10.0")
+            # Unicode superscript perfusion_id (valid non-ASCII digits must not crash sorting)
+            for t in ts:
+                lines.append(f"Cortisol,maternal,{t},²,none,within_source_reported_ok_duration,400.0")
+                lines.append(f"Cortisol,fetal,{t},²,none,within_source_reported_ok_duration,50.0")
+            syn_math.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+            out_m = Path(tmp) / "bench2a_math"
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc_m = main([
+                    "placental-transport-benchmark",
+                    "--root", str(ROOT),
+                    "--mathiesen", str(syn_math),
+                    "--out", str(out_m),
+                ])
+            self.assertEqual(rc_m, 0)
+            checked_m = verify_bundle(out_m, strict=True)
+            self.assertTrue(checked_m["bytes_verified"], checked_m["errors"])
+            rep_m = json.loads((out_m / "placental_transport_report.json").read_bytes())
+            self.assertTrue(rep_m["opt_in_mathiesen_supplied"])
+            self.assertFalse(rep_m["artifacts_directory_consulted"])
+            m_opt = rep_m["sub_benchmarks"]["2A_ii_closed_circuit"]["mathiesen_2020_optional"]
+            acct = m_opt["row_accounting"]
+            self.assertEqual(
+                acct["fitted_paired_cells"] + acct["unpaired_cells_dropped_incl_t0"] + acct["excluded_run_cells_dropped"],
+                acct["modeled_analytes_within_ok_numeric_rows"],
+            )
+            self.assertEqual(acct["unmodeled_analytes_within_ok_numeric_rows"], {"Cortisone": 1})
+            self.assertTrue(any(e["perfusion_id"] == "10" for e in m_opt["excluded_runs"]))
+            self.assertIsNotNone(m_opt["analytes"]["Cortisol"]["by_antagonist"]["none"]["lopo_cv"]["mean_rmse_M2"])
+            tryp_r2 = next(r for r in m_opt["analytes"]["Tryptophan"]["per_run_fits"] if r["perfusion_id"] == "2")
+            self.assertLess(abs(tryp_r2["models"]["M0_passive_2comp"]["c_m0"] - 275.0), 10.0)
+            plan_m = json.loads((out_m / "reproduction_plan.json").read_bytes())
+            self.assertIn("--mathiesen", plan_m["command"])
+            self.assertIn("external opt-in local CSV (not bundled)", plan_m["inputs"])
+            md_m = (out_m / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("within source-reported OK duration", md_m)
+            self.assertIn("median `M2 k_fm", md_m)
+            self.assertIn("run-10", md_m)
+            for p in sorted(out_m.iterdir()):
+                if p.is_file():
+                    raw = p.read_bytes()
+                    self.assertNotIn(str(ROOT).encode("utf-8"), raw, p.name)
+                    self.assertNotIn(tmp.encode("utf-8"), raw, p.name)
 
     def test_2a_iii_ashley_4part_mass_balance_closes_to_1e12(self):
         ash = self.report["sub_benchmarks"]["2A_iii_ashley_mass_balance"]
@@ -320,6 +501,32 @@ class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "residual exceeds 1e-12"):
                 pt.analyze_ashley_mass_balance(bad_ash)
 
+            # Malformed Ashley JSON: null independent_unit.id and non-dict observation rejected
+            bad_ash_id = Path(tmp) / "bad_ashley_id.json"
+            data_id = json.loads((ROOT / pt.ASHLEY_REL).read_text(encoding="utf-8"))
+            data_id["observations"][0]["independent_unit"]["id"] = None
+            bad_ash_id.write_text(json.dumps(data_id), encoding="utf-8")
+            with self.assertRaisesRegex(InputError, "independent_unit.id"):
+                pt.analyze_ashley_mass_balance(bad_ash_id)
+
+            bad_ash_obs = Path(tmp) / "bad_ashley_obs.json"
+            data_obs = json.loads((ROOT / pt.ASHLEY_REL).read_text(encoding="utf-8"))
+            data_obs["observations"][0]["observation"] = "not-a-dict"
+            bad_ash_obs.write_text(json.dumps(data_obs), encoding="utf-8")
+            with self.assertRaisesRegex(InputError, "observation object"):
+                pt.analyze_ashley_mass_balance(bad_ash_obs)
+
+            # All-blank Faure Bardon CSV rejected
+            blank_fb = Path(tmp) / "blank_fb.csv"
+            blank_fb.write_text(
+                "study_drug,source_placenta_label,analyte_group,measurement_field,"
+                "time_value_lexeme,reported_cell_value_lexeme,value_status,source_cell\n"
+                "letermovir,Placenta 1,study_drug,fetal_concentration,0,,source_blank,B5\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "zero reported"):
+                pt.analyze_faure_bardon_open_circuit(blank_fb)
+
             # Malformed Faure Bardon CSV with NaN rejected
             bad_fb = Path(tmp) / "bad_fb.csv"
             bad_fb.write_text(
@@ -331,11 +538,35 @@ class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "Nonfinite"):
                 pt.analyze_faure_bardon_open_circuit(bad_fb)
 
-            # Symlinked input file rejected
+            # Symlinked input file rejected (Windows-safe guard)
             link_el = Path(tmp) / "link_eliesen.csv"
-            os.symlink(ROOT / pt.ELIESEN_REL, link_el)
-            with self.assertRaisesRegex(InputError, "non-symlink"):
-                pt.analyze_eliesen_closed_circuit(link_el)
+            try:
+                link_el.symlink_to(ROOT / pt.ELIESEN_REL)
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                with self.assertRaisesRegex(InputError, "non-symlink"):
+                    pt.analyze_eliesen_closed_circuit(link_el)
+
+            # Conflicting Mathiesen antagonist labels & unexpected compartment rejected
+            bad_math_antag = Path(tmp) / "bad_math_antag.csv"
+            bad_math_antag.write_text(
+                "analyte,compartment,time_min,perfusion_id,antagonist,window_status,value_nM\n"
+                "Cortisol,maternal,2,1,none,within_source_reported_ok_duration,100.0\n"
+                "Cortisol,fetal,2,1,carbenoxolone,within_source_reported_ok_duration,10.0\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "Conflicting antagonist"):
+                pt.analyze_mathiesen_optional(bad_math_antag)
+
+            bad_math_comp = Path(tmp) / "bad_math_comp.csv"
+            bad_math_comp.write_text(
+                "analyte,compartment,time_min,perfusion_id,antagonist,window_status,value_nM\n"
+                "Cortisol,tissue,2,1,none,within_source_reported_ok_duration,100.0\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "Unexpected compartment"):
+                pt.analyze_mathiesen_optional(bad_math_comp)
 
             # Invalid UTF-8, truncated row, < 5 positive Faure Bardon timepoints, and empty Mathiesen rejected
             bad_utf8 = Path(tmp) / "bad_utf8.csv"
@@ -378,35 +609,67 @@ class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
     @requires_local_evidence("mathiesen-perfusion-audit-2026-10-10-v5")
     def test_opt_in_local_mathiesen_2020_extension(self):
         mpath = ROOT / "artifacts/mathiesen-perfusion-audit-2026-10-10-v5/cell_observations.csv"
-        res = pt.analyze_mathiesen_optional(mpath)
-        self.assertEqual(res["total_csv_rows"], 3190)
-        cort = res["analytes"]["Cortisol"]
-        tryp = res["analytes"]["Tryptophan"]
-        self.assertEqual(cort["n_valid_runs"], 21)
-        self.assertEqual(tryp["n_valid_runs"], 21)
-        # Under Mathiesen's own 100 mL / <3 mL/h r in [0.70, 1.50] bounds:
-        # M2 irreversible 11b-HSD2 metabolism beats passive M0 in 21/21 Cortisol runs!
-        total_cort_wins = sum(g["n_runs_M2_beats_M0_bic"] for g in cort["by_antagonist"].values())
-        self.assertEqual(total_cort_wins, 21)
-        # Pharmacological control: carbenoxolone lowers Cortisol k_loss and raises intact fetal k_fm vs none!
-        self.assertLess(
-            cort["by_antagonist"]["carbenoxolone"]["median_M2_k_loss_per_min"],
-            cort["by_antagonist"]["none"]["median_M2_k_loss_per_min"],
-        )
-        self.assertGreater(
-            cort["by_antagonist"]["carbenoxolone"]["median_M2_k_fm_per_min"],
-            cort["by_antagonist"]["none"]["median_M2_k_fm_per_min"],
-        )
-        # Passive comparator Tryptophan: median k_loss == 0 in uninhibited 'none' runs
-        self.assertEqual(tryp["by_antagonist"]["none"]["median_M2_k_loss_per_min"], 0.0)
-        # Strict nesting invariant across all 42 Mathiesen fits (M1 <= M2)
-        for an in ("Cortisol", "Tryptophan"):
-            for r in res["analytes"][an]["per_run_fits"]:
-                self.assertLessEqual(
-                    r["models"]["M1_reversible_tissue"]["sse"],
-                    r["models"]["M2_irreversible_loss"]["sse"] + 1e-3,
-                    (an, r["perfusion_id"]),
-                )
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "bench2a-mathiesen"
+            rec = pt.placental_transport_benchmark(ROOT, out, mathiesen_csv=mpath)
+            checked = verify_bundle(out, strict=True)
+            self.assertTrue(checked["bytes_verified"], checked["errors"])
+            self.assertIn("closed_circuit_fits.csv", rec["outputs"])
+
+            rep = json.loads((out / "placental_transport_report.json").read_bytes())
+            self.assertTrue(rep["opt_in_mathiesen_supplied"])
+            self.assertTrue(rep["artifacts_directory_consulted"])
+            # Zero host path leaked when opt-in artifacts/ CSV is supplied
+            for p in sorted(out.iterdir()):
+                if p.is_file():
+                    raw = p.read_bytes()
+                    self.assertNotIn(str(ROOT).encode("utf-8"), raw, p.name)
+                    self.assertNotIn(tmp.encode("utf-8"), raw, p.name)
+
+            res = rep["sub_benchmarks"]["2A_ii_closed_circuit"]["mathiesen_2020_optional"]
+            self.assertEqual(res["total_csv_rows"], 3190)
+            acct = res["row_accounting"]
+            self.assertEqual(acct["within_ok_total_rows"], 2700)
+            self.assertEqual(acct["within_ok_numeric_rows"], 2529)
+            self.assertEqual(
+                acct["fitted_paired_cells"] + acct["unpaired_cells_dropped_incl_t0"] + acct["excluded_run_cells_dropped"],
+                acct["modeled_analytes_within_ok_numeric_rows"],
+            )
+            self.assertTrue(any(e["perfusion_id"] == "10" for e in res["excluded_runs"]))
+            cort = res["analytes"]["Cortisol"]
+            tryp = res["analytes"]["Tryptophan"]
+            self.assertEqual(cort["n_valid_runs"], 21)
+            self.assertEqual(tryp["n_valid_runs"], 21)
+            # Under Mathiesen's own 100 mL / <3 mL/h r in [0.70, 1.50] bounds:
+            # M2 irreversible 11b-HSD2 metabolism beats passive M0 in 21/21 Cortisol runs!
+            total_cort_wins = sum(g["n_runs_M2_beats_M0_bic"] for g in cort["by_antagonist"].values())
+            self.assertEqual(total_cort_wins, 21)
+            # Pharmacological control: carbenoxolone lowers Cortisol k_loss and raises intact fetal k_fm vs none!
+            self.assertLess(
+                cort["by_antagonist"]["carbenoxolone"]["median_M2_k_loss_per_min"],
+                cort["by_antagonist"]["none"]["median_M2_k_loss_per_min"],
+            )
+            self.assertGreater(
+                cort["by_antagonist"]["carbenoxolone"]["median_M2_k_fm_per_min"],
+                cort["by_antagonist"]["none"]["median_M2_k_fm_per_min"],
+            )
+            # Stratified per-arm LOPO-CV populated for every arm with >= 2 runs
+            for arm_stats in cort["by_antagonist"].values():
+                self.assertIsNotNone(arm_stats["lopo_cv"]["mean_rmse_M2"])
+            # Passive comparator Tryptophan: median k_loss == 0 in uninhibited 'none' runs, and run-2 c_m0 unpinned
+            self.assertEqual(tryp["by_antagonist"]["none"]["median_M2_k_loss_per_min"], 0.0)
+            tryp_r2 = next(r for r in tryp["per_run_fits"] if r["perfusion_id"] == "2")
+            self.assertLess(tryp_r2["models"]["M0_passive_2comp"]["c_m0"], 350.0)
+            self.assertIn("t_start_min", tryp_r2)
+            self.assertIn("t_end_min", tryp_r2)
+            # Strict nesting invariant across all 42 Mathiesen fits (M1 <= M2)
+            for an in ("Cortisol", "Tryptophan"):
+                for r in res["analytes"][an]["per_run_fits"]:
+                    self.assertLessEqual(
+                        r["models"]["M1_reversible_tissue"]["sse"],
+                        r["models"]["M2_irreversible_loss"]["sse"] + 1e-6,
+                        (an, r["perfusion_id"]),
+                    )
 
 
 if __name__ == "__main__":

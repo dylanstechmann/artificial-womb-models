@@ -31,14 +31,59 @@ and ``CC BY-NC-ND 4.0`` non-redistribution (zero raw data committed to Git).
 """
 from __future__ import annotations
 
-import csv
 import math
 from pathlib import Path
 
 from ..artifacts import InputError, csv_bytes, json_bytes, publish_bundle, sha256
 from ..physics import niche_mechanics as nm
+from ._io import (
+    MAX_SERIES,
+    MAX_TIMEPOINTS_PER_SERIES,
+    fmt_opt,
+    is_under_artifacts_dir,
+    neutralize_csv_formula,
+    parse_finite_float,
+    preflight_regular_file,
+    read_bounded_csv_rows,
+    sanitize_md_inline,
+)
 
 RESULT_KIND = "dimensional_niche_relaxation_benchmark"  # SECRETS-GUARD-IGNORE: public bundle kind identifier, not a credential
+
+HOLD_WINDOW_COLUMNS = (
+    "material_case",
+    "t_ramp_s",
+    "short_hold_s",
+    "long_hold_s",
+    "long_1000s_abs_half_time_s",
+    "short_40s_window_end_Pinf_half_time_s",
+    "short_40s_fitted_sls_decay_half_time_s",
+    "shift_ratio_long_over_window_end",
+    "shift_ratio_long_over_fitted_sls",
+    "short_window_end_stress",
+)
+
+RAMP_CONVERGENCE_COLUMNS = (
+    "kernel",
+    "n_subintervals",
+    "step_s",
+    "max_abs_error",
+    "refinement_ratio",
+)
+
+GUO_FITS_COLUMNS = (
+    "condition",
+    "model",
+    "k_params",
+    "rmse",
+    "aicc",
+    "bic",
+    "temporal_4block_cv_rmse",
+    "upward_jumps_preserved",
+)
+
+_DEVELOPMENTAL_STAGE = "peri_implantation_hydrogel_niche_mechanics_comparator_no_embryo_assay"
+_ALLOWED_COLUMN_ROLES = frozenset({"source_time_coordinate", "source_response_profile"})
 
 # Geometric and reported summary constants printed in Guo et al. (2026) Methods & Fig. 4D / Sup 10J
 # (no raw curve data redistributed here; summary constants only for transparent mechanism comparison).
@@ -72,33 +117,6 @@ GUO_REPORTED_SUMMARY_SCALES_S = {
     "40-MGT": {"fig4d_nano_mean_s": 16.335, "fig4a_unassigned_mean_s": None, "sup10j_rheo_mean_s": 145.035},
     "40-MGN": {"fig4d_nano_mean_s": 17.878, "fig4a_unassigned_mean_s": None, "sup10j_rheo_mean_s": 150.037},
 }
-
-_MAX_CSV_BYTES = 16_000_000
-
-
-def _fmt_opt(value: float | None, spec: str = ".2f", fallback: str = "n/a") -> str:
-    if value is None:
-        return fallback
-    return format(value, spec)
-
-
-def _decode_utf8_text(raw: bytes, label: str) -> str:
-    try:
-        return raw.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise InputError(f"{label} must be valid UTF-8 text") from exc
-
-
-def _ensure_safe_file(path: Path, label: str) -> bytes:
-    if path.is_symlink() or not path.is_file():
-        raise InputError(f"Expected regular non-symlink {label}: {path.name}")
-    for ancestor in path.parents:
-        if ancestor.is_symlink():
-            raise InputError(f"Symlinked ancestor not permitted for {label}")
-    raw = path.read_bytes()
-    if not raw or len(raw) > _MAX_CSV_BYTES:
-        raise InputError(f"{label} is empty or exceeds {_MAX_CSV_BYTES} byte limit")
-    return raw
 
 
 def run_synthetic_verification_and_mechanism_comparison() -> dict:
@@ -234,9 +252,10 @@ def run_synthetic_verification_and_mechanism_comparison() -> dict:
             "400x to 1.7e7x shift (2 to 6 orders of magnitude larger than the observed ~8.4x shift) "
             "and is incompatible with nominally isochoric 1% torsional shear. Conversely, observation-window "
             "truncation (4 s ramp + 40 s hold vs 1,000 s hold) on a broad viscoelastic spectrum alone "
-            "produces a ~5.5x-11x shift; a hybrid mechanism (viscoelastic shear + local poroelastic "
-            "drainage at L_indent ~ 3-15 um, D_eff ~ 1e-12 to 2.4e-11 m^2/s) remains partially confounded "
-            "with window truncation until nanoindentation is held to >= 500-1,000 s or swept across multiple probe radii R."
+            "produces a ~5.8x-10.6x P_inf=P(40 s) shift (~4.2x-6.9x unconstrained 40 s SLS shift); a hybrid "
+            "mechanism (viscoelastic shear + local poroelastic drainage at L_indent ~ 3-15 um, "
+            "D_eff ~ 1e-12 to 2.4e-11 m^2/s) remains partially confounded with window truncation until "
+            "nanoindentation is held to >= 500-1,000 s or swept across multiple probe radii R."
         ),
     }
 
@@ -253,37 +272,45 @@ def run_synthetic_verification_and_mechanism_comparison() -> dict:
 
 def analyze_guo_profile_csv(csv_path: Path) -> dict:
     """Opt-in local analysis of Guo (2026) Sup 10 I profile_cells.csv (CC BY-NC-ND 4.0, no raw redistribution)."""
-    raw = _ensure_safe_file(csv_path, "Guo profile_cells CSV")
-    reader = csv.DictReader(_decode_utf8_text(raw, "Guo profile_cells CSV").splitlines())
     req = {"column_role", "source_condition", "value"}
-    if reader.fieldnames is None or not req <= set(reader.fieldnames):
-        raise InputError("Guo profile_cells CSV missing required columns")
+    raw, rows = read_bounded_csv_rows(csv_path, "Guo profile_cells CSV", req)
 
     times: list[float] = []
     curves: dict[str, list[float]] = {}
-    for row in reader:
-        if any(row.get(col) is None for col in req):
-            raise InputError("Truncated CSV row in Guo profile_cells CSV")
+    for row in rows:
         role = row["column_role"].strip()
-        try:
-            val = float(row["value"])
-        except (TypeError, ValueError) as exc:
-            raise InputError(f"Non-numeric value in Guo profile CSV: {row['value']!r}") from exc
-        if not math.isfinite(val):
-            raise InputError(f"Nonfinite value in Guo profile CSV: {row['value']!r}")
+        if role not in _ALLOWED_COLUMN_ROLES:
+            raise InputError(
+                f"Unrecognized column_role in Guo profile CSV: {role!r} "
+                f"(expected one of {sorted(_ALLOWED_COLUMN_ROLES)})"
+            )
+        val = parse_finite_float(
+            row["value"],
+            "value in Guo profile CSV",
+            allow_negative=(role == "source_response_profile"),
+        )
         if role == "source_time_coordinate":
-            if val < 0.0:
-                raise InputError(f"Negative time coordinate in Guo profile CSV: {val}")
             if times and val <= times[-1]:
                 raise InputError(
                     f"Time coordinates in Guo profile CSV must be strictly increasing: {val} after {times[-1]}"
                 )
+            if len(times) >= MAX_TIMEPOINTS_PER_SERIES:
+                raise InputError(
+                    f"Guo profile CSV exceeds maximum timepoints per series ({MAX_TIMEPOINTS_PER_SERIES})"
+                )
             times.append(val)
-        elif role == "source_response_profile":
+        else:
             cond = row["source_condition"].strip()
             if not cond:
                 raise InputError("Blank source_condition for response row")
-            curves.setdefault(cond, []).append(val)
+            if cond not in curves and len(curves) >= MAX_SERIES:
+                raise InputError(f"Guo profile CSV exceeds maximum condition series ({MAX_SERIES})")
+            series = curves.setdefault(cond, [])
+            if len(series) >= MAX_TIMEPOINTS_PER_SERIES:
+                raise InputError(
+                    f"Guo profile CSV condition {cond!r} exceeds maximum timepoints ({MAX_TIMEPOINTS_PER_SERIES})"
+                )
+            series.append(val)
 
     if len(times) < 20 or not curves:
         raise InputError("Insufficient time coordinates or response curves in Guo profile CSV")
@@ -378,6 +405,13 @@ def _render_report_markdown(report: dict) -> str:
     mb = syn["mechanism_b_poroelastic_scaling"]
     guo = report.get("opt_in_guo_2026_profile_fit")
 
+    run_mode_line = (
+        f"- **Run mode:** Opt-in local Guo (2026) profile extension (`--guo-profile` supplied: "
+        f"`{sanitize_md_inline(guo['source_csv_basename'])}`; `artifacts_directory_consulted={report['artifacts_directory_consulted']}`)."
+        if guo is not None
+        else "- **Run mode:** Clean-checkout synthetic & geometric scaling verification (`--guo-profile` omitted; zero `artifacts/` files consulted)."
+    )
+
     lines = [
         "# Module 1B Benchmark: Viscoelastic / Poroelastic Niche Mechanics & Guo (2026) Hold-Window Confound",
         "",
@@ -386,6 +420,8 @@ def _render_report_markdown(report: dict) -> str:
         "> stress-relaxation mechanics for hydrogel/decidual niches (elapsed test time in seconds, never gestational age).",
         "> Establishes **zero** prospective biological validation, clinical relevance, physiological setpoints,",
         "> or embryo-culture protocols. Legacy pinned ``developmental_models.py`` is untouched.",
+        "",
+        run_mode_line,
         "",
         "## 1. Ramp-Convolution Numerical Verification & Synthetic Ground-Truth Recovery",
         "",
@@ -408,17 +444,19 @@ def _render_report_markdown(report: dict) -> str:
         "",
         "### (a) Observation-Window Truncation (4 s ramp + 40 s hold vs 1,000 s hold)",
         "",
-        "| Synthetic viscoelastic case | 1,000 s abs `tau_1/2` (s) | 40 s `P_inf=P(40s)` `tau_1/2` (s) | 40 s fitted-SLS `tau_1/2` (s) | Shift ratio (`1,000 s / 40 s win`) | `sigma(40 s)/sigma(0)` |",
-        "| --- | ---: | ---: | ---: | ---: | ---: |",
+        "| Synthetic viscoelastic case | 1,000 s abs `tau_1/2` (s) | 40 s `P_inf=P(40s)` `tau_1/2` (s) | 40 s fitted-SLS `tau_1/2` (s) | Shift ratio (`1,000 s / 40 s P_inf=P(40s)`) | Shift ratio (`1,000 s / 40 s SLS`) | `sigma(40 s)/sigma(0)` |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ])
     for row in syn["mechanism_a_hold_window_truncation"]:
         t1000 = row["long_1000s_abs_half_time_s"]
         t40w = row["short_40s_window_end_Pinf_half_time_s"]
         t40s = row["short_40s_fitted_sls_decay_half_time_s"]
-        ratio = row["shift_ratio_long_over_window_end_t50"]
+        ratio_win = row["shift_ratio_long_over_window_end_t50"]
+        ratio_sls = row["shift_ratio_long_over_fitted_sls_t50"]
         lines.append(
-            f"| `{row['material_case']}` | {_fmt_opt(t1000, '.2f')} | {_fmt_opt(t40w, '.2f')} | "
-            f"{_fmt_opt(t40s, '.2f')} | {_fmt_opt(ratio, '.2f') + 'x' if ratio is not None else 'n/a'} | "
+            f"| `{row['material_case']}` | {fmt_opt(t1000, '.2f')} | {fmt_opt(t40w, '.2f')} | "
+            f"{fmt_opt(t40s, '.2f')} | {fmt_opt(ratio_win, '.2f') + 'x' if ratio_win is not None else 'n/a'} | "
+            f"{fmt_opt(ratio_sls, '.2f') + 'x' if ratio_sls is not None else 'n/a'} | "
             f"{row['short_window_end_normalized_stress']:.3f} |"
         )
 
@@ -439,31 +477,56 @@ def _render_report_markdown(report: dict) -> str:
     if guo is not None:
         disc = guo["explicit_data_disclosures"]
         jump_summary = ", ".join(
-            f"`{c}: {cnt}`" for c, cnt in sorted(disc["non_monotonic_upward_jumps_by_condition"].items())
+            f"`{sanitize_md_inline(c)}: {cnt}`"
+            for c, cnt in sorted(disc["non_monotonic_upward_jumps_by_condition"].items())
+        )
+        t0_off = disc["first_recorded_time_s"]
+        t0_note = (
+            f"missing `t = 0` row (first sample at `t = {t0_off:.1f} s`; fits use rebased `t_rel = t - {t0_off:.1f} s`, "
+            f"so unshifted absolute 1,000 s step half-times include an additional `+{t0_off:.1f} s` offset sensitivity)"
+            if disc["missing_zero_time_row"]
+            else f"first sample at `t = {t0_off:.1f} s`"
         )
         lines.extend([
             "",
             "## 3. Opt-In Local Guo (2026) Sup 10 I Profile Fit & Hold-Window Propagation",
             "",
             f"- **Disclosures:** `n = {disc['curves_per_condition']}` curve per condition (`unmapped` to `Sup 10J n = 3`); "
-            f"missing `t = 0` row (first sample at `t = {disc['first_recorded_time_s']:.1f} s`); "
-            f"raw non-monotonic upward jumps preserved unsmoothed ({jump_summary}); "
+            f"{t0_note}; raw non-monotonic upward jumps preserved unsmoothed ({jump_summary}); "
             "`CC BY-NC-ND 4.0` non-redistribution enforced.",
+            "- **Estimator note:** `40 s P_inf=P(40s)` applies Guo Methods Eq. (6) anchored to the 40 s endpoint; "
+            "`40 s SLS` fits an unconstrained single-exponential equilibrium modulus `g_inf` on `[0, 40 s]`. "
+            "Both shift ratios compare the `1,000 s` step absolute half-time (`t_rel`) against the respective `40 s` estimator.",
             "",
-            "| Condition | SLS RMSE | Prony2 RMSE | KWW RMSE (`beta`) | Poroelastic RMSE | Best BIC | Best 4-block CV | KWW 40 s pred `tau_1/2` (s) | Obs Fig 4D (s) | KWW 1,000 s `tau_1/2` (s) | Obs Sup 10J (s) |",
-            "| --- | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: |",
+            "| Condition | SLS RMSE | Prony2 RMSE | KWW RMSE (`beta`) | Poroelastic RMSE | Best BIC | Best 4-block CV | KWW 40 s `P_inf=P(40s)` `tau_1/2` (s) | KWW 40 s SLS `tau_1/2` (s) | Obs Fig 4D (s) | KWW 1,000 s `t_rel` (`+t0`) `tau_1/2` (s) | Shift (`P_inf=P(40s)` / `SLS`) | Obs Sup 10J (s) |",
+            "| --- | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
         ])
         for cond, cd in sorted(guo["conditions"].items()):
             ms = cd["constitutive_fits_on_t_rel"]["models"]
             kw = cd["hold_window_prediction_from_KWW"]
             ob = cd["guo_reported_summary_scales_s"]
+            t1000_rel = kw["long_1000s_abs_half_time_s"]
+            t1000_plus = kw["long_1000s_abs_half_time_plus_t0_offset_s"]
+            t1000_cell = (
+                f"{fmt_opt(t1000_rel, '.2f')} ({fmt_opt(t1000_plus, '.2f')})"
+                if t1000_rel is not None and disc["missing_zero_time_row"]
+                else fmt_opt(t1000_rel, ".2f")
+            )
+            r_win = kw["shift_ratio_long_over_window_end_t50"]
+            r_sls = kw["shift_ratio_long_over_fitted_sls_t50"]
+            shift_cell = (
+                f"{fmt_opt(r_win, '.2f') + 'x' if r_win is not None else 'n/a'} / "
+                f"{fmt_opt(r_sls, '.2f') + 'x' if r_sls is not None else 'n/a'}"
+            )
             lines.append(
-                f"| `{cond}` | {ms['SLS_Zener']['rmse']:.4f} | {ms['Prony2_GeneralizedMaxwell']['rmse']:.4f} | "
+                f"| `{sanitize_md_inline(cond)}` | {ms['SLS_Zener']['rmse']:.4f} | {ms['Prony2_GeneralizedMaxwell']['rmse']:.4f} | "
                 f"{ms['KWW_StretchedExponential']['rmse']:.4f} (`{ms['KWW_StretchedExponential']['beta']:.2f}`) | "
                 f"{ms['Poroelastic_Diffusive']['rmse']:.4f} | `{cd['constitutive_fits_on_t_rel']['best_by_bic']}` | "
                 f"`{cd['temporal_block_cv']['best_by_temporal_block_cv']}` | "
-                f"{_fmt_opt(kw['short_40s_window_end_Pinf_half_time_s'], '.2f')} | {_fmt_opt(ob.get('fig4d_nano_mean_s'), '.2f')} | "
-                f"{_fmt_opt(kw['long_1000s_abs_half_time_s'], '.2f')} | {_fmt_opt(ob.get('sup10j_rheo_mean_s'), '.2f')} |"
+                f"{fmt_opt(kw['short_40s_window_end_Pinf_half_time_s'], '.2f')} | "
+                f"{fmt_opt(kw['short_40s_fitted_sls_decay_half_time_s'], '.2f')} | "
+                f"{fmt_opt(ob.get('fig4d_nano_mean_s'), '.2f')} | "
+                f"{t1000_cell} | {shift_cell} | {fmt_opt(ob.get('sup10j_rheo_mean_s'), '.2f')} |"
             )
 
     lines.extend([
@@ -486,10 +549,13 @@ def niche_relaxation_benchmark(
     if out_path.exists() or out_path.is_symlink():
         raise InputError(f"Output already exists: {out_path}")
 
-    syn_res = run_synthetic_verification_and_mechanism_comparison()
     guo_path = Path(guo_profile_csv) if guo_profile_csv is not None else None
+    if guo_path is not None:
+        preflight_regular_file(guo_path, "Guo profile_cells CSV")
+
+    syn_res = run_synthetic_verification_and_mechanism_comparison()
     guo_res = analyze_guo_profile_csv(guo_path) if guo_path is not None else None
-    artifacts_consulted = bool(guo_path is not None and "artifacts" in guo_path.parts)
+    artifacts_consulted = bool(guo_path is not None and is_under_artifacts_dir(guo_path))
 
     input_manifest = {
         "schema_version": 1,
@@ -512,7 +578,7 @@ def niche_relaxation_benchmark(
         "bundle_kind": RESULT_KIND,
         "decision_authorization": "D29",
         "species_and_material_scope": "synthetic_viscoelastic_poroelastic_hydrogel_and_mouse_decidual_niche_comparator",
-        "developmental_stage": "peri_implantation_hydrogel_niche_mechanics_comparator_no_embryo_assay",
+        "developmental_stage": _DEVELOPMENTAL_STAGE,
         "time_is": "elapsed mechanical relaxation assay time in seconds; not gestational age or developmental time",
         "biological_validation_claim": False,
         "clinical_setpoints": False,
@@ -532,11 +598,11 @@ def niche_relaxation_benchmark(
             "t_ramp_s": f"{r['t_ramp_s']:.2f}",
             "short_hold_s": f"{r['short_hold_s']:.2f}",
             "long_hold_s": f"{r['long_hold_s']:.2f}",
-            "long_1000s_abs_half_time_s": _fmt_opt(r["long_1000s_abs_half_time_s"], ".4f", ""),
-            "short_40s_window_end_Pinf_half_time_s": _fmt_opt(r["short_40s_window_end_Pinf_half_time_s"], ".4f", ""),
-            "short_40s_fitted_sls_decay_half_time_s": _fmt_opt(r["short_40s_fitted_sls_decay_half_time_s"], ".4f", ""),
-            "shift_ratio_long_over_window_end": _fmt_opt(r["shift_ratio_long_over_window_end_t50"], ".4f", ""),
-            "shift_ratio_long_over_fitted_sls": _fmt_opt(r["shift_ratio_long_over_fitted_sls_t50"], ".4f", ""),
+            "long_1000s_abs_half_time_s": fmt_opt(r["long_1000s_abs_half_time_s"], ".4f", ""),
+            "short_40s_window_end_Pinf_half_time_s": fmt_opt(r["short_40s_window_end_Pinf_half_time_s"], ".4f", ""),
+            "short_40s_fitted_sls_decay_half_time_s": fmt_opt(r["short_40s_fitted_sls_decay_half_time_s"], ".4f", ""),
+            "shift_ratio_long_over_window_end": fmt_opt(r["shift_ratio_long_over_window_end_t50"], ".4f", ""),
+            "shift_ratio_long_over_fitted_sls": fmt_opt(r["shift_ratio_long_over_fitted_sls_t50"], ".4f", ""),
             "short_window_end_stress": f"{r['short_window_end_normalized_stress']:.6f}",
         }
         for r in syn_res["mechanism_a_hold_window_truncation"]
@@ -557,8 +623,8 @@ def niche_relaxation_benchmark(
     files: dict[str, bytes] = {
         "input_manifest.json": input_raw,
         "niche_relaxation_report.json": json_bytes(report),
-        "hold_window_comparison.csv": csv_bytes(list(hw_rows[0].keys()), hw_rows),
-        "ramp_convolution_convergence.csv": csv_bytes(list(conv_rows[0].keys()), conv_rows),
+        "hold_window_comparison.csv": csv_bytes(list(HOLD_WINDOW_COLUMNS), hw_rows),
+        "ramp_convolution_convergence.csv": csv_bytes(list(RAMP_CONVERGENCE_COLUMNS), conv_rows),
         "REPORT.md": _render_report_markdown(report).encode("utf-8"),
     }
     if guo_res is not None:
@@ -566,7 +632,7 @@ def niche_relaxation_benchmark(
         for cond, cd in sorted(guo_res["conditions"].items()):
             for m_name, md in sorted(cd["constitutive_fits_on_t_rel"]["models"].items()):
                 guo_rows.append({
-                    "condition": cond,
+                    "condition": neutralize_csv_formula(cond),
                     "model": m_name,
                     "k_params": md["k_params"],
                     "rmse": f"{md['rmse']:.6f}",
@@ -575,11 +641,12 @@ def niche_relaxation_benchmark(
                     "temporal_4block_cv_rmse": f"{cd['temporal_block_cv']['overall_cv_rmse'][m_name]:.6f}",
                     "upward_jumps_preserved": cd["non_monotonic_upward_jumps_preserved"],
                 })
-        files["guo_2026_constitutive_fits.csv"] = csv_bytes(list(guo_rows[0].keys()), guo_rows)
+        files["guo_2026_constitutive_fits.csv"] = csv_bytes(list(GUO_FITS_COLUMNS), guo_rows)
 
     metadata = {
         "decision_authorization": "D29",
         "species_and_material_scope": "synthetic_viscoelastic_poroelastic_hydrogel_and_mouse_decidual_niche_comparator",
+        "developmental_stage": _DEVELOPMENTAL_STAGE,
         "biological_validation_claim": False,
         "clinical_setpoints": False,
         "procurement_authorized": False,

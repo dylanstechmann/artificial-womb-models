@@ -26,6 +26,7 @@ from pathlib import Path
 from .artifacts import (
     DIMENSIONAL_BUNDLE_KINDS,
     EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
+    SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
     decode_json,
     read_json,
@@ -305,7 +306,7 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         limits.insert(3, "This retrospective dimensional biophysical benchmark preserves explicit source units and "
                       "partial-identifiability/nuisance-parameter uncertainty bounds under Decision D29; it implies "
                       "no prospective biological validation, clinical relevance, physiological setpoints, or complete human gestation.")
-    elif isinstance(kind, str) and kind in DIMENSIONAL_BUNDLE_KINDS:
+    elif isinstance(kind, str) and kind in SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS:
         limits.insert(3, "This synthetic ovine partial-support fixture carries dimensional units for numerical conditioning only; "
                       "those units imply no biological measurement, physiological calibration, clinical relevance, human prediction or setpoints.")
     elif isinstance(kind, str) and kind in DIMENSIONLESS_BUNDLE_KINDS:

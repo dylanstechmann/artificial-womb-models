@@ -2,19 +2,22 @@ import copy
 import csv
 import json
 import tempfile
+import time
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from wombmodels.artifacts import InputError, read_json
-from wombmodels.bundle_verification import verify_bundle
+from wombmodels.bundle_verification import MAX_FILE_BYTES, verify_bundle
 from wombmodels.evidence import (
+    MAX_ATLAS_TOOLTIP_CHARS,
     MEASURED_SOURCE_KINDS,
     PROTECTED_CLAIMS,
     REVIEW_TIERS,
     SOURCE_KIND_EXPECTED_STATUS,
     SOURCE_KINDS,
     _build_atlas_summary,
+    _short_source_label,
     classify_species_group,
     evidence_report,
     render_atlas_html,
@@ -58,9 +61,35 @@ class EvidenceTests(unittest.TestCase):
             lamb_claim = next(row for row in claims_csv if row["claim_id"] == "lamb-partial-support")
             self.assertEqual(json.loads(lamb_claim["interval_components"])[0]["maximum"], 28)
             with (output / "sources.csv").open(encoding="utf-8", newline="") as handle:
-                sources_csv = list(csv.DictReader(handle))
+                sources_reader = csv.DictReader(handle)
+                self.assertEqual(
+                    set(sources_reader.fieldnames or ()),
+                    {
+                        "source_id",
+                        "evidence_md_row",
+                        "title",
+                        "kind",
+                        "measured_source_class",
+                        "review_tier",
+                        "species_group",
+                        "species",
+                        "stage_ids",
+                        "interval",
+                        "interval_components",
+                        "failure_wall",
+                        "url",
+                        "boundary",
+                    },
+                )
+                sources_csv = list(sources_reader)
             self.assertEqual(len(sources_csv), 54)
             self.assertEqual({row["source_id"] for row in sources_csv}, {s["id"] for s in original["sources"]})
+            summary = report["atlas_summary"]
+            self.assertEqual(summary["source_count"], 54)
+            self.assertEqual(summary["measured_source_count"] + summary["non_measured_source_count"], 54)
+            self.assertEqual(summary["review_tier_counts"], {"owner_reviewed_external_pending": 54})
+            self.assertEqual(summary["human_unbridged_chasm"]["living_ex_utero_human_support_sources_in_chasm"], 0)
+            self.assertTrue(summary["all_human_transitions_not_reported"])
 
     def test_report_bundle_verifies_strictly_and_records_its_rerun_command(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -78,7 +107,12 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(data["review_tier"], "owner_reviewed_external_pending")
 
         ev_md_lines = (ROOT / "EVIDENCE.md").read_text(encoding="utf-8").splitlines()
-        table_rows = ev_md_lines[6:60]
+        sep_idx = next(i for i, line in enumerate(ev_md_lines) if line.startswith("| ---"))
+        table_rows = []
+        for line in ev_md_lines[sep_idx + 1 :]:
+            if not line.startswith("|"):
+                break
+            table_rows.append(line)
         self.assertEqual(len(table_rows), 54)
 
         sources = data["sources"]
@@ -632,11 +666,163 @@ class EvidenceTests(unittest.TestCase):
         self.assertNotIn("all not_reported", html_d)
         self.assertIn('<span class="ok-badge">demonstrated</span>', html_d)
         self.assertIn('<span class="warn-badge">contradicted</span>', html_d)
-        # Contradicted transition box in SVG must use amber-orange (#fff4e6/#d9480f), never demonstrated green (#edf7eb).
-        contra_idx = svg_d.index("interface-to-embryonic-development")
-        contra_box = svg_d[contra_idx - 220 : contra_idx]
-        self.assertIn("#fff4e6", contra_box)
-        self.assertNotIn("#edf7eb", contra_box)
+        # Structural XML check on contradicted transition box: must use amber-orange (#fff4e6/#d9480f), never green (#edf7eb).
+        root_d = ET.fromstring(svg_d)
+        ns = "{http://www.w3.org/2000/svg}"
+        contra_groups = [
+            el for el in root_d.iter(f"{ns}g")
+            if el.attrib.get("data-transition-id") == "interface-to-embryonic-development"
+        ]
+        self.assertEqual(len(contra_groups), 1)
+        contra_rect = contra_groups[0].find(f"{ns}rect")
+        self.assertIsNotNone(contra_rect)
+        self.assertEqual(contra_rect.attrib["fill"], "#fff4e6")
+        self.assertEqual(contra_rect.attrib["stroke"], "#d9480f")
+
+    def test_custom_ledgers_fidelity_species_word_boundaries_a11y_and_dos_caps(self):
+        # 1. Species word-boundary classification: 'human epigenetic...' must NOT match Pig ('pig' inside 'epigenetic').
+        self.assertEqual(classify_species_group("human epigenetic trophoblast model"), "Human (Homo sapiens)")
+        self.assertEqual(classify_species_group("porcine preterm piglet"), "Pig (Sus scrofa)")
+
+        # 2. Custom ovine-only ledger must NEVER fabricate Kosaka/Usuda citations or human Week 3->22 chasm banner/KPI/bullet.
+        ovine = ledger()
+        ovine["sources"] = [{
+            "id": "custom_ovine_1",
+            "title": "Custom Ovine Study (2026)",
+            "url": "https://example.org/custom-ovine",
+            "kind": "peer_reviewed_animal",
+            "review_tier": "external_peer_reviewed",
+            "species": "ovine fetal lamb",
+            "interval": "110-120 dGA",
+            "stage_ids": ["partial-fetal-support"],
+            "failure_wall": "Custom ovine oxygenator thrombosis wall at 36 h",
+            "boundary": "Custom ovine test boundary.",
+        }]
+        ovine["claims"] = [c for c in ovine["claims"] if c["id"] in PROTECTED_CLAIMS]
+        ovine["requirements"] = [r for r in ovine["requirements"] if r["id"] == "stage-continuity"]
+        ovine["transitions"] = [{
+            "id": "ovine-fetal-to-birth",
+            "from_stage_id": "partial-fetal-support",
+            "to_stage_id": "birth-transition",
+            "species": "ovine fetal lamb",
+            "continuity_state": "not_reported",
+            "unit_ids": [],
+            "source_ids": [],
+            "claim_ids": [],
+            "source_locations": [],
+            "required_observation": "Same-unit ovine transition record.",
+            "boundary": "Custom ovine test transition.",
+        }]
+        validate_ledger(ovine)
+        with tempfile.TemporaryDirectory() as directory:
+            ov_ledger = Path(directory) / "ovine.json"
+            ov_ledger.write_text(json.dumps(ovine), encoding="utf-8")
+            ov_out = Path(directory) / "ovine_report"
+            evidence_report(ov_ledger, ov_out)
+            ov_svg = (ov_out / "gestation_atlas.svg").read_text(encoding="utf-8")
+            ov_html = (ov_out / "gestation_atlas.html").read_text(encoding="utf-8")
+            ov_md = (ov_out / "REPORT.md").read_text(encoding="utf-8")
+        ov_svg_text = " ".join(
+            (el.text or "") for el in ET.fromstring(ov_svg).iter() if el.tag.endswith("text")
+        )
+        self.assertIn("Custom ovine oxygenator thrombosis wall at 36 h", ov_svg_text)
+        for absent in ("Kosaka", "Usuda", "Week 3", "UNBRIDGED HUMAN CHASM"):
+            self.assertNotIn(absent, ov_svg)
+            self.assertNotIn(absent, ov_html)
+        self.assertNotIn("Unbridged human chasm", ov_md)
+        self.assertNotIn("Goh 2023", ov_svg)
+        self.assertNotIn("Machrafi 2026", ov_svg)
+
+        # 3. Custom human ledger without Goh/Machrafi: no fabricated Goh/Machrafi snapshots, live chasm & HTML a11y controls.
+        hum = ledger()
+        hum["sources"] = [{
+            "id": "custom_human_1",
+            "title": "Custom Human Organoid (2026)",
+            "url": "https://example.org/custom-human",
+            "kind": "peer_reviewed_human_invitro",
+            "review_tier": "external_peer_reviewed",
+            "species": "human epigenetic model",
+            "interval": "Day 6-12",
+            "stage_ids": ["implantation-interface"],
+            "failure_wall": "Custom Day-12 culture collapse wall",
+            "boundary": "Custom human test boundary.",
+        }]
+        hum["claims"] = [c for c in hum["claims"] if c["id"] in PROTECTED_CLAIMS]
+        hum["requirements"] = [r for r in hum["requirements"] if r["id"] == "stage-continuity"]
+        hum["transitions"] = [hum["transitions"][0]]
+        validate_ledger(hum)
+        hum_svg = render_atlas_svg(hum)
+        hum_html = render_atlas_html(hum, hum_svg)
+        self.assertIn("Custom Day-12 culture collapse wall", hum_svg)
+        self.assertNotIn("Goh 2023", hum_svg)
+        self.assertNotIn("Machrafi 2026", hum_svg)
+        self.assertIn("UNBRIDGED HUMAN CHASM", hum_svg)
+        self.assertIn("Week 3 → Week 22", hum_html)
+        for token in (
+            'id="f-measured"',
+            'id="f-empty"',
+            'role="status"',
+            'aria-live="polite"',
+            'scope="col"',
+            'aria-labelledby="sources-heading"',
+            '<header class="hero">',
+            "<main>",
+            '<footer class="footer">',
+            "<noscript>",
+            "max-width:none",
+            "Stage Transitions (Same-Unit Continuity Ledger)",
+        ):
+            self.assertIn(token, hum_html)
+
+        # 4. Security/DoS: _short_source_label linear-time on 4000-char pathological input, URL rejection, tooltip cap, pill cap.
+        t0 = time.perf_counter()
+        lbl = _short_source_label({"title": "A" * 3990 + " (notyear"})
+        self.assertLess(time.perf_counter() - t0, 0.05)
+        self.assertLessEqual(len(lbl), 26)
+
+        bad_url_ledger = copy.deepcopy(hum)
+        for bad_url in (
+            "https://example.org/path with space",
+            "https://example.org/path<script>",
+            "https://example.org/path\nnewline",
+        ):
+            bad_url_ledger["sources"][0]["url"] = bad_url
+            with self.assertRaisesRegex(InputError, "Invalid source URL"):
+                validate_ledger(bad_url_ledger)
+
+        bad_kind_ledger = copy.deepcopy(hum)
+        bad_kind_ledger["sources"][0]["kind"] = "bogus_kind"
+        with self.assertRaisesRegex(InputError, "custom_human_1.*bogus_kind"):
+            validate_ledger(bad_kind_ledger)
+
+        # Tooltip length capped <= MAX_ATLAS_TOOLTIP_CHARS and large multi-stage ledger stays bounded below MAX_FILE_BYTES
+        large = copy.deepcopy(hum)
+        stage_ids = [s["id"] for s in large["stages"]]
+        large["sources"] = [
+            {
+                "id": f"bulk_src_{i}",
+                "title": f"Bulk Author {i} (2026), " + ("long title " * 20),
+                "url": f"https://example.org/bulk/{i}",
+                "kind": "peer_reviewed_human_exvivo",
+                "review_tier": "owner_reviewed_external_pending",
+                "species": "human",
+                "interval": "37-40 wk " + ("detail " * 20),
+                "stage_ids": stage_ids[:-1],
+                "boundary": "Boundary " + ("note " * 30),
+            }
+            for i in range(450)
+        ]
+        validate_ledger(large)
+        large_svg = render_atlas_svg(large)
+        large_html = render_atlas_html(large, large_svg)
+        self.assertLess(len(large_svg.encode("utf-8")), MAX_FILE_BYTES // 10)
+        self.assertLess(len(large_html.encode("utf-8")), MAX_FILE_BYTES // 5)
+        self.assertIn("more (see sources.csv)", large_svg)
+        root_l = ET.fromstring(large_svg)
+        svg_ns = "{http://www.w3.org/2000/svg}"
+        for title_el in root_l.iter(f"{svg_ns}title"):
+            if title_el.attrib.get("id") != "atlas-svg-title":
+                self.assertLessEqual(len(title_el.text or ""), MAX_ATLAS_TOOLTIP_CHARS)
 
 
 if __name__ == "__main__":

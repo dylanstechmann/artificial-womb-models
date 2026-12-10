@@ -6,7 +6,6 @@ import csv
 import io
 import json
 import math
-import os
 import shutil
 import tempfile
 import unittest
@@ -16,6 +15,7 @@ from local_evidence import requires_local_evidence
 from wombmodels.artifacts import (
     DIMENSIONAL_BUNDLE_KINDS,
     EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
+    SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
 )
 from wombmodels.benchmarks import guo_relaxation_audit as gra
@@ -37,6 +37,7 @@ class NicheMechanicsPhysicsTests(unittest.TestCase):
         self.assertIn(gra.RESULT_KIND, KNOWN_BUNDLE_KINDS)
         self.assertIn(gra.RESULT_KIND, DIMENSIONAL_BUNDLE_KINDS)
         self.assertIn(gra.RESULT_KIND, EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
+        self.assertNotIn(gra.RESULT_KIND, SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS)
         self.assertNotIn(gra.RESULT_KIND, DIMENSIONLESS_BUNDLE_KINDS)
 
     def test_analytic_vs_numerical_ramp_convolution_and_step_size_convergence(self):
@@ -143,6 +144,50 @@ class NicheMechanicsPhysicsTests(unittest.TestCase):
             nm.fit_prony2_to_curve([0.0, 1.0, 2.0, 3.0, 4.0], [1.0, float("nan"), 0.6, 0.5, 0.4])
         with self.assertRaises(InputError):
             nm.evaluate_hold_window_confound(lambda u: 1.0, t_ramp_s=0.0)
+        # Bool and validation edge cases across public physics APIs
+        with self.assertRaises(InputError):
+            nm.sls_relaxation([0.0, 1.0], False, 10.0)
+        with self.assertRaises(InputError):
+            nm.prony2_relaxation([0.0, 1.0], 0.1, True, 10.0, 20.0)
+        with self.assertRaises(InputError):
+            nm.kww_relaxation([0.0, 1.0], 0.1, 10.0, True)
+        with self.assertRaises(InputError):
+            nm.poroelastic_timescale_s(True, 1e-11)
+        with self.assertRaises(InputError):
+            nm.poroelastic_scaling_ratio(10.0, True)
+        with self.assertRaises(InputError):
+            nm.aicc_bic(True, 10, 2)
+        with self.assertRaises(InputError):
+            nm.boltzmann_ramp_hold_analytic_prony([0.0, 1.0], 4.0, 0.1, (0.9,), (0.0,))
+        with self.assertRaises(InputError):
+            nm.verify_ramp_convolution_convergence(lambda u: 1.0, [0.0, 1.0], 4.0, subinterval_counts=())
+        with self.assertRaises(InputError):
+            nm.verify_ramp_convolution_convergence(lambda u: 1.0, [0.0, 1.0], 4.0, analytic_reference=[1.0])
+        with self.assertRaises(InputError):
+            nm.fit_sls_to_curve([0.0, 1.0, 2.0, 3.0], [1e200, 0.8, 0.6, 0.5])
+
+    def test_temporal_block_cv_fold_floor_and_model_selection(self):
+        # n_blocks=2 with n=8 or n=9 must fail upfront before fitting (would leave < 5 training points in a fold)
+        for bad_n in (8, 9):
+            t_bad = [float(i) for i in range(bad_n)]
+            y_bad = nm.sls_relaxation(t_bad, 0.1, 15.0)
+            with self.assertRaises(InputError):
+                nm.temporal_block_cv(t_bad, y_bad, n_blocks=2)
+
+        # n_blocks=2 with n=10 succeeds with 5 train / 5 test per fold
+        t10 = [float(i * 10) for i in range(10)]
+        y10 = nm.sls_relaxation(t10, 0.15, 60.0)
+        cv2 = nm.temporal_block_cv(t10, y10, n_blocks=2)
+        self.assertEqual(cv2["n_blocks"], 2)
+        self.assertEqual(len(cv2["folds"]), 2)
+        self.assertLess(cv2["overall_cv_rmse"]["SLS_Zener"], 1e-4)
+
+        # 4-block CV on a synthetic KWW curve selects KWW cleanly
+        t24 = [float(i * 25) for i in range(24)]
+        y_kww = nm.kww_relaxation(t24, 0.05, 140.0, 0.58)
+        cv4 = nm.temporal_block_cv(t24, y_kww, n_blocks=4)
+        self.assertEqual(cv4["best_by_temporal_block_cv"], "KWW_StretchedExponential")
+        self.assertLess(cv4["overall_cv_rmse"]["KWW_StretchedExponential"], 1e-3)
 
 
 class NicheRelaxationBenchmarkTests(unittest.TestCase):
@@ -190,12 +235,40 @@ class NicheRelaxationBenchmarkTests(unittest.TestCase):
         self.assertFalse(self.report["artifacts_directory_consulted"])
         self.assertFalse(self.report["opt_in_guo_profile_supplied"])
 
+        self.assertEqual(self.receipt["metadata"]["developmental_stage"], gra._DEVELOPMENTAL_STAGE)
         syn = self.report["clean_checkout_benchmark"]
-        # All 4 constitutive models recovered accurately and selected by BIC
+        # All 4 constitutive models recovered accurately (parameters + BIC)
         self.assertEqual(len(syn["synthetic_recovery"]), 4)
         for case in syn["synthetic_recovery"]:
             self.assertEqual(case["best_by_bic"], case["expected_model"], case)
             self.assertLess(case["expected_model_rmse"], 1e-4, case)
+            for pname, truth_val in case["truth"].items():
+                rec_val = case["recovered_params"][pname]
+                self.assertAlmostEqual(
+                    rec_val,
+                    truth_val,
+                    delta=max(1e-2, 0.02 * abs(truth_val)),
+                    msg=f"{case['case_id']} param {pname}: {rec_val} vs {truth_val}",
+                )
+
+        # Verify CSV headers & row counts on clean-checkout tables
+        with (self.out / "hold_window_comparison.csv").open(encoding="utf-8", newline="") as fh:
+            hw_reader = csv.DictReader(fh)
+            self.assertEqual(tuple(hw_reader.fieldnames), gra.HOLD_WINDOW_COLUMNS)
+            hw_rows = list(hw_reader)
+        self.assertEqual(len(hw_rows), 4)
+        with (self.out / "ramp_convolution_convergence.csv").open(encoding="utf-8", newline="") as fh:
+            conv_reader = csv.DictReader(fh)
+            self.assertEqual(tuple(conv_reader.fieldnames), gra.RAMP_CONVERGENCE_COLUMNS)
+            conv_rows = list(conv_reader)
+        self.assertEqual(len(conv_rows), 10)  # 2 kernels x 5 refinement levels
+
+        # Byte-identical determinism check
+        with tempfile.TemporaryDirectory() as tmp:
+            replay = Path(tmp) / "bench1b_replay"
+            gra.niche_relaxation_benchmark(replay)
+            for fname in sorted(self.receipt["outputs"]) + ["receipt.json"]:
+                self.assertEqual((self.out / fname).read_bytes(), (replay / fname).read_bytes(), fname)
 
         # Poroelastic scaling ratios exceed observed ~8.44x by 2+ orders of magnitude
         mb = syn["mechanism_b_poroelastic_scaling"]
@@ -229,9 +302,23 @@ class NicheRelaxationBenchmarkTests(unittest.TestCase):
             target = Path(tmp) / "real.csv"
             target.write_text("column_role,source_condition,value\n", encoding="utf-8")
             link = Path(tmp) / "link.csv"
-            os.symlink(target, link)
-            with self.assertRaisesRegex(InputError, "non-symlink"):
-                gra.analyze_guo_profile_csv(link)
+            try:
+                link.symlink_to(target)
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                with self.assertRaisesRegex(InputError, "non-symlink"):
+                    gra.analyze_guo_profile_csv(link)
+
+            # Unrecognized column_role rejected BEFORE parsing non-numeric value
+            bad_role = Path(tmp) / "bad_role.csv"
+            bad_role.write_text(
+                "column_role,source_condition,value\n"
+                "unknown_role,40-MG,not-a-float\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "Unrecognized column_role"):
+                gra.analyze_guo_profile_csv(bad_role)
 
             # Invalid UTF-8, truncated row, and duplicate/non-increasing timestamps rejected with InputError
             bad_utf8 = Path(tmp) / "bad_utf8.csv"
@@ -254,7 +341,7 @@ class NicheRelaxationBenchmarkTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "strictly increasing"):
                 gra.analyze_guo_profile_csv(dup_csv)
 
-            # Slow/non-crossing custom condition renders cleanly with 'n/a' instead of NoneType format crash
+            # Slow/non-crossing custom condition routed through CLI with strict verification & zero host-path leak
             slow_csv = Path(tmp) / "custom_slow.csv"
             slow_lines = ["column_role,source_condition,value"]
             for i in range(24):
@@ -263,13 +350,27 @@ class NicheRelaxationBenchmarkTests(unittest.TestCase):
                 slow_lines.append(f"source_response_profile,CUSTOM-SLOW,{0.95 - 0.001 * i}")
             slow_csv.write_text("\n".join(slow_lines) + "\n", encoding="utf-8")
             slow_out = Path(tmp) / "out_slow"
-            gra.niche_relaxation_benchmark(slow_out, guo_profile_csv=slow_csv)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc_slow = main([
+                    "niche-relaxation-benchmark",
+                    "--guo-profile", str(slow_csv),
+                    "--out", str(slow_out),
+                ])
+            self.assertEqual(rc_slow, 0)
+            slow_checked = verify_bundle(slow_out, strict=True)
+            self.assertTrue(slow_checked["bytes_verified"], slow_checked["errors"])
             slow_md = (slow_out / "REPORT.md").read_text(encoding="utf-8")
             self.assertIn("`CUSTOM-SLOW`", slow_md)
             self.assertIn("n/a", slow_md)
             slow_plan = json.loads((slow_out / "reproduction_plan.json").read_bytes())
             self.assertIn("--guo-profile", slow_plan["command"])
             self.assertIn("external opt-in local CSV (not bundled)", slow_plan["inputs"])
+            for p in sorted(slow_out.iterdir()):
+                if p.is_file():
+                    raw = p.read_bytes()
+                    self.assertNotIn(str(ROOT).encode("utf-8"), raw, p.name)
+                    self.assertNotIn(tmp.encode("utf-8"), raw, p.name)
 
     @requires_local_evidence("guo-niche-audit-2026-10-10-v12")
     def test_opt_in_local_guo_2026_profile_fit_and_disclosures(self):

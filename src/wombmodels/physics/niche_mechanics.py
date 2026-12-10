@@ -9,9 +9,9 @@ normalized relaxation modulus ``G(t) = sigma(t)/sigma(0)`` dimensionless):
    equilibrium elastic modulus (matching Guo et al. 2026 Methods Eq. 5).
 3. **Kohlrausch-Williams-Watts (KWW stretched exponential)** — broad continuous
    relaxation spectrum parameterized by stretching exponent ``0 < beta <= 1``.
-4. **Poroelastic diffusive relaxation (``tau_poro = L^2 / D``)** — Fickian
-   multi-mode spherical/confined fluid-drainage kernel scaled by squared
-   drainage length ``L^2`` divided by hydraulic diffusivity ``D``.
+4. **Poroelastic diffusive relaxation (``tau_poro = L^2 / D``)** — exact Fickian
+   spherical/confined fluid-drainage kernel scaled by squared drainage length
+   ``L^2`` divided by hydraulic diffusivity ``D``.
 
 Includes exact analytic and high-order composite Simpson Boltzmann hereditary
 convolution for finite linear-ramp loading followed by constant-strain hold,
@@ -28,6 +28,18 @@ import math
 from typing import Callable
 
 from ..artifacts import InputError
+from ._fitting import (
+    MAX_OBS_MAGNITUDE,
+    _clamp,
+    _golden_section_1d,
+    _multistart_optimize,
+    _nelder_mead,
+    _r_squared,
+    _sigmoid,
+    _validate_finite_float,
+    _validate_times,
+    aicc_bic,
+)
 
 _PI = math.pi
 _PI_SQ = _PI * _PI
@@ -35,63 +47,13 @@ _SIX_OVER_PI_SQ = 6.0 / _PI_SQ
 _INV_SQRT_PI = 1.0 / math.sqrt(_PI)
 
 
-def _clamp(value: float, low: float, high: float) -> float:
-    return low if value < low else high if value > high else value
-
-
-def _sigmoid(x: float) -> float:
-    return 1.0 / (1.0 + math.exp(-_clamp(x, -30.0, 30.0)))
-
-
-def _validate_times(times: list[float]) -> None:
-    if not times:
-        raise InputError("Time grid must not be empty")
-    prev = -1.0
-    for t in times:
-        if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t) or t < 0.0:
-            raise InputError(f"Time must be finite and non-negative: {t!r}")
-        if t < prev:
-            raise InputError("Time grid must be monotonically non-decreasing")
-        prev = float(t)
-
-
 def _validate_curve(times: list[float], values: list[float], *, min_points: int = 1) -> None:
-    _validate_times(times)
-    if len(times) != len(values):
-        raise InputError(f"Curve length mismatch: len(times)={len(times)} != len(values)={len(values)}")
-    if len(times) < min_points:
-        raise InputError(f"Need at least {min_points} timepoints, got {len(times)}")
+    _validate_times(times, min_points=min_points)
+    if not isinstance(values, (list, tuple)) or len(times) != len(values):
+        val_len = len(values) if isinstance(values, (list, tuple)) else type(values).__name__
+        raise InputError(f"Curve length mismatch: len(times)={len(times)} != len(values)={val_len}")
     for y in values:
-        if isinstance(y, bool) or not isinstance(y, (int, float)) or not math.isfinite(y):
-            raise InputError(f"Curve value must be finite numeric: {y!r}")
-
-
-def _r_squared(observed: list[float], predicted: list[float]) -> float | None:
-    if not observed or len(observed) != len(predicted):
-        return None
-    mean_y = sum(observed) / len(observed)
-    sst = sum((y - mean_y) ** 2 for y in observed)
-    if sst <= 1e-18:
-        return None
-    sse = sum((y - yhat) ** 2 for y, yhat in zip(observed, predicted))
-    return 1.0 - sse / sst
-
-
-def aicc_bic(sse: float, n: int, k_params: int) -> tuple[float | None, float]:
-    """Gaussian MLE AICc and BIC with effective parameter count ``k_eff = k_params + 1``."""
-    if n <= 0 or k_params < 0 or not math.isfinite(sse) or sse < 0.0:
-        raise InputError(f"Invalid AICc/BIC inputs: sse={sse}, n={n}, k={k_params}")
-    k_eff = k_params + 1
-    mse = max(sse / n, 1e-18)
-    n_log_mse = n * math.log(mse)
-    aic = n_log_mse + 2.0 * k_eff
-    aicc = (
-        aic + (2.0 * k_eff * (k_eff + 1.0)) / (n - k_eff - 1.0)
-        if n > k_eff + 1
-        else None
-    )
-    bic = n_log_mse + k_eff * math.log(n)
-    return aicc, bic
+        _validate_finite_float(y, "Curve value", max_abs=MAX_OBS_MAGNITUDE)
 
 
 # ---------------------------------------------------------------------------
@@ -102,10 +64,12 @@ def aicc_bic(sse: float, n: int, k_params: int) -> tuple[float | None, float]:
 def sls_relaxation(times: list[float], g_inf: float, tau_s: float) -> list[float]:
     """Standard Linear Solid (Zener) normalized relaxation modulus ``G(t)``."""
     _validate_times(times)
-    if not (0.0 <= g_inf < 1.0) or tau_s <= 0.0 or not (math.isfinite(g_inf) and math.isfinite(tau_s)):
-        raise InputError(f"Invalid SLS parameters: g_inf={g_inf}, tau_s={tau_s}")
-    amp = 1.0 - g_inf
-    return [g_inf + amp * math.exp(-t / tau_s) for t in times]
+    g_inf_f = _validate_finite_float(g_inf, "g_inf", nonneg=True)
+    tau_f = _validate_finite_float(tau_s, "tau_s", positive=True)
+    if g_inf_f >= 1.0:
+        raise InputError(f"Invalid SLS parameters: g_inf={g_inf!r}, tau_s={tau_s!r}")
+    amp = 1.0 - g_inf_f
+    return [g_inf_f + amp * math.exp(-t / tau_f) for t in times]
 
 
 def prony2_relaxation(
@@ -117,56 +81,54 @@ def prony2_relaxation(
 ) -> list[float]:
     """2-mode Generalized Maxwell (Prony) normalized relaxation modulus ``G(t)``."""
     _validate_times(times)
-    w2 = 1.0 - g_inf - w1
-    if (
-        g_inf < 0.0
-        or w1 < 0.0
-        or w2 < -1e-12
-        or tau1_s <= 0.0
-        or tau2_s <= 0.0
-        or not all(math.isfinite(v) for v in (g_inf, w1, w2, tau1_s, tau2_s))
-    ):
+    g_inf_f = _validate_finite_float(g_inf, "g_inf", nonneg=True)
+    w1_f = _validate_finite_float(w1, "w1", nonneg=True)
+    tau1_f = _validate_finite_float(tau1_s, "tau1_s", positive=True)
+    tau2_f = _validate_finite_float(tau2_s, "tau2_s", positive=True)
+    w2 = 1.0 - g_inf_f - w1_f
+    if w2 < -1e-12 or not math.isfinite(w2):
         raise InputError(
-            f"Invalid Prony2 parameters: g_inf={g_inf}, w1={w1}, w2={w2}, tau1={tau1_s}, tau2={tau2_s}"
+            f"Invalid Prony2 parameters: g_inf={g_inf!r}, w1={w1!r}, w2={w2!r}, "
+            f"tau1={tau1_s!r}, tau2={tau2_s!r}"
         )
     w2 = max(0.0, w2)
-    return [g_inf + w1 * math.exp(-t / tau1_s) + w2 * math.exp(-t / tau2_s) for t in times]
+    return [g_inf_f + w1_f * math.exp(-t / tau1_f) + w2 * math.exp(-t / tau2_f) for t in times]
 
 
 def kww_relaxation(times: list[float], g_inf: float, tau_s: float, beta: float) -> list[float]:
     """Kohlrausch-Williams-Watts stretched exponential relaxation modulus ``G(t)``."""
     _validate_times(times)
-    if (
-        not (0.0 <= g_inf < 1.0)
-        or tau_s <= 0.0
-        or not (0.0 < beta <= 1.0)
-        or not all(math.isfinite(v) for v in (g_inf, tau_s, beta))
-    ):
-        raise InputError(f"Invalid KWW parameters: g_inf={g_inf}, tau_s={tau_s}, beta={beta}")
-    amp = 1.0 - g_inf
+    g_inf_f = _validate_finite_float(g_inf, "g_inf", nonneg=True)
+    tau_f = _validate_finite_float(tau_s, "tau_s", positive=True)
+    beta_f = _validate_finite_float(beta, "beta", positive=True)
+    if g_inf_f >= 1.0 or beta_f > 1.0:
+        raise InputError(f"Invalid KWW parameters: g_inf={g_inf!r}, tau_s={tau_s!r}, beta={beta!r}")
+    amp = 1.0 - g_inf_f
     return [
-        1.0 if t <= 0.0 else g_inf + amp * math.exp(-((t / tau_s) ** beta))
+        1.0 if t <= 0.0 else g_inf_f + amp * math.exp(-((t / tau_f) ** beta_f))
         for t in times
     ]
 
 
 def poroelastic_timescale_s(length_m: float, diffusivity_m2_s: float) -> float:
     """Characteristic poroelastic drainage timescale ``tau_poro = L^2 / D`` [s]."""
-    if (
-        length_m <= 0.0
-        or diffusivity_m2_s <= 0.0
-        or not (math.isfinite(length_m) and math.isfinite(diffusivity_m2_s))
-    ):
-        raise InputError(f"Invalid poroelastic inputs: L={length_m}, D={diffusivity_m2_s}")
-    return (length_m * length_m) / diffusivity_m2_s
+    length_f = _validate_finite_float(length_m, "length_m", positive=True)
+    diff_f = _validate_finite_float(diffusivity_m2_s, "diffusivity_m2_s", positive=True)
+    result = (length_f * length_f) / diff_f
+    if not math.isfinite(result):
+        raise InputError(f"Poroelastic timescale overflowed: L={length_m!r}, D={diffusivity_m2_s!r}")
+    return result
 
 
 def poroelastic_scaling_ratio(length_a_m: float, length_b_m: float) -> float:
     """Pure diffusive length-scale ratio ``tau_a / tau_b = (L_a / L_b)^2``."""
-    if length_a_m <= 0.0 or length_b_m <= 0.0 or not (math.isfinite(length_a_m) and math.isfinite(length_b_m)):
-        raise InputError(f"Invalid lengths for poroelastic ratio: {length_a_m}, {length_b_m}")
-    ratio = length_a_m / length_b_m
-    return ratio * ratio
+    la = _validate_finite_float(length_a_m, "length_a_m", positive=True)
+    lb = _validate_finite_float(length_b_m, "length_b_m", positive=True)
+    ratio = la / lb
+    result = ratio * ratio
+    if not math.isfinite(result):
+        raise InputError(f"Poroelastic scaling ratio overflowed: {length_a_m!r}, {length_b_m!r}")
+    return result
 
 
 def _poroelastic_unit_decay(xi: float) -> float:
@@ -201,48 +163,21 @@ def poroelastic_relaxation(
     times: list[float],
     g_inf: float,
     tau_poro_s: float,
-    *,
-    n_modes: int | None = None,
 ) -> list[float]:
-    """Fickian diffusive poroelastic relaxation modulus ``G(t)`` with characteristic time ``tau_poro = L^2 / D``.
+    """Exact Fickian diffusive poroelastic relaxation modulus ``G(t)`` with ``tau_poro = L^2 / D``.
 
-    Evaluates the exact spherical/confined diffusive relaxation series:
+    Evaluates the spherical/confined diffusive relaxation series via Poisson-accelerated
+    summation accurate to ``< 1e-14`` for all ``t >= 0`` with ``G(0) = 1.0`` and ``G(inf) = g_inf``:
         ``G(t) = g_inf + (1 - g_inf) * (6 / pi^2) * sum_{n=1..inf} (1/n^2) * exp(-n^2 * pi^2 * t / tau_poro)``.
-    When ``n_modes is None`` (default), uses exact Poisson-accelerated summation accurate to
-    ``< 1e-14`` for all ``t >= 0`` with ``G(0) = 1.0`` and ``G(inf) = g_inf``. If an explicit
-    positive ``n_modes`` is passed, evaluates the first ``n_modes`` terms with exact ``6/pi^2``
-    weights (returning ``1.0`` at ``t == 0``).
     """
     _validate_times(times)
-    if (
-        isinstance(g_inf, bool)
-        or isinstance(tau_poro_s, bool)
-        or not (0.0 <= g_inf < 1.0)
-        or tau_poro_s <= 0.0
-        or not (math.isfinite(g_inf) and math.isfinite(tau_poro_s))
-    ):
-        raise InputError(f"Invalid poroelastic parameters: g_inf={g_inf}, tau_poro={tau_poro_s}")
-    if n_modes is not None:
-        if isinstance(n_modes, bool) or not isinstance(n_modes, int) or n_modes < 1:
-            raise InputError(f"Invalid n_modes: {n_modes!r}")
-    amp = 1.0 - g_inf
-    inv_tau = 1.0 / tau_poro_s
-    if n_modes is None:
-        return [1.0 if t <= 0.0 else g_inf + amp * _poroelastic_unit_decay(t * inv_tau) for t in times]
-    weights = [_SIX_OVER_PI_SQ / (n * n) for n in range(1, n_modes + 1)]
-    rates = [(n * n * _PI_SQ) * inv_tau for n in range(1, n_modes + 1)]
-    out: list[float] = []
-    for t in times:
-        if t <= 0.0:
-            out.append(1.0)
-        else:
-            s = 0.0
-            for w, r in zip(weights, rates):
-                arg = r * t
-                if arg < 700.0:
-                    s += w * math.exp(-arg)
-            out.append(g_inf + amp * s)
-    return out
+    g_inf_f = _validate_finite_float(g_inf, "g_inf", nonneg=True)
+    tau_f = _validate_finite_float(tau_poro_s, "tau_poro_s", positive=True)
+    if g_inf_f >= 1.0:
+        raise InputError(f"Invalid poroelastic parameters: g_inf={g_inf!r}, tau_poro={tau_poro_s!r}")
+    amp = 1.0 - g_inf_f
+    inv_tau = 1.0 / tau_f
+    return [1.0 if t <= 0.0 else g_inf_f + amp * _poroelastic_unit_decay(t * inv_tau) for t in times]
 
 
 # ---------------------------------------------------------------------------
@@ -256,34 +191,34 @@ def boltzmann_ramp_hold_analytic_prony(
     g_inf: float,
     weights: tuple[float, ...],
     taus_s: tuple[float, ...],
-    *,
-    normalize_to_hold_start: bool = True,
 ) -> list[float]:
     """Exact analytic Boltzmann hereditary integral for linear ramp ``[0, t_ramp]`` + constant hold.
 
+    Normalized to hold-start peak stress ``sigma(t_hold = 0) = 1.0``.
     For ``G(t) = g_inf + sum_k w_k exp(-t / tau_k)`` and linear strain ramp ``eps(s) = s / t_ramp``
     on ``[0, t_ramp]``, ``eps(s) = 1`` for ``s >= t_ramp``:
-        ``sigma(t_ramp + t_hold) = g_inf + sum_k w_k * (tau_k / t_ramp) * (1 - exp(-t_ramp / tau_k)) * exp(-t_hold / tau_k)``.
+        ``sigma_raw(t_hold) = g_inf + sum_k w_k * (tau_k / t_ramp) * (1 - exp(-t_ramp / tau_k)) * exp(-t_hold / tau_k)``.
     """
     _validate_times(t_hold_grid)
-    if t_ramp_s <= 0.0 or not math.isfinite(t_ramp_s):
-        raise InputError(f"t_ramp_s must be positive finite: {t_ramp_s}")
+    t_ramp_f = _validate_finite_float(t_ramp_s, "t_ramp_s", positive=True)
+    g_inf_f = _validate_finite_float(g_inf, "g_inf", nonneg=True)
+    if not isinstance(weights, (tuple, list)) or not isinstance(taus_s, (tuple, list)):
+        raise InputError("weights and taus_s must be non-empty sequences of equal length")
     if len(weights) != len(taus_s) or not weights:
         raise InputError("weights and taus_s must be non-empty tuples of equal length")
+    w_vals = [_validate_finite_float(w, "weight", nonneg=True) for w in weights]
+    t_vals = [_validate_finite_float(tau, "tau_s", positive=True) for tau in taus_s]
     coeffs = [
-        w * (tau / t_ramp_s) * (-math.expm1(-t_ramp_s / tau))
-        for w, tau in zip(weights, taus_s)
+        w * (tau / t_ramp_f) * (-math.expm1(-t_ramp_f / tau))
+        for w, tau in zip(w_vals, t_vals)
     ]
-    raw = [
-        g_inf + sum(c * math.exp(-th / tau) for c, tau in zip(coeffs, taus_s))
+    s0 = g_inf_f + sum(coeffs)
+    if not math.isfinite(s0) or s0 <= 1e-15:
+        raise InputError("Zero or non-finite peak stress at end of ramp")
+    return [
+        (g_inf_f + sum(c * math.exp(-th / tau) for c, tau in zip(coeffs, t_vals))) / s0
         for th in t_hold_grid
     ]
-    if not normalize_to_hold_start:
-        return raw
-    s0 = g_inf + sum(coeffs)
-    if s0 <= 1e-15:
-        raise InputError("Zero peak stress at end of ramp")
-    return [val / s0 for val in raw]
 
 
 def boltzmann_ramp_hold_numerical(
@@ -292,47 +227,44 @@ def boltzmann_ramp_hold_numerical(
     t_ramp_s: float,
     *,
     n_subintervals: int = 64,
-    normalize_to_hold_start: bool = True,
     endpoint_power: int = 1,
 ) -> list[float]:
     """Composite Simpson's rule Boltzmann hereditary convolution for any relaxation kernel ``G(u)``.
 
+    Normalized to hold-start peak stress ``sigma(t_hold = 0) = 1.0``.
     Evaluates ``sigma_raw(t_hold) = (1 / t_ramp) * int_{t_hold}^{t_hold + t_ramp} G(u) du``.
     When ``endpoint_power > 1`` and ``t_hold == 0``, uses the smooth substitution ``u = t_ramp * s^p``
     (``du = p * t_ramp * s^(p-1) ds``) to eliminate algebraic derivative singularities at ``u -> 0+``
     (such as KWW ``beta < 1`` or poroelastic ``sqrt(u)`` behavior) while preserving ``O(h^4)`` convergence.
     """
     _validate_times(t_hold_grid)
-    if isinstance(t_ramp_s, bool) or not isinstance(t_ramp_s, (int, float)) or t_ramp_s <= 0.0 or not math.isfinite(t_ramp_s):
-        raise InputError(f"t_ramp_s must be positive finite: {t_ramp_s}")
+    t_ramp_f = _validate_finite_float(t_ramp_s, "t_ramp_s", positive=True)
     if isinstance(n_subintervals, bool) or not isinstance(n_subintervals, int) or n_subintervals < 2 or n_subintervals % 2 != 0:
         raise InputError("n_subintervals must be an even integer >= 2")
     if isinstance(endpoint_power, bool) or not isinstance(endpoint_power, int) or endpoint_power < 1:
         raise InputError(f"endpoint_power must be an integer >= 1: {endpoint_power!r}")
 
-    h = t_ramp_s / n_subintervals
+    h = t_ramp_f / n_subintervals
     hs = 1.0 / n_subintervals
 
     def _avg_on(t_hold: float) -> float:
         if t_hold == 0.0 and endpoint_power > 1:
             p = endpoint_power
-            total = float(p) * kernel_fn(t_ramp_s)
+            total = float(p) * kernel_fn(t_ramp_f)
             for i in range(1, n_subintervals):
                 s = i * hs
                 w = 4.0 if (i & 1) else 2.0
-                total += w * float(p) * (s ** (p - 1)) * kernel_fn(t_ramp_s * (s ** p))
+                total += w * float(p) * (s ** (p - 1)) * kernel_fn(t_ramp_f * (s ** p))
             return total * hs / 3.0
-        total = kernel_fn(t_hold) + kernel_fn(t_hold + t_ramp_s)
+        total = kernel_fn(t_hold) + kernel_fn(t_hold + t_ramp_f)
         for i in range(1, n_subintervals):
             u = t_hold + i * h
             total += (4.0 if (i & 1) else 2.0) * kernel_fn(u)
-        return (total * h / 3.0) / t_ramp_s
+        return (total * h / 3.0) / t_ramp_f
 
     raw = [_avg_on(th) for th in t_hold_grid]
-    if not normalize_to_hold_start:
-        return raw
     s0 = _avg_on(0.0)
-    if s0 <= 1e-15:
+    if not math.isfinite(s0) or s0 <= 1e-15:
         raise InputError("Zero peak stress at end of ramp")
     return [val / s0 for val in raw]
 
@@ -347,30 +279,38 @@ def verify_ramp_convolution_convergence(
     endpoint_power: int = 1,
 ) -> dict:
     """Measure composite Simpson ramp-convolution step-size convergence (expecting ~16x O(h^4) halving)."""
-    ref = (
-        analytic_reference
-        if analytic_reference is not None
-        else boltzmann_ramp_hold_numerical(
-            kernel_fn, t_hold_grid, t_ramp_s, n_subintervals=256, endpoint_power=endpoint_power
+    _validate_times(t_hold_grid)
+    t_ramp_f = _validate_finite_float(t_ramp_s, "t_ramp_s", positive=True)
+    if not isinstance(subinterval_counts, (tuple, list)) or not subinterval_counts:
+        raise InputError("subinterval_counts must be a non-empty sequence of even integers >= 2")
+    for n_sub in subinterval_counts:
+        if isinstance(n_sub, bool) or not isinstance(n_sub, int) or n_sub < 2 or n_sub % 2 != 0:
+            raise InputError(f"subinterval_counts entries must be even integers >= 2: {n_sub!r}")
+    if analytic_reference is not None:
+        if not isinstance(analytic_reference, (list, tuple)) or len(analytic_reference) != len(t_hold_grid):
+            raise InputError("analytic_reference must match t_hold_grid length")
+        ref = [_validate_finite_float(v, "analytic_reference") for v in analytic_reference]
+    else:
+        ref = boltzmann_ramp_hold_numerical(
+            kernel_fn, t_hold_grid, t_ramp_f, n_subintervals=256, endpoint_power=endpoint_power
         )
-    )
     errors: list[dict] = []
     prev_err: float | None = None
     for n_sub in subinterval_counts:
         num = boltzmann_ramp_hold_numerical(
-            kernel_fn, t_hold_grid, t_ramp_s, n_subintervals=n_sub, endpoint_power=endpoint_power
+            kernel_fn, t_hold_grid, t_ramp_f, n_subintervals=n_sub, endpoint_power=endpoint_power
         )
         max_err = max(abs(a - b) for a, b in zip(num, ref))
         ratio = (prev_err / max_err) if (prev_err is not None and max_err > 1e-15) else None
         errors.append({
             "n_subintervals": n_sub,
-            "step_s": t_ramp_s / n_sub,
+            "step_s": t_ramp_f / n_sub,
             "max_abs_error": max_err,
             "refinement_ratio": ratio,
         })
         prev_err = max_err
     return {
-        "t_ramp_s": t_ramp_s,
+        "t_ramp_s": t_ramp_f,
         "endpoint_power": endpoint_power,
         "reference_kind": "analytic_closed_form" if analytic_reference is not None else "fine_simpson_256",
         "levels": errors,
@@ -386,12 +326,11 @@ def verify_ramp_convolution_convergence(
 def extract_absolute_half_time(times: list[float], sigma: list[float], *, threshold: float = 0.5) -> float | None:
     """First downward crossing of ``sigma(t) == threshold`` (linear interpolation), or ``None`` if never crossed."""
     _validate_curve(times, sigma, min_points=1)
-    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not math.isfinite(threshold):
-        raise InputError(f"threshold must be finite numeric: {threshold!r}")
+    thresh_f = _validate_finite_float(threshold, "threshold")
     for i in range(len(times) - 1):
-        if sigma[i] >= threshold >= sigma[i + 1]:
+        if sigma[i] >= thresh_f >= sigma[i + 1]:
             denom = sigma[i] - sigma[i + 1]
-            frac = (sigma[i] - threshold) / denom if denom > 1e-15 else 0.0
+            frac = (sigma[i] - thresh_f) / denom if denom > 1e-15 else 0.0
             return times[i] + frac * (times[i + 1] - times[i])
     return None
 
@@ -408,70 +347,39 @@ def extract_window_end_half_time(times: list[float], sigma: list[float]) -> floa
     return extract_absolute_half_time(times, sigma, threshold=target)
 
 
-def _nelder_mead(
-    fn: Callable[[list[float]], float],
-    x0: list[float],
-    *,
-    step: float = 0.30,
-    max_iter: int = 350,
-    tol: float = 1e-16,
-) -> tuple[list[float], float]:
-    n = len(x0)
-    simplex = [list(x0)]
-    for i in range(n):
-        v = list(x0)
-        v[i] += step if abs(v[i]) < 1e-4 else step * abs(v[i])
-        simplex.append(v)
-    fvals = [fn(v) for v in simplex]
-    for _ in range(max_iter):
-        order = sorted(range(n + 1), key=lambda idx: fvals[idx])
-        simplex = [simplex[idx] for idx in order]
-        fvals = [fvals[idx] for idx in order]
-        if fvals[-1] - fvals[0] <= tol:
-            break
-        cent = [sum(simplex[i][j] for i in range(n)) / n for j in range(n)]
-        xr = [cent[j] + (cent[j] - simplex[-1][j]) for j in range(n)]
-        fr = fn(xr)
-        if fvals[0] <= fr < fvals[-2]:
-            simplex[-1], fvals[-1] = xr, fr
-        elif fr < fvals[0]:
-            xe = [cent[j] + 2.0 * (xr[j] - cent[j]) for j in range(n)]
-            fe = fn(xe)
-            if fe < fr:
-                simplex[-1], fvals[-1] = xe, fe
-            else:
-                simplex[-1], fvals[-1] = xr, fr
-        else:
-            xc = [cent[j] + 0.5 * ((xr[j] if fr < fvals[-1] else simplex[-1][j]) - cent[j]) for j in range(n)]
-            fc = fn(xc)
-            if fc < min(fr, fvals[-1]):
-                simplex[-1], fvals[-1] = xc, fc
-            else:
-                base = simplex[0]
-                for i in range(1, n + 1):
-                    simplex[i] = [base[j] + 0.5 * (simplex[i][j] - base[j]) for j in range(n)]
-                    fvals[i] = fn(simplex[i])
-    return simplex[0], fvals[0]
+def _project_linear_g_inf(unit_decay: list[float], values: list[float]) -> tuple[float, float]:
+    """Analytically project optimal ``g_inf in [0.0, 0.95]`` for ``G(t) = g_inf + (1 - g_inf) * u(t)``."""
+    aa = 0.0
+    ar = 0.0
+    for u, y in zip(unit_decay, values):
+        a = 1.0 - u
+        r = y - u
+        aa += a * a
+        ar += a * r
+    g_inf = _clamp(ar / aa, 0.0, 0.95) if aa > 1e-18 else 0.0
+    amp = 1.0 - g_inf
+    sse = 0.0
+    for u, y in zip(unit_decay, values):
+        diff = (g_inf + amp * u) - y
+        sse += diff * diff
+    return g_inf, sse
 
 
 def fit_sls_to_curve(times: list[float], values: list[float]) -> dict:
-    """Fit Standard Linear Solid ``g_inf + (1 - g_inf) * exp(-t / tau_s)``."""
+    """Fit Standard Linear Solid ``g_inf + (1 - g_inf) * exp(-t / tau_s)`` via 1D projection."""
     _validate_curve(times, values, min_points=3)
     n = len(times)
+    lo, hi = -4.0, 9.5
 
-    def obj(p: list[float]) -> float:
-        g_inf = _sigmoid(p[0]) * 0.95
-        tau = math.exp(_clamp(p[1], -4.0, 9.5))
-        amp = 1.0 - g_inf
-        return sum((g_inf + amp * math.exp(-t / tau) - y) ** 2 for t, y in zip(times, values))
+    def eval_log_tau(log_tau: float) -> tuple[float, float, float]:
+        tau = math.exp(_clamp(log_tau, lo, hi))
+        inv_tau = 1.0 / tau
+        unit = [math.exp(-t * inv_tau) for t in times]
+        g_inf, sse = _project_linear_g_inf(unit, values)
+        return sse, g_inf, tau
 
-    best_p, best_f = None, float("inf")
-    for start in ([-2.0, 3.0], [-1.0, 5.0], [0.0, 1.5]):
-        p, f = _nelder_mead(obj, start, max_iter=260)
-        if f < best_f:
-            best_p, best_f = p, f
-    g_inf = _sigmoid(best_p[0]) * 0.95
-    tau = math.exp(_clamp(best_p[1], -4.0, 9.5))
+    best_log_tau = _golden_section_1d(lambda x: eval_log_tau(x)[0], lo, hi, n_grid=64, n_iter=45)
+    best_f, g_inf, tau = eval_log_tau(best_log_tau)
     pred = sls_relaxation(times, g_inf, tau)
     aicc, bic = aicc_bic(best_f, n, 2)
     return {
@@ -505,11 +413,13 @@ def fit_prony2_to_curve(times: list[float], values: list[float]) -> dict:
             for t, y in zip(times, values)
         )
 
-    best_p, best_f = None, float("inf")
-    for start in ([-2.5, 0.0, 2.5, 5.2], [-2.0, -0.5, 3.5, 5.8], [-1.5, 0.5, 1.5, 4.5]):
-        p, f = _nelder_mead(obj, start, max_iter=400)
-        if f < best_f:
-            best_p, best_f = p, f
+    best_p, best_f = _multistart_optimize(
+        obj,
+        [[-2.5, 0.0, 2.5, 5.2], [-2.0, -0.5, 3.5, 5.8], [-1.5, 0.5, 1.5, 4.5]],
+        max_iter=400,
+        tol=1e-14,
+        polish=False,
+    )
     g_inf = _sigmoid(best_p[0]) * 0.95
     f1 = _sigmoid(best_p[1])
     w1 = (1.0 - g_inf) * f1
@@ -549,11 +459,13 @@ def fit_kww_to_curve(times: list[float], values: list[float]) -> dict:
             for t, y in zip(times, values)
         )
 
-    best_p, best_f = None, float("inf")
-    for start in ([-2.5, 4.8, 0.2], [-2.0, 5.5, 0.5], [-1.5, 3.0, -0.3]):
-        p, f = _nelder_mead(obj, start, max_iter=360)
-        if f < best_f:
-            best_p, best_f = p, f
+    best_p, best_f = _multistart_optimize(
+        obj,
+        [[-2.5, 4.8, 0.2], [-2.0, 5.5, 0.5], [-1.5, 3.0, -0.3]],
+        max_iter=360,
+        tol=1e-14,
+        polish=False,
+    )
     g_inf = _sigmoid(best_p[0]) * 0.95
     tau = math.exp(_clamp(best_p[1], -3.0, 9.5))
     beta = 0.10 + 0.90 * _sigmoid(best_p[2])
@@ -573,58 +485,22 @@ def fit_kww_to_curve(times: list[float], values: list[float]) -> dict:
     }
 
 
-def fit_poroelastic_to_curve(times: list[float], values: list[float], *, n_modes: int | None = None) -> dict:
-    """Fit exact Fickian diffusive poroelastic curve ``(g_inf, tau_poro = L^2 / D)``."""
+def fit_poroelastic_to_curve(times: list[float], values: list[float]) -> dict:
+    """Fit exact Fickian diffusive poroelastic curve ``(g_inf, tau_poro = L^2 / D)`` via 1D projection."""
     _validate_curve(times, values, min_points=3)
-    if n_modes is not None and (isinstance(n_modes, bool) or not isinstance(n_modes, int) or n_modes < 1):
-        raise InputError(f"Invalid n_modes: {n_modes!r}")
     n = len(times)
+    lo, hi = -4.0, 12.5
 
-    if n_modes is None:
-        def obj(p: list[float]) -> float:
-            g_inf = _sigmoid(p[0]) * 0.95
-            tau_p = math.exp(_clamp(p[1], -4.0, 12.5))
-            amp = 1.0 - g_inf
-            inv_tau = 1.0 / tau_p
-            sse = 0.0
-            for t, y in zip(times, values):
-                pred_val = 1.0 if t <= 0.0 else g_inf + amp * _poroelastic_unit_decay(t * inv_tau)
-                diff = pred_val - y
-                sse += diff * diff
-            return sse
-    else:
-        weights = [_SIX_OVER_PI_SQ / (k * k) for k in range(1, n_modes + 1)]
-        k2_pi2 = [k * k * _PI_SQ for k in range(1, n_modes + 1)]
+    def eval_log_tau(log_tau: float) -> tuple[float, float, float]:
+        tau_p = math.exp(_clamp(log_tau, lo, hi))
+        inv_tau = 1.0 / tau_p
+        unit = [1.0 if t <= 0.0 else _poroelastic_unit_decay(t * inv_tau) for t in times]
+        g_inf, sse = _project_linear_g_inf(unit, values)
+        return sse, g_inf, tau_p
 
-        def obj(p: list[float]) -> float:
-            g_inf = _sigmoid(p[0]) * 0.95
-            tau_p = math.exp(_clamp(p[1], -4.0, 12.5))
-            amp = 1.0 - g_inf
-            inv_tau = 1.0 / tau_p
-            sse = 0.0
-            for t, y in zip(times, values):
-                if t <= 0.0:
-                    pred_val = 1.0
-                else:
-                    s = 0.0
-                    scale = t * inv_tau
-                    for w, k2 in zip(weights, k2_pi2):
-                        arg = k2 * scale
-                        if arg < 700.0:
-                            s += w * math.exp(-arg)
-                    pred_val = g_inf + amp * s
-                diff = pred_val - y
-                sse += diff * diff
-            return sse
-
-    best_p, best_f = None, float("inf")
-    for start in ([-2.5, 7.5], [-2.0, 4.5], [-1.5, 0.5], [-1.5, 9.5]):
-        p, f = _nelder_mead(obj, start, max_iter=240)
-        if f < best_f:
-            best_p, best_f = p, f
-    g_inf = _sigmoid(best_p[0]) * 0.95
-    tau_p = math.exp(_clamp(best_p[1], -4.0, 12.5))
-    pred = poroelastic_relaxation(times, g_inf, tau_p, n_modes=n_modes)
+    best_log_tau = _golden_section_1d(lambda x: eval_log_tau(x)[0], lo, hi, n_grid=64, n_iter=45)
+    best_f, g_inf, tau_p = eval_log_tau(best_log_tau)
+    pred = poroelastic_relaxation(times, g_inf, tau_p)
     aicc, bic = aicc_bic(best_f, n, 2)
     return {
         "model": "Poroelastic_Diffusive",
@@ -678,10 +554,20 @@ def temporal_block_cv(times: list[float], values: list[float], *, n_blocks: int 
     """Contiguous temporal block cross-validation across all 4 constitutive laws."""
     if isinstance(n_blocks, bool) or not isinstance(n_blocks, int) or n_blocks < 2:
         raise InputError(f"n_blocks must be an integer >= 2: {n_blocks!r}")
-    _validate_curve(times, values, min_points=max(n_blocks * 4, 8))
+    min_points = max(n_blocks * 4, 10 if n_blocks == 2 else 8)
+    _validate_curve(times, values, min_points=min_points)
     n = len(times)
-    # Partition indices into n_blocks contiguous time blocks
+    # Partition indices into n_blocks contiguous time blocks and verify every fold has >= 5 training points.
     block_edges = [round(i * n / n_blocks) for i in range(n_blocks + 1)]
+    for b in range(n_blocks):
+        lo, hi = block_edges[b], block_edges[b + 1]
+        if hi <= lo:
+            raise InputError(f"Temporal block {b} is empty for n={n}, n_blocks={n_blocks}")
+        n_train = n - (hi - lo)
+        if n_train < 5:
+            raise InputError(
+                f"Temporal block {b} leaves only {n_train} training points (need >= 5 per fold)"
+            )
     per_model_sq_errs: dict[str, list[float]] = {
         "SLS_Zener": [],
         "Prony2_GeneralizedMaxwell": [],
@@ -738,18 +624,18 @@ def evaluate_hold_window_confound(
     3. Short-window Guo Eq. (6) windowed half-time where ``P_inf = P(40 s)``.
     4. Short-window unconstrained single-exponential fit ``P_inf + (1 - P_inf) exp(-t/tau_app)`` half-time ``tau_app * ln(2)``.
     """
-    for name, val in (("t_ramp_s", t_ramp_s), ("short_hold_s", short_hold_s), ("long_hold_s", long_hold_s)):
-        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or val <= 0.0:
-            raise InputError(f"{name} must be positive finite: {val!r}")
-    short_grid = [short_hold_s * i / 160.0 for i in range(161)]
-    long_grid = [long_hold_s * i / 1000.0 for i in range(1001)]
+    t_ramp_f = _validate_finite_float(t_ramp_s, "t_ramp_s", positive=True)
+    short_f = _validate_finite_float(short_hold_s, "short_hold_s", positive=True)
+    long_f = _validate_finite_float(long_hold_s, "long_hold_s", positive=True)
+    short_grid = [short_f * i / 160.0 for i in range(161)]
+    long_grid = [long_f * i / 1000.0 for i in range(1001)]
 
     if analytic_prony_params is not None:
         g_inf, weights, taus = analytic_prony_params
-        short_sigma = boltzmann_ramp_hold_analytic_prony(short_grid, t_ramp_s, g_inf, weights, taus)
+        short_sigma = boltzmann_ramp_hold_analytic_prony(short_grid, t_ramp_f, g_inf, weights, taus)
     else:
         short_sigma = boltzmann_ramp_hold_numerical(
-            kernel_fn, short_grid, t_ramp_s, n_subintervals=48, endpoint_power=3
+            kernel_fn, short_grid, t_ramp_f, n_subintervals=48, endpoint_power=3
         )
     long_sigma = [kernel_fn(t) for t in long_grid]
 
@@ -760,9 +646,9 @@ def evaluate_hold_window_confound(
     short_sls_t50 = short_sls_fit["apparent_decay_half_time_s"]
 
     return {
-        "t_ramp_s": t_ramp_s,
-        "short_hold_s": short_hold_s,
-        "long_hold_s": long_hold_s,
+        "t_ramp_s": t_ramp_f,
+        "short_hold_s": short_f,
+        "long_hold_s": long_f,
         "short_window_end_normalized_stress": short_sigma[-1],
         "long_window_end_normalized_stress": long_sigma[-1],
         "long_1000s_abs_half_time_s": long_abs_t50,

@@ -147,6 +147,8 @@ class GovernanceContractTests(unittest.TestCase):
         known = bundle_verification.KNOWN_BUNDLE_KINDS
         dimensionless = bundle_verification.DIMENSIONLESS_BUNDLE_KINDS
         dimensional = bundle_verification.DIMENSIONAL_BUNDLE_KINDS
+        synth_dim = artifacts.SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS
+        empirical_dim = artifacts.EMPIRICAL_BENCHMARK_BUNDLE_KINDS
         rerun_kinds = set(reproduction.RERUN_ENTRY_POINTS)
         viz_kinds = set(visualizations.SOURCE_KINDS)
         dim_viz_kinds = set(visualizations.DIMENSIONAL_SOURCE_KINDS)
@@ -158,14 +160,18 @@ class GovernanceContractTests(unittest.TestCase):
         )
         self.assertGreaterEqual(len(visualizations.SOURCE_KINDS), 17)
         self.assertGreaterEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 4)
-        self.assertGreaterEqual(len(dimensional), 6)
+        self.assertGreaterEqual(len(dimensional), 8)
+        self.assertEqual(synth_dim | empirical_dim, dimensional)
+        self.assertTrue(synth_dim.isdisjoint(empirical_dim))
+        self.assertTrue(empirical_dim <= known)
+        self.assertTrue(empirical_dim.isdisjoint(dimensionless))
         self.assertTrue(
             viz_kinds <= dimensionless,
             f"SOURCE_KINDS outside DIMENSIONLESS_BUNDLE_KINDS: {sorted(viz_kinds - dimensionless)}",
         )
         self.assertTrue(
-            dim_viz_kinds <= dimensional,
-            f"DIMENSIONAL_SOURCE_KINDS outside DIMENSIONAL_BUNDLE_KINDS: {sorted(dim_viz_kinds - dimensional)}",
+            dim_viz_kinds <= synth_dim,
+            f"DIMENSIONAL_SOURCE_KINDS outside SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS: {sorted(dim_viz_kinds - synth_dim)}",
         )
         self.assertTrue(
             dimensionless <= known,
@@ -260,6 +266,18 @@ class GovernanceContractTests(unittest.TestCase):
                 else:
                     self.fail(f"Unexpected reproduction command format for {kind}: {cmd}")
 
+        # Opt-in external benchmark templates must also parse cleanly through the live CLI parser.
+        for kind, meta in (
+            ("dimensional_placental_transport_benchmark", {"opt_in_mathiesen_supplied": True}),
+            ("dimensional_niche_relaxation_benchmark", {"opt_in_guo_profile_supplied": True}),
+        ):
+            with self.subTest(opt_in_bundle_kind=kind):
+                opt_cmd = artifacts.reproduction_plan(kind, {}, meta)["command"]
+                opt_tokens = shlex.split(opt_cmd)
+                self.assertEqual(opt_tokens[0], "wombmodels")
+                parsed_opt = live_parser.parse_args(opt_tokens[1:])
+                self.assertTrue(getattr(parsed_opt, "command", None))
+
         # Negative probe: omitting a required CLI flag must be rejected by the live parser.
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
             live_parser.parse_args(["audit-inventory", "--root", "."])
@@ -321,6 +339,11 @@ class GovernanceContractTests(unittest.TestCase):
             tdir = Path(tmp)
             (tdir / "physics").mkdir()
             (tdir / "benchmarks").mkdir()
+            (tdir / "engineering").mkdir()
+            (tdir / "physics" / "__init__.py").write_text("", encoding="utf-8")
+            (tdir / "benchmarks" / "__init__.py").write_text("", encoding="utf-8")
+            # Intentionally omit __init__.py in engineering/ to verify warning & skip parity with unittest discover
+            (tdir / "engineering" / "test_missing_init.py").write_text("import unittest\n", encoding="utf-8")
             const_only = tdir / "benchmarks" / "test_const_import.py"
             const_only.write_text(
                 "from wombmodels.reproduction import RERUN_ENTRY_POINTS\n"
@@ -335,16 +358,36 @@ class GovernanceContractTests(unittest.TestCase):
             )
             phys_unit = tdir / "physics" / "test_niche_unit.py"
             phys_unit.write_text("import unittest\n", encoding="utf-8")
+            bad_syntax = tdir / "broken_syntax.py"
+            bad_syntax.write_text("def broken(:\n", encoding="utf-8")
 
             self.assertFalse(fast_tests._is_slow_rerun_module(const_only))
             self.assertTrue(fast_tests._is_slow_rerun_module(rerun_user))
             self.assertFalse(fast_tests._is_slow_rerun_module(phys_unit))
+            with self.assertRaises(SyntaxError):
+                fast_tests._is_slow_rerun_module(bad_syntax)
 
-            with mock.patch.object(fast_tests, "TESTS_DIR", tdir):
+            with (
+                mock.patch.object(fast_tests, "TESTS_DIR", tdir),
+                mock.patch.object(fast_tests, "CORE_FAST_MODULES", ("missing_core_mod",)),
+                self.assertWarns(UserWarning),
+            ):
                 discovered = fast_tests.discover_fast_modules()
             self.assertIn("physics.test_niche_unit", discovered)
             self.assertIn("benchmarks.test_const_import", discovered)
             self.assertNotIn("benchmarks.test_calls_rerun", discovered)
+            self.assertNotIn("engineering.test_missing_init", discovered)
+
+        # Live repo discovery and --list CLI smoke check
+        live_mods = fast_tests.discover_fast_modules()
+        self.assertIn("test_placental_transport_benchmark", live_mods)
+        self.assertIn("test_niche_relaxation_benchmark", live_mods)
+        self.assertNotIn("test_reproduction", live_mods)
+        list_buf = io.StringIO()
+        with contextlib.redirect_stdout(list_buf):
+            rc = fast_tests.main(["--list"])
+        self.assertEqual(rc, 0)
+        self.assertIn("test_governance_contracts", list_buf.getvalue().splitlines())
 
 
 if __name__ == "__main__":

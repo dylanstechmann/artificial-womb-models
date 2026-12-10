@@ -59,6 +59,9 @@ LIVING_TEST_PREFIXES = (
 )
 
 
+_FAST_LOCAL_EVIDENCE_SKIP_PREFIX = "skipped in fast inner loop (@requires_local_evidence:"
+
+
 def _is_slow_rerun_module(path: Path) -> bool:
     """Return True if a test module spawns subprocess rerun_bundle verification."""
     stem = path.stem
@@ -68,10 +71,7 @@ def _is_slow_rerun_module(path: Path) -> bool:
         source = path.read_text(encoding="utf-8")
     except OSError:
         return False
-    try:
-        tree = ast.parse(source, filename=str(path))
-    except SyntaxError:
-        return "rerun_bundle(" in source
+    tree = ast.parse(source, filename=str(path))
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module == "wombmodels.reproduction":
             if any(alias.name == "rerun_bundle" for alias in node.names):
@@ -89,11 +89,21 @@ def _install_local_evidence_skip() -> None:
     """Skip @requires_local_evidence tests in-process without modifying tests/local_evidence.py."""
     def _skip_local_evidence(*names):
         label = ", ".join(f"artifacts/{name}" for name in names) or "artifacts/"
-        return unittest.skip(f"skipped in fast inner loop (@requires_local_evidence: {label})")
+        return unittest.skip(f"{_FAST_LOCAL_EVIDENCE_SKIP_PREFIX} {label})")
 
     for mod_name in ("local_evidence", "tests.local_evidence"):
         mod = importlib.import_module(mod_name)
         mod.requires_local_evidence = _skip_local_evidence
+
+
+def _has_package_inits(path: Path, tests_root: Path) -> bool:
+    """Return True if every subdirectory between ``tests_root`` and ``path`` contains ``__init__.py``."""
+    cur = path.parent
+    while cur != tests_root:
+        if not (cur / "__init__.py").is_file():
+            return False
+        cur = cur.parent
+    return True
 
 
 def discover_fast_modules(*, include_archived: bool = False) -> list[str]:
@@ -110,6 +120,8 @@ def discover_fast_modules(*, include_archived: bool = False) -> list[str]:
         for path in sorted(TESTS_DIR.rglob("test_*.py")):
             if "__pycache__" in path.relative_to(TESTS_DIR).parts:
                 continue
+            if not _has_package_inits(path, TESTS_DIR):
+                continue
             if _is_slow_rerun_module(path):
                 continue
             rel = path.relative_to(TESTS_DIR).with_suffix("")
@@ -118,15 +130,37 @@ def discover_fast_modules(*, include_archived: bool = False) -> list[str]:
 
     for mod_name in CORE_FAST_MODULES:
         candidate = TESTS_DIR / f"{mod_name}.py"
-        if candidate.is_file() and not _is_slow_rerun_module(candidate):
-            _add(mod_name)
+        if not candidate.is_file():
+            warnings.warn(
+                f"CORE_FAST_MODULES entry missing under tests/: {mod_name}",
+                UserWarning,
+                stacklevel=2,
+            )
+            continue
+        if _is_slow_rerun_module(candidate):
+            warnings.warn(
+                f"CORE_FAST_MODULES entry filtered as slow rerun module: {mod_name}",
+                UserWarning,
+                stacklevel=2,
+            )
+            continue
+        _add(mod_name)
 
     for subdir in LIVING_TEST_SUBDIRS:
         sub_path = TESTS_DIR / subdir
         if not sub_path.is_dir():
             continue
+        if not (sub_path / "__init__.py").is_file():
+            warnings.warn(
+                f"Skipping tests/{subdir}/ without __init__.py (add __init__.py to match unittest discover)",
+                UserWarning,
+                stacklevel=2,
+            )
+            continue
         for path in sorted(sub_path.rglob("test_*.py")):
             if "__pycache__" in path.relative_to(TESTS_DIR).parts:
+                continue
+            if not _has_package_inits(path, TESTS_DIR):
                 continue
             if _is_slow_rerun_module(path):
                 continue
@@ -216,9 +250,16 @@ def main(argv=None) -> int:
     result = runner.run(suite)
     elapsed = time.perf_counter() - t0
 
+    forced_local_skips = sum(
+        1
+        for _, reason in result.skipped
+        if isinstance(reason, str) and reason.startswith(_FAST_LOCAL_EVIDENCE_SKIP_PREFIX)
+    )
     print(
         f"fast_tests: {result.testsRun} tests across {len(modules)} modules in {elapsed:.2f}s "
-        f"(skipped={len(result.skipped)}, failures={len(result.failures)}, errors={len(result.errors)}; "
+        f"(skipped={len(result.skipped)} [local_evidence={forced_local_skips}], "
+        f"failures={len(result.failures)}, errors={len(result.errors)}, "
+        f"unexpected_successes={len(result.unexpectedSuccesses)}; "
         "full suite: python3 -B scripts/clean_checkout_tests.py)"
     )
     return 0 if result.wasSuccessful() else 1

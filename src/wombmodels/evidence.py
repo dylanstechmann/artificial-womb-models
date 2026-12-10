@@ -5,16 +5,22 @@ import html
 import json
 import math
 import re
+import textwrap
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from .artifacts import InputError, csv_bytes, json_bytes, publish_bundle, read_json
 
+MAX_ATLAS_MATRIX_PILLS = 2_000
+MAX_ATLAS_TOOLTIP_CHARS = 240
+MAX_ATLAS_OUTPUT_BYTES = 10_000_000
+
 
 def escape(value: str) -> str:
     """Escape XML/SVG/HTML text and attribute values including quotes."""
     return html.escape(str(value), quote=True)
+
 
 CLAIM_STATUSES = {
     "source_reported",
@@ -76,44 +82,25 @@ _SOURCE_KIND_STYLE = {
     "public_repository_candidate": ("#f3f1ea", "#6b5b2a", "2 3", "Public repository candidate"),
 }
 
-_SPECIES_FAILURE_WALL_DEFAULTS = {
-    "Human (Homo sapiens)": (
-        "Day-14 in-vitro wall (no vascularized exchange); "
-        "Week 3 -> Week 22 chasm (0 living ex-utero support); "
-        "90% 22-23 wk UVC malposition; 67->15->5 term cord cannulation attrition; "
-        "0/5 transitions reported."
-    ),
-    "Cynomolgus monkey (Macaca fascicularis)": (
-        "Largest drop d.p.f. 9-13; Day-25 structural collapse after 1-2 d; "
-        "no fetal handoff, birth, or postnatal outcome."
-    ),
-    "Mouse (Mus musculus)": (
-        "E11 yolk-sac circulation failure & pericardial effusion; "
-        "E12.5 preprint 10-20% morphology + yolk-sac opening; no birth."
-    ),
-    "Sheep (Ovis aries)": (
-        "90-125 dGA late start only; 15/27 (55.6%) pre-Day-14 loss (Kosaka); "
-        "reduced organ growth (Usuda); bulk-channel confounding."
-    ),
-    "Pig (Sus scrofa)": (
-        "0/13 planned survival, 100% hydrops by 46.4 h mean (Charest-Pekeski/Kühle); "
-        "7 h max (Abrao Trad); heart failure within days."
-    ),
-}
+_SPECIES_OVINE_RE = re.compile(r"\b(?:ovine|sheep|lamb|ovis)\b")
+_SPECIES_PORCINE_RE = re.compile(r"\b(?:pig|pigs|porcine|piglet|piglets|sus\s+scrofa)\b")
+_SPECIES_CYNOMOLGUS_RE = re.compile(r"\b(?:cynomolgus|macaca|monkey|monkeys)\b")
+_SPECIES_MOUSE_RE = re.compile(r"\b(?:mouse|mice|murine|mus\s+musculus)\b")
+_SPECIES_HUMAN_RE = re.compile(r"\b(?:human|humans|homo\s+sapiens)\b")
 
 
 def classify_species_group(species: str) -> str:
-    """Group free-text species/model descriptors into canonical atlas bands."""
+    """Group free-text species/model descriptors into canonical atlas bands using word boundaries."""
     lower = species.lower()
-    if any(token in lower for token in ("ovine", "sheep", "lamb", "ovis")):
+    if _SPECIES_OVINE_RE.search(lower):
         return "Sheep (Ovis aries)"
-    if any(token in lower for token in ("pig", "porcine", "piglet", "sus scrofa")):
+    if _SPECIES_PORCINE_RE.search(lower):
         return "Pig (Sus scrofa)"
-    if any(token in lower for token in ("cynomolgus", "macaca", "monkey")):
+    if _SPECIES_CYNOMOLGUS_RE.search(lower):
         return "Cynomolgus monkey (Macaca fascicularis)"
-    if any(token in lower for token in ("mouse", "murine", "mus musculus")):
+    if _SPECIES_MOUSE_RE.search(lower):
         return "Mouse (Mus musculus)"
-    if "human" in lower or "homo sapiens" in lower:
+    if _SPECIES_HUMAN_RE.search(lower):
         return "Human (Homo sapiens)"
     return species
 
@@ -129,44 +116,92 @@ def _display_url_without_scheme(url: str) -> str:
 
 
 def _wrap_text(value: str, width: int, max_lines: int) -> list[str]:
-    """Deterministic word-wrapper for SVG labels."""
-    words = value.split()
-    if not words:
-        return [""]
-    lines: list[str] = []
-    current = words[0]
-    for word in words[1:]:
-        if len(current) + 1 + len(word) <= width:
-            current = f"{current} {word}"
-        else:
-            lines.append(current)
-            current = word
-            if len(lines) == max_lines - 1:
-                break
-    remaining_idx = sum(len(line.split()) for line in lines)
-    tail_words = words[remaining_idx:]
-    if tail_words:
-        tail = " ".join(tail_words)
-        if len(tail) > width:
-            tail = tail[: max(1, width - 1)].rstrip() + "…"
-        lines.append(tail)
-    elif current and len(lines) < max_lines:
-        lines.append(current[:width])
-    return lines[:max_lines]
+    """Deterministic word-wrapper for SVG labels via stdlib ``textwrap.wrap``."""
+    return (
+        textwrap.wrap(
+            value,
+            width=max(4, width),
+            max_lines=max(1, max_lines),
+            placeholder="…",
+            break_on_hyphens=False,
+        )
+        or [""]
+    )
 
 
 def _short_source_label(source: dict) -> str:
-    """Compact deterministic label for one source pill inside an atlas cell."""
+    """Compact deterministic O(n) label for one source pill inside an atlas cell."""
     title = source["title"]
-    # Prefer Author (Year) style prefix when present, keeping pills concise and scannable.
-    m = re.match(r"^([^,(]+?(?: et al\.)?)\s*\((\d{4}[^)]*)\)", title)
-    if m:
-        label = f"{m.group(1).strip()} ({m.group(2).strip()})"
-    else:
-        label = title.split(",")[0].strip()
+    lparen = title.find("(")
+    comma = title.find(",")
+    label = ""
+    if lparen > 0 and (comma == -1 or lparen < comma):
+        rparen = title.find(")", lparen + 1)
+        if rparen > lparen + 4:
+            inside = title[lparen + 1 : rparen].strip()
+            if len(inside) >= 4 and inside[:4].isascii() and inside[:4].isdigit():
+                prefix = title[:lparen].strip()
+                if prefix:
+                    label = f"{prefix} ({inside})"
+    if not label:
+        label = title.split(",", 1)[0].strip()
     if len(label) > 26:
         label = label[:25].rstrip() + "…"
     return label
+
+
+def _is_living_ex_utero_human_support_source(source: dict) -> bool:
+    """Return True if a measured human clinical cohort source reports living support in partial-fetal-support."""
+    if classify_species_group(source["species"]) != "Human (Homo sapiens)":
+        return False
+    if "partial-fetal-support" not in source["stage_ids"]:
+        return False
+    return source["kind"] == "peer_reviewed_human_clinical_cohort"
+
+
+def _truncate_text(value: str, limit: int) -> str:
+    if len(value) <= limit:
+        return value
+    return value[: max(1, limit - 1)].rstrip() + "…"
+
+
+def _summarize_species_failure_walls(
+    sp: str,
+    sp_sources: list[dict],
+    summary: dict,
+    short_labels: dict[str, str],
+) -> str:
+    """Synthesize a species row's failure-wall text strictly from ledger sources and live summary counts."""
+    ordered = sorted(
+        sp_sources,
+        key=lambda s: (
+            0 if s.get("failure_wall") else 1,
+            0 if s["kind"] in MEASURED_SOURCE_KINDS else 1,
+        ),
+    )
+    snippets: list[str] = []
+    seen_notes: set[str] = set()
+    for src in ordered:
+        raw_note = (src.get("failure_wall") or src["boundary"]).strip()
+        if not raw_note or raw_note in seen_notes:
+            continue
+        seen_notes.add(raw_note)
+        if len(ordered) == 1:
+            snippets.append(_truncate_text(raw_note, 220))
+        else:
+            clause = raw_note.split(";", 1)[0].strip()
+            snippets.append(f"{short_labels[src['id']]}: {_truncate_text(clause, 72)}")
+        if len(snippets) >= 3:
+            break
+    if sp == "Human (Homo sapiens)" and summary["human_transitions_total"] > 0:
+        ht_demo = summary["human_transitions_demonstrated"]
+        ht_total = summary["human_transitions_total"]
+        ht_contra = summary["human_transitions_contradicted"]
+        tr_note = f"{ht_demo}/{ht_total} human transitions demonstrated"
+        if ht_contra:
+            tr_note += f" ({ht_contra} contradicted)"
+        snippets.append(tr_note)
+    return "; ".join(snippets) if snippets else "No failure boundary recorded."
 
 
 def text(value, label):
@@ -271,7 +306,10 @@ def validate_ledger(ledger):
         for field in ("title", "species", "interval", "boundary"):
             text(source.get(field), f"source {field}")
         if not isinstance(source.get("kind"), str) or source["kind"] not in SOURCE_KINDS:
-            raise InputError("Unknown source kind")
+            raise InputError(
+                f"Unknown source kind on {source['id']}: {source.get('kind')!r} "
+                f"(expected one of {sorted(SOURCE_KINDS)})"
+            )
         if "review_tier" in source:
             validate_review_tier(source["review_tier"], f"source {source['id']} review_tier")
         if "evidence_md_row" in source:
@@ -283,8 +321,11 @@ def validate_ledger(ledger):
             seen_md_rows.add(row_num)
         if "failure_wall" in source:
             text(source["failure_wall"], f"source {source['id']} failure_wall")
+        url_val = text(source.get("url"), "source url")
+        if any(ord(ch) <= 0x20 or ord(ch) == 0x7F or ch in '<>)"\'' for ch in url_val):
+            raise InputError(f"Invalid source URL on {source['id']}: contains disallowed characters")
         try:
-            parsed = urlsplit(text(source.get("url"), "source url"))
+            parsed = urlsplit(url_val)
         except ValueError as exc:
             raise InputError("Invalid source URL") from exc
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
@@ -418,6 +459,7 @@ def _build_atlas_summary(ledger: dict) -> dict:
     species_counts: dict[str, int] = {}
     stage_counts: dict[str, int] = {stage["id"]: 0 for stage in stages}
     measured_count = 0
+    living_chasm_support_count = 0
 
     for source in sources:
         kind = source["kind"]
@@ -428,11 +470,15 @@ def _build_atlas_summary(ledger: dict) -> dict:
         tier_counts[tier] = tier_counts.get(tier, 0) + 1
         sp_group = classify_species_group(source["species"])
         species_counts[sp_group] = species_counts.get(sp_group, 0) + 1
+        if _is_living_ex_utero_human_support_source(source):
+            living_chasm_support_count += 1
         for sid in source["stage_ids"]:
             if sid in stage_counts:
                 stage_counts[sid] += 1
 
-    human_transitions = [t for t in transitions if t["species"] == "human"]
+    human_transitions = [
+        t for t in transitions if classify_species_group(t["species"]) == "Human (Homo sapiens)"
+    ]
     ht_demonstrated = sum(1 for t in human_transitions if t["continuity_state"] == "demonstrated")
     ht_contradicted = sum(1 for t in human_transitions if t["continuity_state"] == "contradicted")
     ht_not_reported = sum(1 for t in human_transitions if t["continuity_state"] == "not_reported")
@@ -450,6 +496,7 @@ def _build_atlas_summary(ledger: dict) -> dict:
     if "machrafi2026" in source_ids:
         chasm_snapshots.append("In-utero first-trimester umbilical-vein Doppler (Machrafi 2026, 11-14 wk)")
 
+    has_human_sources = "Human (Homo sapiens)" in species_counts
     return {
         "source_count": len(sources),
         "measured_source_count": measured_count,
@@ -458,6 +505,7 @@ def _build_atlas_summary(ledger: dict) -> dict:
         "review_tier_counts": dict(sorted(tier_counts.items())),
         "species_group_counts": dict(sorted(species_counts.items())),
         "stage_source_counts": stage_counts,
+        "human_sources_present": has_human_sources,
         "human_transitions_total": len(human_transitions),
         "human_transitions_demonstrated": ht_demonstrated,
         "human_transitions_contradicted": ht_contradicted,
@@ -466,9 +514,10 @@ def _build_atlas_summary(ledger: dict) -> dict:
         "protected_claims_demonstrated": protected_demonstrated,
         "protected_claims_unestablished": protected_unestablished,
         "human_unbridged_chasm": {
+            "applicable_human_sources_present": has_human_sources,
             "from_boundary": "Week 3 (post-Day-14 human in-vitro embryo/interface stop)",
             "to_boundary": "Week 22 (human periviable NICU floor; no ex-utero human support)",
-            "living_ex_utero_human_support_sources_in_chasm": 0,
+            "living_ex_utero_human_support_sources_in_chasm": living_chasm_support_count,
             "non_support_observational_snapshots_only": chasm_snapshots,
         },
     }
@@ -481,13 +530,15 @@ _TRANSITION_STATE_SVG_STYLE = {
 }
 
 
-def render_atlas_svg(ledger: dict) -> str:
+def render_atlas_svg(ledger: dict, *, summary: dict | None = None) -> str:
     """Render a deterministic, offline Species x Stage Coverage & Failure-Wall Atlas SVG."""
     stages = ledger["stages"]
     sources = ledger["sources"]
     transitions = ledger["transitions"]
     claims_by_id = {c["id"]: c for c in ledger["claims"]}
-    summary = _build_atlas_summary(ledger)
+    if summary is None:
+        summary = _build_atlas_summary(ledger)
+    short_labels = {src["id"]: _short_source_label(src) for src in sources}
 
     # Order species rows: canonical 5 groups present in ledger + any extra custom species sorted.
     present_groups = {classify_species_group(s["species"]) for s in sources}
@@ -506,6 +557,14 @@ def render_atlas_svg(ledger: dict) -> str:
         for sid in source["stage_ids"]:
             if (sp, sid) in matrix:
                 matrix[(sp, sid)].append(source)
+
+    # Cap total rendered matrix pills to prevent output amplification DoS on large multi-stage ledgers.
+    non_empty_cells = [items for items in matrix.values() if items]
+    total_pills_raw = sum(len(items) for items in non_empty_cells)
+    if total_pills_raw > MAX_ATLAS_MATRIX_PILLS and non_empty_cells:
+        per_cell_pill_cap = max(1, MAX_ATLAS_MATRIX_PILLS // len(non_empty_cells))
+    else:
+        per_cell_pill_cap = None
 
     # Layout geometry (pixels)
     margin_x = 24
@@ -548,7 +607,8 @@ def render_atlas_svg(ledger: dict) -> str:
     tier_parts = [f"{tier}: {cnt}" for tier, cnt in sorted(summary["review_tier_counts"].items())]
     legend_hdr_raw = (
         "Source Class Legend (solid border = peer-reviewed measured; "
-        "dashed border = non-measured / announcement / preprint / poster / governance / repository)  •  "
+        "dashed border = non-measured / announcement / preprint / poster / governance / repository; "
+        "M = measured, N = non-measured)  •  "
         f"Review tiers: {' | '.join(tier_parts)}"
     )
     legend_hdr_lines = _wrap_text(legend_hdr_raw, max(56, int((inner_w - 28) / 6.6)), 3)
@@ -575,17 +635,18 @@ def render_atlas_svg(ledger: dict) -> str:
     legend_box_h = (max_chip_bottom - legend_y) + 10
     legend_h = legend_box_h + 10
 
-    col_header_h = 56
+    col_header_h = 68
 
-    # Pre-wrap human chasm banner if human row is present.
+    # Pre-wrap human chasm banner strictly when human row is present.
     chasm_title_lines: list[str] = []
     chasm_note_lines: list[str] = []
     chasm_box_h = 0
     chasm_banner_h = 0
+    chasm_living = summary["human_unbridged_chasm"]["living_ex_utero_human_support_sources_in_chasm"]
     if "Human (Homo sapiens)" in species_rows:
         chasm_title_raw = (
             "UNBRIDGED HUMAN CHASM — Week 3 (Day-14 in-vitro stop) → Week 22 (periviable NICU floor): "
-            "0 living ex-utero human support studies"
+            f"{chasm_living} living ex-utero human support studies"
         )
         chasm_snaps = summary["human_unbridged_chasm"]["non_support_observational_snapshots_only"]
         if chasm_snaps:
@@ -597,6 +658,8 @@ def render_atlas_svg(ledger: dict) -> str:
         else:
             chasm_note_raw = (
                 "No living ex-utero human support studies bridge Week 3 through Week 22 in this bounded ledger."
+                if chasm_living == 0
+                else f"This ledger includes {chasm_living} human clinical cohort source(s) mapped to partial-fetal-support."
             )
         chasm_title_lines = _wrap_text(chasm_title_raw, max(54, int((inner_w - 32) / 6.9)), 2)
         chasm_note_lines = _wrap_text(chasm_note_raw, max(60, int((inner_w - 32) / 6.1)), 2)
@@ -608,9 +671,14 @@ def render_atlas_svg(ledger: dict) -> str:
     cell_top_pad = 30
     cell_bottom_pad = 12
 
+    def _displayed_pill_slots(n_items: int) -> int:
+        if per_cell_pill_cap is not None and n_items > per_cell_pill_cap:
+            return per_cell_pill_cap + 1
+        return n_items
+
     row_heights: dict[str, int] = {}
     for sp in species_rows:
-        max_items = max((len(matrix[(sp, st["id"])]) for st in stages), default=0)
+        max_items = max((_displayed_pill_slots(len(matrix[(sp, st["id"])])) for st in stages), default=0)
         needed = cell_top_pad + max(1, max_items) * (pill_h + pill_gap) + cell_bottom_pad
         row_heights[sp] = max(110, needed)
 
@@ -658,13 +726,22 @@ def render_atlas_svg(ledger: dict) -> str:
     grid_body_h = sum(row_heights[sp] + row_gap for sp in species_rows) + chasm_banner_h
     total_h = grid_top + grid_body_h + 18 + trans_strip_h + footer_h
 
+    svg_desc = (
+        f"Offline matrix showing {summary['source_count']} reviewed sources across "
+        f"{len(species_rows)} species groups and {len(stages)} developmental stages, "
+        f"{len(transitions)} same-unit stage transitions ({ht_summary} human), "
+        f"and {len(PROTECTED_CLAIMS)} protected unestablished claims."
+    )
+
     parts: list[str] = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total_w} {total_h}" '
             f'width="{total_w}" height="{total_h}" role="img" '
-            f'aria-label="Species by Stage Coverage and Failure-Wall Atlas">'
+            f'aria-labelledby="atlas-svg-title" aria-describedby="atlas-svg-desc">'
         ),
+        '<title id="atlas-svg-title">Species by Stage Coverage and Failure-Wall Atlas</title>',
+        f'<desc id="atlas-svg-desc">{escape(svg_desc)}</desc>',
         "<defs>",
         (
             '<pattern id="undemonstrated-hatch" width="10" height="10" '
@@ -726,12 +803,13 @@ def render_atlas_svg(ledger: dict) -> str:
 
     # Column headers
     col_y = header_h + legend_h
+    col_rect_h = col_header_h - 6
     parts.append(
-        f'<rect x="{margin_x}" y="{col_y}" width="{species_col_w}" height="{col_header_h - 6}" '
+        f'<rect x="{margin_x}" y="{col_y}" width="{species_col_w}" height="{col_rect_h}" '
         f'rx="6" fill="#243b53"/>'
     )
     parts.append(
-        f'<text x="{margin_x + species_col_w // 2}" y="{col_y + 29}" text-anchor="middle" '
+        f'<text x="{margin_x + species_col_w // 2}" y="{col_y + 35}" text-anchor="middle" '
         f'font-family="sans-serif" font-size="12.5" font-weight="bold" fill="#ffffff">Species / Model Group</text>'
     )
     stage_x_map: dict[str, int] = {}
@@ -742,11 +820,11 @@ def render_atlas_svg(ledger: dict) -> str:
         is_complete = sid == "complete-gestation"
         bg = "#842029" if is_complete else "#243b53"
         parts.append(
-            f'<rect x="{cur_x}" y="{col_y}" width="{stage_col_w}" height="{col_header_h - 6}" '
+            f'<rect x="{cur_x}" y="{col_y}" width="{stage_col_w}" height="{col_rect_h}" '
             f'rx="6" fill="{bg}"/>'
         )
-        wrapped = _wrap_text(stage["label"], 22, 2)
-        base_y = col_y + (20 if len(wrapped) == 2 else 28)
+        wrapped = _wrap_text(stage["label"], 22, 3)
+        base_y = col_y + (18 if len(wrapped) == 3 else 25 if len(wrapped) == 2 else 35)
         for line_i, line_txt in enumerate(wrapped):
             parts.append(
                 f'<text x="{cur_x + stage_col_w // 2}" y="{base_y + line_i * 14}" text-anchor="middle" '
@@ -756,11 +834,11 @@ def render_atlas_svg(ledger: dict) -> str:
 
     wall_x = cur_x
     parts.append(
-        f'<rect x="{wall_x}" y="{col_y}" width="{wall_col_w}" height="{col_header_h - 6}" '
+        f'<rect x="{wall_x}" y="{col_y}" width="{wall_col_w}" height="{col_rect_h}" '
         f'rx="6" fill="#4a1d1f"/>'
     )
     parts.append(
-        f'<text x="{wall_x + wall_col_w // 2}" y="{col_y + 29}" text-anchor="middle" '
+        f'<text x="{wall_x + wall_col_w // 2}" y="{col_y + 35}" text-anchor="middle" '
         f'font-family="sans-serif" font-size="12" font-weight="bold" fill="#ffffff">Key Attrition &amp; Failure Walls</text>'
     )
 
@@ -774,10 +852,12 @@ def render_atlas_svg(ledger: dict) -> str:
         is_human = sp == "Human (Homo sapiens)"
 
         # Species label cell
+        sp_bg = "#edf2f7" if is_human else "#ffffff"
+        sp_stroke = "#132238" if is_human else "#cbd5e1"
+        sp_sw = "1.8" if is_human else "1.1"
         parts.append(
             f'<rect x="{margin_x}" y="{cur_y}" width="{species_col_w}" height="{rh}" rx="6" '
-            f'fill="{"#edf2f7" if is_human else "#ffffff"}" stroke="{"#132238" if is_human else "#cbd5e1"}" '
-            f'stroke-width="{"1.8" if is_human else "1.1"}"/>'
+            f'fill="{sp_bg}" stroke="{sp_stroke}" stroke-width="{sp_sw}"/>'
         )
         sp_lines = _wrap_text(sp, 22, 2)
         for idx, line_txt in enumerate(sp_lines):
@@ -820,14 +900,15 @@ def render_atlas_svg(ledger: dict) -> str:
             else:
                 bg_fill = "#ffffff" if cell_sources else "#f4f6f9"
                 border = "#9fb3c8" if cell_sources else "#dde3ec"
+            cell_sw = "1.4" if is_complete else "1"
             parts.append(
                 f'<rect x="{cx}" y="{cur_y}" width="{stage_col_w}" height="{rh}" rx="6" '
-                f'fill="{bg_fill}" stroke="{border}" stroke-width="{"1.4" if is_complete else "1"}"/>'
+                f'fill="{bg_fill}" stroke="{border}" stroke-width="{cell_sw}"/>'
             )
             if not cell_sources:
                 parts.append(
                     f'<text x="{cx + stage_col_w // 2}" y="{cur_y + rh // 2 + 4}" text-anchor="middle" '
-                    f'font-family="sans-serif" font-size="10.5" fill="#829ab1">No reviewed source</text>'
+                    f'font-family="sans-serif" font-size="10.5" fill="#486581">No reviewed source</text>'
                 )
                 continue
 
@@ -837,11 +918,7 @@ def render_atlas_svg(ledger: dict) -> str:
             if (
                 is_human
                 and sid == "partial-fetal-support"
-                and all(
-                    s["kind"] not in MEASURED_SOURCE_KINDS
-                    or s["kind"] in {"peer_reviewed_human_exvivo", "peer_reviewed_human_invivo_observational"}
-                    for s in cell_sources
-                )
+                and chasm_living == 0
             ):
                 badge = f"{len(cell_sources)} ({c_meas}M/{c_non}N; 0 ex-utero)"
             parts.append(
@@ -849,15 +926,24 @@ def render_atlas_svg(ledger: dict) -> str:
                 f'font-weight="bold" fill="#334e68">{escape(badge)}</text>'
             )
             py = cur_y + cell_top_pad
-            for src in cell_sources:
+            if per_cell_pill_cap is not None and len(cell_sources) > per_cell_pill_cap:
+                rendered_sources = cell_sources[:per_cell_pill_cap]
+                omitted_count = len(cell_sources) - per_cell_pill_cap
+            else:
+                rendered_sources = cell_sources
+                omitted_count = 0
+            for src in rendered_sources:
                 s_fill, s_stroke, s_dash, s_kind_label = _SOURCE_KIND_STYLE[src["kind"]]
                 tier = src.get("review_tier", "unspecified")
-                short_lbl = _short_source_label(src)
-                tooltip = (
+                short_lbl = short_labels[src["id"]]
+                tooltip_raw = (
                     f"{src['title']} | {s_kind_label} | review_tier: {tier} | "
                     f"Interval: {src['interval']} | Boundary: {src['boundary']}"
                 )
-                parts.append(f'<g data-source-id="{escape(src["id"])}" data-stage-id="{escape(sid)}">')
+                tooltip = _truncate_text(tooltip_raw, MAX_ATLAS_TOOLTIP_CHARS)
+                src_id_esc = escape(src["id"])
+                sid_esc = escape(sid)
+                parts.append(f'<g data-source-id="{src_id_esc}" data-stage-id="{sid_esc}">')
                 parts.append(f"<title>{escape(tooltip)}</title>")
                 parts.append(
                     f'<rect x="{cx + 6}" y="{py}" width="{stage_col_w - 12}" height="{pill_h}" rx="4" '
@@ -869,12 +955,18 @@ def render_atlas_svg(ledger: dict) -> str:
                 )
                 parts.append("</g>")
                 py += pill_h + pill_gap
+            if omitted_count > 0:
+                parts.append(
+                    f'<rect x="{cx + 6}" y="{py}" width="{stage_col_w - 12}" height="{pill_h}" rx="4" '
+                    f'fill="#f0f4f8" stroke="#627d98" stroke-width="1" stroke-dasharray="3 2"/>'
+                )
+                parts.append(
+                    f'<text x="{cx + 12}" y="{py + 13.5}" font-family="sans-serif" font-size="9.5" '
+                    f'fill="#334e68">+{omitted_count} more (see sources.csv)</text>'
+                )
 
-        # Failure-wall column cell
-        wall_text = _SPECIES_FAILURE_WALL_DEFAULTS.get(sp)
-        if not wall_text:
-            wall_bits = [s.get("failure_wall") or s["boundary"] for s in sp_sources[:3]]
-            wall_text = "; ".join(wall_bits)
+        # Failure-wall column cell (synthesized strictly from ledger sp_sources and live summary)
+        wall_text = _summarize_species_failure_walls(sp, sp_sources, summary, short_labels)
         parts.append(
             f'<rect x="{wall_x}" y="{cur_y}" width="{wall_col_w}" height="{rh}" rx="6" '
             f'fill="#fff9f6" stroke="#e2a898" stroke-width="1.2"/>'
@@ -910,7 +1002,7 @@ def render_atlas_svg(ledger: dict) -> str:
                 chy += 14
             cur_y += chasm_banner_h
 
-    # Human stage-transition strip
+    # Stage-transition strip
     trans_y = cur_y + 10
     parts.append(
         f'<rect x="{margin_x}" y="{trans_y}" width="{inner_w}" height="{trans_strip_h}" '
@@ -935,6 +1027,8 @@ def render_atlas_svg(ledger: dict) -> str:
             state_line = f"species: {tr['species']} | state: {state}"
             if len(state_line) > tr_label_chars + 4:
                 state_line = state_line[: tr_label_chars + 3] + "…"
+            tr_id_esc = escape(tr["id"])
+            parts.append(f'<g data-transition-id="{tr_id_esc}" data-continuity-state="{escape(state)}">')
             parts.append(
                 f'<rect x="{tx}" y="{ty}" width="{tr_box_w}" height="{tr_box_h}" rx="5" '
                 f'fill="{tr_fill}" stroke="{tr_stroke}" stroke-width="1.2"/>'
@@ -951,6 +1045,7 @@ def render_atlas_svg(ledger: dict) -> str:
                 f'<text x="{tx + 8}" y="{ty + 44}" font-family="sans-serif" font-size="9.5" '
                 f'fill="#486581">linked units: {len(tr["unit_ids"])} | sources: {len(tr["source_ids"])}</text>'
             )
+            parts.append("</g>")
 
     # Protected claims footer
     foot_y = trans_y + trans_strip_h + 12
@@ -972,36 +1067,72 @@ def render_atlas_svg(ledger: dict) -> str:
         )
         fy += 14
     parts.append("</svg>")
-    return "\n".join(parts) + "\n"
+    svg_text = "\n".join(parts) + "\n"
+    if len(svg_text.encode("utf-8")) > MAX_ATLAS_OUTPUT_BYTES:
+        raise InputError(f"Rendered atlas SVG exceeds {MAX_ATLAS_OUTPUT_BYTES} byte output cap")
+    return svg_text
 
 
-def render_atlas_html(ledger: dict, svg: str) -> str:
+def render_atlas_html(ledger: dict, svg: str, *, summary: dict | None = None) -> str:
     """Render a self-contained offline HTML5 Gestation Coverage & Failure-Wall Atlas (zero external fetches)."""
-    summary = _build_atlas_summary(ledger)
+    if summary is None:
+        summary = _build_atlas_summary(ledger)
     stages = ledger["stages"]
     stage_labels = {st["id"]: st["label"] for st in stages}
     svg_body = svg.split("\n", 1)[1] if svg.startswith("<?xml") else svg
+    width_match = re.search(r'\bwidth="(\d+)"', svg_body[:400])
+    svg_native_w = int(width_match.group(1)) if width_match else 1820
 
-    present_groups = {classify_species_group(s["species"]) for s in ledger["sources"]}
+    short_labels = {src["id"]: _short_source_label(src) for src in ledger["sources"]}
+    sources_by_species: dict[str, list[dict]] = {}
+    for s in ledger["sources"]:
+        sp = classify_species_group(s["species"])
+        sources_by_species.setdefault(sp, []).append(s)
+
+    present_groups = set(sources_by_species)
     species_options = [g for g in SPECIES_GROUP_ORDER if g in present_groups] + sorted(
         present_groups - set(SPECIES_GROUP_ORDER)
     )
     kind_options = sorted(summary["source_kind_counts"])
     tier_options = sorted(summary["review_tier_counts"])
 
+    species_summary_rows_html: list[str] = []
+    for sp in species_options:
+        sp_srcs = sources_by_species[sp]
+        sp_meas = sum(1 for s in sp_srcs if s["kind"] in MEASURED_SOURCE_KINDS)
+        sp_non = len(sp_srcs) - sp_meas
+        covered_stage_ids = {sid for s in sp_srcs for sid in s["stage_ids"]}
+        covered_labels = [stage_labels[st["id"]] for st in stages if st["id"] in covered_stage_ids]
+        wall_summary = _summarize_species_failure_walls(sp, sp_srcs, summary, short_labels)
+        species_summary_rows_html.append(
+            "<tr>"
+            f"<td><strong>{escape(sp)}</strong></td>"
+            f'<td class="num">{len(sp_srcs)}</td>'
+            f"<td>{sp_meas}M / {sp_non}N</td>"
+            f"<td>{escape(', '.join(covered_labels) if covered_labels else 'None')}</td>"
+            f"<td>{escape(wall_summary)}</td>"
+            "</tr>"
+        )
+
     row_html: list[str] = []
     for idx, src in enumerate(ledger["sources"], 1):
         sp_group = classify_species_group(src["species"])
         kind = src["kind"]
+        is_measured = kind in MEASURED_SOURCE_KINDS
         fill, stroke, _, kind_label = _SOURCE_KIND_STYLE[kind]
-        measured_flag = "measured" if kind in MEASURED_SOURCE_KINDS else "non_measured"
+        measured_flag = "measured" if is_measured else "non_measured"
+        kind_cls = "kind-pill" if is_measured else "kind-pill non-measured"
         tier = src.get("review_tier", "unspecified")
         md_row = src.get("evidence_md_row", idx)
         stage_ids_str = ",".join(src["stage_ids"])
+        display_stage_ids = src["stage_ids"][:24]
+        omitted_stages = len(src["stage_ids"]) - len(display_stage_ids)
         stage_badges = " ".join(
             f'<span class="stage-tag">{escape(stage_labels.get(sid, sid))}</span>'
-            for sid in src["stage_ids"]
+            for sid in display_stage_ids
         )
+        if omitted_stages > 0:
+            stage_badges += f' <span class="stage-tag">+{omitted_stages} more</span>'
         display_ref = _display_url_without_scheme(src["url"])
         wall_note = src.get("failure_wall", "")
         wall_block = (
@@ -1018,7 +1149,7 @@ def render_atlas_html(ledger: dict, svg: str) -> str:
             f'<div class="meta-id"><code>{escape(src["id"])}</code> · <code class="ref">{escape(display_ref)}</code></div></td>'
             f'<td><div>{escape(sp_group)}</div><div class="sub">{escape(src["species"])}</div></td>'
             f'<td>{stage_badges}</td>'
-            f'<td><span class="kind-pill" style="background:{fill};border-color:{stroke}">{escape(kind_label)}</span>'
+            f'<td><span class="{kind_cls}" style="background:{fill};border-color:{stroke}">{escape(kind_label)}</span>'
             f'<div class="tier-pill">{escape(tier)}</div></td>'
             f'<td>{escape(src["interval"])}</td>'
             f'<td>{wall_block}<div>{escape(src["boundary"])}</div></td>'
@@ -1069,6 +1200,13 @@ def render_atlas_html(ledger: dict, svg: str) -> str:
     )
 
     tier_summary = "; ".join(f"{k}: {v}" for k, v in sorted(summary["review_tier_counts"].items()))
+    ext_reviewed_count = summary["review_tier_counts"].get("external_peer_reviewed", 0)
+    pending_count = summary["review_tier_counts"].get("owner_reviewed_external_pending", 0)
+    if ext_reviewed_count == 0 and pending_count == summary["source_count"]:
+        tier_kpi_val = f"{pending_count} pending"
+    else:
+        tier_kpi_val = f"{ext_reviewed_count} / {summary['source_count']} external"
+
     ht_demo = summary["human_transitions_demonstrated"]
     ht_contra = summary["human_transitions_contradicted"]
     ht_not_rep = summary["human_transitions_not_reported"]
@@ -1083,7 +1221,15 @@ def render_atlas_html(ledger: dict, svg: str) -> str:
     prot_demo = summary["protected_claims_demonstrated"]
     prot_total = len(PROTECTED_CLAIMS)
 
-    return (
+    chasm_kpi_html = ""
+    if "Human (Homo sapiens)" in species_options:
+        chasm_living = summary["human_unbridged_chasm"]["living_ex_utero_human_support_sources_in_chasm"]
+        chasm_kpi_html = (
+            '<div class="kpi chasm"><div class="val">Week 3 → Week 22</div>'
+            f'<div class="lbl">Unbridged Human Chasm ({chasm_living} living ex-utero human support studies)</div></div>\n'
+        )
+
+    html_doc = (
         "<!DOCTYPE html>\n"
         '<html lang="en">\n'
         "<head>\n"
@@ -1102,27 +1248,36 @@ def render_atlas_html(ledger: dict, svg: str) -> str:
         ".hero p{margin:4px 0;font-size:.92rem;color:#d7e3f4}"
         ".hero .warn{color:#ffcf70;font-weight:600}"
         ".kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}"
-        ".kpi{background:#fff;border:1px solid #d5dde8;border-radius:8px;padding:12px 14px}"
-        ".kpi .val{font-size:1.35rem;font-weight:700;color:#132238}"
-        ".kpi .lbl{font-size:.82rem;color:#486581;margin-top:2px}"
+        ".kpi{background:#fff;border:1px solid #d5dde8;border-radius:8px;padding:12px 14px;min-width:0;overflow-wrap:anywhere}"
+        ".kpi .val{font-size:1.35rem;font-weight:700;color:#132238;min-width:0;overflow-wrap:anywhere}"
+        ".kpi .lbl{font-size:.82rem;color:#486581;margin-top:2px;overflow-wrap:anywhere}"
         ".kpi.alert{background:#fff5f5;border-color:#f5c2c7}.kpi.alert .val{color:#842029}"
         ".kpi.chasm{background:#fff8e6;border-color:#f0ad4e}.kpi.chasm .val{color:#78350f}"
         ".svg-card{background:#fff;border:1px solid #d5dde8;border-radius:10px;padding:12px;margin-bottom:18px;overflow-x:auto}"
-        ".svg-card svg{display:block;max-width:100%;height:auto}"
+        f".svg-card svg{{display:block;width:{svg_native_w}px;max-width:none;height:auto}}"
         ".panel{background:#fff;border:1px solid #d5dde8;border-radius:10px;padding:16px;margin-bottom:18px}"
         ".panel h2{margin:0 0 10px 0;font-size:1.15rem;color:#132238}"
         ".filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}"
-        ".filters select,.filters input{padding:6px 10px;border:1px solid #bcccdc;border-radius:6px;font-size:.88rem;background:#fff}"
+        ".filters select,.filters input{padding:6px 10px;border:1px solid #627d98;border-radius:6px;font-size:.88rem;background:#fff;color:#102a43}"
+        "#f-search{flex:1 1 260px;max-width:100%;min-width:0}"
         ".filters button{padding:6px 12px;border:1px solid #334e68;border-radius:6px;background:#243b53;color:#fff;cursor:pointer;font-size:.86rem}"
+        ".filters button:focus-visible,.filters select:focus-visible,.filters input:focus-visible,.scroll-region:focus-visible{outline:2px solid #1f5fa8;outline-offset:2px}"
         ".count-note{font-size:.88rem;color:#334e68;font-weight:600;margin-left:auto}"
-        "table{width:100%;border-collapse:collapse;font-size:.84rem}"
-        "th,td{border:1px solid #dce3ec;padding:8px 9px;vertical-align:top;text-align:left}"
-        "th{background:#f0f4f8;color:#102a43;font-weight:700;position:sticky;top:0}"
+        ".noscript-note{background:#fff8e6;border:1px solid #f0ad4e;border-radius:6px;padding:8px 12px;font-size:.86rem;color:#78350f;margin-bottom:12px}"
+        ".table-wrap{overflow-x:auto}"
+        ".table-wrap.sources-scroll{max-height:75vh;overflow:auto}"
+        "table{width:100%;border-collapse:separate;border-spacing:0;font-size:.84rem}"
+        "th,td{border-right:1px solid #dce3ec;border-bottom:1px solid #dce3ec;padding:8px 9px;vertical-align:top;text-align:left}"
+        "th:first-child,td:first-child{border-left:1px solid #dce3ec}"
+        "thead tr:first-child th{border-top:1px solid #dce3ec}"
+        "th{background:#f0f4f8;color:#102a43;font-weight:700;position:sticky;top:0;z-index:1}"
         "td.num{text-align:right;font-variant-numeric:tabular-nums;color:#486581;width:36px}"
+        ".empty-row td{text-align:center;color:#486581;font-style:italic;padding:16px}"
         ".meta-id{margin-top:4px;font-size:.76rem;color:#486581;word-break:break-all}"
         ".sub{font-size:.78rem;color:#486581;margin-top:3px}"
         ".stage-tag{display:inline-block;background:#eef2f7;border:1px solid #cbd5e1;border-radius:4px;padding:2px 6px;margin:1px 2px;font-size:.75rem}"
         ".kind-pill{display:inline-block;border:1.5px solid #486581;border-radius:4px;padding:2px 7px;font-size:.76rem;font-weight:600}"
+        ".kind-pill.non-measured{border-style:dashed}"
         ".tier-pill{margin-top:4px;font-size:.74rem;color:#486581;font-family:monospace}"
         ".wall-callout{background:#fff5f2;border-left:3px solid #c92a2a;padding:4px 7px;margin-bottom:5px;font-size:.8rem;color:#5c2018}"
         ".gap-badge{display:inline-block;background:#fff5f5;border:1px solid #dc3545;color:#842029;border-radius:4px;padding:2px 7px;font-weight:700;font-size:.78rem}"
@@ -1130,35 +1285,50 @@ def render_atlas_html(ledger: dict, svg: str) -> str:
         ".ok-badge{display:inline-block;background:#edf7eb;border:1px solid #2e6b2e;color:#1b4d1b;border-radius:4px;padding:2px 7px;font-weight:700;font-size:.78rem}"
         "code{background:#f0f4f8;padding:1px 4px;border-radius:3px;font-size:.78rem}"
         ".footer{font-size:.82rem;color:#486581;margin-top:8px}"
+        "@media (max-width:650px){body{padding:12px}.kpis{grid-template-columns:1fr}.filters{flex-direction:column;align-items:stretch}.count-note{margin-left:0}}"
         "</style>\n"
         "</head>\n"
         "<body>\n"
         '<div class="wrap">\n'
-        '<div class="hero">\n'
+        '<header class="hero">\n'
         "<h1>Gestation Coverage &amp; Failure-Wall Atlas</h1>\n"
         f'<p>Reviewed ledger date: <strong>{escape(ledger["reviewed_on"])}</strong> · '
         f'Scope: {escape(ledger["scope"])}</p>\n'
         '<p class="warn">Offline pure-stdlib artifact (zero external network fetches). '
         'Species, developmental intervals, and source classes remain strictly separated; '
         'no readiness score, clinical setpoint, or complete human gestation capability is asserted.</p>\n'
-        "</div>\n"
+        "</header>\n"
+        "<main>\n"
         '<div class="kpis">\n'
         f'<div class="kpi"><div class="val">{summary["source_count"]}</div><div class="lbl">Reviewed ledger sources</div></div>\n'
         f'<div class="kpi"><div class="val">{summary["measured_source_count"]} / {summary["non_measured_source_count"]}</div>'
         '<div class="lbl">Peer-reviewed measured vs non-measured / announcement / governance</div></div>\n'
-        f'<div class="kpi"><div class="val">{escape(tier_summary)}</div><div class="lbl">Review-tier distribution</div></div>\n'
-        '<div class="kpi chasm"><div class="val">Week 3 → Week 22</div>'
-        '<div class="lbl">Unbridged Human Chasm (0 living ex-utero human support studies)</div></div>\n'
+        f'<div class="kpi"><div class="val">{escape(tier_kpi_val)}</div>'
+        f'<div class="lbl">Review-tier distribution ({escape(tier_summary)})</div></div>\n'
+        f"{chasm_kpi_html}"
         f'<div class="kpi alert"><div class="val">{ht_demo} / {ht_total}</div>'
         f'<div class="lbl">{escape(ht_lbl)}</div></div>\n'
         f'<div class="kpi alert"><div class="val">{prot_demo} / {prot_total}</div>'
         '<div class="lbl">Protected claims demonstrated (gestation / surrogacy / defects)</div></div>\n'
         "</div>\n"
-        '<div class="svg-card">\n'
+        '<div class="svg-card scroll-region" tabindex="0" role="region" '
+        'aria-label="Scrollable Species by Stage Coverage Atlas">\n'
         f"{svg_body}"
         "</div>\n"
-        '<div class="panel">\n'
-        "<h2>Reviewed Sources, Stage Coverage &amp; Failure Boundaries</h2>\n"
+        '<section class="panel">\n'
+        '<h2 id="species-summary-heading">Species Coverage &amp; Failure-Wall Summary</h2>\n'
+        '<div class="table-wrap scroll-region" tabindex="0" role="region" aria-labelledby="species-summary-heading">\n'
+        '<table id="species-summary-table" aria-labelledby="species-summary-heading">\n'
+        '<thead><tr><th scope="col">Species / Model Group</th><th scope="col">Sources</th>'
+        '<th scope="col">Measured / Non-Measured</th><th scope="col">Stages Covered</th>'
+        '<th scope="col">Key Attrition &amp; Failure Walls</th></tr></thead>\n'
+        "<tbody>\n"
+        + "\n".join(species_summary_rows_html)
+        + "\n</tbody>\n</table>\n</div>\n</section>\n"
+        '<section class="panel">\n'
+        '<h2 id="sources-heading">Reviewed Sources, Stage Coverage &amp; Failure Boundaries</h2>\n'
+        '<noscript><p class="noscript-note">Interactive filtering requires JavaScript; '
+        'all sources, transitions, and failure boundaries remain visible below.</p></noscript>\n'
         '<div class="filters">\n'
         '<select id="f-species" aria-label="Filter by species"><option value="">All species groups</option>'
         f"{species_opts_html}</select>\n"
@@ -1166,63 +1336,80 @@ def render_atlas_html(ledger: dict, svg: str) -> str:
         f"{stage_opts_html}</select>\n"
         '<select id="f-kind" aria-label="Filter by source class"><option value="">All source classes</option>'
         f"{kind_opts_html}</select>\n"
+        '<select id="f-measured" aria-label="Filter by evidence class"><option value="">All evidence classes</option>'
+        f'<option value="measured">Peer-reviewed measured ({summary["measured_source_count"]})</option>'
+        f'<option value="non_measured">Non-measured / announcement / governance ({summary["non_measured_source_count"]})</option>'
+        "</select>\n"
         '<select id="f-tier" aria-label="Filter by review tier"><option value="">All review tiers</option>'
         f"{tier_opts_html}</select>\n"
-        '<input id="f-search" type="search" placeholder="Search title, ID, interval, boundary…">\n'
+        '<input id="f-search" type="search" aria-label="Search sources" placeholder="Search title, ID, interval, boundary…">\n'
         '<button type="button" id="f-reset">Reset</button>\n'
-        f'<span class="count-note" id="f-count">Showing {summary["source_count"]} of {summary["source_count"]} sources</span>\n'
+        f'<span class="count-note" id="f-count" role="status" aria-live="polite">Showing {summary["source_count"]} of {summary["source_count"]} sources</span>\n'
         "</div>\n"
-        '<div style="overflow-x:auto">\n'
-        '<table id="sources-table">\n'
-        "<thead><tr><th>#</th><th>Source &amp; Reference</th><th>Species / Model</th>"
-        "<th>Stages Covered</th><th>Source Class &amp; Review Tier</th>"
-        "<th>Reported Interval</th><th>Failure / Attrition Boundary</th></tr></thead>\n"
+        '<div class="table-wrap sources-scroll scroll-region" tabindex="0" role="region" aria-labelledby="sources-heading">\n'
+        '<table id="sources-table" aria-labelledby="sources-heading">\n'
+        '<thead><tr><th scope="col">#</th><th scope="col">Source &amp; Reference</th><th scope="col">Species / Model</th>'
+        '<th scope="col">Stages Covered</th><th scope="col">Source Class &amp; Review Tier</th>'
+        '<th scope="col">Reported Interval</th><th scope="col">Failure / Attrition Boundary</th></tr></thead>\n'
         "<tbody>\n"
         + "\n".join(row_html)
-        + "\n</tbody>\n</table>\n</div>\n</div>\n"
-        '<div class="panel">\n'
-        "<h2>Human Stage Transitions (Same-Unit Continuity Ledger)</h2>\n"
-        "<table><thead><tr><th>Transition ID</th><th>Edge</th><th>Species</th>"
-        "<th>Continuity State</th><th>Linked Units</th><th>Boundary</th></tr></thead><tbody>\n"
+        + '\n<tr id="f-empty" class="empty-row" hidden><td colspan="7">No sources match the active filters. Use Reset to restore all sources.</td></tr>'
+        + "\n</tbody>\n</table>\n</div>\n</section>\n"
+        '<section class="panel">\n'
+        '<h2 id="transitions-heading">Stage Transitions (Same-Unit Continuity Ledger)</h2>\n'
+        '<div class="table-wrap scroll-region" tabindex="0" role="region" aria-labelledby="transitions-heading">\n'
+        '<table id="transitions-table" aria-labelledby="transitions-heading">'
+        '<thead><tr><th scope="col">Transition ID</th><th scope="col">Edge</th><th scope="col">Species</th>'
+        '<th scope="col">Continuity State</th><th scope="col">Linked Units</th><th scope="col">Boundary</th></tr></thead><tbody>\n'
         + "\n".join(transition_rows_html)
-        + "\n</tbody></table>\n</div>\n"
-        '<div class="panel">\n'
-        "<h2>Protected Claims (Unassessed / Undemonstrated Gaps)</h2>\n"
-        "<table><thead><tr><th>Claim ID</th><th>Status</th><th>Statement</th><th>Boundary</th></tr></thead><tbody>\n"
+        + "\n</tbody></table>\n</div>\n</section>\n"
+        '<section class="panel">\n'
+        '<h2 id="protected-heading">Protected Claims (Unassessed / Undemonstrated Gaps)</h2>\n'
+        '<div class="table-wrap scroll-region" tabindex="0" role="region" aria-labelledby="protected-heading">\n'
+        '<table id="protected-table" aria-labelledby="protected-heading">'
+        '<thead><tr><th scope="col">Claim ID</th><th scope="col">Status</th><th scope="col">Statement</th><th scope="col">Boundary</th></tr></thead><tbody>\n'
         + "\n".join(protected_rows_html)
-        + "\n</tbody></table>\n</div>\n"
-        '<p class="footer">Generated offline by <code>wombmodels evidence-report</code>. '
+        + "\n</tbody></table>\n</div>\n</section>\n"
+        "</main>\n"
+        '<footer class="footer">Generated offline by <code>wombmodels evidence-report</code>. '
         'Full clickable URLs remain in <code>sources.csv</code>, <code>evidence_report.json</code>, and <code>REPORT.md</code>; '
-        'this standalone HTML enforces a strict zero-network Content-Security-Policy.</p>\n'
+        'this standalone HTML enforces a strict zero-network Content-Security-Policy.</footer>\n'
         "</div>\n"
         "<script>\n"
         "(function(){\n"
         "  var sp=document.getElementById('f-species'), st=document.getElementById('f-stage'),\n"
-        "      kd=document.getElementById('f-kind'), tr=document.getElementById('f-tier'),\n"
-        "      q=document.getElementById('f-search'), rst=document.getElementById('f-reset'),\n"
-        "      cnt=document.getElementById('f-count'),\n"
-        "      rows=Array.prototype.slice.call(document.querySelectorAll('#sources-table tbody tr'));\n"
+        "      kd=document.getElementById('f-kind'), ms=document.getElementById('f-measured'),\n"
+        "      tr=document.getElementById('f-tier'), q=document.getElementById('f-search'),\n"
+        "      rst=document.getElementById('f-reset'), cnt=document.getElementById('f-count'),\n"
+        "      emptyRow=document.getElementById('f-empty'),\n"
+        "      rows=Array.prototype.slice.call(document.querySelectorAll('#sources-table tbody tr[data-species]'));\n"
         "  function apply(){\n"
-        "    var sv=sp.value, stv=st.value, kv=kd.value, tv=tr.value, qv=q.value.trim().toLowerCase(), shown=0;\n"
+        "    var sv=sp.value, stv=st.value, kv=kd.value, mv=ms.value, tv=tr.value,\n"
+        "        qv=q.value.trim().toLowerCase(), shown=0;\n"
         "    rows.forEach(function(r){\n"
         "      var ok=(!sv || r.getAttribute('data-species')===sv)\n"
         "        && (!stv || r.getAttribute('data-stages').split(',').indexOf(stv)!==-1)\n"
         "        && (!kv || r.getAttribute('data-kind')===kv)\n"
+        "        && (!mv || r.getAttribute('data-measured')===mv)\n"
         "        && (!tv || r.getAttribute('data-tier')===tv)\n"
         "        && (!qv || r.textContent.toLowerCase().indexOf(qv)!==-1);\n"
         "      r.style.display=ok ? '' : 'none';\n"
         "      if(ok){shown++;}\n"
         "    });\n"
+        "    if(emptyRow){emptyRow.hidden=shown>0;}\n"
         "    cnt.textContent='Showing '+shown+' of '+rows.length+' sources';\n"
         "  }\n"
-        "  [sp,st,kd,tr].forEach(function(el){el.addEventListener('change',apply);});\n"
+        "  [sp,st,kd,ms,tr].forEach(function(el){el.addEventListener('change',apply);});\n"
         "  q.addEventListener('input',apply);\n"
-        "  rst.addEventListener('click',function(){sp.value='';st.value='';kd.value='';tr.value='';q.value='';apply();});\n"
+        "  rst.addEventListener('click',function(){sp.value='';st.value='';kd.value='';ms.value='';tr.value='';q.value='';apply();});\n"
         "})();\n"
         "</script>\n"
         "</body>\n"
         "</html>\n"
     )
+    if len(html_doc.encode("utf-8")) > MAX_ATLAS_OUTPUT_BYTES:
+        raise InputError(f"Rendered atlas HTML exceeds {MAX_ATLAS_OUTPUT_BYTES} byte output cap")
+    return html_doc
 
 
 def evidence_report(ledger_path: Path, output: Path) -> dict:
@@ -1293,17 +1480,27 @@ def evidence_report(ledger_path: Path, output: Path) -> dict:
               "limits": ["This bounded ledger is not a systematic review or evidence of absence.",
                          "Stage coverage is not a readiness score; different species and studies are not concatenated.",
                          "Publications, preprints, conference posters, regulator discussions, press reports and institutional announcements remain distinct."]}
-    atlas_svg = render_atlas_svg(ledger)
-    atlas_html = render_atlas_html(ledger, atlas_svg)
+    atlas_svg = render_atlas_svg(ledger, summary=atlas_summary)
+    atlas_html = render_atlas_html(ledger, atlas_svg, summary=atlas_summary)
+    tier_md = "; ".join(f"`{k}`: {v}" for k, v in sorted(atlas_summary["review_tier_counts"].items()))
+    species_md = "; ".join(f"{k}: {v}" for k, v in sorted(atlas_summary["species_group_counts"].items()))
     lines = ["# Artificial gestation evidence map", "", f"Reviewed: {ledger['reviewed_on']}.", "",
              ledger["scope"], "", "Complete human gestation, surrogacy replacement and fewer congenital defects remain undemonstrated in this ledger.",
              "No biological assay was performed. This is a bounded reviewed-source ledger, not a systematic review.", "",
              "## Atlas & source summary", "",
              f"- Sources indexed: `{atlas_summary['source_count']}` (`{atlas_summary['measured_source_count']}` peer-reviewed measured, `{atlas_summary['non_measured_source_count']}` non-measured/preliminary/announcement/governance/repository).",
-             f"- Review tiers: `{json.dumps(atlas_summary['review_tier_counts'], sort_keys=True)}`.",
-             f"- Species groups: `{json.dumps(atlas_summary['species_group_counts'], sort_keys=True)}`.",
-             "- Unbridged human chasm: Week 3 (post-Day-14 in-vitro stop) -> Week 22 (periviable NICU floor) with `0` living ex-utero human support studies.",
-             "- Offline visual atlas outputs: `gestation_atlas.svg`, `gestation_atlas.html`, `sources.csv` (zero external network fetches).", ""]
+             f"- Review tiers: {tier_md}.",
+             f"- Species groups: {species_md}."]
+    if atlas_summary["human_sources_present"]:
+        chasm_living = atlas_summary["human_unbridged_chasm"]["living_ex_utero_human_support_sources_in_chasm"]
+        lines.append(
+            f"- Unbridged human chasm: Week 3 (post-Day-14 in-vitro stop) -> Week 22 (periviable NICU floor) "
+            f"with `{chasm_living}` living ex-utero human support studies."
+        )
+    lines.extend([
+        "- Offline visual atlas outputs: `gestation_atlas.svg`, `gestation_atlas.html`, `sources.csv` (zero external network fetches).",
+        "",
+    ])
     lines.extend(["## Stage transitions", "",
                   "Continuity is recorded only when a cited source and linked claim support the same transition. Unknown edges are not joined across species or studies.", ""])
     for transition in ledger["transitions"]:
