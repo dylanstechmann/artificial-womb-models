@@ -306,18 +306,48 @@ class PublishedKindCoverageTests(unittest.TestCase):
     def published_kinds():
         """Map each literal publish_bundle(kind=...) to its module and whether the module writes its own plan."""
         kinds = {}
-        for path in sorted(SOURCE.glob("*.py")):
+        py_paths = sorted(
+            (
+                path
+                for path in SOURCE.rglob("*.py")
+                if path.is_file() and "__pycache__" not in path.relative_to(SOURCE).parts
+            ),
+            key=lambda path: path.relative_to(SOURCE).as_posix(),
+        )
+        for path in py_paths:
+            rel_name = path.relative_to(SOURCE).as_posix()
             text = path.read_text(encoding="utf-8")
-            for node in ast.walk(ast.parse(text)):
+            tree = ast.parse(text, filename=str(path))
+            module_constants: dict[str, str] = {}
+            for stmt in tree.body:
+                if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+                    for target in stmt.targets:
+                        if isinstance(target, ast.Name):
+                            module_constants[target.id] = stmt.value.value
+                elif (
+                    isinstance(stmt, ast.AnnAssign)
+                    and isinstance(stmt.target, ast.Name)
+                    and isinstance(stmt.value, ast.Constant)
+                    and isinstance(stmt.value.value, str)
+                ):
+                    module_constants[stmt.target.id] = stmt.value.value
+            for node in ast.walk(tree):
                 if not isinstance(node, ast.Call) or getattr(node.func, "id", getattr(node.func, "attr", "")) != "publish_bundle":
                     continue
                 for keyword in node.keywords:
-                    if keyword.arg == "kind" and isinstance(keyword.value, ast.Constant):
-                        kinds[keyword.value.value] = (path.name, "reproduction_plan.json" in text)
+                    if keyword.arg != "kind":
+                        continue
+                    if isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, str):
+                        kinds[keyword.value.value] = (rel_name, "reproduction_plan.json" in text)
+                    elif isinstance(keyword.value, ast.Name) and keyword.value.id in module_constants:
+                        kinds[module_constants[keyword.value.id]] = (rel_name, "reproduction_plan.json" in text)
         return kinds
 
     def test_the_scan_finds_the_publishers(self):
-        self.assertGreaterEqual(len(self.published_kinds()), 25)
+        found = self.published_kinds()
+        self.assertGreaterEqual(len(found), 25)
+        self.assertIn("dimensional_placental_transport_benchmark", found)
+        self.assertIn("dimensional_niche_relaxation_benchmark", found)
 
     def test_every_published_kind_is_known_to_the_strict_verifier(self):
         unknown = sorted(set(self.published_kinds()) - KNOWN_BUNDLE_KINDS)

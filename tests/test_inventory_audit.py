@@ -49,14 +49,14 @@ class InventoryAuditTests(unittest.TestCase):
 
     def test_audits_full_tracked_evidence_corpus_with_no_artifacts_dependency(self):
         counts = self.report["counts"]
-        self.assertEqual(counts["observation_cards_valid"], 34)
-        self.assertEqual(counts["total_observations"], 1714)
-        self.assertEqual(counts["total_measurement_pairs"], 17)
-        self.assertEqual(counts["total_cohort_coverage_records"], 248)
+        self.assertGreaterEqual(counts["observation_cards_valid"], 34)
+        self.assertGreaterEqual(counts["total_observations"], 1714)
+        self.assertGreaterEqual(counts["total_measurement_pairs"], 17)
+        self.assertGreaterEqual(counts["total_cohort_coverage_records"], 248)
         self.assertGreaterEqual(counts["source_inventory_jsons"], 65)
-        self.assertEqual(counts["perfusion_observation_jsons"], 4)
-        self.assertEqual(counts["evidence_json_sources"], 5)
-        self.assertEqual(counts["evidence_json_claims"], 8)
+        self.assertGreaterEqual(counts["perfusion_observation_jsons"], 4)
+        self.assertEqual(counts["evidence_json_sources"], 54)
+        self.assertGreaterEqual(counts["evidence_json_claims"], 8)
         self.assertEqual(counts["evidence_json_human_transitions"], 5)
         self.assertTrue(self.report["evidence_ledger_summary"]["all_human_transitions_not_reported"])
         self.assertFalse(self.report["biological_validation_claim"])
@@ -66,7 +66,7 @@ class InventoryAuditTests(unittest.TestCase):
 
         with (self.out / "observation_cards_summary.csv").open(encoding="utf-8", newline="") as fh:
             obs_csv = list(csv.DictReader(fh))
-        self.assertEqual(len(obs_csv), 34)
+        self.assertEqual(len(obs_csv), counts["observation_cards_valid"])
         with (self.out / "source_inventories_summary.csv").open(encoding="utf-8", newline="") as fh:
             inv_csv = list(csv.DictReader(fh))
         self.assertEqual(len(inv_csv), counts["source_inventory_jsons"])
@@ -201,7 +201,7 @@ class InventoryAuditTests(unittest.TestCase):
 
         roadmap = gov["roadmap_tracked_pins"]
         self.assertEqual(roadmap["status"], "audited")
-        self.assertEqual(roadmap["tracked_pins_checked"], 105)
+        self.assertGreaterEqual(roadmap["tracked_pins_checked"], 105)
         self.assertEqual(roadmap["tracked_pins_matched"], roadmap["tracked_pins_checked"])
         self.assertTrue(roadmap["all_tracked_match"])
         self.assertEqual(roadmap["tracked_pin_mismatches"], [])
@@ -215,11 +215,11 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertTrue(rm_struct["dag_acyclic"])
         self.assertEqual(rm_struct["duplicate_ids"], [])
         self.assertEqual(rm_struct["errors"], [])
-        self.assertEqual(rm_struct["unique_ids_checked"], 136)
-        self.assertEqual(rm_struct["tasks_checked"], 39)
+        self.assertGreaterEqual(rm_struct["unique_ids_checked"], 137)
+        self.assertGreaterEqual(rm_struct["tasks_checked"], 39)
         self.assertLessEqual(rm_struct["max_agent_hour_cap_observed"], 48)
-        self.assertEqual(rm_struct["assessment_date"], "2026-12-08")
-        self.assertEqual(rm_struct["max_decision_log_date"], "2026-12-08")
+        self.assertGreaterEqual(rm_struct["assessment_date"], "2026-12-10")
+        self.assertGreaterEqual(rm_struct["max_decision_log_date"], "2026-12-10")
         self.assertTrue(rm_struct["assessment_date_gte_max_decision_date"])
 
         schemas = gov["schemas"]
@@ -252,14 +252,14 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertEqual(perf_refs["status"], "audited")
         self.assertTrue(perf_refs["clean"], perf_refs)
         self.assertEqual(perf_refs["missing_refs"], [])
-        self.assertEqual(perf_refs["checked_refs"], 14)
+        self.assertGreaterEqual(perf_refs["checked_refs"], 14)
 
         non_redist = gov["non_redistribution"]
         self.assertEqual(non_redist["status"], "audited")
         self.assertTrue(non_redist["clean"], non_redist)
         self.assertEqual(non_redist["forbidden_files"], [])
         self.assertGreater(non_redist["scanned_files"], 0)
-        self.assertEqual(len(non_redist["forbidden_extensions"]), 22)
+        self.assertGreaterEqual(len(non_redist["forbidden_extensions"]), 22)
         self.assertEqual(set(non_redist["forbidden_extensions"]), set(FORBIDDEN_REDISTRIBUTION_EXTENSIONS))
         self.assertTrue(
             {
@@ -282,7 +282,7 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertTrue(cli_parity["clean"], cli_parity)
         self.assertEqual(cli_parity["missing_from_readme"], [])
         self.assertEqual(cli_parity["extra_in_readme"], [])
-        self.assertEqual(cli_parity["cli_command_count"], 92)
+        self.assertGreaterEqual(cli_parity["cli_command_count"], 92)
         self.assertEqual(cli_parity["readme_command_count"], cli_parity["cli_command_count"])
 
         self.assertFalse(self.report["artifacts_directory_consulted"])

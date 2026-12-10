@@ -8,7 +8,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 
 | Document | What it is |
 | --- | --- |
-| [AGENTS.md](AGENTS.md) | Project guidance for coding agents: scope limits, capability labels, verification rules |
+| [AGENTS.md](AGENTS.md) | Project guidance for coding agents: scope limits, capability labels, Decision D29 living-subpackage rules, verification rules |
 | [AGENT_TOOLS.md](AGENT_TOOLS.md) | Portable agent-tooling configuration and CLI fallbacks |
 | [CLAUDE.md](CLAUDE.md) | Claude Code entry point to the repository guidance |
 | [CHANGELOG.md](CHANGELOG.md) | Dated record of changes |
@@ -108,7 +108,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [COMMON_DATE_READINESS_CONTRACT_2026-10-11.md](COMMON_DATE_READINESS_CONTRACT_2026-10-11.md) | Common-date birth and readiness contract (an aspiration) |
 | [COMPUTE_CALIBRATION_T07_2026-10-11.md](COMPUTE_CALIBRATION_T07_2026-10-11.md) | T07 local compute calibration |
 | [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-10-11.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-10-11.md) | Unsent technical-review packet draft (v1, 2026-10-11): internal preparation only, not addressed or sent |
-| [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md) | Unsent technical-review packet draft (v2, 2026-12-06, updated 2026-12-08): consolidates T01–T39, fault/persistence benchmarks, dimensionless & dimensional measurement ledgers, late-2026 & Wave 12–15 forensic audits, and 2026-12-08 owner-review disposition; internal preparation only |
+| [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md) | Unsent technical-review packet draft (v2, 2026-12-06, updated 2026-12-10): consolidates T01–T39, fault/persistence benchmarks, dimensionless & dimensional measurement ledgers, late-2026 & Wave 12–15 forensic audits, 2026-12-08 owner-review disposition, and D29 Wave A+B 54-source atlas & E4 empirical benchmarks (`R-19`/`R-20`); internal preparation only |
 | [USUDA_SOURCE_AUDIT_REPRODUCTION_2026-10-11.md](USUDA_SOURCE_AUDIT_REPRODUCTION_2026-10-11.md) | Usuda terminal source-audit reproduction (cycle 347) |
 
 ## Source screens: early development, implantation and placental demand

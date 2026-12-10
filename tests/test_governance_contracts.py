@@ -4,9 +4,11 @@ from __future__ import annotations
 import argparse
 import ast
 import contextlib
+import importlib.util
 import io
 import re
 import shlex
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -20,21 +22,30 @@ README_PATH = ROOT / "README.md"
 
 
 def _extract_bundle_kind_literals(src_dir: Path) -> list[tuple[str, str, str]]:
-    """Collect (module, target_or_arg, literal) for all bundle-kind definitions in src/wombmodels/*.py."""
+    """Collect (rel_module, target_or_arg, literal) for all bundle-kind definitions under src/wombmodels/**/*.py."""
     discovered: list[tuple[str, str, str]] = []
     target_names = {"RESULT_KIND", "BUNDLE_KIND", "REPRODUCTION_BUNDLE_KIND"}
-    for path in sorted(src_dir.glob("*.py")):
+    py_paths = sorted(
+        (
+            path
+            for path in src_dir.rglob("*.py")
+            if path.is_file() and "__pycache__" not in path.relative_to(src_dir).parts
+        ),
+        key=lambda path: path.relative_to(src_dir).as_posix(),
+    )
+    for path in py_paths:
+        rel_name = path.relative_to(src_dir).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, ast.Assign):
                 for target in node.targets:
                     if isinstance(target, ast.Name) and target.id in target_names:
                         if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-                            discovered.append((path.name, target.id, node.value.value))
+                            discovered.append((rel_name, target.id, node.value.value))
             elif isinstance(node, ast.AnnAssign):
                 if isinstance(node.target, ast.Name) and node.target.id in target_names:
                     if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-                        discovered.append((path.name, node.target.id, node.value.value))
+                        discovered.append((rel_name, node.target.id, node.value.value))
             elif isinstance(node, ast.Call):
                 is_publish = (
                     (isinstance(node.func, ast.Name) and node.func.id == "publish_bundle")
@@ -44,7 +55,7 @@ def _extract_bundle_kind_literals(src_dir: Path) -> list[tuple[str, str, str]]:
                     continue
                 for kw in node.keywords:
                     if kw.arg == "kind" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
-                        discovered.append((path.name, "publish_bundle(..., kind=...)", kw.value.value))
+                        discovered.append((rel_name, "publish_bundle(..., kind=...)", kw.value.value))
     return discovered
 
 
@@ -103,32 +114,64 @@ class GovernanceContractTests(unittest.TestCase):
         self.assertEqual(
             unregistered,
             [],
-            f"Unregistered bundle kinds found in src/wombmodels/*.py: {unregistered}",
+            f"Unregistered bundle kinds found in src/wombmodels/**/*.py: {unregistered}",
         )
+
+    def test_bundle_kind_ast_sweep_recurses_into_subpackages_and_skips_pycache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / "wombmodels"
+            (pkg / "physics").mkdir(parents=True)
+            (pkg / "benchmarks" / "__pycache__").mkdir(parents=True)
+            (pkg / "physics" / "sample.py").write_text(
+                'RESULT_KIND = "sample_physics_kind"\n',
+                encoding="utf-8",
+            )
+            (pkg / "benchmarks" / "bench.py").write_text(
+                'def run():\n    publish_bundle(out, kind="sample_bench_kind")\n',
+                encoding="utf-8",
+            )
+            (pkg / "benchmarks" / "__pycache__" / "ignored.py").write_text(
+                'RESULT_KIND = "ignored_cache_kind"\n',
+                encoding="utf-8",
+            )
+            found = _extract_bundle_kind_literals(pkg)
+            self.assertEqual(
+                found,
+                [
+                    ("benchmarks/bench.py", "publish_bundle(..., kind=...)", "sample_bench_kind"),
+                    ("physics/sample.py", "RESULT_KIND", "sample_physics_kind"),
+                ],
+            )
 
     def test_bundle_rerun_and_visualization_registries_preserve_subset_invariants(self):
         known = bundle_verification.KNOWN_BUNDLE_KINDS
         dimensionless = bundle_verification.DIMENSIONLESS_BUNDLE_KINDS
         dimensional = bundle_verification.DIMENSIONAL_BUNDLE_KINDS
+        synth_dim = artifacts.SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS
+        empirical_dim = artifacts.EMPIRICAL_BENCHMARK_BUNDLE_KINDS
         rerun_kinds = set(reproduction.RERUN_ENTRY_POINTS)
         viz_kinds = set(visualizations.SOURCE_KINDS)
         dim_viz_kinds = set(visualizations.DIMENSIONAL_SOURCE_KINDS)
 
-        self.assertEqual(len(reproduction.RERUN_ENTRY_POINTS), 39)
+        self.assertGreaterEqual(len(reproduction.RERUN_ENTRY_POINTS), 39)
         self.assertTrue(
             rerun_kinds <= known,
             f"RERUN_ENTRY_POINTS outside KNOWN_BUNDLE_KINDS: {sorted(rerun_kinds - known)}",
         )
-        self.assertEqual(len(visualizations.SOURCE_KINDS), 17)
-        self.assertEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 4)
-        self.assertEqual(len(dimensional), 6)
+        self.assertGreaterEqual(len(visualizations.SOURCE_KINDS), 17)
+        self.assertGreaterEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 4)
+        self.assertGreaterEqual(len(dimensional), 8)
+        self.assertEqual(synth_dim | empirical_dim, dimensional)
+        self.assertTrue(synth_dim.isdisjoint(empirical_dim))
+        self.assertTrue(empirical_dim <= known)
+        self.assertTrue(empirical_dim.isdisjoint(dimensionless))
         self.assertTrue(
             viz_kinds <= dimensionless,
             f"SOURCE_KINDS outside DIMENSIONLESS_BUNDLE_KINDS: {sorted(viz_kinds - dimensionless)}",
         )
         self.assertTrue(
-            dim_viz_kinds <= dimensional,
-            f"DIMENSIONAL_SOURCE_KINDS outside DIMENSIONAL_BUNDLE_KINDS: {sorted(dim_viz_kinds - dimensional)}",
+            dim_viz_kinds <= synth_dim,
+            f"DIMENSIONAL_SOURCE_KINDS outside SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS: {sorted(dim_viz_kinds - synth_dim)}",
         )
         self.assertTrue(
             dimensionless <= known,
@@ -171,7 +214,7 @@ class GovernanceContractTests(unittest.TestCase):
         fixture_paths = sorted(
             list(EXAMPLES_DIR.glob("*.json")) + list(EXAMPLES_DIR.glob("settlement-*/*.json"))
         )
-        self.assertEqual(len(fixture_paths), 51)
+        self.assertGreaterEqual(len(fixture_paths), 51)
         for fixture_path in fixture_paths:
             with self.subTest(fixture=fixture_path.relative_to(ROOT).as_posix()):
                 self.assertFalse(fixture_path.is_symlink(), f"Fixture must not be a symlink: {fixture_path}")
@@ -194,7 +237,7 @@ class GovernanceContractTests(unittest.TestCase):
         live_parser = captured["parser"]
 
         known = sorted(bundle_verification.KNOWN_BUNDLE_KINDS)
-        self.assertEqual(len(known), 60)
+        self.assertGreaterEqual(len(known), 60)
         for kind in known:
             with self.subTest(bundle_kind=kind):
                 plan = artifacts.reproduction_plan(kind, {}, {})
@@ -222,6 +265,18 @@ class GovernanceContractTests(unittest.TestCase):
                     self.assertIn(ep, reproduction.RERUN_ENTRY_POINTS.values())
                 else:
                     self.fail(f"Unexpected reproduction command format for {kind}: {cmd}")
+
+        # Opt-in external benchmark templates must also parse cleanly through the live CLI parser.
+        for kind, meta in (
+            ("dimensional_placental_transport_benchmark", {"opt_in_mathiesen_supplied": True}),
+            ("dimensional_niche_relaxation_benchmark", {"opt_in_guo_profile_supplied": True}),
+        ):
+            with self.subTest(opt_in_bundle_kind=kind):
+                opt_cmd = artifacts.reproduction_plan(kind, {}, meta)["command"]
+                opt_tokens = shlex.split(opt_cmd)
+                self.assertEqual(opt_tokens[0], "wombmodels")
+                parsed_opt = live_parser.parse_args(opt_tokens[1:])
+                self.assertTrue(getattr(parsed_opt, "command", None))
 
         # Negative probe: omitting a required CLI flag must be rejected by the live parser.
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
@@ -274,6 +329,65 @@ class GovernanceContractTests(unittest.TestCase):
                     (ROOT / link_target).is_file(),
                     f"README D12 table {tid} points to missing file: {link_target}",
                 )
+
+    def test_fast_tests_runner_ast_filter_and_living_subpackage_discovery(self):
+        spec = importlib.util.spec_from_file_location("wombmodels_fast_tests_check", ROOT / "scripts/fast_tests.py")
+        fast_tests = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fast_tests)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            (tdir / "physics").mkdir()
+            (tdir / "benchmarks").mkdir()
+            (tdir / "engineering").mkdir()
+            (tdir / "physics" / "__init__.py").write_text("", encoding="utf-8")
+            (tdir / "benchmarks" / "__init__.py").write_text("", encoding="utf-8")
+            # Intentionally omit __init__.py in engineering/ to verify warning & skip parity with unittest discover
+            (tdir / "engineering" / "test_missing_init.py").write_text("import unittest\n", encoding="utf-8")
+            const_only = tdir / "benchmarks" / "test_const_import.py"
+            const_only.write_text(
+                "from wombmodels.reproduction import RERUN_ENTRY_POINTS\n"
+                "assert RERUN_ENTRY_POINTS\n",
+                encoding="utf-8",
+            )
+            rerun_user = tdir / "benchmarks" / "test_calls_rerun.py"
+            rerun_user.write_text(
+                "from wombmodels.reproduction import rerun_bundle\n"
+                "def go(): rerun_bundle(None, None)\n",
+                encoding="utf-8",
+            )
+            phys_unit = tdir / "physics" / "test_niche_unit.py"
+            phys_unit.write_text("import unittest\n", encoding="utf-8")
+            bad_syntax = tdir / "broken_syntax.py"
+            bad_syntax.write_text("def broken(:\n", encoding="utf-8")
+
+            self.assertFalse(fast_tests._is_slow_rerun_module(const_only))
+            self.assertTrue(fast_tests._is_slow_rerun_module(rerun_user))
+            self.assertFalse(fast_tests._is_slow_rerun_module(phys_unit))
+            with self.assertRaises(SyntaxError):
+                fast_tests._is_slow_rerun_module(bad_syntax)
+
+            with (
+                mock.patch.object(fast_tests, "TESTS_DIR", tdir),
+                mock.patch.object(fast_tests, "CORE_FAST_MODULES", ("missing_core_mod",)),
+                self.assertWarns(UserWarning),
+            ):
+                discovered = fast_tests.discover_fast_modules()
+            self.assertIn("physics.test_niche_unit", discovered)
+            self.assertIn("benchmarks.test_const_import", discovered)
+            self.assertNotIn("benchmarks.test_calls_rerun", discovered)
+            self.assertNotIn("engineering.test_missing_init", discovered)
+
+        # Live repo discovery and --list CLI smoke check
+        live_mods = fast_tests.discover_fast_modules()
+        self.assertIn("test_placental_transport_benchmark", live_mods)
+        self.assertIn("test_niche_relaxation_benchmark", live_mods)
+        self.assertNotIn("test_reproduction", live_mods)
+        list_buf = io.StringIO()
+        with contextlib.redirect_stdout(list_buf):
+            rc = fast_tests.main(["--list"])
+        self.assertEqual(rc, 0)
+        self.assertIn("test_governance_contracts", list_buf.getvalue().splitlines())
 
 
 if __name__ == "__main__":

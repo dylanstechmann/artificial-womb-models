@@ -28,6 +28,7 @@ if __package__ in {None, ""}:
 
 from wombmodels import __version__
 from wombmodels.artifacts import (
+    SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
     decode_json,
     implementation_hashes,
@@ -274,8 +275,9 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "design_sweep.csv", "design_summaries.csv", "REPORT.md", "reproduction_plan.json",
     },
     "reviewed_evidence_map": {
-        "input_ledger.json", "evidence_report.json", "claims.csv", "stage_map.csv",
-        "requirements.csv", "transitions.csv", "REPORT.md", "reproduction_plan.json",
+        "input_ledger.json", "evidence_report.json", "sources.csv", "claims.csv", "stage_map.csv",
+        "requirements.csv", "transitions.csv", "gestation_atlas.svg", "gestation_atlas.html",
+        "REPORT.md", "reproduction_plan.json",
     },
     "developmental_observation_intake": {
         "input_dataset.json", "observation_intake_report.json", "observation_records.csv",
@@ -337,6 +339,10 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "REPORT.md",
         "reproduction_plan.json",
     },
+}
+_LEGACY_PRE_ATLAS_EVIDENCE_OUTPUTS = {
+    "input_ledger.json", "evidence_report.json", "claims.csv", "stage_map.csv",
+    "requirements.csv", "transitions.csv", "REPORT.md", "reproduction_plan.json",
 }
 _VARIANT_ONLY_OUTPUT_SPECS = {
     "dimensionless_whole_path_twin": {
@@ -835,9 +841,23 @@ def _validate_limitations(metadata: dict, kind: str, description: str):
             raise InputError(f"{description} {field} must be the literal boolean false")
 
 
-def _validate_archived_implementation(receipt: dict):
+def _is_safe_implementation_key(key: object) -> bool:
+    if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_./-]{1,256}", key):
+        return False
+    if key.startswith("/") or "//" in key:
+        return False
+    return all(part not in {"", ".", ".."} for part in key.split("/"))
+
+
+def _validate_archived_implementation(receipt: dict, source_receipt: dict | None = None):
     stored = receipt.get("implementation_sha256")
-    if not isinstance(stored, dict) or set(stored) != set(implementation_hashes()):
+    if not isinstance(stored, dict) or not stored:
+        raise InputError("Parent receipt implementation inventory is invalid")
+    if source_receipt is not None and isinstance(source_receipt.get("implementation_sha256"), dict):
+        expected_keys = set(source_receipt["implementation_sha256"])
+    else:
+        expected_keys = set(implementation_hashes())
+    if set(stored) != expected_keys or any(not _is_safe_implementation_key(key) for key in stored):
         raise InputError("Parent receipt implementation inventory is invalid")
     if any(not _is_digest(value) for value in stored.values()):
         raise InputError("Parent receipt implementation hashes must be lowercase SHA-256 values")
@@ -871,7 +891,7 @@ def _validate_identifiability_bindings(receipt: dict, inputs: dict[str, bytes]):
     if any(parent.get(field) != receipt.get(field)
            for field in ("package_version", "python_version")):
         raise InputError("Parent receipt version metadata does not match the source receipt")
-    _validate_archived_implementation(parent)
+    _validate_archived_implementation(parent, receipt)
     if (parent.get("publication_contract") != _PUBLICATION_CONTRACT
             or set(parent_outputs) != _EXPECTED_DECLARED_OUTPUTS["synthetic_exchange_software_fixture"]):
         raise InputError("Parent receipt does not match the simulation publication contract")
@@ -926,7 +946,7 @@ def _validate_qualification_status(kind: str, metadata: dict):
                 "dimensional_software_checks_passed",
                 "dimensional_software_checks_failed",
             }
-        elif kind in DIMENSIONAL_BUNDLE_KINDS:
+        elif kind in SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS:
             allowed = {"dimensional_software_checks_passed"}
         else:
             allowed = {
@@ -966,7 +986,7 @@ def _expected_outputs_for_bundle(kind: str, inputs: dict[str, bytes], metadata: 
         elif kind == "dimensionless_transport_parameter_matrix_numerical_verification":
             if any(type(metadata.get(f)) is not int or metadata[f] <= 0 for f in ("n_scenarios", "n_refinement_levels", "n_total_timepoints")):
                 raise InputError("Source receipt matrix verification counts are invalid")
-        elif kind in DIMENSIONAL_BUNDLE_KINDS:
+        elif kind in SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS:
             _validate_qualification_status(kind, metadata)
             circuit_volume = metadata.get("fixed_umbilical_circuit_volume_mL")
             if (metadata.get("species") != "Ovis aries"
@@ -1125,8 +1145,13 @@ def _load_rerun_source(bundle: Path) -> dict:
     if (not (required_meta <= set(metadata) <= (required_meta | optional_meta))
             or receipt.get("publication_contract") != _PUBLICATION_CONTRACT):
         raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
-    if kind in _EXPECTED_DECLARED_OUTPUTS and set(outputs) != _EXPECTED_DECLARED_OUTPUTS[kind]:
-        raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
+    implementation, implementation_match = _implementation_comparison(receipt)
+    if kind in _EXPECTED_DECLARED_OUTPUTS:
+        allowed_output_sets = [_EXPECTED_DECLARED_OUTPUTS[kind]]
+        if kind == "reviewed_evidence_map" and not implementation_match:
+            allowed_output_sets.append(_LEGACY_PRE_ATLAS_EVIDENCE_OUTPUTS)
+        if set(outputs) not in allowed_output_sets:
+            raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
     _validate_version_metadata(receipt, "Source receipt")
     _validate_limitations(metadata, kind, "Source receipt metadata")
     required_ancestry = ("resolved" if kind == "synthetic_exchange_observability_diagnostic"
@@ -1153,7 +1178,14 @@ def _load_rerun_source(bundle: Path) -> dict:
     if plan != expected_plan:
         raise InputError("Source reproduction plan does not match the fixed rerun contract")
     inputs = {name: _read_declared_input(root, receipt, name) for name in _DECLARED_INPUTS[kind]}
-    if set(outputs) != _expected_outputs_for_bundle(kind, inputs, metadata):
+    expected_outputs = _expected_outputs_for_bundle(kind, inputs, metadata)
+    if (
+        kind == "reviewed_evidence_map"
+        and not implementation_match
+        and set(outputs) == _LEGACY_PRE_ATLAS_EVIDENCE_OUTPUTS
+    ):
+        expected_outputs = _LEGACY_PRE_ATLAS_EVIDENCE_OUTPUTS
+    if set(outputs) != expected_outputs:
         raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
     if kind == "synthetic_exchange_software_fixture":
         if receipt.get("input_sha256") != sha256(inputs["input_config.json"]):
@@ -1218,7 +1250,6 @@ def _load_rerun_source(bundle: Path) -> dict:
     elif kind == "dimensionless_habitat_occupancy_rollup":
         if metadata.get("undeclared_marker_policy") != "explicit":
             raise InputError("Habitat occupancy rollup receipt must keep undeclared_marker_policy as explicit")
-    implementation, implementation_match = _implementation_comparison(receipt)
     return {
         "root": root,
         "kind": kind,

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import errno
 import hashlib
 import io
 import json
@@ -9,7 +10,9 @@ import math
 import os
 import platform
 import shutil
+import stat
 import tempfile
+import time
 from pathlib import Path
 
 from . import __version__
@@ -17,7 +20,11 @@ from . import __version__
 MAX_JSON_BYTES = 16_000_000
 MAX_JSON_DEPTH = 64
 MAX_JSON_INTEGER_DIGITS = 256
-DIMENSIONAL_BUNDLE_KINDS = frozenset({
+EMPIRICAL_BENCHMARK_BUNDLE_KINDS = frozenset({
+    "dimensional_placental_transport_benchmark",
+    "dimensional_niche_relaxation_benchmark",
+})
+SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_partial_fetal_support",
     "dimensional_ovine_support_extensions",
     "dimensional_ovine_observability",
@@ -25,6 +32,9 @@ DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_twin_3d_visualization",
     "dimensional_measurement_ledger",
 })
+DIMENSIONAL_BUNDLE_KINDS = (
+    SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS | EMPIRICAL_BENCHMARK_BUNDLE_KINDS
+)
 
 
 class InputError(ValueError):
@@ -107,25 +117,147 @@ def decode_json(raw: bytes):
         raise InputError("Input must be valid bounded UTF-8 JSON") from exc
 
 
+_ORIGINAL_PATH_OPEN = Path.open
+
+
+def _open_regular_nofollow(file_path: str) -> int:
+    open_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(file_path, open_flags)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise InputError(f"Input JSON must be a regular non-symlink file: {Path(file_path).name}") from None
+        raise
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise InputError(f"Input JSON must be a regular file: {Path(file_path).name}")
+    except Exception:
+        os.close(fd)
+        raise
+    return fd
+
+
 def read_json(path: Path) -> tuple[dict, bytes]:
-    with path.open("rb") as stream:
-        raw = stream.read(MAX_JSON_BYTES + 1)
+    path_obj = Path(path)
+    if type(path_obj).open is not _ORIGINAL_PATH_OPEN:
+        with path_obj.open("rb") as stream:
+            raw = stream.read(MAX_JSON_BYTES + 1)
+    else:
+        fd = _open_regular_nofollow(os.fspath(path_obj))
+        with os.fdopen(fd, "rb") as stream:
+            raw = stream.read(MAX_JSON_BYTES + 1)
     value = decode_json(raw)
     if not isinstance(value, dict):
         raise InputError("Input JSON must be an object")
     return value, raw
 
 
+_SHA256_RACY_WINDOW_NS = 2_000_000_000
+_SHA256_STAT_CACHE: dict[str, tuple[tuple[int, int, int, int, int], str]] = {}
+
+
+def _stat_sig(st: os.stat_result) -> tuple[int, int, int, int, int]:
+    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def _sha256_file(path_str: str, st: os.stat_result, now_ns: int) -> str:
+    """Hash a regular file in chunks, reusing a stat-validated digest only outside the racy window."""
+    sig = _stat_sig(st)
+    cache_allowed = os.name != "nt" and st.st_ino != 0
+    stable = (
+        cache_allowed
+        and (now_ns - st.st_mtime_ns) > _SHA256_RACY_WINDOW_NS
+        and (now_ns - st.st_ctime_ns) > _SHA256_RACY_WINDOW_NS
+    )
+    if stable:
+        cached = _SHA256_STAT_CACHE.get(path_str)
+        if cached is not None and cached[0] == sig:
+            return cached[1]
+    else:
+        _SHA256_STAT_CACHE.pop(path_str, None)
+    open_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path_str, open_flags)
+    try:
+        st_before = os.fstat(fd)
+        if not stat.S_ISREG(st_before.st_mode):
+            raise InputError(f"Implementation source is not a regular file: {Path(path_str).name}")
+    except Exception:
+        os.close(fd)
+        raise
+    hasher = hashlib.sha256()
+    with os.fdopen(fd, "rb") as stream:
+        while True:
+            chunk = stream.read(65_536)
+            if not chunk:
+                break
+            hasher.update(chunk)
+        st_after = os.fstat(stream.fileno())
+    digest = hasher.hexdigest()
+    before_sig = _stat_sig(st_before)
+    after_sig = _stat_sig(st_after)
+    can_cache = (
+        os.name != "nt"
+        and st_before.st_ino != 0
+        and before_sig == after_sig
+        and (now_ns - st_before.st_mtime_ns) > _SHA256_RACY_WINDOW_NS
+        and (now_ns - st_before.st_ctime_ns) > _SHA256_RACY_WINDOW_NS
+    )
+    if can_cache:
+        if len(_SHA256_STAT_CACHE) >= 4096:
+            _SHA256_STAT_CACHE.clear()
+        _SHA256_STAT_CACHE[path_str] = (before_sig, digest)
+    else:
+        _SHA256_STAT_CACHE.pop(path_str, None)
+    return digest
+
+
+def _python_implementation_hashes(directory: Path, *, prefix: str = "src/wombmodels") -> dict[str, str]:
+    """Recursively hash non-symlink Python modules under ``directory``, skipping ``__pycache__``."""
+    root_path = os.fspath(directory)
+    if not os.path.isdir(root_path):
+        return {}
+    now_ns = time.time_ns()
+    collected: dict[str, str] = {}
+
+    def walk(current_dir: str, rel_prefix: str) -> None:
+        child_dirs: list[tuple[str, str]] = []
+        with os.scandir(current_dir) as entries:
+            for entry in entries:
+                if entry.is_symlink():
+                    continue
+                name = entry.name
+                if entry.is_dir(follow_symlinks=False):
+                    if name != "__pycache__":
+                        child_dirs.append((entry.path, f"{rel_prefix}{name}/"))
+                elif name.endswith(".py") and entry.is_file(follow_symlinks=False):
+                    st = entry.stat(follow_symlinks=False)
+                    collected[f"{prefix}/{rel_prefix}{name}"] = _sha256_file(entry.path, st, now_ns)
+        for child_path, child_prefix in child_dirs:
+            walk(child_path, child_prefix)
+
+    walk(root_path, "")
+    return dict(sorted(collected.items()))
+
+
 def implementation_hashes() -> dict[str, str]:
     directory = Path(__file__).parent
-    result = {f"src/wombmodels/{path.name}": sha256(path.read_bytes())
-              for path in sorted(directory.glob("*.py"))}
+    result = _python_implementation_hashes(directory)
     root = directory.parents[1]
-    result.update({f"schemas/{path.name}": sha256(path.read_bytes())
-                   for path in sorted((root / "schemas").glob("*.json"))})
-    project = root / "pyproject.toml"
-    if project.is_file():
-        result["pyproject.toml"] = sha256(project.read_bytes())
+    now_ns = time.time_ns()
+    schemas_dir = os.fspath(root / "schemas")
+    if os.path.isdir(schemas_dir):
+        schema_items: dict[str, str] = {}
+        with os.scandir(schemas_dir) as entries:
+            for entry in entries:
+                if entry.name.endswith(".json") and not entry.is_symlink() and entry.is_file(follow_symlinks=False):
+                    st = entry.stat(follow_symlinks=False)
+                    schema_items[f"schemas/{entry.name}"] = _sha256_file(entry.path, st, now_ns)
+        for key in sorted(schema_items):
+            result[key] = schema_items[key]
+    project = os.fspath(root / "pyproject.toml")
+    if os.path.isfile(project) and not os.path.islink(project):
+        result["pyproject.toml"] = _sha256_file(project, os.lstat(project), now_ns)
     return result
 
 
@@ -238,6 +370,17 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels measurement-ledger --platform <t25-bundle> --t32 <t32-bundle> --t33 <t33-bundle> --t34 <t34-bundle> --t35 <t35-bundle> --out <new-dir>",
         "dimensional_measurement_ledger":
             "wombmodels dimensional-measurement-ledger --t36 <t36-bundle> --t37 <t37-bundle> --t38 <t38-bundle> --t39 <t39-bundle> --out <new-dir>",
+        "dimensional_placental_transport_benchmark": (
+            "wombmodels placental-transport-benchmark --root <repo-root> "
+            "--mathiesen <external-mathiesen-cell-observations.csv> --out <new-dir>"
+            if (metadata.get("opt_in_mathiesen_supplied") or metadata.get("opt_in_external_input_supplied"))
+            else "wombmodels placental-transport-benchmark --root <repo-root> --out <new-dir>"
+        ),
+        "dimensional_niche_relaxation_benchmark": (
+            "wombmodels niche-relaxation-benchmark --guo-profile <external-guo-profile-cells.csv> --out <new-dir>"
+            if (metadata.get("opt_in_guo_profile_supplied") or metadata.get("opt_in_external_input_supplied"))
+            else "wombmodels niche-relaxation-benchmark --out <new-dir>"
+        ),
         "dimensionless_habitat_support_interface":
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_multichannel_stress":
@@ -281,6 +424,20 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    if kind == "dimensionless_settlement_perfusion_bridge"
                    else ["upstream_receipts_manifest.json"] if kind in {"dimensionless_measurement_ledger", "dimensional_measurement_ledger"}
                    else ["inventory_audit_manifest.json"] if kind == "evidence_inventory_audit"
+                   else (
+                       ["input_manifest.json", "external opt-in local CSV (not bundled)"]
+                       if (
+                           (
+                               kind == "dimensional_placental_transport_benchmark"
+                               and (metadata.get("opt_in_mathiesen_supplied") or metadata.get("opt_in_external_input_supplied"))
+                           )
+                           or (
+                               kind == "dimensional_niche_relaxation_benchmark"
+                               and (metadata.get("opt_in_guo_profile_supplied") or metadata.get("opt_in_external_input_supplied"))
+                           )
+                       )
+                       else ["input_manifest.json"]
+                   ) if kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS
                    else ["input_interface.json"] if "input_interface.json" in files
                    else ["source_config.json"] if "source_config.json" in files else []),
         "parent_bundle_receipt": parent,
@@ -296,8 +453,10 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
              if kind == "reviewed_evidence_map" else
              "Source audit/intake preserves reported units; it does not establish measurement validity, rights, analysis eligibility or predict human gestation."
              if kind in {"developmental_observation_intake", "mouse_embryo_length_split_audit", "published_endpoint_source_audit", "functional_readout_source_audit", "native_placental_source_recovery", "human_placental_perfusion_observation_audit", "niche_mechanics_development_source_audit", "yolk_sac_functional_source_audit", "developmental_boundary_source_linkage_audit", "early_interface_source_linkage_audit", "specimen_phenotype_intake", "evidence_inventory_audit"} else
+             "This retrospective dimensional biophysical benchmark preserves explicit source units and partial-identifiability/nuisance-parameter uncertainty bounds under Decision D29; it establishes no prospective biological validation, clinical relevance, physiological setpoints, or complete human gestation."
+             if kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS else
              "This synthetic Ovis aries partial-support fixture uses explicit seconds, mL, mmHg and gas-content units only for dimensional numerical conditioning; units do not imply measurement, physiological calibration, clinical relevance, human prediction or setpoints."
-             if kind in DIMENSIONAL_BUNDLE_KINDS else
+             if kind in SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS else
              "Every value in these fixtures is dimensionless. Nothing here predicts human gestation."),
             "Verification never reruns the model. A rerun needs the recorded package version and "
             "the exact inputs listed above.",
@@ -426,9 +585,31 @@ def publish_bundle(output: Path, *, kind: str, input_raw: bytes,
     can be overwritten. A failed publication leaves no valid receipt. Consumers
     must require and verify the receipt before using a bundle.
     """
-    output = Path(output).absolute()
+    raw_output = Path(output)
+    if raw_output.name in {"", ".", ".."}:
+        raise InputError(f"Output destination is invalid: {output}")
+    output = raw_output.absolute()
+    if output.name in {"", ".", ".."} or output.parent == output:
+        raise InputError(f"Output destination is invalid: {output}")
     if output.exists() or output.is_symlink():
         raise InputError(f"Output already exists: {output}")
+    system_roots: set[Path] = set()
+    for base in (
+        Path.cwd().absolute(),
+        Path(tempfile.gettempdir()).absolute(),
+        Path(__file__).absolute().parents[2],
+    ):
+        system_roots.add(base)
+        system_roots.update(base.parents)
+    if os.name == "posix":
+        mac_tmp = Path("/tmp")
+        if mac_tmp.is_symlink() and mac_tmp.resolve() == Path("/private/tmp"):
+            system_roots.add(mac_tmp)
+    for ancestor in (output.parent, *output.parent.parents):
+        if ancestor not in system_roots and ancestor.is_symlink():
+            raise InputError(f"Output destination has a symlinked parent: {ancestor}")
+        if ancestor.exists() and not ancestor.is_dir():
+            raise InputError(f"Output destination parent is not a directory: {ancestor}")
     if not files or any(Path(name).name != name or name in {".", "..", "receipt.json"}
                         for name in files):
         raise InputError("Bundle artifact names must be simple non-receipt filenames")

@@ -102,12 +102,17 @@ from .numerical_verification import (
 from .observations import observation_report
 from .phenotype_intake import phenotype_report
 from .transport_identifiability import transport_identifiability
+from .benchmarks.placental_transport import placental_transport_benchmark
+from .benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Evidence and synthetic artificial-gestation research fixtures")
     commands = parser.add_subparsers(dest="command", required=True)
-    evidence = commands.add_parser("evidence-report", help="Validate and report a reviewed evidence ledger")
+    evidence = commands.add_parser(
+        "evidence-report",
+        help="Validate a reviewed evidence ledger and emit CSV tables plus an offline SVG/HTML Gestation Coverage & Failure-Wall Atlas",
+    )
     evidence.add_argument("--ledger", type=Path, required=True)
     evidence.add_argument("--out", type=Path, required=True)
     observations = commands.add_parser("validate-observations", help="Validate source-linked developmental observations and preserve exact-unit groups")
@@ -509,6 +514,42 @@ def main(argv=None) -> int:
         help="Deterministic read-only audit of all tracked observation cards, source inventories, evidence.json, and EVIDENCE.md table hygiene")
     inv_audit.add_argument("--root", type=Path, default=Path("."))
     inv_audit.add_argument("--out", type=Path, required=True)
+    plac_bench = commands.add_parser(
+        "placental-transport-benchmark",
+        help="Run Benchmark 2A (D29): physically separated ex-vivo human placental transport & partial-identifiability suite on tracked Git data (optional --mathiesen local extension)")
+    plac_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/perfusion_observations and config/observations inputs (default: .)",
+    )
+    plac_bench.add_argument(
+        "--mathiesen",
+        type=Path,
+        default=None,
+        help="Optional external Mathiesen 2020 cell_observations.csv path (never auto-read from artifacts/)",
+    )
+    plac_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Benchmark 2A bundle",
+    )
+    niche_bench = commands.add_parser(
+        "niche-relaxation-benchmark",
+        help="Run Module 1B (D29): viscoelastic/poroelastic niche mechanics & Guo (2026) hold-window truncation vs L^2/D benchmark (optional --guo-profile local extension)")
+    niche_bench.add_argument(
+        "--guo-profile",
+        type=Path,
+        default=None,
+        help="Optional external Guo 2026 profile_cells.csv path (never auto-read from artifacts/)",
+    )
+    niche_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 1B bundle",
+    )
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
@@ -1016,6 +1057,10 @@ def main(argv=None) -> int:
             )
         elif args.command == "audit-inventory":
             receipt = audit_inventory(args.root, args.out)
+        elif args.command == "placental-transport-benchmark":
+            receipt = placental_transport_benchmark(args.root, args.out, mathiesen_csv=args.mathiesen)
+        elif args.command == "niche-relaxation-benchmark":
+            receipt = niche_relaxation_benchmark(args.out, guo_profile_csv=args.guo_profile)
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":

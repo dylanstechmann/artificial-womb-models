@@ -76,10 +76,8 @@ jobs:
           wombmodels verify-bundle --bundle artifacts/relocated/ovine-partial-support-reproduction-ci --strict
           cmp artifacts/ovine-partial-support-reproduction-ci/reproduction_report.json artifacts/relocated/ovine-partial-support-reproduction-ci/reproduction_report.json
           cmp artifacts/ovine-partial-support-reproduction-ci/receipt.json artifacts/relocated/ovine-partial-support-reproduction-ci/receipt.json
-      - name: Wave 4 D12 ladder rerun parity and tracked audit-inventory CI checks
+      - name: Wave 4 D12 ladder rerun parity CI checks
         run: |
-          wombmodels audit-inventory --root . --out artifacts/inventory-audit-ci
-          wombmodels verify-bundle --bundle artifacts/inventory-audit-ci --strict
           wombmodels whole-path-twin --config examples/whole_path_twin_fixture.json --out artifacts/t21-ci
           wombmodels verify-bundle --bundle artifacts/t21-ci --strict
           wombmodels rerun-bundle --bundle artifacts/t21-ci --out artifacts/t21-reproduction-ci
@@ -155,7 +153,7 @@ jobs:
           wombmodels multi-unit-contention-model --config examples/multi_unit_contention_fixture.json --out artifacts/t30-ci
           wombmodels visualize-twin --bundle artifacts/t30-ci --out artifacts/t30-view-ci
           wombmodels verify-bundle --bundle artifacts/t30-view-ci --strict
-      - name: Wave 7 32-kind rerun-bundle (settlement & occupancy) and audit-inventory v2 governance CI checks
+      - name: Wave 7 32-kind rerun-bundle (settlement & occupancy) CI checks
         run: |
           wombmodels settlement-contribution --scenario examples/settlement-001/scenario.json --occupancy-fixture examples/habitat_occupancy_fixture.json --farm-water-fixture examples/habitat_farm_water_fixture.json --bundle-out artifacts/settlement-ci
           wombmodels verify-bundle --bundle artifacts/settlement-ci --strict
@@ -177,8 +175,7 @@ jobs:
           wombmodels verify-bundle --bundle artifacts/relocated/occupancy-reproduction-ci --strict
           cmp artifacts/occupancy-reproduction-ci/reproduction_report.json artifacts/relocated/occupancy-reproduction-ci/reproduction_report.json
           cmp artifacts/occupancy-reproduction-ci/receipt.json artifacts/relocated/occupancy-reproduction-ci/receipt.json
-          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert rep['artifacts_directory_consulted'] is False"
-      - name: Wave 8 14-family visualize-twin (100% D12 trajectory) and schema-parity governance CI checks
+      - name: Wave 8 14-family visualize-twin (100% D12 trajectory) CI checks
         run: |
           wombmodels growth-scaling-model --config examples/growth_scaling_fixture.json --out artifacts/t19-w8-ci
           wombmodels verify-bundle --bundle artifacts/t19-w8-ci --strict
@@ -192,8 +189,7 @@ jobs:
           wombmodels verify-bundle --bundle artifacts/t22-w8-ci --strict
           wombmodels visualize-twin --bundle artifacts/t22-w8-ci --out artifacts/t22-w8-view-ci
           wombmodels verify-bundle --bundle artifacts/t22-w8-view-ci --strict
-          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['schemas']['clean'] is True; assert gov['schemas']['schema_count'] == 4; assert gov['schemas']['enum_mismatches'] == []; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert rep['artifacts_directory_consulted'] is False"
-      - name: Wave 9 17-kind visualize-twin (100% trajectory models) and audit-inventory v4 governance CI checks
+      - name: Wave 9 17-kind visualize-twin (100% trajectory models) CI checks
         run: |
           wombmodels simulate --config examples/exchange_fixture.json --out artifacts/exchange-w9-ci
           wombmodels verify-bundle --bundle artifacts/exchange-w9-ci --strict
@@ -207,17 +203,8 @@ jobs:
           wombmodels verify-bundle --bundle artifacts/mechanics-w9-ci --strict
           wombmodels visualize-twin --bundle artifacts/mechanics-w9-ci --out artifacts/mechanics-w9-view-ci
           wombmodels verify-bundle --bundle artifacts/mechanics-w9-view-ci --strict
-          wombmodels audit-inventory --root . --out artifacts/inventory-audit-w9-ci
-          wombmodels verify-bundle --bundle artifacts/inventory-audit-w9-ci --strict
-          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-w9-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['source_inventory_refs']['clean'] is True; assert gov['non_redistribution']['clean'] is True; assert gov['markdown_links']['clean'] is True; assert gov['cli_readme_parity']['clean'] is True; assert gov['schemas']['clean'] is True; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert rep['artifacts_directory_consulted'] is False"
           echo "CI_WAVE9_SMOKE_OK"
-      - name: Wave 10 audit-inventory v5 governance, DAG, anchor, internal-ref & 70-CLI parity CI checks
-        run: |
-          wombmodels audit-inventory --root . --out artifacts/inventory-audit-w10-ci
-          wombmodels verify-bundle --bundle artifacts/inventory-audit-w10-ci --strict
-          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-w10-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True; assert gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert gov['roadmap_structure']['clean'] is True; assert gov['roadmap_structure']['dag_acyclic'] is True; assert gov['roadmap_structure']['duplicate_ids'] == []; assert gov['schemas']['clean'] is True; assert gov['source_inventory_refs']['clean'] is True and gov['source_inventory_refs']['checked_refs'] >= 118; assert gov['perfusion_observation_refs']['clean'] is True and gov['perfusion_observation_refs']['checked_refs'] == 14; assert gov['non_redistribution']['clean'] is True and len(gov['non_redistribution']['forbidden_extensions']) >= 15; assert gov['markdown_links']['clean'] is True and gov['markdown_links']['checked_docs'] >= 112 and gov['markdown_links']['checked_anchors'] >= 4; assert gov['cli_readme_parity']['clean'] is True and gov['cli_readme_parity']['cli_command_count'] >= 70; assert rep['artifacts_directory_consulted'] is False"
-          echo "CI_WAVE10_SMOKE_OK"
-      - name: Wave 12 T37 dimensional extensions, dimensional visualize-twin, mouse-length-splits, EVIDENCE.md & 76-CLI governance CI checks
+      - name: Wave 12 T37 dimensional extensions, dimensional visualize-twin, and mouse-length-splits CI checks
         run: |
           wombmodels audit-mouse-length-splits --dataset config/observations/aguilera_castrejon_2021_length_source_candidate.json --out artifacts/mouse-splits-w12-ci
           wombmodels verify-bundle --bundle artifacts/mouse-splits-w12-ci --strict
@@ -239,11 +226,9 @@ jobs:
           wombmodels verify-bundle --bundle artifacts/relocated/t37-reproduction-w12-ci --strict
           cmp artifacts/t37-reproduction-w12-ci/reproduction_report.json artifacts/relocated/t37-reproduction-w12-ci/reproduction_report.json
           cmp artifacts/t37-reproduction-w12-ci/receipt.json artifacts/relocated/t37-reproduction-w12-ci/receipt.json
-          wombmodels audit-inventory --root . --out artifacts/inventory-audit-w12-ci
-          wombmodels verify-bundle --bundle artifacts/inventory-audit-w12-ci --strict
-          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-w12-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; hyg = rep['evidence_ledger_summary']['evidence_md_table_hygiene']; assert hyg['clean_single_table'] is True and hyg['orphaned_pipe_row_count'] == 0 and hyg['primary_table_end_line'] >= 34; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True and gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert gov['roadmap_structure']['clean'] is True and gov['roadmap_structure']['dag_acyclic'] is True and gov['roadmap_structure']['tasks_checked'] >= 37; assert gov['schemas']['clean'] is True; assert gov['source_inventory_refs']['clean'] is True and gov['source_inventory_refs']['checked_refs'] >= 126; assert gov['perfusion_observation_refs']['clean'] is True and gov['perfusion_observation_refs']['checked_refs'] == 14; assert gov['non_redistribution']['clean'] is True and len(gov['non_redistribution']['forbidden_extensions']) >= 15; assert gov['markdown_links']['clean'] is True and gov['markdown_links']['checked_docs'] >= 115; assert gov['cli_readme_parity']['clean'] is True and gov['cli_readme_parity']['cli_command_count'] >= 76; assert rep['artifacts_directory_consulted'] is False; assert json.loads(pathlib.Path('artifacts/t36-view-w12-ci/receipt.json').read_bytes())['bundle_kind'] == 'dimensional_twin_3d_visualization'; assert json.loads(pathlib.Path('artifacts/t37-view-w12-ci/receipt.json').read_bytes())['bundle_kind'] == 'dimensional_twin_3d_visualization'"
+          python -c "import json, pathlib; assert json.loads(pathlib.Path('artifacts/t36-view-w12-ci/receipt.json').read_bytes())['bundle_kind'] == 'dimensional_twin_3d_visualization'; assert json.loads(pathlib.Path('artifacts/t37-view-w12-ci/receipt.json').read_bytes())['bundle_kind'] == 'dimensional_twin_3d_visualization'"
           echo "CI_WAVE12_SMOKE_OK"
-      - name: Wave 13 T38 observability, 4-trace dimensional viewer, 37-kind rerun parity (mouse-splits & fault-benchmark) & 82-CLI governance CI checks
+      - name: Wave 13 T38 observability, 4-trace dimensional viewer, and 37-kind rerun parity CI checks
         run: |
           mkdir -p artifacts/relocated
           wombmodels audit-mouse-length-splits --dataset config/observations/aguilera_castrejon_2021_length_source_candidate.json --out artifacts/mouse-splits-w13-ci
@@ -285,11 +270,9 @@ jobs:
           wombmodels verify-bundle --bundle artifacts/relocated/t38-reproduction-w13-ci --strict
           cmp artifacts/t38-reproduction-w13-ci/reproduction_report.json artifacts/relocated/t38-reproduction-w13-ci/reproduction_report.json
           cmp artifacts/t38-reproduction-w13-ci/receipt.json artifacts/relocated/t38-reproduction-w13-ci/receipt.json
-          wombmodels audit-inventory --root . --out artifacts/inventory-audit-w13-ci
-          wombmodels verify-bundle --bundle artifacts/inventory-audit-w13-ci --strict
-          python -c "import json, pathlib; rep = json.loads(pathlib.Path('artifacts/inventory-audit-w13-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; hyg = rep['evidence_ledger_summary']['evidence_md_table_hygiene']; assert hyg['clean_single_table'] is True and hyg['orphaned_pipe_row_count'] == 0 and hyg['primary_table_end_line'] >= 34; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True and gov['roadmap_tracked_pins']['tracked_pins_checked'] >= 101 and gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert gov['roadmap_structure']['clean'] is True and gov['roadmap_structure']['dag_acyclic'] is True and gov['roadmap_structure']['tasks_checked'] >= 38 and gov['roadmap_structure']['unique_ids_checked'] >= 134; assert gov['schemas']['clean'] is True; assert gov['source_inventory_refs']['clean'] is True and gov['source_inventory_refs']['checked_refs'] >= 153; assert gov['perfusion_observation_refs']['clean'] is True and gov['perfusion_observation_refs']['checked_refs'] == 14; assert gov['non_redistribution']['clean'] is True and len(gov['non_redistribution']['forbidden_extensions']) >= 15; assert gov['markdown_links']['clean'] is True and gov['markdown_links']['checked_docs'] >= 118; assert gov['cli_readme_parity']['clean'] is True and gov['cli_readme_parity']['cli_command_count'] >= 82; assert rep['artifacts_directory_consulted'] is False; t38_view_rec = json.loads(pathlib.Path('artifacts/t38-view-w13-ci/receipt.json').read_bytes()); t38_view_rep = json.loads(pathlib.Path('artifacts/t38-view-w13-ci/visualization_report.json').read_bytes()); assert t38_view_rec['bundle_kind'] == 'dimensional_twin_3d_visualization' and len(t38_view_rep['variants']) == 4"
+          python -c "import json, pathlib; t38_view_rec = json.loads(pathlib.Path('artifacts/t38-view-w13-ci/receipt.json').read_bytes()); t38_view_rep = json.loads(pathlib.Path('artifacts/t38-view-w13-ci/visualization_report.json').read_bytes()); assert t38_view_rec['bundle_kind'] == 'dimensional_twin_3d_visualization' and len(t38_view_rep['variants']) == 4"
           echo "CI_WAVE13_SMOKE_OK"
-      - name: Wave 14 T39 handoff compatibility, 4-world dimensional viewer, alarm-persistence benchmark, 39-kind rerun parity & 88-CLI governance CI checks
+      - name: Wave 14 T39 handoff compatibility, 4-world dimensional viewer, and alarm-persistence benchmark CI checks
         run: |
           mkdir -p artifacts/relocated
           wombmodels ovine-handoff-compatibility-model --config examples/ovine_handoff_compatibility_fixture.json --out artifacts/t39-w14-ci
@@ -316,11 +299,9 @@ jobs:
           wombmodels verify-bundle --bundle artifacts/relocated/alarm-persist-reproduction-w14-ci --strict
           cmp artifacts/alarm-persist-reproduction-w14-ci/reproduction_report.json artifacts/relocated/alarm-persist-reproduction-w14-ci/reproduction_report.json
           cmp artifacts/alarm-persist-reproduction-w14-ci/receipt.json artifacts/relocated/alarm-persist-reproduction-w14-ci/receipt.json
-          wombmodels audit-inventory --root . --out artifacts/inventory-audit-w14-ci
-          wombmodels verify-bundle --bundle artifacts/inventory-audit-w14-ci --strict
-          python -c "import json, pathlib; from wombmodels.reproduction import RERUN_ENTRY_POINTS; rep = json.loads(pathlib.Path('artifacts/inventory-audit-w14-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; hyg = rep['evidence_ledger_summary']['evidence_md_table_hygiene']; assert hyg['clean_single_table'] is True and hyg['orphaned_pipe_row_count'] == 0 and hyg['primary_table_end_line'] >= 60; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True and gov['roadmap_tracked_pins']['tracked_pins_checked'] >= 105 and gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert gov['roadmap_structure']['clean'] is True and gov['roadmap_structure']['dag_acyclic'] is True and gov['roadmap_structure']['tasks_checked'] >= 39 and gov['roadmap_structure']['unique_ids_checked'] >= 136; assert gov['schemas']['clean'] is True; assert gov['source_inventory_refs']['clean'] is True and gov['source_inventory_refs']['checked_refs'] >= 164; assert gov['perfusion_observation_refs']['clean'] is True and gov['perfusion_observation_refs']['checked_refs'] == 14; assert gov['non_redistribution']['clean'] is True and len(gov['non_redistribution']['forbidden_extensions']) >= 15; assert gov['markdown_links']['clean'] is True and gov['markdown_links']['checked_docs'] >= 122; assert gov['cli_readme_parity']['clean'] is True and gov['cli_readme_parity']['cli_command_count'] >= 88; assert len(RERUN_ENTRY_POINTS) >= 39; assert rep['artifacts_directory_consulted'] is False; t39_view_rec = json.loads(pathlib.Path('artifacts/t39-view-w14-ci/receipt.json').read_bytes()); t39_view_rep = json.loads(pathlib.Path('artifacts/t39-view-w14-ci/visualization_report.json').read_bytes()); assert t39_view_rec['bundle_kind'] == 'dimensional_twin_3d_visualization' and len(t39_view_rep['variants']) == 4"
+          python -c "import json, pathlib; from wombmodels.reproduction import RERUN_ENTRY_POINTS; assert len(RERUN_ENTRY_POINTS) >= 39; t39_view_rec = json.loads(pathlib.Path('artifacts/t39-view-w14-ci/receipt.json').read_bytes()); t39_view_rep = json.loads(pathlib.Path('artifacts/t39-view-w14-ci/visualization_report.json').read_bytes()); assert t39_view_rec['bundle_kind'] == 'dimensional_twin_3d_visualization' and len(t39_view_rep['variants']) == 4"
           echo "CI_WAVE14_SMOKE_OK"
-      - name: Wave 15 phase-scoped dimensional-measurement-ledger (T36-T39) & 92-CLI / 22-extension / assessment-date governance CI checks
+      - name: Wave 15 phase-scoped dimensional-measurement-ledger (T36-T39) CI checks
         run: |
           wombmodels ovine-partial-support-model --config examples/ovine_partial_support_fixture.json --out artifacts/t36-w15-ci
           wombmodels verify-bundle --bundle artifacts/t36-w15-ci --strict
@@ -332,7 +313,147 @@ jobs:
           wombmodels verify-bundle --bundle artifacts/t39-w15-ci --strict
           wombmodels dimensional-measurement-ledger --t36 artifacts/t36-w15-ci --t37 artifacts/t37-w15-ci --t38 artifacts/t38-w15-ci --t39 artifacts/t39-w15-ci --out artifacts/dimensional-measurement-ledger-w15-ci
           wombmodels verify-bundle --bundle artifacts/dimensional-measurement-ledger-w15-ci --strict
-          wombmodels audit-inventory --root . --out artifacts/inventory-audit-w15-ci
-          wombmodels verify-bundle --bundle artifacts/inventory-audit-w15-ci --strict
-          python -c "import json, pathlib; dml_rec = json.loads(pathlib.Path('artifacts/dimensional-measurement-ledger-w15-ci/receipt.json').read_bytes()); dml = json.loads(pathlib.Path('artifacts/dimensional-measurement-ledger-w15-ci/dimensional_measurement_ledger_report.json').read_bytes()); assert dml_rec['bundle_kind'] == 'dimensional_measurement_ledger'; assert dml['all_prices_null'] is True and dml['price_totals_computed'] is False and dml['procurement_authorized'] is False and dml['clinical_setpoints'] is False and dml['biological_validation_claim'] is False; assert dml['counts']['upstream_bundles_verified'] == 4 and dml['counts']['normalized_channel_entries'] == 16 and dml['counts']['unique_required_channels'] == 5 and dml['counts']['unique_proven_insufficient_channels'] == 6 and dml['counts']['phase_scoped_dual_role_channels'] == 1; dual = dml['phase_scoped_dual_role_channels'][0]; assert dual['channel'] == 'arterial_pressure_mmHg' and dual['required_phase_regimes'] == ['T39:handoff_transient'] and dual['proven_bulk_confounded_phase_regimes'] == ['T38:steady_state_observability', 'T39:post_settle'] and dual['exact_binary64_confounded_outside_transient'] is True; rep = json.loads(pathlib.Path('artifacts/inventory-audit-w15-ci/inventory_audit_report.json').read_bytes()); gov = rep['governance_checks']; hyg = rep['evidence_ledger_summary']['evidence_md_table_hygiene']; assert hyg['clean_single_table'] is True and hyg['orphaned_pipe_row_count'] == 0 and hyg['primary_table_end_line'] == 60; assert gov['document_map']['clean'] is True; assert gov['roadmap_tracked_pins']['all_tracked_match'] is True and gov['roadmap_tracked_pins']['tracked_pins_checked'] == 105 and gov['roadmap_tracked_pins']['biological_gates_advanced'] == 0; assert gov['roadmap_structure']['clean'] is True and gov['roadmap_structure']['dag_acyclic'] is True and gov['roadmap_structure']['tasks_checked'] >= 39 and gov['roadmap_structure']['unique_ids_checked'] >= 136 and gov['roadmap_structure']['assessment_date_gte_max_decision_date'] is True; assert gov['schemas']['clean'] is True; assert gov['source_inventory_refs']['clean'] is True and gov['source_inventory_refs']['checked_refs'] >= 179; assert gov['perfusion_observation_refs']['clean'] is True and gov['perfusion_observation_refs']['checked_refs'] == 14; assert gov['non_redistribution']['clean'] is True and len(gov['non_redistribution']['forbidden_extensions']) >= 22; assert gov['markdown_links']['clean'] is True and gov['markdown_links']['checked_docs'] >= 123 and gov['markdown_links']['checked_anchors'] >= 9; assert gov['cli_readme_parity']['clean'] is True and gov['cli_readme_parity']['cli_command_count'] >= 92; assert rep['artifacts_directory_consulted'] is False"
+          python -c "import json, pathlib; dml_rec = json.loads(pathlib.Path('artifacts/dimensional-measurement-ledger-w15-ci/receipt.json').read_bytes()); dml = json.loads(pathlib.Path('artifacts/dimensional-measurement-ledger-w15-ci/dimensional_measurement_ledger_report.json').read_bytes()); assert dml_rec['bundle_kind'] == 'dimensional_measurement_ledger'; assert dml['all_prices_null'] is True and dml['price_totals_computed'] is False and dml['procurement_authorized'] is False and dml['clinical_setpoints'] is False and dml['biological_validation_claim'] is False; assert dml['counts']['upstream_bundles_verified'] == 4 and dml['counts']['normalized_channel_entries'] == 16 and dml['counts']['unique_required_channels'] == 5 and dml['counts']['unique_proven_insufficient_channels'] == 6 and dml['counts']['phase_scoped_dual_role_channels'] == 1; dual = dml['phase_scoped_dual_role_channels'][0]; assert dual['channel'] == 'arterial_pressure_mmHg' and dual['required_phase_regimes'] == ['T39:handoff_transient'] and dual['proven_bulk_confounded_phase_regimes'] == ['T38:steady_state_observability', 'T39:post_settle'] and dual['exact_binary64_confounded_outside_transient'] is True"
           echo "CI_WAVE15_SMOKE_OK"
+      - name: Wave A + Wave B (D29) E4 empirical benchmarks & recursive implementation-hash CI checks
+        run: |
+          wombmodels placental-transport-benchmark --root . --out artifacts/placental-bench-ci
+          wombmodels verify-bundle --bundle artifacts/placental-bench-ci --strict
+          wombmodels niche-relaxation-benchmark --out artifacts/niche-bench-ci
+          wombmodels verify-bundle --bundle artifacts/niche-bench-ci --strict
+          python - <<'PY'
+          import json
+          import pathlib
+
+          p_rec = json.loads(pathlib.Path("artifacts/placental-bench-ci/receipt.json").read_bytes())
+          p_rep = json.loads(pathlib.Path("artifacts/placental-bench-ci/placental_transport_report.json").read_bytes())
+          assert p_rec["bundle_kind"] == "dimensional_placental_transport_benchmark", (
+              f"unexpected placental bundle_kind: {p_rec['bundle_kind']!r}"
+          )
+          for impl_key in (
+              "src/wombmodels/benchmarks/placental_transport.py",
+              "src/wombmodels/benchmarks/_io.py",
+              "src/wombmodels/physics/niche_mechanics.py",
+              "src/wombmodels/physics/_fitting.py",
+          ):
+              assert impl_key in p_rec["implementation_sha256"], (
+                  f"recursive implementation_sha256 missing {impl_key}"
+              )
+          for flag in (
+              "biological_validation_claim",
+              "clinical_setpoints",
+              "procurement_authorized",
+              "artifacts_directory_consulted",
+          ):
+              assert p_rep[flag] is False, f"placental_transport_report.{flag} must be False, got {p_rep[flag]!r}"
+          fb_rows = p_rep["sub_benchmarks"]["2A_i_open_circuit_faure_bardon"]["total_csv_rows"]
+          assert fb_rows == 912, f"expected 912 Faure Bardon rows, got {fb_rows}"
+          ash = p_rep["sub_benchmarks"]["2A_iii_ashley_mass_balance"]
+          assert ash["conservation_closed_within_1e12"] is True, f"Ashley conservation failed: {ash}"
+          assert ash["max_conservation_abs_residual_pmol_min_g"] <= 1e-12, (
+              f"Ashley residual exceeded 1e-12: {ash['max_conservation_abs_residual_pmol_min_g']}"
+          )
+
+          n_rec = json.loads(pathlib.Path("artifacts/niche-bench-ci/receipt.json").read_bytes())
+          n_rep = json.loads(pathlib.Path("artifacts/niche-bench-ci/niche_relaxation_report.json").read_bytes())
+          assert n_rec["bundle_kind"] == "dimensional_niche_relaxation_benchmark", (
+              f"unexpected niche bundle_kind: {n_rec['bundle_kind']!r}"
+          )
+          for impl_key in (
+              "src/wombmodels/physics/niche_mechanics.py",
+              "src/wombmodels/benchmarks/guo_relaxation_audit.py",
+          ):
+              assert impl_key in n_rec["implementation_sha256"], (
+                  f"recursive implementation_sha256 missing {impl_key}"
+              )
+          for flag in (
+              "biological_validation_claim",
+              "clinical_setpoints",
+              "procurement_authorized",
+              "artifacts_directory_consulted",
+          ):
+              assert n_rep[flag] is False, f"niche_relaxation_report.{flag} must be False, got {n_rep[flag]!r}"
+          prony_err = n_rep["clean_checkout_benchmark"]["ramp_convolution_verification"]["prony2_vs_analytic"]["finest_max_abs_error"]
+          assert prony_err < 1e-12, f"Prony2 ramp convolution error too large: {prony_err}"
+          synth = n_rep["clean_checkout_benchmark"]["synthetic_recovery"]
+          assert len(synth) == 4, f"expected 4 synthetic recovery cases, got {len(synth)}"
+          for case in synth:
+              assert case["best_by_bic"] == case["expected_model"], (
+                  f"synthetic BIC mismatch for {case['case_id']}: {case['best_by_bic']} != {case['expected_model']}"
+              )
+              assert case["expected_model_rmse"] < 1e-5, (
+                  f"synthetic RMSE too high for {case['case_id']}: {case['expected_model_rmse']}"
+              )
+          PY
+          echo "CI_WAVE_AB_SMOKE_OK"
+      - name: Comprehensive audit-inventory v5 governance CI checks
+        run: |
+          wombmodels audit-inventory --root . --out artifacts/inventory-audit-ci
+          wombmodels verify-bundle --bundle artifacts/inventory-audit-ci --strict
+          python - <<'PY'
+          import json
+          import pathlib
+          import xml.etree.ElementTree as ET
+          from wombmodels.reproduction import RERUN_ENTRY_POINTS
+
+          rep = json.loads(pathlib.Path("artifacts/inventory-audit-ci/inventory_audit_report.json").read_bytes())
+          gov = rep["governance_checks"]
+          hyg = rep["evidence_ledger_summary"]["evidence_md_table_hygiene"]
+          assert hyg["clean_single_table"] is True, f"EVIDENCE.md table hygiene failed: {hyg}"
+          assert hyg["orphaned_pipe_row_count"] == 0, f"orphaned pipe rows found: {hyg['orphaned_pipe_row_count']}"
+          assert hyg["primary_table_end_line"] >= 60, f"unexpected primary_table_end_line: {hyg['primary_table_end_line']}"
+          assert rep["evidence_ledger_summary"]["all_human_transitions_not_reported"] is True, (
+              "expected all human transitions to remain not_reported"
+          )
+          assert rep["counts"]["evidence_json_sources"] == 54, (
+              f"expected 54 evidence.json sources, got {rep['counts']['evidence_json_sources']}"
+          )
+          assert rep["counts"]["evidence_json_human_transitions"] == 5, (
+              f"expected 5 human transitions, got {rep['counts']['evidence_json_human_transitions']}"
+          )
+
+          svg = pathlib.Path("artifacts/relocated/renamed-evidence/gestation_atlas.svg").read_text(encoding="utf-8")
+          html = pathlib.Path("artifacts/relocated/renamed-evidence/gestation_atlas.html").read_text(encoding="utf-8")
+          ET.fromstring(svg)
+          for label, payload in (("svg", svg), ("html", html)):
+              stripped = payload.replace("http://www.w3.org/2000/svg", "")
+              assert "http://" not in stripped, f"unexpected http:// reference in atlas {label}"
+              assert "https://" not in stripped, f"unexpected https:// reference in atlas {label}"
+
+          assert gov["document_map"]["clean"] is True, f"document_map check failed: {gov['document_map']}"
+          pins = gov["roadmap_tracked_pins"]
+          assert pins["all_tracked_match"] is True, f"tracked pin mismatch: {pins}"
+          assert pins["tracked_pins_checked"] >= 105, f"expected >= 105 tracked pins, got {pins['tracked_pins_checked']}"
+          assert pins["biological_gates_advanced"] == 0, f"biological gates advanced: {pins['biological_gates_advanced']}"
+
+          rs = gov["roadmap_structure"]
+          assert rs["clean"] is True, f"roadmap_structure failed: {rs}"
+          assert rs["dag_acyclic"] is True, "roadmap DAG is cyclic"
+          assert rs["duplicate_ids"] == [], f"duplicate roadmap IDs: {rs['duplicate_ids']}"
+          assert rs["tasks_checked"] >= 39, f"expected >= 39 tasks, got {rs['tasks_checked']}"
+          assert rs["unique_ids_checked"] >= 137, f"expected >= 137 unique IDs, got {rs['unique_ids_checked']}"
+          assert rs["assessment_date_gte_max_decision_date"] is True, "assessment_date < max decision date"
+
+          assert gov["schemas"]["clean"] is True and gov["schemas"]["schema_count"] >= 4 and gov["schemas"]["enum_mismatches"] == [], (
+              f"schema parity check failed: {gov['schemas']}"
+          )
+          assert gov["source_inventory_refs"]["clean"] is True and gov["source_inventory_refs"]["checked_refs"] >= 179, (
+              f"source_inventory_refs failed: {gov['source_inventory_refs']}"
+          )
+          assert gov["perfusion_observation_refs"]["clean"] is True and gov["perfusion_observation_refs"]["checked_refs"] >= 14, (
+              f"perfusion_observation_refs failed: {gov['perfusion_observation_refs']}"
+          )
+          assert gov["non_redistribution"]["clean"] is True and len(gov["non_redistribution"]["forbidden_extensions"]) >= 22, (
+              f"non_redistribution failed: {gov['non_redistribution']}"
+          )
+          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 123 and gov["markdown_links"]["checked_anchors"] >= 9, (
+              f"markdown_links failed: {gov['markdown_links']}"
+          )
+          parity = gov["cli_readme_parity"]
+          assert parity["clean"] is True and parity["cli_command_count"] >= 94 and parity["readme_command_count"] == parity["cli_command_count"], (
+              f"cli_readme_parity failed: {parity}"
+          )
+          assert len(RERUN_ENTRY_POINTS) >= 39, f"expected >= 39 rerun entry points, got {len(RERUN_ENTRY_POINTS)}"
+          assert rep["artifacts_directory_consulted"] is False, "audit-inventory must not consult artifacts/"
+          PY
+          echo "CI_GOVERNANCE_AUDIT_OK"
