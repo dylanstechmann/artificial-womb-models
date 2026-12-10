@@ -1,0 +1,406 @@
+"""Tests for Module 2A: 1D coupled O2/Glucose/Lactate/CO2 reaction-diffusion PDE & Krogh-radius benchmark (D29)."""
+from __future__ import annotations
+
+import contextlib
+import csv
+import io
+import json
+import math
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from local_evidence import requires_local_evidence
+from wombmodels.artifacts import (
+    DIMENSIONAL_BUNDLE_KINDS,
+    EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
+    SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
+    InputError,
+)
+from wombmodels.benchmarks import avascular_diffusion_audit as ada
+from wombmodels.bundle_verification import (
+    DIMENSIONLESS_BUNDLE_KINDS,
+    KNOWN_BUNDLE_KINDS,
+    verify_bundle,
+)
+from wombmodels.cli import main
+from wombmodels.physics import _fitting
+from wombmodels.physics import reaction_diffusion as rd
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class SharedLinearAlgebraTests(unittest.TestCase):
+    """Tests for shared pure-stdlib symmetric_jacobi_eigen and solve_dense_linear in physics/_fitting.py."""
+
+    def test_symmetric_jacobi_eigen_orthonormality_and_reconstruction(self):
+        # 4x4 symmetric matrix with distinct and repeated/clustered spectrum
+        a = [
+            [4.0, 1.0, -2.0, 2.0],
+            [1.0, 2.0, 0.0, 1.0],
+            [-2.0, 0.0, 3.0, -2.0],
+            [2.0, 1.0, -2.0, -1.0],
+        ]
+        vals, vecs = _fitting.symmetric_jacobi_eigen(a)
+        self.assertEqual(len(vals), 4)
+        # Sorted descending
+        for i in range(3):
+            self.assertGreaterEqual(vals[i], vals[i + 1])
+        # Trace invariant
+        self.assertAlmostEqual(sum(vals), sum(a[i][i] for i in range(4)), places=12)
+        # V^T V == I and A V == V diag(vals)
+        for i in range(4):
+            for j in range(4):
+                dot = sum(vecs[k][i] * vecs[k][j] for k in range(4))
+                self.assertAlmostEqual(dot, 1.0 if i == j else 0.0, delta=1e-12)
+                av_ij = sum(a[i][k] * vecs[k][j] for k in range(4))
+                vl_ij = vecs[i][j] * vals[j]
+                self.assertAlmostEqual(av_ij, vl_ij, delta=1e-11)
+
+        # Edge cases: 1x1, zero matrix, repeated eigenvalues (identity)
+        v1, e1 = _fitting.symmetric_jacobi_eigen([[7.25]])
+        self.assertEqual(v1, [7.25])
+        self.assertEqual(e1, [[1.0]])
+        vz, _ = _fitting.symmetric_jacobi_eigen([[0.0, 0.0], [0.0, 0.0]])
+        self.assertEqual(vz, [0.0, 0.0])
+        vi, _ = _fitting.symmetric_jacobi_eigen([[3.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 3.0]])
+        for x in vi:
+            self.assertAlmostEqual(x, 3.0, places=12)
+
+    def test_solve_dense_linear_and_validation_guards(self):
+        a = [[3.0, 2.0, -1.0], [2.0, -2.0, 4.0], [-1.0, 0.5, -1.0]]
+        b = [1.0, -2.0, 0.0]
+        x = _fitting.solve_dense_linear(a, b)
+        self.assertAlmostEqual(x[0], 1.0, places=12)
+        self.assertAlmostEqual(x[1], -2.0, places=12)
+        self.assertAlmostEqual(x[2], -2.0, places=12)
+
+        with self.assertRaises(InputError):
+            _fitting.symmetric_jacobi_eigen([])
+        with self.assertRaises(InputError):
+            _fitting.symmetric_jacobi_eigen([[1.0, 2.0], [0.0, 1.0]])  # asymmetric
+        with self.assertRaises(InputError):
+            _fitting.symmetric_jacobi_eigen([[1.0, float("nan")], [float("nan"), 1.0]])
+        with self.assertRaises(InputError):
+            _fitting.symmetric_jacobi_eigen([[True]])
+        with self.assertRaises(InputError):
+            _fitting.solve_dense_linear([[1.0, 2.0], [2.0, 4.0]], [3.0, 6.0])  # singular
+        with self.assertRaises(InputError):
+            _fitting.solve_dense_linear([[1.0]], [1.0, 2.0])  # rhs mismatch
+
+
+class ReactionDiffusionPhysicsTests(unittest.TestCase):
+    """Fast pure-stdlib PDE physics, conservation, analytic, and transient tests."""
+
+    def test_bundle_kind_registration_is_empirical_dimensional_not_dimensionless(self):
+        self.assertIn(ada.RESULT_KIND, KNOWN_BUNDLE_KINDS)
+        self.assertIn(ada.RESULT_KIND, DIMENSIONAL_BUNDLE_KINDS)
+        self.assertIn(ada.RESULT_KIND, EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
+        self.assertNotIn(ada.RESULT_KIND, SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS)
+        self.assertNotIn(ada.RESULT_KIND, DIMENSIONLESS_BUNDLE_KINDS)
+
+    def test_gas_to_bath_5mbar_vs_counterfactual_6p5psi_and_davenport_ph(self):
+        b5 = rd.gas_phase_to_bath(f_o2=0.21, f_co2=0.05, gauge_pressure_mbar=5.0, c_glc_mM=22.2)
+        self.assertAlmostEqual(b5.po2_mmHg, 150.50, delta=0.1)
+        self.assertAlmostEqual(b5.c_o2_mM, 0.2032, delta=0.001)
+        self.assertAlmostEqual(b5.ph_bath, 7.440, delta=0.005)
+
+        b65 = rd.gas_phase_to_bath(
+            f_o2=0.21, f_co2=0.05, gauge_pressure_mbar=6.5 * rd.PSI_TO_MBAR, c_glc_mM=22.2
+        )
+        self.assertAlmostEqual(b65.ph_bath, 7.275, delta=0.005)
+        self.assertGreater(b65.c_o2_mM, b5.c_o2_mM)
+
+        # Davenport Newton exact bath equilibrium & strict monotonicity with lactate acidosis
+        ph_eq, res_eq = rd.solve_davenport_ph(
+            b5.c_co2_mM, 0.0, hco3_bath_mM=b5.hco3_bath_mM, ph_bath=b5.ph_bath, beta_nb_mM_per_pH=b5.beta_nb_mM_per_pH
+        )
+        self.assertAlmostEqual(ph_eq, b5.ph_bath, places=12)
+        self.assertLess(res_eq, 1e-13)
+
+        ph_lac10, res_10 = rd.solve_davenport_ph(
+            b5.c_co2_mM * 1.4, 10.0, hco3_bath_mM=b5.hco3_bath_mM, ph_bath=b5.ph_bath, beta_nb_mM_per_pH=b5.beta_nb_mM_per_pH
+        )
+        self.assertLess(ph_lac10, 7.20)
+        self.assertLess(res_10, 1e-13)
+        ph_lac15, res_15 = rd.solve_davenport_ph(
+            b5.c_co2_mM * 1.4, 15.0, hco3_bath_mM=b5.hco3_bath_mM, ph_bath=b5.ph_bath, beta_nb_mM_per_pH=b5.beta_nb_mM_per_pH
+        )
+        self.assertLess(ph_lac15, ph_lac10)
+        self.assertLess(ph_lac15, 7.10)
+        self.assertLess(res_15, 1e-13)
+
+        # Negative/zero beta_NB rejected
+        with self.assertRaises(InputError):
+            rd.solve_davenport_ph(b5.c_co2_mM, 1.0, beta_nb_mM_per_pH=0.0)
+
+    def test_coupled_steady_state_carbon_conservation_robin_annular_and_5000um(self):
+        bath = rd.gas_phase_to_bath(f_o2=0.21, f_co2=0.05, gauge_pressure_mbar=5.0, c_glc_mM=22.2)
+        for beta_buf in (0.0, 0.5):
+            kin = rd.kinetics_with_beta_buf(rd.METABOLIC_DEMAND_PRESETS["nominal"], beta_buf)
+            # Solid sphere Dirichlet (small + extreme 5000 um)
+            for r_um in (30.0, 300.0, 5000.0):
+                sol = rd.solve_steady_state(r_outer_m=r_um * 1e-6, bath=bath, kinetics=kin, geometry=2, n_cells=32)
+                self.assertTrue(sol["solver_diagnostics"]["converged"])
+                self.assertLess(sol["carbon_conservation"]["total_surface_rel_residual"], 1e-12)
+                self.assertLess(sol["carbon_conservation"]["interior_face_rel_residual"], 1e-12)
+                self.assertGreaterEqual(sol["min_o2_mM"], 0.0)
+                self.assertGreaterEqual(sol["min_glc_mM"], 0.0)
+                # Total uptake exceeds interior-face flux under Dirichlet by -V_N * R_s(c_N)
+                self.assertGreater(
+                    sol["total_surface_fluxes_mol_per_s"]["o2_in"],
+                    sol["interior_face_fluxes_mol_per_s"]["o2_in"],
+                )
+
+            # Robin BC on solid sphere
+            sol_rob = rd.solve_steady_state(
+                r_outer_m=250e-6, bath=bath, kinetics=kin, geometry=2, n_cells=24, bc_type="robin", k_mass_m_s=1e-4
+            )
+            self.assertLess(sol_rob["c_o2_mM"][-1], bath.c_o2_mM)
+            self.assertLess(sol_rob["carbon_conservation"]["total_surface_rel_residual"], 1e-12)
+
+            # Annular Krogh cylinder (r_c = 5 um, R_K = 65 um)
+            sol_kr = rd.solve_steady_state(
+                r_inner_m=5e-6, r_outer_m=65e-6, bath=bath, kinetics=kin, geometry=1, n_cells=24
+            )
+            self.assertTrue(sol_kr["annular_krogh"])
+            self.assertLess(sol_kr["carbon_conservation"]["total_surface_rel_residual"], 1e-12)
+            self.assertLess(sol_kr["c_o2_mM"][-1], sol_kr["c_o2_mM"][0])
+
+    def test_find_critical_radius_upper_bound_precheck_and_transient_positivity(self):
+        # Human physiological 5.5 mM glucose can never reach c_Lac >= 10 mM or pH <= 7.15 (beta_buf=0)
+        hum_bath = rd.direct_po2_bath(po2_mmHg=17.9, pco2_mmHg=38.0, c_glc_mM=5.5, c_lac_mM=1.0)
+        kin = rd.METABOLIC_DEMAND_PRESETS["nominal"]
+        self.assertIsNone(
+            rd.find_critical_radius(
+                predicate=lambda s: s["max_lac_mM"] >= 10.0, bath=hum_bath, kinetics=kin, n_cells=16
+            )
+        )
+        self.assertIsNone(
+            rd.find_critical_radius(
+                predicate=lambda s: s["min_ph"] <= 7.15, bath=hum_bath, kinetics=kin, n_cells=16
+            )
+        )
+        r_o2 = rd.find_critical_radius(
+            predicate=lambda s: s["min_o2_mM"] <= 0.005, bath=hum_bath, kinetics=kin, n_cells=16, tol_rel=5e-3
+        )
+        self.assertIsNotNone(r_o2)
+        self.assertAlmostEqual(r_o2 * 1e6, 122.0, delta=3.0)
+
+        # Backward Euler (theta=1.0) preserves strict positivity on a stiff anoxic step-down
+        bath21 = rd.gas_phase_to_bath(f_o2=0.21, f_co2=0.05, gauge_pressure_mbar=5.0, c_glc_mM=22.2)
+        tr = rd.solve_transient(
+            r_outer_m=600e-6, dt_s=5.0, n_steps=6, bath=bath21, kinetics=kin, geometry=2, n_cells=20, theta=1.0
+        )
+        self.assertGreaterEqual(tr["min_o2_ever_mM"], 0.0)
+        self.assertGreaterEqual(tr["min_glc_ever_mM"], 0.0)
+        self.assertLess(tr["center_o2_trace_mM"][-1], tr["center_o2_trace_mM"][0])
+
+    def test_invalid_reaction_diffusion_inputs_rejected(self):
+        bath = rd.gas_phase_to_bath(f_o2=0.21, f_co2=0.05, gauge_pressure_mbar=5.0)
+        kin = rd.METABOLIC_DEMAND_PRESETS["nominal"]
+        with self.assertRaises(InputError):
+            rd.gas_phase_to_bath(f_o2=0.98, f_co2=0.05)  # sum > 1
+        with self.assertRaises(InputError):
+            rd.solve_steady_state(r_outer_m=200e-6, bath=bath, kinetics=kin, geometry=3)
+        with self.assertRaises(InputError):
+            rd.solve_steady_state(r_inner_m=10e-6, r_outer_m=100e-6, bath=bath, kinetics=kin, geometry=2)  # annular needs g=1
+        with self.assertRaises(InputError):
+            rd.solve_steady_state(r_outer_m=200e-6, bath=bath, kinetics=kin, bc_type="robin", k_mass_m_s=None)
+        with self.assertRaises(InputError):
+            rd.solve_transient(r_outer_m=200e-6, dt_s=1.0, n_steps=2, bath=bath, kinetics=kin, theta=0.25)
+        with self.assertRaises(InputError):
+            rd.ReactionKinetics(beta_buf=1.5).validate()
+        with self.assertRaises(InputError):
+            rd.Diffusivities(d_o2_m2_s=0.0).validate()
+
+
+class AvascularDiffusionBenchmarkTests(unittest.TestCase):
+    """End-to-end clean-checkout and opt-in local Bondarenko (2023) benchmark tests."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.out = Path(cls.temp.name) / "bench2a"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cls.rc = main(["avascular-diffusion-benchmark", "--root", str(ROOT), "--out", str(cls.out)])
+        cls.receipt = json.loads((cls.out / "receipt.json").read_bytes())
+        cls.report = json.loads((cls.out / "avascular_diffusion_report.json").read_bytes())
+
+    def test_cli_succeeds_strict_relocation_and_recursive_implementation_hashes(self):
+        self.assertEqual(self.rc, 0)
+        self.assertEqual(self.receipt["bundle_kind"], ada.RESULT_KIND)
+        impl = self.receipt["implementation_sha256"]
+        self.assertIn("src/wombmodels/physics/reaction_diffusion.py", impl)
+        self.assertIn("src/wombmodels/physics/_fitting.py", impl)
+        self.assertIn("src/wombmodels/benchmarks/avascular_diffusion_audit.py", impl)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            moved = Path(tmp) / "relocated-bench2a"
+            shutil.copytree(self.out, moved)
+            checked = verify_bundle(moved, strict=True)
+            self.assertTrue(checked["bytes_verified"], checked["errors"])
+            self.assertEqual(checked["errors"], [])
+            self.assertTrue(any("Decision D29" in line for line in checked["limits"]))
+
+            # Tampering one byte must fail strict verification
+            target = moved / "critical_radii_envelope.csv"
+            target.write_bytes(target.read_bytes() + b"x")
+            self.assertFalse(verify_bundle(moved, strict=True)["bytes_verified"])
+
+    def test_analytic_verification_comparators_csv_contracts_and_guardrails(self):
+        self.assertEqual(self.report["decision_authorization"], "D29")
+        for flag in (
+            "biological_validation_claim",
+            "clinical_setpoints",
+            "procurement_authorized",
+            "protocol_instruction",
+            "cross_species_pooling",
+            "author_contacted",
+            "artifacts_directory_consulted",
+            "opt_in_bondarenko_dims_supplied",
+        ):
+            self.assertFalse(self.report[flag], f"{flag} must be False")
+
+        # Analytic verification accuracies and O(h^2) / O(dt^2) ratios
+        ver = self.report["analytic_verification"]
+        for row in ver["zeroth_order"]:
+            self.assertLess(row["max_abs_error_mM"], 1e-14)
+        for key in ("first_order_sphere", "first_order_cylinder", "krogh_erlang_cylinder"):
+            ratios = [r["refinement_ratio"] for r in ver[key][1:]]
+            for ratio in ratios:
+                self.assertGreater(ratio, 3.75)
+                self.assertLess(ratio, 4.10)
+        for ratio in [r["refinement_ratio"] for r in ver["transient_crank_nicolson_sphere"][1:]]:
+            self.assertGreater(ratio, 3.85)
+            self.assertLess(ratio, 4.10)
+
+        # Carbon conservation & extreme 5000 um check
+        cons = self.report["solver_conservation_summary"]
+        self.assertTrue(cons["closed_within_1e12"])
+        self.assertLess(cons["max_carbon_balance_rel_residual"], 1e-12)
+        self.assertTrue(cons["extreme_r_5000um_check"]["converged"])
+
+        # Aguilera-Castrejon 2021 tracked dataset: all 216 cells across 8 groups
+        ag = self.report["comparators"]["mouse_post_implantation_aguilera_2021"]
+        self.assertEqual(ag["total_cells"], 216)
+        self.assertEqual(ag["n_groups"], 8)
+
+        # Lokshtanov 2026 strictly unreviewed preprint: ~2x R_O2 extension vs invariant R_pH
+        lok = self.report["comparators"]["mouse_hyperoxia_preprint_lokshtanov_2026"]
+        self.assertEqual(lok["review_status"], "unreviewed_preprint")
+        self.assertGreater(lok["o2_extension_ratio_80pct_over_21pct"], 1.8)
+        self.assertGreater(lok["o2_extension_ratio_95pct_over_21pct"], 1.95)
+        self.assertTrue(lok["hyperoxia_acidosis_crossover"])
+
+        # Counterfactual 6.5 psi sensitivity shows pH_bath 7.44 -> 7.27
+        cf = self.report["counterfactual_hyperbaric_6p5psi_sensitivity"]
+        self.assertAlmostEqual(cf["baseline_5mbar"]["ph_bath"], 7.440, delta=0.005)
+        self.assertAlmostEqual(cf["counterfactual_6p5psi_fixed_5pct_co2"]["ph_bath"], 7.275, delta=0.005)
+        self.assertAlmostEqual(cf["counterfactual_6p5psi_isocapnic_scaled_co2"]["ph_bath"], 7.440, delta=0.005)
+
+        # Human CS5-CS14: 0 tracked files, 5.5 mM Glc never hits Lac>=10 mM or pH<=7.15 (beta=0)
+        hum = self.report["comparators"]["human_cs5_cs14_orahilly_jauniaux"]
+        self.assertEqual(hum["tracked_individual_human_morphometry_files_in_git"], 0)
+        self.assertIn("11106583", hum["oxygen_reference"]["citation"])
+        self.assertIsNone(hum["jauniaux_mean_nominal_r_lac_um"])
+        self.assertIsNone(hum["jauniaux_mean_nominal_r_ph_beta0_um"])
+        stages = {s["stage"]: s["status_at_k4_nominal"] for s in hum["stage_comparisons"]}
+        self.assertEqual(stages["CS5"], "diffusion_safe_all_presets")
+        self.assertEqual(stages["CS10"], "breaches_all_demand_presets")
+
+        # CSV column contracts and row counts
+        for fname, cols, exp_rows in (
+            ("analytic_verification.csv", ada.ANALYTIC_VERIFICATION_COLUMNS, 18),
+            ("critical_radii_envelope.csv", ada.CRITICAL_RADII_COLUMNS, 39),
+            ("morphometry_comparison.csv", ada.MORPHOMETRY_COMPARISON_COLUMNS, 20),
+        ):
+            with (self.out / fname).open(encoding="utf-8", newline="") as fh:
+                reader = csv.DictReader(fh)
+                self.assertEqual(tuple(reader.fieldnames), cols)
+                self.assertEqual(len(list(reader)), exp_rows, fname)
+
+        # Zero host path leakage
+        for path in sorted(self.out.iterdir()):
+            if path.is_file():
+                raw = path.read_bytes()
+                self.assertNotIn(str(ROOT).encode("utf-8"), raw, path.name)
+                self.assertNotIn(self.temp.name.encode("utf-8"), raw, path.name)
+
+    def test_preflight_rejections_and_csv_formula_neutralization(self):
+        with self.assertRaisesRegex(InputError, "already exists"):
+            ada.avascular_diffusion_benchmark(ROOT, self.out)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_out = Path(tmp) / "bad_out"
+            with self.assertRaisesRegex(InputError, "Missing"):
+                ada.avascular_diffusion_benchmark(Path(tmp), bad_out)
+            self.assertFalse(bad_out.exists())
+
+            bad_csv = Path(tmp) / "bad_bond.csv"
+            bad_csv.write_text(
+                "Length,Minimal radius,Maximal radius,Average radius,Category\n"
+                "100.0,25.0,35.0,NaN,3E-uterus D3\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "Nonfinite"):
+                ada.analyze_bondarenko_dimensions_csv(bad_csv)
+
+            # Formula-injection category label is parsed safely and neutralized in CSV/Markdown
+            inj_csv = Path(tmp) / "inj_bond.csv"
+            inj_csv.write_text(
+                "Length,Minimal radius,Maximal radius,Average radius,Category\n"
+                "120.0,25.0,35.0,30.0,=CMD|test\n"
+                "130.0,26.0,36.0,31.0,=CMD|test\n",
+                encoding="utf-8",
+            )
+            parsed = ada.analyze_bondarenko_dimensions_csv(inj_csv)
+            self.assertEqual(parsed["total_embryos"], 2)
+            self.assertEqual(ada.neutralize_csv_formula("=CMD|test"), "'=CMD|test")
+            self.assertNotIn("|", ada.sanitize_md_inline("=CMD|test"))
+
+    @requires_local_evidence("source-mapping-2026-10-09")
+    def test_opt_in_local_bondarenko_2023_embryo_dimensions_and_replay(self):
+        bond_csv = ROOT / "artifacts/source-mapping-2026-10-09/bondarenko-figure1-embryo-dimensions.csv"
+        with tempfile.TemporaryDirectory() as tmp:
+            out1 = Path(tmp) / "bond-run1"
+            out2 = Path(tmp) / "bond-run2"
+            rec1 = ada.avascular_diffusion_benchmark(ROOT, out1, bondarenko_dims_csv=bond_csv)
+            rec2 = ada.avascular_diffusion_benchmark(ROOT, out2, bondarenko_dims_csv=bond_csv)
+            checked = verify_bundle(out1, strict=True)
+            self.assertTrue(checked["bytes_verified"], checked["errors"])
+            for fname in sorted(rec1["outputs"]) + ["receipt.json"]:
+                self.assertEqual((out1 / fname).read_bytes(), (out2 / fname).read_bytes(), fname)
+
+            rep = json.loads((out1 / "avascular_diffusion_report.json").read_bytes())
+            self.assertTrue(rep["opt_in_bondarenko_dims_supplied"])
+            self.assertTrue(rep["artifacts_directory_consulted"])
+            plan = json.loads((out1 / "reproduction_plan.json").read_bytes())
+            self.assertIn("--bondarenko-dims", plan["command"])
+            self.assertIn("external opt-in local CSV (not bundled)", plan["inputs"])
+
+            b = rep["opt_in_bondarenko_2023_individual_embryos"]
+            self.assertEqual(b["total_embryos"], 26)
+            self.assertEqual(b["n_categories"], 2)
+            d3 = b["categories"]["3E-uterus D3"]
+            e5 = b["categories"]["In utero E5.25"]
+            self.assertEqual(d3["n_embryos"], 12)
+            self.assertEqual(e5["n_embryos"], 14)
+            self.assertAlmostEqual(d3["columns"]["Average radius"]["mean_um"], 31.74, delta=0.02)
+            self.assertAlmostEqual(d3["columns"]["Average radius"]["sample_sd_um"], 3.95, delta=0.02)
+            self.assertAlmostEqual(e5["columns"]["Average radius"]["mean_um"], 33.54, delta=0.02)
+            self.assertAlmostEqual(e5["columns"]["Average radius"]["sample_sd_um"], 2.11, delta=0.02)
+            for col in ("Length", "Minimal radius", "Maximal radius", "Average radius"):
+                self.assertIn(col, d3["columns"])
+                self.assertIn(col, e5["columns"])
+
+            for path in sorted(out1.iterdir()):
+                if path.is_file():
+                    self.assertNotIn(str(ROOT).encode("utf-8"), path.read_bytes(), path.name)
+
+
+if __name__ == "__main__":
+    unittest.main()

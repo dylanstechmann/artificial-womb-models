@@ -23,6 +23,7 @@ MAX_JSON_INTEGER_DIGITS = 256
 EMPIRICAL_BENCHMARK_BUNDLE_KINDS = frozenset({
     "dimensional_placental_transport_benchmark",
     "dimensional_niche_relaxation_benchmark",
+    "dimensional_avascular_diffusion_benchmark",
 })
 SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_partial_fetal_support",
@@ -381,6 +382,12 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             if (metadata.get("opt_in_guo_profile_supplied") or metadata.get("opt_in_external_input_supplied"))
             else "wombmodels niche-relaxation-benchmark --out <new-dir>"
         ),
+        "dimensional_avascular_diffusion_benchmark": (
+            "wombmodels avascular-diffusion-benchmark --root <repo-root> "
+            "--bondarenko-dims <external-bondarenko-embryo-dimensions.csv> --out <new-dir>"
+            if (metadata.get("opt_in_bondarenko_dims_supplied") or metadata.get("opt_in_external_input_supplied"))
+            else "wombmodels avascular-diffusion-benchmark --root <repo-root> --out <new-dir>"
+        ),
         "dimensionless_habitat_support_interface":
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_multichannel_stress":
@@ -434,6 +441,10 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                            or (
                                kind == "dimensional_niche_relaxation_benchmark"
                                and (metadata.get("opt_in_guo_profile_supplied") or metadata.get("opt_in_external_input_supplied"))
+                           )
+                           or (
+                               kind == "dimensional_avascular_diffusion_benchmark"
+                               and (metadata.get("opt_in_bondarenko_dims_supplied") or metadata.get("opt_in_external_input_supplied"))
                            )
                        )
                        else ["input_manifest.json"]

@@ -104,6 +104,7 @@ from .phenotype_intake import phenotype_report
 from .transport_identifiability import transport_identifiability
 from .benchmarks.placental_transport import placental_transport_benchmark
 from .benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
+from .benchmarks.avascular_diffusion_audit import avascular_diffusion_benchmark
 
 
 def main(argv=None) -> int:
@@ -549,6 +550,28 @@ def main(argv=None) -> int:
         type=Path,
         required=True,
         help="Exclusive new output directory for the published Module 1B bundle",
+    )
+    avasc_bench = commands.add_parser(
+        "avascular-diffusion-benchmark",
+        help="Run Module 2A (D29): 1D coupled O2/Glucose/Lactate/CO2 reaction-diffusion & Krogh-radius benchmark (optional --bondarenko-dims local extension)",
+    )
+    avasc_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/observations inputs (default: .)",
+    )
+    avasc_bench.add_argument(
+        "--bondarenko-dims",
+        type=Path,
+        default=None,
+        help="Optional external Bondarenko 2023 Fig. 1g embryo dimensions CSV path (never auto-read from artifacts/)",
+    )
+    avasc_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 2A bundle",
     )
     interface = commands.add_parser(
         "habitat-interface",
@@ -1061,6 +1084,10 @@ def main(argv=None) -> int:
             receipt = placental_transport_benchmark(args.root, args.out, mathiesen_csv=args.mathiesen)
         elif args.command == "niche-relaxation-benchmark":
             receipt = niche_relaxation_benchmark(args.out, guo_profile_csv=args.guo_profile)
+        elif args.command == "avascular-diffusion-benchmark":
+            receipt = avascular_diffusion_benchmark(
+                args.root, args.out, bondarenko_dims_csv=args.bondarenko_dims
+            )
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":

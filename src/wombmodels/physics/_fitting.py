@@ -233,3 +233,173 @@ def _golden_section_1d(
     if grid_scores[best_idx] < best_s:
         return grid_vals[best_idx]
     return best_x
+
+
+def symmetric_jacobi_eigen(
+    matrix: list[list[float]],
+    *,
+    tol: float = 1e-14,
+    max_sweeps: int = 100,
+) -> tuple[list[float], list[list[float]]]:
+    """Pure-stdlib cyclic/max-pivot Jacobi eigendecomposition for real symmetric matrices.
+
+    Returns ``(eigenvalues, eigenvectors)`` sorted by descending eigenvalue such that
+    ``A @ V = V @ diag(eigenvalues)`` where column ``j`` of ``eigenvectors``
+    (``[eigenvectors[i][j] for i in range(n)]``) is the unit eigenvector for
+    ``eigenvalues[j]``.
+    """
+    if not isinstance(matrix, (list, tuple)) or not matrix:
+        raise InputError("symmetric_jacobi_eigen requires a non-empty square matrix")
+    if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not math.isfinite(tol) or tol <= 0.0:
+        raise InputError(f"tol must be positive finite: {tol!r}")
+    if isinstance(max_sweeps, bool) or not isinstance(max_sweeps, int) or max_sweeps < 1:
+        raise InputError(f"max_sweeps must be a positive integer: {max_sweeps!r}")
+
+    n = len(matrix)
+    a: list[list[float]] = []
+    max_abs = 0.0
+    for i, row in enumerate(matrix):
+        if not isinstance(row, (list, tuple)) or len(row) != n:
+            raise InputError(f"Matrix must be square ({n}x{n}); row {i} has wrong shape")
+        parsed_row: list[float] = []
+        for j, val in enumerate(row):
+            fv = _validate_finite_float(val, f"matrix[{i}][{j}]")
+            if abs(fv) > max_abs:
+                max_abs = abs(fv)
+            parsed_row.append(fv)
+        a.append(parsed_row)
+
+    sym_tol = 1e-10 * max(1.0, max_abs)
+    for i in range(n):
+        for j in range(i + 1, n):
+            if abs(a[i][j] - a[j][i]) > sym_tol:
+                raise InputError(
+                    f"Matrix is not symmetric at ({i},{j}): {a[i][j]} vs {a[j][i]}"
+                )
+            avg = 0.5 * (a[i][j] + a[j][i])
+            a[i][j] = avg
+            a[j][i] = avg
+
+    v: list[list[float]] = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+    if n == 1:
+        return [a[0][0]], v
+
+    max_rotations = max_sweeps * (n * (n - 1) // 2)
+    for _ in range(max_rotations):
+        p = 0
+        q = 1
+        max_off = abs(a[0][1])
+        for i in range(n):
+            row_i = a[i]
+            for j in range(i + 1, n):
+                val = abs(row_i[j])
+                if val > max_off:
+                    max_off = val
+                    p = i
+                    q = j
+        diag_scale = max(abs(a[i][i]) for i in range(n))
+        if max_off <= tol * max(1.0, diag_scale):
+            break
+
+        apq = a[p][q]
+        if apq == 0.0:
+            break
+        app = a[p][p]
+        aqq = a[q][q]
+        tau = (aqq - app) / (2.0 * apq)
+        if abs(tau) > 1e8:
+            t = 0.5 / tau
+        else:
+            sign = 1.0 if tau >= 0.0 else -1.0
+            t = sign / (abs(tau) + math.hypot(1.0, tau))
+        c = 1.0 / math.hypot(1.0, t)
+        s = t * c
+        rho = s / (1.0 + c)
+
+        a[p][p] = app - t * apq
+        a[q][q] = aqq + t * apq
+        a[p][q] = 0.0
+        a[q][p] = 0.0
+
+        for k in range(n):
+            if k == p or k == q:
+                continue
+            akp = a[k][p]
+            akq = a[k][q]
+            new_kp = akp - s * (akq + rho * akp)
+            new_kq = akq + s * (akp - rho * akq)
+            a[k][p] = new_kp
+            a[p][k] = new_kp
+            a[k][q] = new_kq
+            a[q][k] = new_kq
+
+        for k in range(n):
+            vkp = v[k][p]
+            vkq = v[k][q]
+            v[k][p] = vkp - s * (vkq + rho * vkp)
+            v[k][q] = vkq + s * (vkp - rho * vkq)
+
+    order = sorted(range(n), key=lambda idx: a[idx][idx], reverse=True)
+    eigvals = [a[idx][idx] for idx in order]
+    eigvecs = [[v[row_idx][col_idx] for col_idx in order] for row_idx in range(n)]
+    return eigvals, eigvecs
+
+
+def solve_dense_linear(
+    matrix: list[list[float]],
+    rhs: list[float],
+    *,
+    pivot_tol: float = 1e-14,
+) -> list[float]:
+    """Pure-stdlib dense linear solver ``A x = b`` via Gaussian elimination with partial pivoting."""
+    if not isinstance(matrix, (list, tuple)) or not matrix:
+        raise InputError("solve_dense_linear requires a non-empty square matrix")
+    n = len(matrix)
+    if not isinstance(rhs, (list, tuple)) or len(rhs) != n:
+        raise InputError(f"RHS length mismatch: expected {n}")
+    if isinstance(pivot_tol, bool) or not isinstance(pivot_tol, (int, float)) or not math.isfinite(pivot_tol) or pivot_tol <= 0.0:
+        raise InputError(f"pivot_tol must be positive finite: {pivot_tol!r}")
+
+    aug: list[list[float]] = []
+    scale = 0.0
+    for i in range(n):
+        row = matrix[i]
+        if not isinstance(row, (list, tuple)) or len(row) != n:
+            raise InputError(f"Matrix must be square ({n}x{n}); row {i} has wrong shape")
+        parsed = [_validate_finite_float(row[j], f"matrix[{i}][{j}]") for j in range(n)]
+        for val in parsed:
+            if abs(val) > scale:
+                scale = abs(val)
+        parsed.append(_validate_finite_float(rhs[i], f"rhs[{i}]"))
+        aug.append(parsed)
+
+    min_pivot = pivot_tol * max(1.0, scale)
+    for col in range(n):
+        piv_row = max(range(col, n), key=lambda r: abs(aug[r][col]))
+        piv_val = aug[piv_row][col]
+        if abs(piv_val) <= min_pivot:
+            raise InputError(f"Singular or ill-conditioned linear system at column {col} (pivot={piv_val:.3e})")
+        if piv_row != col:
+            aug[col], aug[piv_row] = aug[piv_row], aug[col]
+        row_c = aug[col]
+        inv_piv = 1.0 / piv_val
+        for r in range(col + 1, n):
+            row_r = aug[r]
+            factor = row_r[col] * inv_piv
+            if factor == 0.0:
+                continue
+            row_r[col] = 0.0
+            for j in range(col + 1, n + 1):
+                row_r[j] -= factor * row_c[j]
+
+    sol = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        row_i = aug[i]
+        acc = row_i[n]
+        for j in range(i + 1, n):
+            acc -= row_i[j] * sol[j]
+        val = acc / row_i[i]
+        if not math.isfinite(val):
+            raise InputError(f"Non-finite linear solution component at index {i}")
+        sol[i] = val
+    return sol

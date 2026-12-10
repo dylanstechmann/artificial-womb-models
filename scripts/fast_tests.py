@@ -54,6 +54,7 @@ LIVING_TEST_PREFIXES = (
     "test_placental_",
     "test_niche_",
     "test_guo_relaxation",
+    "test_avascular_",
     "test_ekf_",
     "test_evidence_atlas",
 )
