@@ -116,10 +116,32 @@ def read_json(path: Path) -> tuple[dict, bytes]:
     return value, raw
 
 
+def _python_implementation_hashes(directory: Path, *, prefix: str = "src/wombmodels") -> dict[str, str]:
+    """Recursively hash non-symlink Python modules under ``directory``, skipping ``__pycache__``."""
+    py_paths = sorted(
+        (
+            path
+            for path in directory.rglob("*.py")
+            if path.is_file()
+            and not path.is_symlink()
+            and "__pycache__" not in path.relative_to(directory).parts
+            and not any(
+                ancestor.is_symlink()
+                for ancestor in path.parents
+                if ancestor != directory and directory in ancestor.parents
+            )
+        ),
+        key=lambda path: path.relative_to(directory).as_posix(),
+    )
+    return {
+        f"{prefix}/{path.relative_to(directory).as_posix()}": sha256(path.read_bytes())
+        for path in py_paths
+    }
+
+
 def implementation_hashes() -> dict[str, str]:
     directory = Path(__file__).parent
-    result = {f"src/wombmodels/{path.name}": sha256(path.read_bytes())
-              for path in sorted(directory.glob("*.py"))}
+    result = _python_implementation_hashes(directory)
     root = directory.parents[1]
     result.update({f"schemas/{path.name}": sha256(path.read_bytes())
                    for path in sorted((root / "schemas").glob("*.json"))})

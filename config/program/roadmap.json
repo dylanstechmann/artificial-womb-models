@@ -129,7 +129,7 @@
       "title": "Bounded local compute calibration"
     }
   ],
-  "assessment_date": "2026-12-08",
+  "assessment_date": "2026-12-10",
   "constraints": {
     "account_capacity_verified": false,
     "aspirational_concurrent_gestations": 10,
@@ -451,6 +451,23 @@
       "decision": "Register Decision D28 and complete additive T39 (ovine_handoff_compatibility.py): import T36, T37 and T38 strictly read-only (zero edits to any pinned T36, T37 or T38 file) to construct a four-world synthetic dimensional Ovis aries support-change handoff counterexample (staged_change, abrupt_change, late_change, overshoot_settle) in which every world reaches the identical final umbilical resistance and a bit-identical post-settle trajectory while the handoff transient cost differs; publish handoff_metrics.csv, pairwise_handoff_separation.csv proving 0.0 post-settle bulk identity on all 6 pairs, unpriced_handoff_channels.csv (price: null, procurement_authorized: false, clinical_setpoints: false), exact fresh/relocated replay (ovine-handoff-compatibility/1), and multi-series 4-trace dimensional visualize-twin with a non-axis phase column preserving all 17 legacy dimensionless kinds and T36/T37/T38 dimensional visualizations byte-identical. Zero biological or clinical gates advance.",
       "id": "D28",
       "rationale": "T38 proved a settled bulk state cannot separate internal redistribution from bypass/fouling; T39 adds the orthogonal handoff dimension for U05/G3 compatible support changes by holding the settled state constant and varying only the transient path. The counterexample shows that same-unit before/after settled checks need transient handoff channels (peak pressure, exchange-flow dip, cumulative cerebral DO2) to accept a staged change while rejecting abrupt, deferred and overshooting changes, without mutating any pinned numerical core or advancing biological claims."
+    },
+    {
+      "affected_items": [
+        "G1",
+        "G2",
+        "G3",
+        "G4",
+        "U02",
+        "U03",
+        "U04",
+        "U05",
+        "U13"
+      ],
+      "date": "2026-12-10",
+      "decision": "Register Decision D29 pivoting active computational work to Track A (Open Computational Biophysics & Engineering Workbench, 100% pure Python standard library with dependencies = [] and no_author_contact = true): explicitly freeze new bespoke one-off audit-*-source paper-typo parsers (unless directly feeding a quantitative model or empirical benchmark), new settlement-* modules outside explicit Integration Pulses, and new binary64 observability counterexamples; archive completed T01-T39 modules while preserving all 105 pre-existing tracked SHA-256 pins (96 unique files) 100% untouched; authorize dimensional biophysical scaling and retrospective empirical model benchmarking in living subpackages (src/wombmodels/physics/, src/wombmodels/benchmarks/, src/wombmodels/engineering/) without per-file roadmap.json pin-locks, provided every module carries explicit species, developmental-stage, non-clinical, non-setpoint, non-protocol, and nuisance-parameter/partial-identifiability uncertainty provenance metadata (replacing the all-or-nothing E3 veto); upgrade receipt implementation_sha256 hashing and AST contract sweeps to recursive rglob('*.py'); add a fast pure-stdlib dev test runner and deduplicate CI governance checks; and synchronize config/evidence.json (5 -> 54 sources) with untouched EVIDENCE.md alongside an offline Gestation Coverage & Failure-Wall Atlas. Zero biological, clinical, or regulatory gates advance.",
+      "id": "D29",
+      "rationale": "Completed T01-T39 tasks and 15 waves of forensic source audits established governance rigor, exact replay, and non-redistribution boundaries, but left zero retrospective empirical model fits across 68,380 LOC due to policy and structural pin-lock deadlocks. Archiving T01-T39 untouched while opening living subpackages for pure-stdlib dimensional biophysics and partial-identifiability empirical benchmarking enables quantitative progress on transport, niche mechanics, reaction-diffusion, causal state estimation, and systems engineering without fabricating biological validation, clinical setpoints, or cross-lab parameters."
     }
   ],
   "gate_policy": "Explicit integrator declarations only. Reporting checks pinned bytes and full task dependencies, never advances biological/clinical gates or asserts a success guarantee. G4-to-G5 is program policy; preparation and applicable execution planning run in parallel. Service access or sequential results do not complete the owner target.",

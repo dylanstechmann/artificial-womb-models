@@ -6,7 +6,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from wombmodels.artifacts import (MAX_JSON_BYTES, MAX_JSON_DEPTH, MAX_JSON_INTEGER_DIGITS,
-                                 InputError, decode_json, publish_bundle, read_json)
+                                 InputError, _python_implementation_hashes, decode_json,
+                                 implementation_hashes, publish_bundle, read_json, sha256)
 
 
 class ArtifactTests(unittest.TestCase):
@@ -103,6 +104,36 @@ class ArtifactTests(unittest.TestCase):
                 with self.assertRaises(InputError):
                     publish_bundle(Path(directory) / "bundle", kind="fixture", input_raw=b"{}",
                                    files={name: b"{}"}, metadata={})
+
+    def test_recursive_implementation_hashes_include_subpackages_and_skip_pycache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pkg = Path(directory) / "wombmodels"
+            (pkg / "physics").mkdir(parents=True)
+            (pkg / "benchmarks" / "__pycache__").mkdir(parents=True)
+            (pkg / "__pycache__").mkdir(parents=True)
+
+            top_bytes = b"TOP = 1\n"
+            phys_bytes = b"TAU = 2.0\n"
+            bench_bytes = b"BENCH = 3\n"
+            (pkg / "top.py").write_bytes(top_bytes)
+            (pkg / "physics" / "niche.py").write_bytes(phys_bytes)
+            (pkg / "benchmarks" / "transport.py").write_bytes(bench_bytes)
+            (pkg / "__pycache__" / "stale.py").write_bytes(b"IGNORED = 1\n")
+            (pkg / "benchmarks" / "__pycache__" / "nested_stale.py").write_bytes(b"IGNORED = 2\n")
+
+            hashes = _python_implementation_hashes(pkg)
+            self.assertEqual(
+                hashes,
+                {
+                    "src/wombmodels/benchmarks/transport.py": sha256(bench_bytes),
+                    "src/wombmodels/physics/niche.py": sha256(phys_bytes),
+                    "src/wombmodels/top.py": sha256(top_bytes),
+                },
+            )
+            live = implementation_hashes()
+            self.assertIn("src/wombmodels/artifacts.py", live)
+            self.assertTrue(all("__pycache__" not in key for key in live))
+            self.assertTrue(all("\\" not in key for key in live))
 
 
 if __name__ == "__main__":

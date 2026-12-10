@@ -306,14 +306,23 @@ class PublishedKindCoverageTests(unittest.TestCase):
     def published_kinds():
         """Map each literal publish_bundle(kind=...) to its module and whether the module writes its own plan."""
         kinds = {}
-        for path in sorted(SOURCE.glob("*.py")):
+        py_paths = sorted(
+            (
+                path
+                for path in SOURCE.rglob("*.py")
+                if path.is_file() and "__pycache__" not in path.relative_to(SOURCE).parts
+            ),
+            key=lambda path: path.relative_to(SOURCE).as_posix(),
+        )
+        for path in py_paths:
+            rel_name = path.relative_to(SOURCE).as_posix()
             text = path.read_text(encoding="utf-8")
             for node in ast.walk(ast.parse(text)):
                 if not isinstance(node, ast.Call) or getattr(node.func, "id", getattr(node.func, "attr", "")) != "publish_bundle":
                     continue
                 for keyword in node.keywords:
                     if keyword.arg == "kind" and isinstance(keyword.value, ast.Constant):
-                        kinds[keyword.value.value] = (path.name, "reproduction_plan.json" in text)
+                        kinds[keyword.value.value] = (rel_name, "reproduction_plan.json" in text)
         return kinds
 
     def test_the_scan_finds_the_publishers(self):

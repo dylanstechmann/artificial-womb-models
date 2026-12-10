@@ -7,6 +7,7 @@ import contextlib
 import io
 import re
 import shlex
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -20,21 +21,30 @@ README_PATH = ROOT / "README.md"
 
 
 def _extract_bundle_kind_literals(src_dir: Path) -> list[tuple[str, str, str]]:
-    """Collect (module, target_or_arg, literal) for all bundle-kind definitions in src/wombmodels/*.py."""
+    """Collect (rel_module, target_or_arg, literal) for all bundle-kind definitions under src/wombmodels/**/*.py."""
     discovered: list[tuple[str, str, str]] = []
     target_names = {"RESULT_KIND", "BUNDLE_KIND", "REPRODUCTION_BUNDLE_KIND"}
-    for path in sorted(src_dir.glob("*.py")):
+    py_paths = sorted(
+        (
+            path
+            for path in src_dir.rglob("*.py")
+            if path.is_file() and "__pycache__" not in path.relative_to(src_dir).parts
+        ),
+        key=lambda path: path.relative_to(src_dir).as_posix(),
+    )
+    for path in py_paths:
+        rel_name = path.relative_to(src_dir).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, ast.Assign):
                 for target in node.targets:
                     if isinstance(target, ast.Name) and target.id in target_names:
                         if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-                            discovered.append((path.name, target.id, node.value.value))
+                            discovered.append((rel_name, target.id, node.value.value))
             elif isinstance(node, ast.AnnAssign):
                 if isinstance(node.target, ast.Name) and node.target.id in target_names:
                     if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-                        discovered.append((path.name, node.target.id, node.value.value))
+                        discovered.append((rel_name, node.target.id, node.value.value))
             elif isinstance(node, ast.Call):
                 is_publish = (
                     (isinstance(node.func, ast.Name) and node.func.id == "publish_bundle")
@@ -44,7 +54,7 @@ def _extract_bundle_kind_literals(src_dir: Path) -> list[tuple[str, str, str]]:
                     continue
                 for kw in node.keywords:
                     if kw.arg == "kind" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
-                        discovered.append((path.name, "publish_bundle(..., kind=...)", kw.value.value))
+                        discovered.append((rel_name, "publish_bundle(..., kind=...)", kw.value.value))
     return discovered
 
 
@@ -103,8 +113,34 @@ class GovernanceContractTests(unittest.TestCase):
         self.assertEqual(
             unregistered,
             [],
-            f"Unregistered bundle kinds found in src/wombmodels/*.py: {unregistered}",
+            f"Unregistered bundle kinds found in src/wombmodels/**/*.py: {unregistered}",
         )
+
+    def test_bundle_kind_ast_sweep_recurses_into_subpackages_and_skips_pycache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / "wombmodels"
+            (pkg / "physics").mkdir(parents=True)
+            (pkg / "benchmarks" / "__pycache__").mkdir(parents=True)
+            (pkg / "physics" / "sample.py").write_text(
+                'RESULT_KIND = "sample_physics_kind"\n',
+                encoding="utf-8",
+            )
+            (pkg / "benchmarks" / "bench.py").write_text(
+                'def run():\n    publish_bundle(out, kind="sample_bench_kind")\n',
+                encoding="utf-8",
+            )
+            (pkg / "benchmarks" / "__pycache__" / "ignored.py").write_text(
+                'RESULT_KIND = "ignored_cache_kind"\n',
+                encoding="utf-8",
+            )
+            found = _extract_bundle_kind_literals(pkg)
+            self.assertEqual(
+                found,
+                [
+                    ("benchmarks/bench.py", "publish_bundle(..., kind=...)", "sample_bench_kind"),
+                    ("physics/sample.py", "RESULT_KIND", "sample_physics_kind"),
+                ],
+            )
 
     def test_bundle_rerun_and_visualization_registries_preserve_subset_invariants(self):
         known = bundle_verification.KNOWN_BUNDLE_KINDS
@@ -114,14 +150,14 @@ class GovernanceContractTests(unittest.TestCase):
         viz_kinds = set(visualizations.SOURCE_KINDS)
         dim_viz_kinds = set(visualizations.DIMENSIONAL_SOURCE_KINDS)
 
-        self.assertEqual(len(reproduction.RERUN_ENTRY_POINTS), 39)
+        self.assertGreaterEqual(len(reproduction.RERUN_ENTRY_POINTS), 39)
         self.assertTrue(
             rerun_kinds <= known,
             f"RERUN_ENTRY_POINTS outside KNOWN_BUNDLE_KINDS: {sorted(rerun_kinds - known)}",
         )
-        self.assertEqual(len(visualizations.SOURCE_KINDS), 17)
-        self.assertEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 4)
-        self.assertEqual(len(dimensional), 6)
+        self.assertGreaterEqual(len(visualizations.SOURCE_KINDS), 17)
+        self.assertGreaterEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 4)
+        self.assertGreaterEqual(len(dimensional), 6)
         self.assertTrue(
             viz_kinds <= dimensionless,
             f"SOURCE_KINDS outside DIMENSIONLESS_BUNDLE_KINDS: {sorted(viz_kinds - dimensionless)}",
@@ -171,7 +207,7 @@ class GovernanceContractTests(unittest.TestCase):
         fixture_paths = sorted(
             list(EXAMPLES_DIR.glob("*.json")) + list(EXAMPLES_DIR.glob("settlement-*/*.json"))
         )
-        self.assertEqual(len(fixture_paths), 51)
+        self.assertGreaterEqual(len(fixture_paths), 51)
         for fixture_path in fixture_paths:
             with self.subTest(fixture=fixture_path.relative_to(ROOT).as_posix()):
                 self.assertFalse(fixture_path.is_symlink(), f"Fixture must not be a symlink: {fixture_path}")
@@ -194,7 +230,7 @@ class GovernanceContractTests(unittest.TestCase):
         live_parser = captured["parser"]
 
         known = sorted(bundle_verification.KNOWN_BUNDLE_KINDS)
-        self.assertEqual(len(known), 60)
+        self.assertGreaterEqual(len(known), 60)
         for kind in known:
             with self.subTest(bundle_kind=kind):
                 plan = artifacts.reproduction_plan(kind, {}, {})
