@@ -102,6 +102,7 @@ from .numerical_verification import (
 from .observations import observation_report
 from .phenotype_intake import phenotype_report
 from .transport_identifiability import transport_identifiability
+from .benchmarks.placental_transport import placental_transport_benchmark
 
 
 def main(argv=None) -> int:
@@ -509,6 +510,17 @@ def main(argv=None) -> int:
         help="Deterministic read-only audit of all tracked observation cards, source inventories, evidence.json, and EVIDENCE.md table hygiene")
     inv_audit.add_argument("--root", type=Path, default=Path("."))
     inv_audit.add_argument("--out", type=Path, required=True)
+    plac_bench = commands.add_parser(
+        "placental-transport-benchmark",
+        help="Run Benchmark 2A (D29): physically separated ex-vivo human placental transport & partial-identifiability suite on tracked Git data (optional --mathiesen local extension)")
+    plac_bench.add_argument("--root", type=Path, default=Path("."))
+    plac_bench.add_argument(
+        "--mathiesen",
+        type=Path,
+        default=None,
+        help="Optional local Mathiesen 2020 cell_observations.csv path (never auto-read from artifacts/)",
+    )
+    plac_bench.add_argument("--out", type=Path, required=True)
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
@@ -1016,6 +1028,8 @@ def main(argv=None) -> int:
             )
         elif args.command == "audit-inventory":
             receipt = audit_inventory(args.root, args.out)
+        elif args.command == "placental-transport-benchmark":
+            receipt = placental_transport_benchmark(args.root, args.out, mathiesen_csv=args.mathiesen)
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":

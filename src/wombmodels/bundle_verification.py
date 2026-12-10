@@ -23,7 +23,14 @@ import re
 import tempfile
 from pathlib import Path
 
-from .artifacts import DIMENSIONAL_BUNDLE_KINDS, InputError, decode_json, read_json, sha256
+from .artifacts import (
+    DIMENSIONAL_BUNDLE_KINDS,
+    EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
+    InputError,
+    decode_json,
+    read_json,
+    sha256,
+)
 
 MAX_FILE_BYTES = 50_000_000
 MAX_FILES = 500
@@ -85,6 +92,7 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_handoff_compatibility",
     "dimensional_twin_3d_visualization",
     "dimensional_measurement_ledger",
+    "dimensional_placental_transport_benchmark",
     "dimensionless_measurement_ledger",
     "dimensionless_habitat_support_interface",
     "dimensionless_habitat_multichannel_stress",
@@ -292,7 +300,11 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         "bundle declares. It cannot authenticate the original run environment.",
         "This command never reruns a model.",
     ]
-    if isinstance(kind, str) and kind in DIMENSIONAL_BUNDLE_KINDS:
+    if isinstance(kind, str) and kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS:
+        limits.insert(3, "This retrospective dimensional biophysical benchmark preserves explicit source units and "
+                      "partial-identifiability/nuisance-parameter uncertainty bounds under Decision D29; it implies "
+                      "no prospective biological validation, clinical relevance, physiological setpoints, or complete human gestation.")
+    elif isinstance(kind, str) and kind in DIMENSIONAL_BUNDLE_KINDS:
         limits.insert(3, "This synthetic ovine partial-support fixture carries dimensional units for numerical conditioning only; "
                       "those units imply no biological measurement, physiological calibration, clinical relevance, human prediction or setpoints.")
     elif isinstance(kind, str) and kind in DIMENSIONLESS_BUNDLE_KINDS:

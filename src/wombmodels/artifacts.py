@@ -17,6 +17,9 @@ from . import __version__
 MAX_JSON_BYTES = 16_000_000
 MAX_JSON_DEPTH = 64
 MAX_JSON_INTEGER_DIGITS = 256
+EMPIRICAL_BENCHMARK_BUNDLE_KINDS = frozenset({
+    "dimensional_placental_transport_benchmark",
+})
 DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_partial_fetal_support",
     "dimensional_ovine_support_extensions",
@@ -24,7 +27,7 @@ DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_handoff_compatibility",
     "dimensional_twin_3d_visualization",
     "dimensional_measurement_ledger",
-})
+}) | EMPIRICAL_BENCHMARK_BUNDLE_KINDS
 
 
 class InputError(ValueError):
@@ -260,6 +263,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels measurement-ledger --platform <t25-bundle> --t32 <t32-bundle> --t33 <t33-bundle> --t34 <t34-bundle> --t35 <t35-bundle> --out <new-dir>",
         "dimensional_measurement_ledger":
             "wombmodels dimensional-measurement-ledger --t36 <t36-bundle> --t37 <t37-bundle> --t38 <t38-bundle> --t39 <t39-bundle> --out <new-dir>",
+        "dimensional_placental_transport_benchmark":
+            "wombmodels placental-transport-benchmark --root <repo-root> --out <new-dir>",
         "dimensionless_habitat_support_interface":
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_multichannel_stress":
@@ -303,6 +308,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                    if kind == "dimensionless_settlement_perfusion_bridge"
                    else ["upstream_receipts_manifest.json"] if kind in {"dimensionless_measurement_ledger", "dimensional_measurement_ledger"}
                    else ["inventory_audit_manifest.json"] if kind == "evidence_inventory_audit"
+                   else ["input_manifest.json"] if kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS
                    else ["input_interface.json"] if "input_interface.json" in files
                    else ["source_config.json"] if "source_config.json" in files else []),
         "parent_bundle_receipt": parent,
@@ -318,6 +324,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
              if kind == "reviewed_evidence_map" else
              "Source audit/intake preserves reported units; it does not establish measurement validity, rights, analysis eligibility or predict human gestation."
              if kind in {"developmental_observation_intake", "mouse_embryo_length_split_audit", "published_endpoint_source_audit", "functional_readout_source_audit", "native_placental_source_recovery", "human_placental_perfusion_observation_audit", "niche_mechanics_development_source_audit", "yolk_sac_functional_source_audit", "developmental_boundary_source_linkage_audit", "early_interface_source_linkage_audit", "specimen_phenotype_intake", "evidence_inventory_audit"} else
+             "This retrospective dimensional biophysical benchmark preserves explicit source units and partial-identifiability/nuisance-parameter uncertainty bounds under Decision D29; it establishes no prospective biological validation, clinical relevance, physiological setpoints, or complete human gestation."
+             if kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS else
              "This synthetic Ovis aries partial-support fixture uses explicit seconds, mL, mmHg and gas-content units only for dimensional numerical conditioning; units do not imply measurement, physiological calibration, clinical relevance, human prediction or setpoints."
              if kind in DIMENSIONAL_BUNDLE_KINDS else
              "Every value in these fixtures is dimensionless. Nothing here predicts human gestation."),
