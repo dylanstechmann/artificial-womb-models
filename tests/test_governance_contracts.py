@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import ast
 import contextlib
+import importlib.util
 import io
 import re
 import shlex
@@ -310,6 +311,40 @@ class GovernanceContractTests(unittest.TestCase):
                     (ROOT / link_target).is_file(),
                     f"README D12 table {tid} points to missing file: {link_target}",
                 )
+
+    def test_fast_tests_runner_ast_filter_and_living_subpackage_discovery(self):
+        spec = importlib.util.spec_from_file_location("wombmodels_fast_tests_check", ROOT / "scripts/fast_tests.py")
+        fast_tests = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fast_tests)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            (tdir / "physics").mkdir()
+            (tdir / "benchmarks").mkdir()
+            const_only = tdir / "benchmarks" / "test_const_import.py"
+            const_only.write_text(
+                "from wombmodels.reproduction import RERUN_ENTRY_POINTS\n"
+                "assert RERUN_ENTRY_POINTS\n",
+                encoding="utf-8",
+            )
+            rerun_user = tdir / "benchmarks" / "test_calls_rerun.py"
+            rerun_user.write_text(
+                "from wombmodels.reproduction import rerun_bundle\n"
+                "def go(): rerun_bundle(None, None)\n",
+                encoding="utf-8",
+            )
+            phys_unit = tdir / "physics" / "test_niche_unit.py"
+            phys_unit.write_text("import unittest\n", encoding="utf-8")
+
+            self.assertFalse(fast_tests._is_slow_rerun_module(const_only))
+            self.assertTrue(fast_tests._is_slow_rerun_module(rerun_user))
+            self.assertFalse(fast_tests._is_slow_rerun_module(phys_unit))
+
+            with mock.patch.object(fast_tests, "TESTS_DIR", tdir):
+                discovered = fast_tests.discover_fast_modules()
+            self.assertIn("physics.test_niche_unit", discovered)
+            self.assertIn("benchmarks.test_const_import", discovered)
+            self.assertNotIn("benchmarks.test_calls_rerun", discovered)
 
 
 if __name__ == "__main__":

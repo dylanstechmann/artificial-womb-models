@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ast
 import importlib
 import sys
 import time
@@ -67,7 +68,21 @@ def _is_slow_rerun_module(path: Path) -> bool:
         source = path.read_text(encoding="utf-8")
     except OSError:
         return False
-    return "rerun_bundle(" in source or "from wombmodels.reproduction import" in source
+    try:
+        tree = ast.parse(source, filename=str(path))
+    except SyntaxError:
+        return "rerun_bundle(" in source
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "wombmodels.reproduction":
+            if any(alias.name == "rerun_bundle" for alias in node.names):
+                return True
+        elif isinstance(node, ast.Call):
+            if (
+                (isinstance(node.func, ast.Name) and node.func.id == "rerun_bundle")
+                or (isinstance(node.func, ast.Attribute) and node.func.attr == "rerun_bundle")
+            ):
+                return True
+    return False
 
 
 def _install_local_evidence_skip() -> None:

@@ -175,7 +175,7 @@
       "evidence_md_row": 5,
       "title": "Goh et al. (2023) — human yolk-sac multiomic/tissue reference",
       "url": "https://doi.org/10.1126/science.add7564",
-      "kind": "peer_reviewed_human_invitro",
+      "kind": "peer_reviewed_human_exvivo",
       "review_tier": "owner_reviewed_external_pending",
       "species": "human yolk-sac tissue reference",
       "interval": "Cross-sectional human tissue multiomics at CS15–CS18 across E-MTAB-10552, E-MTAB-11673, E-MTAB-10888, E-MTAB-11549, E-MTAB-11618, E-MTAB-11613, and coronal E-MTAB-11911/PRJEB53919",
@@ -249,9 +249,9 @@
       "kind": "peer_reviewed_animal",
       "review_tier": "owner_reviewed_external_pending",
       "species": "cynomolgus monkey embryo",
-      "interval": "Blastocyst to 25 days post-fertilization reaching early organogenesis (protocol summary: n=226, 48.15% survival, 20.61% visible structures at day 25)",
+      "interval": "Blastocyst (d.p.f. 6) to 25 days post-fertilization reaching early organogenesis (protocol summary: n=226, 48.15% survival, 20.61% visible structures at day 25)",
       "interval_components": [
-        {"axis": "embryo_age", "unit": "dpf", "minimum": 7, "maximum": 25}
+        {"axis": "embryo_age", "unit": "dpf", "minimum": 6, "maximum": 25}
       ],
       "stage_ids": ["postimplantation-embryonic"],
       "failure_wall": "Day-25 wall: visible structures collapsed after 1–2 additional days; stage-specific denominator without exposed per-stage count series.",
@@ -298,7 +298,7 @@
       "review_tier": "owner_reviewed_external_pending",
       "species": "cynomolgus monkey embryoid model",
       "interval": "Totipotent-blastomere-like state through blastoid, gastrulation, and early organogenesis with cardiac-like beating",
-      "stage_ids": ["preimplantation", "implantation-interface", "postimplantation-embryonic"],
+      "stage_ids": ["preimplantation", "postimplantation-embryonic"],
       "failure_wall": "Embryoid model only; stops at early organogenesis with zero fetal continuation, birth, or postnatal outcome.",
       "boundary": "Cell-derived embryoid model, not a fertilized intact embryo; no fetal continuation, birth, or postnatal outcome."
     },
@@ -653,7 +653,7 @@
       "species": "human ex-vivo term umbilical cord",
       "interval": "n=14 post-selection term C-section cords (37+0 to 39+3 wk; 7 autologous blood 30% Hct, 7 NaCl; 60 min ramp + 180 min at 70 mL/min)",
       "interval_components": [
-        {"axis": "gestational_age", "unit": "week", "minimum": 37.0, "maximum": 39.43},
+        {"axis": "gestational_age", "unit": "dGA", "minimum": 259, "maximum": 276},
         {"axis": "perfusion_duration", "unit": "minute", "minimum": 0, "maximum": 240}
       ],
       "stage_ids": ["partial-fetal-support"],
@@ -686,7 +686,7 @@
       "species": "human ex-vivo term placenta",
       "interval": "7 collected term C-section placentas (37w0d–39w5d) yielding 5 retained 3 h closed-circuit perfusions (2 excluded)",
       "interval_components": [
-        {"axis": "gestational_age", "unit": "week", "minimum": 37.0, "maximum": 39.71},
+        {"axis": "gestational_age", "unit": "dGA", "minimum": 259, "maximum": 278},
         {"axis": "perfusion_duration", "unit": "hour", "minimum": 0, "maximum": 3}
       ],
       "stage_ids": ["partial-fetal-support"],
@@ -763,7 +763,7 @@
       "interval_components": [
         {"axis": "gestational_age", "unit": "week", "minimum": 24, "maximum": 38}
       ],
-      "stage_ids": ["partial-fetal-support", "long-term-outcomes"],
+      "stage_ids": ["partial-fetal-support"],
       "failure_wall": "15/33 Table 3 betas corrupted 100x–1,000x by dropped decimals; Discussion inverts interaction signs; 100% single-site control confounding.",
       "boundary": "Observational two-center fetal MRI cohort only. 15/33 Table 3 negative scientific-notation betas dropped decimal points (-1.01 to -2.88 L impossible ICV shifts); Discussion inverts Any-pathology and FVM interaction signs; complete CHLA/UPMC site and scanner control confounding; clinically referred control pathology bias."
     },
@@ -803,7 +803,7 @@
       "species": "human periviable neonate",
       "interval": "80 born yielding 75 analyzed infants at 22+0–23+6 wk (22w n=39, 23w n=36; mean birth weight 536±92 g)",
       "interval_components": [
-        {"axis": "gestational_age", "unit": "week", "minimum": 22.0, "maximum": 23.86}
+        {"axis": "gestational_age", "unit": "dGA", "minimum": 154, "maximum": 167}
       ],
       "stage_ids": ["birth-transition"],
       "failure_wall": "63/70 (90%) initial UVC placements malpositioned/deep; 7 table arithmetic/contradiction defects (36!=39 survivors, BPD grade 3 4(5) vs NA*).",
@@ -832,7 +832,7 @@
       "species": "human periviable neonate",
       "interval": "187 liveborn yielding 185 included infants (22w n=57, 23w n=128; 2006–2023; 100% delivery-room intubation/RDS)",
       "interval_components": [
-        {"axis": "gestational_age", "unit": "week", "minimum": 22.0, "maximum": 23.86}
+        {"axis": "gestational_age", "unit": "completed_week", "minimum": 22, "maximum": 23}
       ],
       "stage_ids": ["birth-transition"],
       "failure_wall": "High severe morbidity despite active resuscitation (IVH 3–4 29.7%, pneumothorax 13.5%, FIP 11.9%, NEC 8.1%); EPV=6.4 model omits birth weight.",
@@ -860,9 +860,6 @@
       "review_tier": "owner_reviewed_external_pending",
       "species": "human extremely preterm neonate",
       "interval": "n=40 extremely preterm infants (318 scans to 194 physiologically stable PMA datasets across <=24 to >=39 wk PMA)",
-      "interval_components": [
-        {"axis": "postmenstrual_age", "unit": "week", "minimum": 24, "maximum": 39}
-      ],
       "stage_ids": ["birth-transition"],
       "failure_wall": "RI/PI and mean BP stayed flat while PSV/mean velocity scaled with PMA & weight (Doppler index-invariance limit); 6 table/GEE audit catches.",
       "boundary": "Observational NICU hemodynamic reference only. Grounds Doppler index-invariance limits; 6 forensic catches including undisclosed 194->190 drop, Results vs Table A1 GEE shifts, comma-decimal EDV clone, asymmetric/degenerate CIs, 37–38 wk ratio-of-means outlier, and morbidity-selection tension."
@@ -1006,16 +1003,16 @@
     },
     {
       "id": "cynomolgus-day25-wall",
-      "text": "Intact cynomolgus monkey ex-utero embryo cultures reach early organogenesis through day 25 before structural collapse.",
+      "text": "Gong et al. (2023) report intact cynomolgus monkey ex-utero embryo culture from blastocyst (d.p.f. 6) through day 25 early organogenesis before visible structures collapsed 1–2 days later.",
       "status": "source_reported",
       "species": "cynomolgus monkey embryo",
-      "interval": "Blastocyst/day 7 through day 25 post-fertilization",
+      "interval": "Blastocyst (d.p.f. 6) through day 25 post-fertilization",
       "interval_components": [
-        {"axis": "embryo_age", "unit": "dpf", "minimum": 7, "maximum": 25}
+        {"axis": "embryo_age", "unit": "dpf", "minimum": 6, "maximum": 25}
       ],
       "stage_ids": ["postimplantation-embryonic"],
-      "source_ids": ["gong2023", "zhai2023"],
-      "boundary": "Visible structures collapse 1–2 days past day 25 with no stable handoff to fetal support, birth, or human translation."
+      "source_ids": ["gong2023"],
+      "boundary": "Kept distinct from Zhai et al. (2023) pIVC (d.p.f. 7 start, different denominator rule); visible structures collapsed 1–2 days past day 25 with no stable handoff to fetal support, birth, or human translation."
     },
     {
       "id": "porcine-hydrops-wall",
@@ -1035,9 +1032,9 @@
       "text": "Retrospective 22–23 week human NICU data document 90% initial UVC malposition (63/70) under standard delivery-room care.",
       "status": "source_reported",
       "species": "human periviable neonate",
-      "interval": "22+0–23+6 weeks gestational age (75 analyzed infants)",
+      "interval": "22+0–23+6 weeks gestational age (154–167 dGA; 75 analyzed infants)",
       "interval_components": [
-        {"axis": "gestational_age", "unit": "week", "minimum": 22.0, "maximum": 23.86}
+        {"axis": "gestational_age", "unit": "dGA", "minimum": 154, "maximum": 167}
       ],
       "stage_ids": ["birth-transition"],
       "source_ids": ["naseh2026"],

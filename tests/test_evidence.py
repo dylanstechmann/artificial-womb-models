@@ -14,6 +14,7 @@ from wombmodels.evidence import (
     REVIEW_TIERS,
     SOURCE_KIND_EXPECTED_STATUS,
     SOURCE_KINDS,
+    _build_atlas_summary,
     classify_species_group,
     evidence_report,
     render_atlas_html,
@@ -105,6 +106,27 @@ class EvidenceTests(unittest.TestCase):
         ):
             self.assertGreater(groups.get(expected_group, 0), 0, expected_group)
 
+        # Key scientific classification & non-pooling invariants on the 54-source ledger.
+        self.assertEqual(by_id(sources, "goh2023")["kind"], "peer_reviewed_human_exvivo")
+        self.assertEqual(by_id(sources, "gong2023")["interval_components"][0]["minimum"], 6)
+        self.assertEqual(by_id(sources, "zhai2023")["interval_components"][0]["minimum"], 7)
+        self.assertEqual(by_id(data["claims"], "cynomolgus-day25-wall")["source_ids"], ["gong2023"])
+        self.assertNotIn("long-term-outcomes", by_id(sources, "baldauf2026")["stage_ids"])
+        self.assertNotIn("implantation-interface", by_id(sources, "cynomolgus_embryoid2026")["stage_ids"])
+        self.assertEqual(
+            by_id(sources, "naseh2026")["interval_components"],
+            [{"axis": "gestational_age", "unit": "dGA", "minimum": 154, "maximum": 167}],
+        )
+        self.assertEqual(
+            by_id(sources, "heyer2026")["interval_components"][0],
+            {"axis": "gestational_age", "unit": "dGA", "minimum": 259, "maximum": 276},
+        )
+        self.assertEqual(
+            by_id(sources, "loza2026")["interval_components"][0],
+            {"axis": "gestational_age", "unit": "dGA", "minimum": 259, "maximum": 278},
+        )
+        self.assertNotIn("interval_components", by_id(sources, "wu2026"))
+
         # All 5/5 human transitions remain not_reported with empty linkage.
         human_transitions = [t for t in data["transitions"] if t["species"] == "human"]
         self.assertEqual(len(human_transitions), 5)
@@ -132,6 +154,7 @@ class EvidenceTests(unittest.TestCase):
                 src["species"] = f"test species for {kind}"
                 src["stage_ids"] = ["partial-fetal-support"]
                 src.pop("interval_components", None)
+                src.pop("evidence_md_row", None)
                 data["sources"].append(src)
                 data["claims"].append({
                     "id": f"claim_{kind}",
@@ -228,13 +251,17 @@ class EvidenceTests(unittest.TestCase):
                 with self.assertRaisesRegex(InputError, "review_tier"):
                     validate_ledger(data)
 
-        # Invalid evidence_md_row and empty failure_wall rejected.
+        # Invalid evidence_md_row, duplicate evidence_md_row, and empty failure_wall rejected.
         for bad_row in (0, -1, True, "1", 501, 1.5):
             with self.subTest(bad_row=bad_row):
                 data = ledger()
                 by_id(data["sources"], "partridge2017")["evidence_md_row"] = bad_row
                 with self.assertRaisesRegex(InputError, "evidence_md_row"):
                     validate_ledger(data)
+        data = ledger()
+        by_id(data["sources"], "church2018")["evidence_md_row"] = by_id(data["sources"], "partridge2017")["evidence_md_row"]
+        with self.assertRaisesRegex(InputError, "Duplicate evidence_md_row"):
+            validate_ledger(data)
         data = ledger()
         by_id(data["sources"], "partridge2017")["failure_wall"] = "   "
         with self.assertRaisesRegex(InputError, "failure_wall"):
@@ -468,6 +495,7 @@ class EvidenceTests(unittest.TestCase):
             self.assertIn(source["id"], svg1)
             self.assertIn(source["id"], html1)
         self.assertIn("UNBRIDGED HUMAN CHASM", svg1)
+        self.assertIn("0 ex-utero", svg1)
         self.assertIn("Week 3", svg1)
         self.assertIn("Week 22", svg1)
         self.assertIn("UNDEMONSTRATED", svg1)
@@ -484,6 +512,131 @@ class EvidenceTests(unittest.TestCase):
             for fname in ("gestation_atlas.svg", "gestation_atlas.html", "sources.csv",
                           "evidence_report.json", "REPORT.md", "receipt.json"):
                 self.assertEqual((out1 / fname).read_bytes(), (out2 / fname).read_bytes(), fname)
+
+    def test_atlas_handles_narrow_layout_quoted_species_transition_states_and_custom_ledgers(self):
+        # 1. Narrow 2-stage ledger with all 13 source kinds and 6 transitions must not overlap or overflow viewBox.
+        narrow = ledger()
+        narrow["stages"] = [s for s in narrow["stages"] if s["id"] in ("partial-fetal-support", "complete-gestation")]
+        narrow["transitions"] = [
+            {
+                "id": f"tr-{i}",
+                "from_stage_id": "partial-fetal-support",
+                "to_stage_id": "complete-gestation",
+                "species": "human",
+                "continuity_state": "not_reported",
+                "unit_ids": [],
+                "source_ids": [],
+                "claim_ids": [],
+                "source_locations": [],
+                "required_observation": "obs",
+                "boundary": "bound",
+            }
+            for i in range(6)
+        ]
+        narrow["sources"] = [
+            {
+                "id": f"src-{i}",
+                "title": f"Source {i} (2025)",
+                "url": "https://example.org/s",
+                "kind": k,
+                "review_tier": "owner_reviewed_external_pending",
+                "species": 'rabbit "quoted" <script>alert(1)</script> model' if i == 0 else "ovine fetal lamb",
+                "interval": "test",
+                "stage_ids": ["complete-gestation"] if i == 1 else ["partial-fetal-support"],
+                "boundary": "bound",
+            }
+            for i, k in enumerate(sorted(SOURCE_KINDS))
+        ]
+        narrow["claims"] = [c for c in narrow["claims"] if c["id"] in PROTECTED_CLAIMS]
+        for c in narrow["claims"]:
+            c["stage_ids"] = ["complete-gestation"]
+        narrow["requirements"] = [r for r in narrow["requirements"] if r["id"] == "stage-continuity"]
+        validate_ledger(narrow)
+
+        svg_n = render_atlas_svg(narrow)
+        html_n = render_atlas_html(narrow, svg_n)
+        root_n = ET.fromstring(svg_n)
+        vw, vh = int(root_n.attrib["width"]), int(root_n.attrib["height"])
+        legend_chip_bottoms = []
+        col_header_ys = []
+        for el in root_n.iter():
+            tag = el.tag.split("}")[-1]
+            if tag == "rect" and "x" in el.attrib and "y" in el.attrib:
+                x = float(el.attrib["x"])
+                y = float(el.attrib["y"])
+                w = float(el.attrib.get("width", 0))
+                h = float(el.attrib.get("height", 0))
+                self.assertLessEqual(x + w, vw, f"rect overflows right viewBox: {(x, y, w, h)} vs {vw}")
+                self.assertLessEqual(y + h, vh, f"rect overflows bottom viewBox: {(x, y, w, h)} vs {vh}")
+                if h == 18:
+                    legend_chip_bottoms.append(y + h)
+                if el.attrib.get("fill") == "#243b53":
+                    col_header_ys.append(y)
+        self.assertLess(max(legend_chip_bottoms), min(col_header_ys))
+        # Non-human source mapped to complete-gestation must not be silently dropped.
+        self.assertIn("src-1", svg_n)
+        # Quotes and tags inside HTML attributes must be properly escaped (&quot; / &lt;).
+        self.assertIn('data-species="rabbit &quot;quoted&quot; &lt;script&gt;alert(1)&lt;/script&gt; model"', html_n)
+        self.assertIn('<option value="rabbit &quot;quoted&quot; &lt;script&gt;alert(1)&lt;/script&gt; model">', html_n)
+        # Non-human ledger must NOT fabricate Goh 2023 / Machrafi 2026 citations.
+        narrow_summary = _build_atlas_summary(narrow)
+        self.assertEqual(narrow_summary["human_unbridged_chasm"]["non_support_observational_snapshots_only"], [])
+        self.assertNotIn("Goh 2023", svg_n)
+        self.assertNotIn("Machrafi 2026", svg_n)
+
+        # 2. Demonstrated & contradicted human transitions must render accurately (never hardcoded 0/5 or green contradicted).
+        demo = ledger()
+        demo["sources"].append({
+            "id": "human_demo_src",
+            "title": "Hypothetical Demo (2026)",
+            "url": "https://example.org/demo",
+            "kind": "peer_reviewed_human_clinical_cohort",
+            "review_tier": "external_peer_reviewed",
+            "species": "human",
+            "interval": "test",
+            "stage_ids": ["preimplantation", "implantation-interface", "postimplantation-embryonic"],
+            "boundary": "test boundary",
+        })
+        demo["claims"].append({
+            "id": "human-demo-claim",
+            "text": "Hypothetical transition record.",
+            "status": "source_reported",
+            "species": "human",
+            "interval": "test",
+            "unit_ids": ["u1"],
+            "stage_ids": ["preimplantation", "implantation-interface", "postimplantation-embryonic"],
+            "source_ids": ["human_demo_src"],
+            "boundary": "test boundary",
+        })
+        by_id(demo["transitions"], "preimplantation-to-interface").update({
+            "continuity_state": "demonstrated",
+            "unit_ids": ["u1"],
+            "source_ids": ["human_demo_src"],
+            "claim_ids": ["human-demo-claim"],
+            "source_locations": [{"source_id": "human_demo_src", "locator": "Table 1"}],
+        })
+        by_id(demo["transitions"], "interface-to-embryonic-development").update({
+            "continuity_state": "contradicted",
+            "unit_ids": ["u1"],
+            "source_ids": ["human_demo_src"],
+            "claim_ids": ["human-demo-claim"],
+            "source_locations": [{"source_id": "human_demo_src", "locator": "Table 2"}],
+        })
+        validate_ledger(demo)
+        svg_d = render_atlas_svg(demo)
+        html_d = render_atlas_html(demo, svg_d)
+        self.assertIn("Human transitions: 1/5 demonstrated (1 contradicted)", svg_d)
+        self.assertNotIn("Human transitions: 0/5 demonstrated", svg_d)
+        self.assertIn('<div class="val">1 / 5</div>', html_d)
+        self.assertIn("1 contradicted, 3 not_reported", html_d)
+        self.assertNotIn("all not_reported", html_d)
+        self.assertIn('<span class="ok-badge">demonstrated</span>', html_d)
+        self.assertIn('<span class="warn-badge">contradicted</span>', html_d)
+        # Contradicted transition box in SVG must use amber-orange (#fff4e6/#d9480f), never demonstrated green (#edf7eb).
+        contra_idx = svg_d.index("interface-to-embryonic-development")
+        contra_box = svg_d[contra_idx - 220 : contra_idx]
+        self.assertIn("#fff4e6", contra_box)
+        self.assertNotIn("#edf7eb", contra_box)
 
 
 if __name__ == "__main__":
