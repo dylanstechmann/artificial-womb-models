@@ -521,8 +521,48 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
         self.assertIsNone(rep["opt_in_solmonson_fig2"])
         self.assertIsNone(rep["opt_in_solmonson_edfig5"])
 
+        # Standard top-level D29 provenance/guardrail keys (parity with other D29 empirical benchmark reports)
+        self.assertIs(type(rep["schema_version"]), int)
+        self.assertEqual(rep["schema_version"], 1)
+        self.assertEqual(rep["bundle_kind"], cpa.RESULT_KIND)
+        self.assertEqual(rep["kind"], cpa.RESULT_KIND)
+        self.assertEqual(rep["decision_authorization"], "D29")
+        self.assertEqual(
+            rep["species_and_material_scope"],
+            "mus_musculus_midgestation_13c_15n_carbon_partitioning_and_identifiability",
+        )
+        self.assertEqual(
+            rep["developmental_stage"],
+            "mouse_e9p5_e10p5_placenta_and_embryo_plus_synthetic_identifiability",
+        )
+        self.assertEqual(rep["scientific_review"], "not_established_by_this_tool")
+        top_level_false_keys = (
+            "biological_validation_claim",
+            "clinical_setpoints",
+            "procurement_authorized",
+            "protocol_instruction",
+            "cross_species_pooling",
+            "author_contacted",
+            "artifacts_directory_consulted",
+        )
+        for key in top_level_false_keys:
+            self.assertIs(rep[key], False, f"Top-level {key} must be literal False")
+
+        # Top-level D29 keys stay synchronized with receipt metadata (value and exact type)
+        meta = self._receipt["metadata"]
+        for key in (
+            "decision_authorization",
+            "species_and_material_scope",
+            "developmental_stage",
+            "scientific_review",
+            *top_level_false_keys,
+        ):
+            self.assertIs(type(rep[key]), type(meta[key]), f"Top-level {key} type must match receipt metadata")
+            self.assertEqual(rep[key], meta[key], f"Top-level {key} must match receipt metadata")
+
         # Literal-False guardrails
         g = rep["guardrails"]
+        self.assertIs(type(g["biological_gates_advanced"]), int)
         self.assertEqual(g["biological_gates_advanced"], 0)
         for key in (
             "biological_validation_claim",
@@ -535,6 +575,12 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
             "formulas_executed",
         ):
             self.assertIs(g[key], False, f"Guardrail {key} must be literal False")
+
+        # Zero host-path leakage across published bundle files
+        for fpath in sorted(self._bundle_dir.iterdir()):
+            raw = fpath.read_bytes()
+            self.assertNotIn(str(REPO_ROOT).encode("utf-8"), raw, fpath.name)
+            self.assertNotIn(self._tmp_dir.name.encode("utf-8"), raw, fpath.name)
 
         suite = rep["clean_checkout_identifiability_suite"]
         self.assertTrue(suite["all_passed"])
@@ -634,9 +680,53 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
             self.assertEqual(v1["receipt_sha256"], v2["receipt_sha256"])
 
             rep = json.loads((out1 / "carbon_partitioning_report.json").read_text(encoding="utf-8"))
-            self.assertTrue(rep["guardrails"]["artifacts_directory_consulted"])
-            self.assertIs(rep["guardrails"]["clinical_setpoints"], False)
-            self.assertIs(rep["guardrails"]["formulas_executed"], False)
+            rec1 = json.loads((out1 / "receipt.json").read_text(encoding="utf-8"))
+            self.assertIs(type(rep["schema_version"]), int)
+            self.assertEqual(rep["schema_version"], 1)
+            self.assertEqual(rep["bundle_kind"], cpa.RESULT_KIND)
+            self.assertEqual(rep["kind"], cpa.RESULT_KIND)
+            self.assertEqual(rep["decision_authorization"], "D29")
+            self.assertEqual(
+                rep["species_and_material_scope"],
+                "mus_musculus_midgestation_13c_15n_carbon_partitioning_and_identifiability",
+            )
+            self.assertEqual(
+                rep["developmental_stage"],
+                "mouse_e9p5_e10p5_placenta_and_embryo_plus_synthetic_identifiability",
+            )
+            self.assertEqual(rep["scientific_review"], "not_established_by_this_tool")
+            self.assertIs(rep["artifacts_directory_consulted"], True)
+            opt_in_false_keys = (
+                "biological_validation_claim",
+                "clinical_setpoints",
+                "procurement_authorized",
+                "protocol_instruction",
+                "cross_species_pooling",
+                "author_contacted",
+            )
+            for key in opt_in_false_keys:
+                self.assertIs(rep[key], False, f"Opt-in top-level {key} must be literal False")
+            meta1 = rec1["metadata"]
+            for key in (
+                "decision_authorization",
+                "species_and_material_scope",
+                "developmental_stage",
+                "scientific_review",
+                "artifacts_directory_consulted",
+                *opt_in_false_keys,
+            ):
+                self.assertIs(type(rep[key]), type(meta1[key]), f"Opt-in {key} type must match receipt metadata")
+                self.assertEqual(rep[key], meta1[key], f"Opt-in {key} must match receipt metadata")
+            g1 = rep["guardrails"]
+            self.assertIs(type(g1["biological_gates_advanced"]), int)
+            self.assertEqual(g1["biological_gates_advanced"], 0)
+            self.assertIs(g1["artifacts_directory_consulted"], True)
+            for key in (*opt_in_false_keys, "formulas_executed"):
+                self.assertIs(g1[key], False, f"Opt-in guardrail {key} must be literal False")
+            for fpath in sorted(out1.iterdir()):
+                raw = fpath.read_bytes()
+                self.assertNotIn(str(REPO_ROOT).encode("utf-8"), raw, fpath.name)
+                self.assertNotIn(td.encode("utf-8"), raw, fpath.name)
 
             # Figure 2 assertions
             f2 = rep["opt_in_solmonson_fig2"]
@@ -697,6 +787,32 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
             plan = json.loads((out1 / "reproduction_plan.json").read_text(encoding="utf-8"))
             self.assertIn("--solmonson-fig2", plan["command"])
             self.assertIn("--solmonson-edfig5", plan["command"])
+
+            # Opt-in workbook placed outside artifacts/ must report artifacts_directory_consulted=False across all surfaces
+            ext_fig2 = Path(td) / "external_solmonson_fig2.xlsx"
+            shutil.copy2(FIG2_XLSX, ext_fig2)
+            out_ext = Path(td) / "solmonson_ext_only"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_ext = cli_main([
+                    "carbon-partitioning-benchmark",
+                    "--solmonson-fig2", str(ext_fig2),
+                    "--out", str(out_ext),
+                ])
+            self.assertEqual(rc_ext, 0)
+            v_ext = verify_bundle(out_ext, strict=True)
+            self.assertTrue(v_ext["bytes_verified"] and not v_ext["errors"])
+            rep_ext = json.loads((out_ext / "carbon_partitioning_report.json").read_text(encoding="utf-8"))
+            rec_ext = json.loads((out_ext / "receipt.json").read_text(encoding="utf-8"))
+            inp_ext = json.loads((out_ext / "input_manifest.json").read_text(encoding="utf-8"))
+            plan_ext = json.loads((out_ext / "reproduction_plan.json").read_text(encoding="utf-8"))
+            self.assertIs(rep_ext["artifacts_directory_consulted"], False)
+            self.assertIs(rep_ext["guardrails"]["artifacts_directory_consulted"], False)
+            self.assertIs(rec_ext["metadata"]["artifacts_directory_consulted"], False)
+            self.assertIs(inp_ext["artifacts_directory_consulted"], False)
+            self.assertIs(rep_ext["inputs"]["opt_in_solmonson_fig2_supplied"], True)
+            self.assertIs(rep_ext["inputs"]["opt_in_solmonson_edfig5_supplied"], False)
+            self.assertIn("--solmonson-fig2", plan_ext["command"])
+            self.assertNotIn("--solmonson-edfig5", plan_ext["command"])
 
 
 if __name__ == "__main__":

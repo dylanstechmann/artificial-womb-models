@@ -1823,7 +1823,24 @@ def carbon_partitioning_benchmark(
         },
     }
 
+    species_scope = "mus_musculus_midgestation_13c_15n_carbon_partitioning_and_identifiability"
+    dev_stage = "mouse_e9p5_e10p5_placenta_and_embryo_plus_synthetic_identifiability"
+    scientific_review = "not_established_by_this_tool"
+
     report = {
+        "schema_version": 1,
+        "bundle_kind": RESULT_KIND,
+        "decision_authorization": "D29",
+        "species_and_material_scope": species_scope,
+        "developmental_stage": dev_stage,
+        "biological_validation_claim": False,
+        "clinical_setpoints": False,
+        "procurement_authorized": False,
+        "protocol_instruction": False,
+        "cross_species_pooling": False,
+        "author_contacted": False,
+        "artifacts_directory_consulted": artifacts_consulted,
+        "scientific_review": scientific_review,
         "kind": RESULT_KIND,
         "wave": "Wave C (Module 2B, Core G2 Biophysics)",
         "execution_mode": exec_mode,
@@ -1875,8 +1892,8 @@ def carbon_partitioning_benchmark(
 
     metadata = {
         "decision_authorization": "D29",
-        "species_and_material_scope": "mus_musculus_midgestation_13c_15n_carbon_partitioning_and_identifiability",
-        "developmental_stage": "mouse_e9p5_e10p5_placenta_and_embryo_plus_synthetic_identifiability",
+        "species_and_material_scope": species_scope,
+        "developmental_stage": dev_stage,
         "execution_mode": exec_mode,
         "all_identifiability_theorems_passed": ident_suite["all_passed"],
         "biological_gates_advanced": 0,
@@ -1889,7 +1906,7 @@ def carbon_partitioning_benchmark(
         "artifacts_directory_consulted": artifacts_consulted,
         "opt_in_solmonson_fig2_supplied": fig2_data is not None,
         "opt_in_solmonson_edfig5_supplied": ed5_data is not None,
-        "scientific_review": "not_established_by_this_tool",
+        "scientific_review": scientific_review,
     }
     return publish_bundle(
         out_path,

@@ -443,9 +443,54 @@ jobs:
               assert impl_key in c_rec["implementation_sha256"], (
                   f"carbon recursive implementation_sha256 missing {impl_key}"
               )
+          assert type(c_rep["schema_version"]) is int and c_rep["schema_version"] == 1, (
+              f"unexpected carbon schema_version: {c_rep['schema_version']!r}"
+          )
+          assert c_rep["bundle_kind"] == "dimensional_carbon_partitioning_benchmark", (
+              f"unexpected carbon report bundle_kind: {c_rep['bundle_kind']!r}"
+          )
+          assert c_rep["kind"] == "dimensional_carbon_partitioning_benchmark", (
+              f"unexpected carbon report kind: {c_rep['kind']!r}"
+          )
+          assert c_rep["decision_authorization"] == "D29", (
+              f"unexpected carbon decision_authorization: {c_rep['decision_authorization']!r}"
+          )
+          assert (
+              c_rep["species_and_material_scope"]
+              == "mus_musculus_midgestation_13c_15n_carbon_partitioning_and_identifiability"
+          ), f"unexpected carbon species_and_material_scope: {c_rep['species_and_material_scope']!r}"
+          assert (
+              c_rep["developmental_stage"]
+              == "mouse_e9p5_e10p5_placenta_and_embryo_plus_synthetic_identifiability"
+          ), f"unexpected carbon developmental_stage: {c_rep['developmental_stage']!r}"
+          assert c_rep["scientific_review"] == "not_established_by_this_tool", (
+              f"unexpected carbon scientific_review: {c_rep['scientific_review']!r}"
+          )
+          c_top_false_flags = (
+              "biological_validation_claim",
+              "clinical_setpoints",
+              "procurement_authorized",
+              "protocol_instruction",
+              "cross_species_pooling",
+              "author_contacted",
+              "artifacts_directory_consulted",
+          )
+          for flag in c_top_false_flags:
+              assert c_rep[flag] is False, f"carbon_partitioning_report.{flag} must be False, got {c_rep[flag]!r}"
+          c_meta = c_rec["metadata"]
+          for key in (
+              "decision_authorization",
+              "species_and_material_scope",
+              "developmental_stage",
+              "scientific_review",
+              *c_top_false_flags,
+          ):
+              assert type(c_rep[key]) is type(c_meta[key]) and c_rep[key] == c_meta[key], (
+                  f"carbon_partitioning_report.{key} ({c_rep[key]!r}) != receipt.metadata.{key} ({c_meta[key]!r})"
+              )
           cg = c_rep["guardrails"]
-          assert cg["biological_gates_advanced"] == 0, (
-              f"carbon biological_gates_advanced must be 0, got {cg['biological_gates_advanced']!r}"
+          assert type(cg["biological_gates_advanced"]) is int and cg["biological_gates_advanced"] == 0, (
+              f"carbon biological_gates_advanced must be int 0, got {cg['biological_gates_advanced']!r}"
           )
           for flag in (
               "biological_validation_claim",
