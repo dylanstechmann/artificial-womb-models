@@ -113,7 +113,7 @@ The `wombmodels` command has one subcommand per row. Fixture-driven commands run
 
 | Command | What it does | Input |
 | --- | --- | --- |
-| `evidence-report` | Validate and report a reviewed evidence ledger | `config/evidence.json` |
+| `evidence-report` | Validate and report the 54-source reviewed evidence ledger (`config/evidence.json`) and emit the offline zero-network Species × Stage Coverage & Failure-Wall Atlas (`gestation_atlas.svg`, `gestation_atlas.html`, `sources.csv`) | `config/evidence.json` |
 | `validate-observations` | Validate source-linked developmental observations and preserve exact-unit groups | a dataset card, e.g. `examples/observation_intake_fixture.json` or `config/observations/`; `--source-root` hashes local source files |
 | `audit-mouse-length-splits` | Compare middle group means with linear interpolation on each mouse length axis. Optional `--workbook` checks every value against Panel e. | [Mouse length data and results](AGUILERA_CASTREJON_2021_E11_HANDOFF_2026-10-10.md#candidate-holdout-audit) |
 | `validate-phenotypes` | Audit individual phenotype coverage, exclusions and experiment/source hierarchy; no effect estimation | a dataset card, e.g. `examples/phenotype_intake_fixture.json` |

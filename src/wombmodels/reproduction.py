@@ -274,8 +274,9 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "design_sweep.csv", "design_summaries.csv", "REPORT.md", "reproduction_plan.json",
     },
     "reviewed_evidence_map": {
-        "input_ledger.json", "evidence_report.json", "claims.csv", "stage_map.csv",
-        "requirements.csv", "transitions.csv", "REPORT.md", "reproduction_plan.json",
+        "input_ledger.json", "evidence_report.json", "sources.csv", "claims.csv", "stage_map.csv",
+        "requirements.csv", "transitions.csv", "gestation_atlas.svg", "gestation_atlas.html",
+        "REPORT.md", "reproduction_plan.json",
     },
     "developmental_observation_intake": {
         "input_dataset.json", "observation_intake_report.json", "observation_records.csv",

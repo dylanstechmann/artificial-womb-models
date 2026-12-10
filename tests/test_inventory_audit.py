@@ -55,7 +55,7 @@ class InventoryAuditTests(unittest.TestCase):
         self.assertGreaterEqual(counts["total_cohort_coverage_records"], 248)
         self.assertGreaterEqual(counts["source_inventory_jsons"], 65)
         self.assertGreaterEqual(counts["perfusion_observation_jsons"], 4)
-        self.assertGreaterEqual(counts["evidence_json_sources"], 5)
+        self.assertEqual(counts["evidence_json_sources"], 54)
         self.assertGreaterEqual(counts["evidence_json_claims"], 8)
         self.assertEqual(counts["evidence_json_human_transitions"], 5)
         self.assertTrue(self.report["evidence_ledger_summary"]["all_human_transitions_not_reported"])
