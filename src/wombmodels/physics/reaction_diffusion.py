@@ -331,6 +331,9 @@ def solve_davenport_ph(
     ph_b = _validate_finite_float(ph_bath, "ph_bath", positive=True, max_abs=14.0)
     beta_nb = _validate_finite_float(beta_nb_mM_per_pH, "beta_nb_mM_per_pH", positive=True, max_abs=1e6)
     pk1 = _validate_finite_float(pk1_prime, "pk1_prime", positive=True, max_abs=14.0)
+    tol_f = _validate_finite_float(tol, "tol", positive=True, max_abs=1e-2)
+    if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 1:
+        raise InputError(f"max_iter must be a positive integer: {max_iter!r}")
 
     target = hco3_b - dlac
     ln10 = math.log(10.0)
@@ -372,7 +375,7 @@ def solve_davenport_ph(
     ph = min(max(ph_b, lo), hi)
     for _ in range(max_iter):
         f_val, df_val = _eval(ph)
-        if abs(f_val) <= tol:
+        if abs(f_val) <= tol_f:
             return ph, abs(f_val)
         if f_val < 0.0:
             lo = ph
@@ -384,7 +387,7 @@ def solve_davenport_ph(
             cand = 0.5 * (lo + hi)
         if abs(cand - ph) <= 1e-14 * max(1.0, abs(ph)):
             f_c, _ = _eval(cand)
-            if abs(f_c) <= max(tol, 1e-12 * max(1.0, abs(target))):
+            if abs(f_c) <= max(tol_f, 1e-12 * max(1.0, abs(target))):
                 return cand, abs(f_c)
         ph = cand
 
@@ -654,6 +657,7 @@ def solve_steady_state(
     _compute_full_ph: bool = True,
     _init_dc: tuple[list[float], list[float]] | None = None,
     _alt_beta_buf: float | None = None,
+    _skip_validate: bool = False,
 ) -> dict:
     """Solve the steady-state 1D coupled 4-species reaction-diffusion PDE via conservative FVM.
 
@@ -663,15 +667,20 @@ def solve_steady_state(
     * **Annular Krogh cylinder** (``r_inner_m > 0.0``, requires ``geometry == 1``):
       Dirichlet/Robin capillary wall at ``r = r_inner_m``, zero-flux at ``r = r_outer_m``.
     """
-    bath.validate()
-    kinetics.validate()
     diffs = diffusivities if diffusivities is not None else Diffusivities()
-    diffs.validate()
-    km_tuple = _parse_robin_km(bc_type, k_mass_m_s)
-    tol_f = _validate_finite_float(tol, "tol", positive=True, max_abs=1e-4)
-    if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 10:
-        raise InputError(f"max_iter must be integer >= 10: {max_iter!r}")
-    hypox_thr = _validate_finite_float(hypoxia_threshold_mM, "hypoxia_threshold_mM", nonneg=True, max_abs=1e3)
+    if _skip_validate:
+        km_tuple = _parse_robin_km(bc_type, k_mass_m_s) if bc_type == "robin" else None
+        tol_f = float(tol)
+        hypox_thr = float(hypoxia_threshold_mM)
+    else:
+        bath.validate()
+        kinetics.validate()
+        diffs.validate()
+        km_tuple = _parse_robin_km(bc_type, k_mass_m_s)
+        tol_f = _validate_finite_float(tol, "tol", positive=True, max_abs=1e-4)
+        if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 10:
+            raise InputError(f"max_iter must be integer >= 10: {max_iter!r}")
+        hypox_thr = _validate_finite_float(hypoxia_threshold_mM, "hypoxia_threshold_mM", nonneg=True, max_abs=1e3)
 
     annular = r_inner_m > 0.0
     if annular and geometry != 1:
@@ -890,43 +899,57 @@ def solve_steady_state(
         # Fraction-to-boundary positivity damping on c_s = bath + dc_s >= 0
         gamma = 0.99 if newton_mode else 0.95
         alpha_max = 1.0
+        neg_bath_o2 = -bath_o2
+        neg_bath_glc = -bath_glc
         for i in range(n_nodes):
             if is_dirichlet and i == bc_index:
                 continue
-            co_i = max(0.0, bath.c_o2_mM + dc_o2[i])
-            cg_i = max(0.0, bath.c_glc_mM + dc_glc[i])
-            if do2[i] < 0.0 and co_i > 0.0:
-                lim = -gamma * co_i / do2[i]
+            co_i = bath_o2 + dc_o2[i]
+            if co_i < 0.0:
+                co_i = 0.0
+            cg_i = bath_glc + dc_glc[i]
+            if cg_i < 0.0:
+                cg_i = 0.0
+            do2_i = do2[i]
+            if do2_i < 0.0 and co_i > 0.0:
+                lim = -gamma * co_i / do2_i
                 if lim < alpha_max:
                     alpha_max = lim
-            if dglc[i] < 0.0 and cg_i > 0.0:
-                lim = -gamma * cg_i / dglc[i]
+            dglc_i = dglc[i]
+            if dglc_i < 0.0 and cg_i > 0.0:
+                lim = -gamma * cg_i / dglc_i
                 if lim < alpha_max:
                     alpha_max = lim
-        alpha = max(1e-6, min(1.0, alpha_max))
+        alpha = 1e-6 if alpha_max < 1e-6 else (1.0 if alpha_max > 1.0 else alpha_max)
 
         accepted = False
         if newton_mode:
             trial_alpha = alpha
+            step_rel_lim = tol_f * 10.0 if tol_f * 10.0 > 1e-12 else 1e-12
             for _ in range(10):
-                cand_do = [
-                    0.0 if (is_dirichlet and i == bc_index) else max(-bath.c_o2_mM, dc_o2[i] + trial_alpha * do2[i])
-                    for i in range(n_nodes)
-                ]
-                cand_dg = [
-                    0.0 if (is_dirichlet and i == bc_index) else max(-bath.c_glc_mM, dc_glc[i] + trial_alpha * dglc[i])
-                    for i in range(n_nodes)
-                ]
+                cand_do = [0.0] * n_nodes
+                cand_dg = [0.0] * n_nodes
+                for i in range(n_nodes):
+                    if is_dirichlet and i == bc_index:
+                        continue
+                    vo = dc_o2[i] + trial_alpha * do2[i]
+                    cand_do[i] = neg_bath_o2 if vo < neg_bath_o2 else vo
+                    vg = dc_glc[i] + trial_alpha * dglc[i]
+                    cand_dg[i] = neg_bath_glc if vg < neg_bath_glc else vg
                 n_ro, n_rg, n_j00, n_j01, n_j10, n_j11, n_res = _eval_residual_and_jac(cand_do, cand_dg)
                 if n_res <= (1.0 - 1e-4 * trial_alpha) * res_norm or n_res <= tol_f:
-                    step_rel = max(
-                        max(abs(cand_do[i] - dc_o2[i]) / scale_o2 for i in range(n_nodes)),
-                        max(abs(cand_dg[i] - dc_glc[i]) / scale_glc for i in range(n_nodes)),
-                    )
+                    step_rel = 0.0
+                    for i in range(n_nodes):
+                        s0 = abs(cand_do[i] - dc_o2[i]) * inv_scale_o2
+                        if s0 > step_rel:
+                            step_rel = s0
+                        s1 = abs(cand_dg[i] - dc_glc[i]) * inv_scale_glc
+                        if s1 > step_rel:
+                            step_rel = s1
                     dc_o2, dc_glc = cand_do, cand_dg
                     ro, rg, j00, j01, j10, j11, res_norm = n_ro, n_rg, n_j00, n_j01, n_j10, n_j11, n_res
                     accepted = True
-                    if res_norm <= tol_f and step_rel <= max(tol_f * 10.0, 1e-12):
+                    if res_norm <= tol_f and step_rel <= step_rel_lim:
                         converged = True
                     break
                 trial_alpha *= 0.5
@@ -934,14 +957,15 @@ def solve_steady_state(
                 newton_mode = False
                 dtau = max(1e-6, 0.25 * min(tau_o2, tau_glc, tau_diff))
         else:
-            cand_do = [
-                0.0 if (is_dirichlet and i == bc_index) else max(-bath.c_o2_mM, dc_o2[i] + alpha * do2[i])
-                for i in range(n_nodes)
-            ]
-            cand_dg = [
-                0.0 if (is_dirichlet and i == bc_index) else max(-bath.c_glc_mM, dc_glc[i] + alpha * dglc[i])
-                for i in range(n_nodes)
-            ]
+            cand_do = [0.0] * n_nodes
+            cand_dg = [0.0] * n_nodes
+            for i in range(n_nodes):
+                if is_dirichlet and i == bc_index:
+                    continue
+                vo = dc_o2[i] + alpha * do2[i]
+                cand_do[i] = neg_bath_o2 if vo < neg_bath_o2 else vo
+                vg = dc_glc[i] + alpha * dglc[i]
+                cand_dg[i] = neg_bath_glc if vg < neg_bath_glc else vg
             n_ro, n_rg, n_j00, n_j01, n_j10, n_j11, n_res = _eval_residual_and_jac(cand_do, cand_dg)
             prev_res = res_norm
             dc_o2, dc_glc = cand_do, cand_dg
@@ -1246,6 +1270,11 @@ def find_critical_radii_four_thresholds(
     """
     bath.validate()
     kinetics_beta0.validate()
+    if kinetics_beta0.beta_buf != 0.0:
+        raise InputError(
+            f"find_critical_radii_four_thresholds requires kinetics_beta0.beta_buf == 0.0, "
+            f"got {kinetics_beta0.beta_buf!r}"
+        )
     diffs = diffusivities if diffusivities is not None else Diffusivities()
     diffs.validate()
     km_tuple = _parse_robin_km(bc_type, k_mass_m_s)
@@ -1287,6 +1316,7 @@ def find_critical_radii_four_thresholds(
             _compute_full_ph=False,
             _init_dc=init_dc,
             _alt_beta_buf=0.5,
+            _skip_validate=True,
         )
         state_cache[radius] = (sol["_dc_o2_mM"], sol["_dc_glc_mM"])
         ph05_ext = float(sol["_min_ph_alt"])
@@ -1349,23 +1379,25 @@ def find_critical_radii_four_thresholds(
                 fv = _eval_four(g_clamped)[idx]
                 if fv < 0.0:
                     lo_r, lo_f, found_lo = g_clamped, fv, True
-                    step_up = 1.006 if supplied_guess is not None else 1.25
-                    g_hi = min(g_clamped * step_up, upper_lim)
-                    if g_hi > lo_r and g_hi < r_hi:
-                        fv2 = _eval_four(g_hi)[idx]
-                        if fv2 >= 0.0:
-                            hi_r, hi_f, found_hi = g_hi, fv2, True
-                        else:
+                    tight_up = 1.0 + max(0.4 * tol_r, 1e-5)
+                    for mult in ((tight_up, 1.12) if supplied_guess is not None else (1.25,)):
+                        g_hi = min(g_clamped * mult, upper_lim)
+                        if g_hi > lo_r and g_hi < r_hi:
+                            fv2 = _eval_four(g_hi)[idx]
+                            if fv2 >= 0.0:
+                                hi_r, hi_f, found_hi = g_hi, fv2, True
+                                break
                             lo_r, lo_f = g_hi, fv2
                 else:
                     hi_r, hi_f, found_hi = g_clamped, fv, True
-                    step_dn = 0.994 if supplied_guess is not None else 0.78
-                    g_lo = max(g_clamped * step_dn, lower_lim)
-                    if r_lo < g_lo < hi_r:
-                        fv2 = _eval_four(g_lo)[idx]
-                        if fv2 < 0.0:
-                            lo_r, lo_f, found_lo = g_lo, fv2, True
-                        else:
+                    tight_dn = 1.0 - max(0.4 * tol_r, 1e-5)
+                    for mult in ((tight_dn, 0.88) if supplied_guess is not None else (0.78,)):
+                        g_lo = max(g_clamped * mult, lower_lim)
+                        if r_lo < g_lo < hi_r:
+                            fv2 = _eval_four(g_lo)[idx]
+                            if fv2 < 0.0:
+                                lo_r, lo_f, found_lo = g_lo, fv2, True
+                                break
                             hi_r, hi_f = g_lo, fv2
 
         if not found_hi:
@@ -1455,6 +1487,7 @@ def solve_transient(
     th = _validate_finite_float(theta, "theta", positive=True, max_abs=1.0)
     if th < 0.5 or th > 1.0:
         raise InputError(f"theta must lie in [0.5, 1.0]: {theta!r}")
+    tol_f = _validate_finite_float(tol, "tol", positive=True, max_abs=1e-2)
     if isinstance(n_steps, bool) or not isinstance(n_steps, int) or n_steps < 1 or n_steps > 50_000:
         raise InputError(f"n_steps must be integer in [1, 50000]: {n_steps!r}")
     annular = r_inner_m > 0.0
@@ -1594,7 +1627,7 @@ def solve_transient(
                 if s_i > max_err:
                     max_err = s_i
 
-            if max_err <= tol:
+            if max_err <= tol_f:
                 step_converged = True
                 break
             do2, dglc = _block2_thomas(a0, a1, d00, d01, d10, d11, c0, c1, [-v for v in ro], [-v for v in rg])
@@ -1628,7 +1661,13 @@ def solve_transient(
                     ug[i] = max(0.0, ug[i] + alpha * dglc[i])
 
         if not step_converged:
-            raise InputError(f"Transient step {step} failed to converge")
+            hint = (
+                " (theta < 1.0 Crank-Nicolson is not positivity-preserving when dt exceeds "
+                "the local reaction depletion timescale; reduce dt_s or use theta=1.0 Backward Euler)"
+                if th < 1.0
+                else ""
+            )
+            raise InputError(f"Transient step {step} failed to converge{hint}")
 
         # Update Lac and CO2 via exact scalar tridiagonal solves
         r_lac_new = [0.0] * n_nodes

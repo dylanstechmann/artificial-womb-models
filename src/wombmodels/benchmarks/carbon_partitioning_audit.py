@@ -33,8 +33,11 @@ import io
 import math
 import posixpath
 import re
+import urllib.parse
 import xml.etree.ElementTree as ET
+from xml.parsers import expat as pyexpat
 import zipfile
+import zlib
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -171,6 +174,35 @@ def _normalize_zip_member(path_text: str, label: str) -> str:
     return norm
 
 
+class _XmlSecurityError(InputError):
+    """Internal fail-closed sentinel raised when expat encounters a DTD or entity declaration."""
+
+
+def _safe_parse_xml(data: bytes, label: str, member_name: str) -> ET.Element:
+    """Parse XML fail-closed, rejecting DTD/ENTITY declarations in ANY encoding (incl. UTF-16)."""
+    if _DTD_ENTITY_RE.search(data):
+        raise InputError(f"XML DTD/ENTITY declaration rejected in {label} member {member_name!r}")
+    checker = pyexpat.ParserCreate()
+
+    def _reject_dtd(*_args: object, **_kwargs: object) -> None:
+        raise _XmlSecurityError(
+            f"XML DTD/ENTITY declaration rejected in {label} member {member_name!r}"
+        )
+
+    checker.StartDoctypeDeclHandler = _reject_dtd
+    checker.EntityDeclHandler = _reject_dtd
+    checker.UnparsedEntityDeclHandler = _reject_dtd
+    checker.NotationDeclHandler = _reject_dtd
+    checker.ExternalEntityRefHandler = lambda *_args: 0
+    try:
+        checker.Parse(data, True)
+        return ET.fromstring(data)
+    except _XmlSecurityError:
+        raise
+    except (pyexpat.ExpatError, ET.ParseError) as exc:
+        raise InputError(f"Malformed XML in {label} member {member_name!r}: {exc}") from exc
+
+
 def _read_bounded_zip_member(
     zf: zipfile.ZipFile,
     member_name: str,
@@ -194,18 +226,27 @@ def _read_bounded_zip_member(
 
     chunks: list[bytes] = []
     member_total = 0
-    with zf.open(info, "r") as stream:
-        while True:
-            chunk = stream.read(65536)
-            if not chunk:
-                break
-            member_total += len(chunk)
-            budget[0] += len(chunk)
-            if member_total > MAX_XLSX_UNCOMPRESSED_BYTES or budget[0] > MAX_XLSX_UNCOMPRESSED_BYTES:
-                raise InputError(
-                    f"OOXML decompressed payload exceeds {MAX_XLSX_UNCOMPRESSED_BYTES} byte cap in {label}"
-                )
-            chunks.append(chunk)
+    try:
+        with zf.open(info, "r") as stream:
+            while True:
+                remaining = MAX_XLSX_UNCOMPRESSED_BYTES - budget[0]
+                read_size = min(65536, max(1, remaining + 1))
+                chunk = stream.read(read_size)
+                if not chunk:
+                    break
+                member_total += len(chunk)
+                budget[0] += len(chunk)
+                if member_total > MAX_XLSX_UNCOMPRESSED_BYTES or budget[0] > MAX_XLSX_UNCOMPRESSED_BYTES:
+                    raise InputError(
+                        f"OOXML decompressed payload exceeds {MAX_XLSX_UNCOMPRESSED_BYTES} byte cap in {label}"
+                    )
+                chunks.append(chunk)
+    except InputError:
+        raise
+    except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, OSError) as exc:
+        raise InputError(
+            f"Corrupt or unreadable OOXML member {member_name!r} in {label}: {exc}"
+        ) from exc
     data = b"".join(chunks)
     if _DTD_ENTITY_RE.search(data):
         raise InputError(f"XML DTD/ENTITY declaration rejected in {label} member {member_name!r}")
@@ -240,8 +281,12 @@ def read_safe_ooxml_workbook(
             raise InputError(f"Empty OOXML archive in {label}")
         if len(infos) > MAX_XLSX_MEMBERS:
             raise InputError(f"OOXML archive exceeds {MAX_XLSX_MEMBERS} member limit in {label}")
+        seen_norm_names: set[str] = set()
         for info in infos:
-            _normalize_zip_member(info.filename, label)
+            norm_name = _normalize_zip_member(info.filename, label)
+            if norm_name in seen_norm_names:
+                raise InputError(f"Duplicate OOXML archive member rejected in {label}: {info.filename!r}")
+            seen_norm_names.add(norm_name)
             if info.flag_bits & 0x1:
                 raise InputError(f"Encrypted OOXML entry rejected in {label}: {info.filename!r}")
             if info.file_size > MAX_XLSX_UNCOMPRESSED_BYTES:
@@ -254,10 +299,7 @@ def read_safe_ooxml_workbook(
         shared_strings: list[str] = []
         if "xl/sharedStrings.xml" in names_set:
             ss_bytes = _read_bounded_zip_member(zf, "xl/sharedStrings.xml", budget=budget, label=label)
-            try:
-                ss_root = ET.fromstring(ss_bytes)
-            except ET.ParseError as exc:
-                raise InputError(f"Malformed sharedStrings.xml in {label}: {exc}") from exc
+            ss_root = _safe_parse_xml(ss_bytes, label, "xl/sharedStrings.xml")
             t_tag = f"{{{_MAIN_NS}}}t"
             for si in ss_root.findall(f"{{{_MAIN_NS}}}si"):
                 shared_strings.append("".join(t.text or "" for t in si.iter(t_tag)))
@@ -265,21 +307,22 @@ def read_safe_ooxml_workbook(
         # Workbook & relationships
         wb_bytes = _read_bounded_zip_member(zf, "xl/workbook.xml", budget=budget, label=label)
         rels_bytes = _read_bounded_zip_member(zf, "xl/_rels/workbook.xml.rels", budget=budget, label=label)
-        try:
-            wb_root = ET.fromstring(wb_bytes)
-            rels_root = ET.fromstring(rels_bytes)
-        except ET.ParseError as exc:
-            raise InputError(f"Malformed workbook XML in {label}: {exc}") from exc
+        wb_root = _safe_parse_xml(wb_bytes, label, "xl/workbook.xml")
+        rels_root = _safe_parse_xml(rels_bytes, label, "xl/_rels/workbook.xml.rels")
 
         rel_map: dict[str, str] = {}
         for rel in rels_root.findall(f"{{{_PKG_REL_NS}}}Relationship"):
             rid = rel.attrib.get("Id")
             target = rel.attrib.get("Target")
+            tmode = (rel.attrib.get("TargetMode") or "").strip().lower()
+            if tmode == "external":
+                raise InputError(f"External OOXML relationship target rejected in {label}: {target!r}")
             if rid and target:
-                if target.startswith("/"):
-                    norm_t = _normalize_zip_member(target, label)
+                decoded_t = urllib.parse.unquote(target)
+                if decoded_t.startswith("/"):
+                    norm_t = _normalize_zip_member(decoded_t, label)
                 else:
-                    norm_t = _normalize_zip_member(posixpath.join("xl", target), label)
+                    norm_t = _normalize_zip_member(posixpath.join("xl", decoded_t), label)
                 if not norm_t.startswith("xl/"):
                     raise InputError(f"OOXML worksheet relationship escapes xl/ in {label}: {target!r}")
                 rel_map[rid] = norm_t
@@ -308,10 +351,7 @@ def read_safe_ooxml_workbook(
         for sname in selected:
             tgt = sheet_targets[sname]
             sh_bytes = _read_bounded_zip_member(zf, tgt, budget=budget, label=label)
-            try:
-                sh_root = ET.fromstring(sh_bytes)
-            except ET.ParseError as exc:
-                raise InputError(f"Malformed worksheet {sname!r} in {label}: {exc}") from exc
+            sh_root = _safe_parse_xml(sh_bytes, label, tgt)
 
             cells: dict[tuple[int, int], OoxmlCell] = {}
             max_col = 0
@@ -319,6 +359,8 @@ def read_safe_ooxml_workbook(
             for c_elem in sh_root.iter(c_tag):
                 ref = c_elem.attrib.get("r")
                 if not ref:
+                    if c_elem.find(f_tag) is not None:
+                        raise InputError(f"Unaddressed formula cell without 'r' attribute in {sname} ({label})")
                     continue
                 col_i, row_i = _parse_cell_ref(ref)
                 if col_i > max_col:
@@ -878,13 +920,21 @@ def analyze_solmonson_edfig5_xlsx(xlsx_path: Path) -> dict:
     c23_cell = sh5d.cells.get((3, 23))
     c22_formula = c22_cell.formula_text if c22_cell else None
     c23_formula = c23_cell.formula_text if c23_cell else None
-    b22_b23_inverted = bool(
+    b22_inverted = bool(
         b22_label
         and "blood/placenta" in b22_label.lower()
         and c22_formula
         and "20/" in c22_formula
         and "$C9" in c22_formula.upper()
     )
+    b23_inverted = bool(
+        b23_label
+        and "blood/placenta" in b23_label.lower()
+        and c23_formula
+        and "19/" in c23_formula
+        and "$C8" in c23_formula.upper()
+    )
+    b22_b23_inverted = bool(b22_inverted and b23_inverted)
 
     # Audit cross-specimen / cross-genotype denominator formulas in Block 3 (DB79/DC79)
     cross_denom_anomalies: list[dict] = []
@@ -1195,34 +1245,48 @@ def analyze_solmonson_edfig5_xlsx(xlsx_path: Path) -> dict:
     if "E10.5_WT" in ed5g_strata_out and "E10.5_MUT" in ed5g_strata_out:
         wt = ed5g_strata_out["E10.5_WT"]
         mut = ed5g_strata_out["E10.5_MUT"]
+        wt_c2p3 = wt["empirical_ratios"]["cit2_over_pyr3"]["ratio_of_means"]
+        mut_c2p3 = mut["empirical_ratios"]["cit2_over_pyr3"]["ratio_of_means"]
+        wt_c2l3 = wt["empirical_ratios"]["cit2_over_lac3"]["ratio_of_means"]
+        mut_c2l3 = mut["empirical_ratios"]["cit2_over_lac3"]["ratio_of_means"]
+        wt_p3 = wt["mean_mids"]["pyruvate"][3]
+        mut_p3 = mut["mean_mids"]["pyruvate"][3]
+        wt_s2c2 = wt["empirical_ratios"]["suc2_over_cit2"]["ratio_of_means"]
+        mut_s2c2 = mut["empirical_ratios"]["suc2_over_cit2"]["ratio_of_means"]
+        wt_m2c2 = wt["empirical_ratios"]["mal2_over_cit2"]["ratio_of_means"]
+        mut_m2c2 = mut["empirical_ratios"]["mal2_over_cit2"]["ratio_of_means"]
+        inverts_up = bool(mut_c2p3 is not None and wt_c2p3 is not None and mut_c2p3 > wt_c2p3)
+        downstream_drops = bool(
+            mut_s2c2 is not None
+            and wt_s2c2 is not None
+            and mut_m2c2 is not None
+            and wt_m2c2 is not None
+            and mut_s2c2 < wt_s2c2
+            and mut_m2c2 < wt_m2c2
+        )
         e105_contrast = {
-            "wt_cit2_over_pyr3_rom": wt["empirical_ratios"]["cit2_over_pyr3"]["ratio_of_means"],
-            "mut_cit2_over_pyr3_rom": mut["empirical_ratios"]["cit2_over_pyr3"]["ratio_of_means"],
+            "wt_cit2_over_pyr3_rom": wt_c2p3,
+            "mut_cit2_over_pyr3_rom": mut_c2p3,
             "wt_cit2_over_pyr3_mor": wt["empirical_ratios"]["cit2_over_pyr3"]["mean_of_ratios"],
             "mut_cit2_over_pyr3_mor": mut["empirical_ratios"]["cit2_over_pyr3"]["mean_of_ratios"],
-            "wt_cit2_over_lac3_rom": wt["empirical_ratios"]["cit2_over_lac3"]["ratio_of_means"],
-            "mut_cit2_over_lac3_rom": mut["empirical_ratios"]["cit2_over_lac3"]["ratio_of_means"],
-            "wt_pyr_m3": wt["mean_mids"]["pyruvate"][3],
-            "mut_pyr_m3": mut["mean_mids"]["pyruvate"][3],
-            "wt_suc2_over_cit2_rom": wt["empirical_ratios"]["suc2_over_cit2"]["ratio_of_means"],
-            "mut_suc2_over_cit2_rom": mut["empirical_ratios"]["suc2_over_cit2"]["ratio_of_means"],
-            "wt_mal2_over_cit2_rom": wt["empirical_ratios"]["mal2_over_cit2"]["ratio_of_means"],
-            "mut_mal2_over_cit2_rom": mut["empirical_ratios"]["mal2_over_cit2"]["ratio_of_means"],
-            "cit2_over_pyr3_inverts_upward_in_mut": bool(
-                mut["empirical_ratios"]["cit2_over_pyr3"]["ratio_of_means"]
-                > wt["empirical_ratios"]["cit2_over_pyr3"]["ratio_of_means"]
-            ),
-            "precursor_invariant_suc2_and_mal2_drop_in_mut": bool(
-                mut["empirical_ratios"]["suc2_over_cit2"]["ratio_of_means"]
-                < wt["empirical_ratios"]["suc2_over_cit2"]["ratio_of_means"]
-                and mut["empirical_ratios"]["mal2_over_cit2"]["ratio_of_means"]
-                < wt["empirical_ratios"]["mal2_over_cit2"]["ratio_of_means"]
-            ),
+            "wt_cit2_over_lac3_rom": wt_c2l3,
+            "mut_cit2_over_lac3_rom": mut_c2l3,
+            "wt_pyr_m3": wt_p3,
+            "mut_pyr_m3": mut_p3,
+            "wt_suc2_over_cit2_rom": wt_s2c2,
+            "mut_suc2_over_cit2_rom": mut_s2c2,
+            "wt_mal2_over_cit2_rom": wt_m2c2,
+            "mut_mal2_over_cit2_rom": mut_m2c2,
+            "cit2_over_pyr3_inverts_upward_in_mut": inverts_up,
+            "precursor_invariant_suc2_and_mal2_drop_in_mut": downstream_drops,
             "diagnostic_interpretation": (
-                "At E10.5, bulk placental Pyruvate m+3 drops in Mct1 MUT (0.165 -> 0.118) while "
-                "Citrate m+2 / Lactate m+3 stays flat, causing naive Cit2/Pyr3 to invert upward "
-                "(0.699 -> 0.919 RoM); precursor-invariant downstream TCA ratios Suc2/Cit2 "
-                "(0.803 -> 0.657) and Mal2/Cit2 (0.696 -> 0.523) cleanly isolate the TCA dilution shift."
+                f"At E10.5, bulk placental Pyruvate m+3 shifts from {wt_p3:.3f} (WT) to {mut_p3:.3f} (MUT) "
+                f"while Citrate m+2 / Lactate m+3 moves from {fmt_opt(wt_c2l3, '.3f')} to {fmt_opt(mut_c2l3, '.3f')}; "
+                f"naive Cit2/Pyr3 shifts from {fmt_opt(wt_c2p3, '.3f')} to {fmt_opt(mut_c2p3, '.3f')} RoM "
+                f"(inverts_upward={inverts_up}), whereas precursor-invariant downstream TCA ratios "
+                f"Suc2/Cit2 ({fmt_opt(wt_s2c2, '.3f')} -> {fmt_opt(mut_s2c2, '.3f')}) and "
+                f"Mal2/Cit2 ({fmt_opt(wt_m2c2, '.3f')} -> {fmt_opt(mut_m2c2, '.3f')}) "
+                f"isolate the downstream TCA dilution shift (both_drop={downstream_drops})."
             ),
         }
 
@@ -1536,7 +1600,7 @@ def carbon_partitioning_benchmark(
             "phi_unlab_oaa": t5_rec["phi_unlab_oaa"],
             "phi_gln": t5_rec["phi_gln"],
             "phi_post_akg": t5_rec["phi_post_akg"],
-            "rmse": 0.0,
+            "rmse": t4["full_panel_cit_glu_suc_mal"]["rmse"],
             "effective_rank": t4["full_panel_cit_glu_suc_mal"]["effective_rank"],
             "condition_number_jtj": t4["full_panel_cit_glu_suc_mal"]["condition_number_jtj"],
             "cit2_over_pyr3_rom": None,
@@ -1559,7 +1623,7 @@ def carbon_partitioning_benchmark(
             "phi_unlab_oaa": t4["reduced_panel_cit_mal_only"]["profile_bounds_95"]["phi_unlab_oaa"]["estimate"],
             "phi_gln": t4["reduced_panel_cit_mal_only"]["profile_bounds_95"]["phi_gln"]["estimate"],
             "phi_post_akg": t4["reduced_panel_cit_mal_only"]["profile_bounds_95"]["phi_post_akg"]["estimate"],
-            "rmse": 0.0,
+            "rmse": t4["reduced_panel_cit_mal_only"]["rmse"],
             "effective_rank": t4["reduced_panel_cit_mal_only"]["effective_rank"],
             "condition_number_jtj": t4["reduced_panel_cit_mal_only"]["condition_number_jtj"],
             "cit2_over_pyr3_rom": None,

@@ -58,7 +58,7 @@ class SharedLinearAlgebraTests(unittest.TestCase):
                 vl_ij = vecs[i][j] * vals[j]
                 self.assertAlmostEqual(av_ij, vl_ij, delta=1e-11)
 
-        # Edge cases: 1x1, zero matrix, repeated eigenvalues (identity)
+        # Edge cases: 1x1, zero matrix, repeated eigenvalues (identity), small-scale matrices
         v1, e1 = _fitting.symmetric_jacobi_eigen([[7.25]])
         self.assertEqual(v1, [7.25])
         self.assertEqual(e1, [[1.0]])
@@ -67,6 +67,10 @@ class SharedLinearAlgebraTests(unittest.TestCase):
         vi, _ = _fitting.symmetric_jacobi_eigen([[3.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 3.0]])
         for x in vi:
             self.assertAlmostEqual(x, 3.0, places=12)
+        v_sm, e_sm = _fitting.symmetric_jacobi_eigen([[0.0, 1e-15], [1e-15, 0.0]])
+        self.assertAlmostEqual(v_sm[0], 1e-15, delta=1e-28)
+        self.assertAlmostEqual(v_sm[1], -1e-15, delta=1e-28)
+        self.assertAlmostEqual(abs(e_sm[0][0]), math.sqrt(0.5), places=12)
 
     def test_solve_dense_linear_and_validation_guards(self):
         a = [[3.0, 2.0, -1.0], [2.0, -2.0, 4.0], [-1.0, 0.5, -1.0]]
@@ -76,16 +80,25 @@ class SharedLinearAlgebraTests(unittest.TestCase):
         self.assertAlmostEqual(x[1], -2.0, places=12)
         self.assertAlmostEqual(x[2], -2.0, places=12)
 
+        # Scale-invariant well-conditioned small linear solve succeeds; zero matrix rejected
+        x_sm = _fitting.solve_dense_linear([[1e-15, 0.0], [0.0, 1e-15]], [2e-15, 3e-15])
+        self.assertAlmostEqual(x_sm[0], 2.0, places=12)
+        self.assertAlmostEqual(x_sm[1], 3.0, places=12)
+
         with self.assertRaises(InputError):
             _fitting.symmetric_jacobi_eigen([])
         with self.assertRaises(InputError):
             _fitting.symmetric_jacobi_eigen([[1.0, 2.0], [0.0, 1.0]])  # asymmetric
+        with self.assertRaises(InputError):
+            _fitting.symmetric_jacobi_eigen([[0.0, 1e-12], [0.0, 0.0]])  # small-scale asymmetric
         with self.assertRaises(InputError):
             _fitting.symmetric_jacobi_eigen([[1.0, float("nan")], [float("nan"), 1.0]])
         with self.assertRaises(InputError):
             _fitting.symmetric_jacobi_eigen([[True]])
         with self.assertRaises(InputError):
             _fitting.solve_dense_linear([[1.0, 2.0], [2.0, 4.0]], [3.0, 6.0])  # singular
+        with self.assertRaises(InputError):
+            _fitting.solve_dense_linear([[0.0, 0.0], [0.0, 0.0]], [0.0, 0.0])  # zero matrix
         with self.assertRaises(InputError):
             _fitting.solve_dense_linear([[1.0]], [1.0, 2.0])  # rhs mismatch
 
@@ -197,6 +210,13 @@ class ReactionDiffusionPhysicsTests(unittest.TestCase):
         self.assertGreaterEqual(tr["min_glc_ever_mM"], 0.0)
         self.assertLess(tr["center_o2_trace_mM"][-1], tr["center_o2_trace_mM"][0])
 
+        # Robin mass-transfer resistance reduces critical O2 radius below Dirichlet limit
+        r_dir = rd.find_critical_radii_four_thresholds(bath=bath21, kinetics_beta0=kin, n_cells=16, tol_rel=5e-3)
+        r_rob = rd.find_critical_radii_four_thresholds(
+            bath=bath21, kinetics_beta0=kin, n_cells=16, tol_rel=5e-3, bc_type="robin", k_mass_m_s=2e-5
+        )
+        self.assertLess(r_rob["r_o2_m"], r_dir["r_o2_m"])
+
     def test_invalid_reaction_diffusion_inputs_rejected(self):
         bath = rd.gas_phase_to_bath(f_o2=0.21, f_co2=0.05, gauge_pressure_mbar=5.0)
         kin = rd.METABOLIC_DEMAND_PRESETS["nominal"]
@@ -210,6 +230,21 @@ class ReactionDiffusionPhysicsTests(unittest.TestCase):
             rd.solve_steady_state(r_outer_m=200e-6, bath=bath, kinetics=kin, bc_type="robin", k_mass_m_s=None)
         with self.assertRaises(InputError):
             rd.solve_transient(r_outer_m=200e-6, dt_s=1.0, n_steps=2, bath=bath, kinetics=kin, theta=0.25)
+        with self.assertRaises(InputError):
+            rd.solve_transient(r_outer_m=200e-6, dt_s=1.0, n_steps=1, bath=bath, kinetics=kin, tol=0.0)
+        with self.assertRaisesRegex(InputError, "Crank-Nicolson"):
+            rd.solve_transient(
+                r_outer_m=1000e-6, dt_s=20.0, n_steps=2, bath=bath,
+                kinetics=rd.METABOLIC_DEMAND_PRESETS["high"], n_cells=16, theta=0.5,
+            )
+        with self.assertRaises(InputError):
+            rd.solve_davenport_ph(1.1, 0.0, tol=0.0)
+        with self.assertRaises(InputError):
+            rd.solve_davenport_ph(1.1, 0.0, max_iter=0)
+        with self.assertRaises(InputError):
+            rd.find_critical_radii_four_thresholds(
+                bath=bath, kinetics_beta0=rd.kinetics_with_beta_buf(kin, 0.5), n_cells=12
+            )
         with self.assertRaises(InputError):
             rd.ReactionKinetics(beta_buf=1.5).validate()
         with self.assertRaises(InputError):

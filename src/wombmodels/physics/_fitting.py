@@ -269,7 +269,11 @@ def symmetric_jacobi_eigen(
             parsed_row.append(fv)
         a.append(parsed_row)
 
-    sym_tol = 1e-10 * max(1.0, max_abs)
+    v: list[list[float]] = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+    if max_abs == 0.0:
+        return [0.0] * n, v
+
+    sym_tol = 1e-10 * max_abs
     for i in range(n):
         for j in range(i + 1, n):
             if abs(a[i][j] - a[j][i]) > sym_tol:
@@ -280,12 +284,12 @@ def symmetric_jacobi_eigen(
             a[i][j] = avg
             a[j][i] = avg
 
-    v: list[list[float]] = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
     if n == 1:
         return [a[0][0]], v
 
     max_rotations = max_sweeps * (n * (n - 1) // 2)
-    for _ in range(max_rotations):
+    converged = False
+    for _ in range(max_rotations + 1):
         p = 0
         q = 1
         max_off = abs(a[0][1])
@@ -298,11 +302,14 @@ def symmetric_jacobi_eigen(
                     p = i
                     q = j
         diag_scale = max(abs(a[i][i]) for i in range(n))
-        if max_off <= tol * max(1.0, diag_scale):
+        ref_scale = diag_scale if diag_scale > max_abs else max_abs
+        if max_off <= tol * ref_scale:
+            converged = True
             break
 
         apq = a[p][q]
         if apq == 0.0:
+            converged = True
             break
         app = a[p][p]
         aqq = a[q][q]
@@ -339,6 +346,9 @@ def symmetric_jacobi_eigen(
             v[k][p] = vkp - s * (vkq + rho * vkp)
             v[k][q] = vkq + s * (vkp - rho * vkq)
 
+    if not converged:
+        raise InputError(f"symmetric_jacobi_eigen did not converge within {max_sweeps} sweeps")
+
     order = sorted(range(n), key=lambda idx: a[idx][idx], reverse=True)
     eigvals = [a[idx][idx] for idx in order]
     eigvecs = [[v[row_idx][col_idx] for col_idx in order] for row_idx in range(n)]
@@ -373,7 +383,9 @@ def solve_dense_linear(
         parsed.append(_validate_finite_float(rhs[i], f"rhs[{i}]"))
         aug.append(parsed)
 
-    min_pivot = pivot_tol * max(1.0, scale)
+    if scale == 0.0:
+        raise InputError("Singular zero matrix in solve_dense_linear")
+    min_pivot = pivot_tol * scale
     for col in range(n):
         piv_row = max(range(col, n), key=lambda r: abs(aug[r][col]))
         piv_val = aug[piv_row][col]

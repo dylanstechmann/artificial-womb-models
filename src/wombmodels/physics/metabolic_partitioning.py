@@ -589,19 +589,24 @@ def compute_tca_jacobian_and_spectrum(
     if not obs_keys or any(k not in METABOLITE_BINS for k in obs_keys):
         raise InputError(f"Invalid observed_metabolites: {observed_metabolites!r}")
 
+    p_mid = validate_mid(pyruvate_mid, 4, "pyruvate_mid")
+    co2_f = _validate_finite_float(co2_labeled_frac, "co2_labeled_frac", min_val=0.0, max_val=1.0)
+    scram = _validate_finite_float(pc_oaa_scrambling, "pc_oaa_scrambling", min_val=0.0, max_val=0.5)
+
     theta0 = list(ratios.as_tuple())
     n_obs = sum(METABOLITE_BINS[k] for k in obs_keys)
     n_par = 5
 
+    x_pyr = pyruvate_mid_to_positional(p_mid, positional_weights)
+    x_oaa_pc = _build_oaa_pc_vector(x_pyr, co2_f, scram)
+    is_palindromic = all(abs(x_oaa_pc[i] - x_oaa_pc[_REV4[i]]) <= 1e-14 for i in range(16))
+    x_oaa_pc_orbit: tuple[float, ...] | None = (
+        tuple(sum(x_oaa_pc[s] for s in orb) for orb in _SYM_ORBITS) if is_palindromic else None
+    )
+    kernel = _build_tca_fast_kernel(x_pyr, x_oaa_pc, x_oaa_pc_orbit=x_oaa_pc_orbit)
+
     def _eval_vec(th: Sequence[float]) -> list[float]:
-        sol = solve_tca_steady_state(
-            pyruvate_mid,
-            TcaFluxRatios.from_tuple(th),
-            positional_weights=positional_weights,
-            co2_labeled_frac=co2_labeled_frac,
-            pc_oaa_scrambling=pc_oaa_scrambling,
-        )
-        return _flatten_mids(sol["mids"], obs_keys)
+        return _eval_tca_kernel(kernel, th[0], th[1], th[2], th[3], th[4], obs_keys)
 
     base_vec = _eval_vec(theta0)
     # Build n_obs x 5 Jacobian using central differences (one-sided only at active bounds)
@@ -935,6 +940,434 @@ def _eval_tca_mids_fast(
     return out
 
 
+def _lu_factor_fast(mat: list[list[float]]) -> tuple[list[list[float]], list[int]]:
+    """In-place-copied LU factorization with partial pivoting for small dense systems."""
+    n = len(mat)
+    lu = [list(row) for row in mat]
+    perm = list(range(n))
+    for col in range(n):
+        piv = col
+        max_abs = abs(lu[col][col])
+        for r in range(col + 1, n):
+            v = abs(lu[r][col])
+            if v > max_abs:
+                max_abs = v
+                piv = r
+        if max_abs <= 1e-14:
+            raise InputError("Singular linear system encountered in TCA solver")
+        if piv != col:
+            lu[col], lu[piv] = lu[piv], lu[col]
+            perm[col], perm[piv] = perm[piv], perm[col]
+        row_p = lu[col]
+        inv_p = 1.0 / row_p[col]
+        for r in range(col + 1, n):
+            row_r = lu[r]
+            factor = row_r[col] * inv_p
+            row_r[col] = factor
+            if factor == 0.0:
+                continue
+            for c in range(col + 1, n):
+                row_r[c] -= factor * row_p[c]
+    return lu, perm
+
+
+def _lu_solve_fast(lu: list[list[float]], perm: list[int], rhs: Sequence[float]) -> list[float]:
+    """Solve ``A x = rhs`` from precomputed ``_lu_factor_fast`` factors."""
+    n = len(perm)
+    y = [rhs[perm[i]] for i in range(n)]
+    for i in range(1, n):
+        row_i = lu[i]
+        acc = y[i]
+        for c in range(i):
+            acc -= row_i[c] * y[c]
+        y[i] = acc
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        row_i = lu[i]
+        acc = y[i]
+        for c in range(i + 1, n):
+            acc -= row_i[c] * x[c]
+        x[i] = acc / row_i[i]
+    return x
+
+
+@dataclass(frozen=True)
+class _TcaFastKernel:
+    """Precomputed linear-in-alpha transition matrices for exact fast TCA eval & Jacobian."""
+
+    dim: int
+    palindromic: bool
+    x_ac_pyr: tuple[float, float, float, float]
+    dx_ac_dalpha: tuple[float, float, float, float]
+    x_pc: tuple[float, ...]
+    t0: tuple[tuple[float, ...], ...]
+    dt: tuple[tuple[float, ...], ...]
+    pop: tuple[int, ...]
+
+
+def _build_tca_fast_kernel(
+    x_pyr: tuple[float, ...],
+    x_oaa_pc: tuple[float, ...],
+    *,
+    x_oaa_pc_orbit: tuple[float, ...] | None = None,
+) -> _TcaFastKernel:
+    x_ac_p = [0.0, 0.0, 0.0, 0.0]
+    for p_idx in range(8):
+        x_ac_p[(p_idx >> 1) & 3] += x_pyr[p_idx]
+    x_ac_pyr = (x_ac_p[0], x_ac_p[1], x_ac_p[2], x_ac_p[3])
+    dx_ac = (x_ac_p[0] - 1.0, x_ac_p[1], x_ac_p[2], x_ac_p[3])
+
+    if x_oaa_pc_orbit is not None:
+        dim = 10
+        t0_m = [[0.0] * 10 for _ in range(10)]
+        t1_m = [[0.0] * 10 for _ in range(10)]
+        for oi in range(10):
+            sz = _ORBIT_SIZES[oi]
+            inv_sz = 1.0 if sz == 1 else 0.5
+            trans = _ORBIT_SUC_TRANS[oi]
+            for k_mem in range(sz):
+                base = k_mem * 4
+                t0_m[trans[base]][oi] += inv_sz
+                for a_idx in range(4):
+                    xa = x_ac_p[a_idx]
+                    if xa != 0.0:
+                        t1_m[trans[base + a_idx]][oi] += inv_sz * xa
+        dt_m = [[t1_m[i][j] - t0_m[i][j] for j in range(10)] for i in range(10)]
+        return _TcaFastKernel(
+            dim=10,
+            palindromic=True,
+            x_ac_pyr=x_ac_pyr,
+            dx_ac_dalpha=dx_ac,
+            x_pc=x_oaa_pc_orbit,
+            t0=tuple(tuple(r) for r in t0_m),
+            dt=tuple(tuple(r) for r in dt_m),
+            pop=_ORBIT_POP,
+        )
+
+    dim = 16
+    t0_m = [[0.0] * 16 for _ in range(16)]
+    t1_m = [[0.0] * 16 for _ in range(16)]
+    for o_idx in range(16):
+        suc_row = _SUC_STATES_TABLE[o_idx]
+        s1_0, s2_0 = suc_row[0]
+        t0_m[s1_0][o_idx] += 0.5
+        t0_m[s2_0][o_idx] += 0.5
+        for a_idx in range(4):
+            xa = x_ac_p[a_idx]
+            if xa != 0.0:
+                h_xa = 0.5 * xa
+                s1, s2 = suc_row[a_idx]
+                t1_m[s1][o_idx] += h_xa
+                t1_m[s2][o_idx] += h_xa
+    dt_m = [[t1_m[i][j] - t0_m[i][j] for j in range(16)] for i in range(16)]
+    return _TcaFastKernel(
+        dim=16,
+        palindromic=False,
+        x_ac_pyr=x_ac_pyr,
+        dx_ac_dalpha=dx_ac,
+        x_pc=x_oaa_pc,
+        t0=tuple(tuple(r) for r in t0_m),
+        dt=tuple(tuple(r) for r in dt_m),
+        pop=_POP4,
+    )
+
+
+def _cit_akg_bilinear(
+    kernel: _TcaFastKernel,
+    x_vec: Sequence[float],
+    x_ac: Sequence[float],
+    need_cit: bool,
+    need_glu: bool,
+) -> tuple[list[float] | None, list[float] | None]:
+    cit = [0.0] * 7 if need_cit else None
+    akg = [0.0] * 6 if need_glu else None
+    if kernel.palindromic:
+        for oi in range(10):
+            xo = x_vec[oi]
+            if xo == 0.0:
+                continue
+            sz = _ORBIT_SIZES[oi]
+            per_mem = xo if sz == 1 else 0.5 * xo
+            cm_row = _ORBIT_CIT_MASS[oi]
+            am_row = _ORBIT_AKG_MASS[oi]
+            for idx_m in range(sz * 4):
+                prob = per_mem * x_ac[idx_m & 3]
+                if prob == 0.0:
+                    continue
+                if cit is not None:
+                    cit[cm_row[idx_m]] += prob
+                if akg is not None:
+                    akg[am_row[idx_m]] += prob
+    else:
+        for o_idx in range(16):
+            xo = x_vec[o_idx]
+            if xo == 0.0:
+                continue
+            cm_row = _CIT_MASS_TABLE[o_idx]
+            am_row = _AKG_MASS_TABLE[o_idx]
+            for a_idx in range(4):
+                prob = xo * x_ac[a_idx]
+                if prob == 0.0:
+                    continue
+                if cit is not None:
+                    cit[cm_row[a_idx]] += prob
+                if akg is not None:
+                    akg[am_row[a_idx]] += prob
+    return cit, akg
+
+
+def _eval_tca_kernel(
+    kernel: _TcaFastKernel,
+    alpha_pdh: float,
+    phi_pc: float,
+    phi_unlab_oaa: float,
+    phi_gln: float,
+    phi_post_akg: float,
+    obs_keys: tuple[str, ...],
+) -> list[float]:
+    """Evaluate flattened observed MIDs using precomputed linear transition kernel."""
+    dim = kernel.dim
+    x_ac_p = kernel.x_ac_pyr
+    x_ac = (
+        (1.0 - alpha_pdh) + alpha_pdh * x_ac_p[0],
+        alpha_pdh * x_ac_p[1],
+        alpha_pdh * x_ac_p[2],
+        alpha_pdh * x_ac_p[3],
+    )
+    w_tca = 1.0 - phi_pc - phi_unlab_oaa
+    if w_tca < 0.0:
+        w_tca = 0.0
+    s_ret = (1.0 - phi_gln) * (1.0 - phi_post_akg)
+    phi_dil = 1.0 - s_ret
+    rho = w_tca * s_ret
+
+    t0 = kernel.t0
+    dt = kernel.dt
+    need_cit = "citrate" in obs_keys
+    need_glu = "glutamate" in obs_keys
+    need_suc = "succinate" in obs_keys
+
+    t_mat = [[t0[i][j] + alpha_pdh * dt[i][j] for j in range(dim)] for i in range(dim)]
+    mat = [
+        [(1.0 if i == j else 0.0) - rho * t_mat[i][j] for j in range(dim)]
+        for i in range(dim)
+    ]
+    x_pc = kernel.x_pc
+    rhs = [phi_pc * x_pc[i] for i in range(dim)]
+    rhs[0] += phi_unlab_oaa + w_tca * phi_dil
+    if rho >= 1.0 - 1e-12:
+        mat[0] = [1.0] * dim
+        rhs[0] = 1.0
+
+    x = _solve_linear_fast(mat, rhs)
+    s_x = sum(x)
+    inv_sx = 1.0 / s_x
+    for i in range(dim):
+        v = x[i] * inv_sx
+        x[i] = 0.0 if v < 0.0 else v
+
+    cit, akg = _cit_akg_bilinear(kernel, x, x_ac, need_cit, need_glu)
+    glu: list[float] | None = None
+    if akg is not None:
+        om_g = 1.0 - phi_gln
+        glu = [om_g * akg[m] for m in range(6)]
+        glu[0] += phi_gln
+
+    pop = kernel.pop
+    out: list[float] = []
+    for k in obs_keys:
+        if k == "citrate" and cit is not None:
+            out.extend(cit)
+        elif k == "glutamate" and glu is not None:
+            out.extend(glu)
+        elif k == "succinate" and need_suc:
+            suc = [0.0] * 5
+            for i in range(dim):
+                ti = t_mat[i]
+                acc = 0.0
+                for j in range(dim):
+                    acc += ti[j] * x[j]
+                suc[pop[i]] += s_ret * acc + (phi_dil if i == 0 else 0.0)
+            out.extend(suc)
+        elif k == "malate":
+            mal = [0.0] * 5
+            for i in range(dim):
+                mal[pop[i]] += x[i]
+            out.extend(mal)
+    return out
+
+
+def _eval_tca_kernel_and_jacobian(
+    kernel: _TcaFastKernel,
+    alpha_pdh: float,
+    phi_pc: float,
+    phi_unlab_oaa: float,
+    phi_gln: float,
+    phi_post_akg: float,
+    obs_keys: tuple[str, ...],
+    free_idx: Sequence[int],
+) -> tuple[list[float], list[list[float]]]:
+    """Simultaneously evaluate observed MIDs and exact analytical Jacobian via 1 LU factorization."""
+    dim = kernel.dim
+    x_ac_p = kernel.x_ac_pyr
+    x_ac = (
+        (1.0 - alpha_pdh) + alpha_pdh * x_ac_p[0],
+        alpha_pdh * x_ac_p[1],
+        alpha_pdh * x_ac_p[2],
+        alpha_pdh * x_ac_p[3],
+    )
+    w_tca = 1.0 - phi_pc - phi_unlab_oaa
+    if w_tca < 0.0:
+        w_tca = 0.0
+    s_ret = (1.0 - phi_gln) * (1.0 - phi_post_akg)
+    phi_dil = 1.0 - s_ret
+    rho = w_tca * s_ret
+    stationary = rho >= 1.0 - 1e-12
+
+    t0 = kernel.t0
+    dt = kernel.dt
+    need_cit = "citrate" in obs_keys
+    need_glu = "glutamate" in obs_keys
+    need_suc = "succinate" in obs_keys
+
+    t_mat = [[t0[i][j] + alpha_pdh * dt[i][j] for j in range(dim)] for i in range(dim)]
+    mat = [
+        [(1.0 if i == j else 0.0) - rho * t_mat[i][j] for j in range(dim)]
+        for i in range(dim)
+    ]
+    x_pc = kernel.x_pc
+    rhs = [phi_pc * x_pc[i] for i in range(dim)]
+    rhs[0] += phi_unlab_oaa + w_tca * phi_dil
+    if stationary:
+        mat[0] = [1.0] * dim
+        rhs[0] = 1.0
+
+    lu, perm = _lu_factor_fast(mat)
+    x = _lu_solve_fast(lu, perm, rhs)
+    s_x = sum(x)
+    inv_sx = 1.0 / s_x
+    for i in range(dim):
+        v = x[i] * inv_sx
+        x[i] = 0.0 if v < 0.0 else v
+
+    # Compute tx = T @ x once (used for Succinate AND derivative RHS)
+    tx = [0.0] * dim
+    for i in range(dim):
+        ti = t_mat[i]
+        acc = 0.0
+        for j in range(dim):
+            acc += ti[j] * x[j]
+        tx[i] = acc
+
+    # Base observable vector
+    cit_base, akg_base = _cit_akg_bilinear(kernel, x, x_ac, need_cit, need_glu)
+    om_g = 1.0 - phi_gln
+    pop = kernel.pop
+    base_out: list[float] = []
+    for k in obs_keys:
+        if k == "citrate" and cit_base is not None:
+            base_out.extend(cit_base)
+        elif k == "glutamate" and akg_base is not None:
+            glu = [om_g * akg_base[m] for m in range(6)]
+            glu[0] += phi_gln
+            base_out.extend(glu)
+        elif k == "succinate":
+            suc = [0.0] * 5
+            for i in range(dim):
+                suc[pop[i]] += s_ret * tx[i] + (phi_dil if i == 0 else 0.0)
+            base_out.extend(suc)
+        elif k == "malate":
+            mal = [0.0] * 5
+            for i in range(dim):
+                mal[pop[i]] += x[i]
+            base_out.extend(mal)
+
+    # Analytical Jacobian columns via triangular solves reusing (lu, perm)
+    jac_cols: list[list[float]] = []
+    cit_dac: list[float] | None = None
+    akg_dac: list[float] | None = None
+    dtx: list[float] | None = None
+    if 0 in free_idx:
+        if need_cit or need_glu:
+            cit_dac, akg_dac = _cit_akg_bilinear(kernel, x, kernel.dx_ac_dalpha, need_cit, need_glu)
+        dtx = [0.0] * dim
+        for i in range(dim):
+            dti = dt[i]
+            acc = 0.0
+            for j in range(dim):
+                acc += dti[j] * x[j]
+            dtx[i] = acc
+
+    for p_idx in free_idx:
+        if p_idx == 0:
+            assert dtx is not None
+            drhs = [rho * dtx[i] for i in range(dim)]
+        elif p_idx == 1:
+            drhs = [x_pc[i] - s_ret * tx[i] for i in range(dim)]
+            drhs[0] -= phi_dil
+        elif p_idx == 2:
+            drhs = [-s_ret * tx[i] for i in range(dim)]
+            drhs[0] += s_ret
+        elif p_idx == 3:
+            ds = -(1.0 - phi_post_akg)
+            drho = w_tca * ds
+            drhs = [drho * tx[i] for i in range(dim)]
+            drhs[0] -= drho
+        else:
+            ds = -(1.0 - phi_gln)
+            drho = w_tca * ds
+            drhs = [drho * tx[i] for i in range(dim)]
+            drhs[0] -= drho
+        if stationary:
+            drhs[0] = 0.0
+
+        dx = _lu_solve_fast(lu, perm, drhs)
+        dcit_x, dakg_x = _cit_akg_bilinear(kernel, dx, x_ac, need_cit, need_glu)
+        col: list[float] = []
+        for k in obs_keys:
+            if k == "citrate" and dcit_x is not None:
+                if p_idx == 0 and cit_dac is not None:
+                    col.extend(dcit_x[m] + cit_dac[m] for m in range(7))
+                else:
+                    col.extend(dcit_x)
+            elif k == "glutamate" and dakg_x is not None:
+                if p_idx == 0 and akg_dac is not None:
+                    col.extend(om_g * (dakg_x[m] + akg_dac[m]) for m in range(6))
+                elif p_idx == 3 and akg_base is not None:
+                    dglu = [om_g * dakg_x[m] - akg_base[m] for m in range(6)]
+                    dglu[0] += 1.0
+                    col.extend(dglu)
+                else:
+                    col.extend(om_g * dakg_x[m] for m in range(6))
+            elif k == "succinate":
+                dsuc = [0.0] * 5
+                ds_val = 0.0
+                if p_idx == 3:
+                    ds_val = -(1.0 - phi_post_akg)
+                elif p_idx == 4:
+                    ds_val = -(1.0 - phi_gln)
+                for i in range(dim):
+                    ti = t_mat[i]
+                    tdx_i = 0.0
+                    for j in range(dim):
+                        tdx_i += ti[j] * dx[j]
+                    val = s_ret * tdx_i
+                    if p_idx == 0 and dtx is not None:
+                        val += s_ret * dtx[i]
+                    elif ds_val != 0.0:
+                        val += ds_val * (tx[i] - (1.0 if i == 0 else 0.0))
+                    dsuc[pop[i]] += val
+                col.extend(dsuc)
+            elif k == "malate":
+                dmal = [0.0] * 5
+                for i in range(dim):
+                    dmal[pop[i]] += dx[i]
+                col.extend(dmal)
+        jac_cols.append(col)
+
+    return base_out, jac_cols
+
+
 def _lm_minimize_tca(
     x_pyr: tuple[float, ...],
     x_oaa_pc: tuple[float, ...],
@@ -943,12 +1376,14 @@ def _lm_minimize_tca(
     start: list[float],
     *,
     x_oaa_pc_orbit: tuple[float, ...] | None = None,
+    kernel: _TcaFastKernel | None = None,
     fixed_index: int | None = None,
     fixed_value: float | None = None,
     max_iter: int = 25,
     tol: float = 1e-11,
 ) -> tuple[list[float], float]:
-    """Projected Levenberg-Marquardt optimizer for the 5-parameter (or 4-free) TCA model."""
+    """Projected Levenberg-Marquardt optimizer with exact analytical LU-reused Jacobian."""
+    kern = kernel if kernel is not None else _build_tca_fast_kernel(x_pyr, x_oaa_pc, x_oaa_pc_orbit=x_oaa_pc_orbit)
     free_idx = [j for j in range(5) if j != fixed_index]
     n_free = len(free_idx)
     n_obs = len(obs_vec)
@@ -970,45 +1405,27 @@ def _lm_minimize_tca(
         return _project_tca_params(out)
 
     def _residual(th: list[float]) -> tuple[list[float], float]:
-        pred = _eval_tca_mids_fast(
-            x_pyr,
-            x_oaa_pc,
-            th[0],
-            th[1],
-            th[2],
-            th[3],
-            th[4],
-            obs_keys,
-            x_oaa_pc_orbit=x_oaa_pc_orbit,
-        )
+        pred = _eval_tca_kernel(kern, th[0], th[1], th[2], th[3], th[4], obs_keys)
         res = [pred[i] - obs_vec[i] for i in range(n_obs)]
         sse = sum(r * r for r in res)
         return res, sse
 
     th = _project(start)
-    res, sse = _residual(th)
+    pred0, j_cols = _eval_tca_kernel_and_jacobian(
+        kern, th[0], th[1], th[2], th[3], th[4], obs_keys, free_idx
+    )
+    res = [pred0[i] - obs_vec[i] for i in range(n_obs)]
+    sse = sum(r * r for r in res)
     damp = 1e-4
-    fd_eps = 1e-6
 
-    for _ in range(max_iter):
+    for it in range(max_iter):
         if sse <= tol * tol:
             break
-        j_cols: list[list[float]] = []
-        for idx_k in free_idx:
-            hi_lim = 1.0
-            if idx_k == 1:
-                hi_lim = 1.0 - th[2]
-            elif idx_k == 2:
-                hi_lim = 1.0 - th[1]
-            step = fd_eps if (th[idx_k] + fd_eps <= hi_lim) else -fd_eps
-            if th[idx_k] + step < 0.0 or th[idx_k] + step > hi_lim:
-                j_cols.append([0.0] * n_obs)
-                continue
-            th_t = list(th)
-            th_t[idx_k] += step
-            r_t, _ = _residual(th_t)
-            inv_s = 1.0 / step
-            j_cols.append([(r_t[i] - res[i]) * inv_s for i in range(n_obs)])
+        if it > 0:
+            pred_c, j_cols = _eval_tca_kernel_and_jacobian(
+                kern, th[0], th[1], th[2], th[3], th[4], obs_keys, free_idx
+            )
+            res = [pred_c[i] - obs_vec[i] for i in range(n_obs)]
 
         h_mat = [[0.0] * n_free for _ in range(n_free)]
         g_vec = [0.0] * n_free
@@ -1021,19 +1438,36 @@ def _lm_minimize_tca(
                 h_mat[a][b] = v
                 h_mat[b][a] = v
 
+        # Active-set boundary masking so projected LM slides cleanly along active box bounds
+        active_mask = [False] * n_free
+        for pos, idx_k in enumerate(free_idx):
+            if th[idx_k] <= 1e-12 and g_vec[pos] < 0.0:
+                active_mask[pos] = True
+            elif th[idx_k] >= 1.0 - 1e-12 and g_vec[pos] > 0.0:
+                active_mask[pos] = True
+
         accepted = False
-        for _try in range(6):
+        for _try in range(7):
             a_mat = [list(row) for row in h_mat]
+            g_use = list(g_vec)
             for a in range(n_free):
-                a_mat[a][a] += damp * max(a_mat[a][a], 1.0)
+                if active_mask[a]:
+                    for b in range(n_free):
+                        a_mat[a][b] = 0.0
+                        a_mat[b][a] = 0.0
+                    a_mat[a][a] = 1.0
+                    g_use[a] = 0.0
+                else:
+                    a_mat[a][a] += damp * max(a_mat[a][a], 1.0)
             try:
-                delta = _solve_linear_fast(a_mat, g_vec)
+                delta = _solve_linear_fast(a_mat, g_use)
             except InputError:
                 damp *= 10.0
                 continue
             cand = list(th)
             for pos, idx_k in enumerate(free_idx):
-                cand[idx_k] += delta[pos]
+                if not active_mask[pos]:
+                    cand[idx_k] += delta[pos]
             cand = _project(cand)
             c_res, c_sse = _residual(cand)
             if c_sse < sse:
@@ -1060,6 +1494,7 @@ def fit_tca_flux_ratios(
     pc_oaa_scrambling: float = 0.5,
     sigma_mid: float = 0.01,
     compute_profile_bounds: bool = True,
+    compute_spectrum: bool = True,
     warm_start: Sequence[float] | None = None,
 ) -> dict:
     """Fit 5 TCA flux-partitioning ratios to observed MIDs with spectral & profile diagnostics."""
@@ -1085,6 +1520,7 @@ def fit_tca_flux_ratios(
     x_oaa_pc_orbit: tuple[float, ...] | None = (
         tuple(sum(x_oaa_pc[s] for s in orb) for orb in _SYM_ORBITS) if is_palindromic else None
     )
+    kernel = _build_tca_fast_kernel(x_pyr, x_oaa_pc, x_oaa_pc_orbit=x_oaa_pc_orbit)
 
     if warm_start is not None:
         starts = [list(_project_tca_params(warm_start))]
@@ -1106,7 +1542,8 @@ def fit_tca_flux_ratios(
             obs_keys,
             st,
             x_oaa_pc_orbit=x_oaa_pc_orbit,
-            max_iter=10 if warm_start is not None else 18,
+            kernel=kernel,
+            max_iter=12 if warm_start is not None else 20,
         )
         if cand_sse < best_sse:
             best_th, best_sse = cand_th, cand_sse
@@ -1125,17 +1562,20 @@ def fit_tca_flux_ratios(
     rmse = math.sqrt(best_sse / len(obs_vec))
     max_abs_err = max(abs(pred_vec[i] - obs_vec[i]) for i in range(len(obs_vec)))
 
-    spectrum = compute_tca_jacobian_and_spectrum(
-        p_mid,
-        best_ratios,
-        obs_keys,
-        positional_weights=positional_weights,
-        co2_labeled_frac=co2_f,
-        pc_oaa_scrambling=scram,
-    )
+    spectrum: dict | None = None
+    if compute_spectrum or compute_profile_bounds:
+        spectrum = compute_tca_jacobian_and_spectrum(
+            p_mid,
+            best_ratios,
+            obs_keys,
+            positional_weights=positional_weights,
+            co2_labeled_frac=co2_f,
+            pc_oaa_scrambling=scram,
+        )
 
     profile_bounds: dict[str, dict[str, float | bool]] = {}
     if compute_profile_bounds:
+        assert spectrum is not None
         sse_thresh = best_sse + CHI2_95_1DF * (sig * sig)
         for j, pname in enumerate(TCA_PARAM_NAMES):
             def _profile_sse(val: float, warm: list[float]) -> tuple[float, list[float]]:
@@ -1146,9 +1586,10 @@ def fit_tca_flux_ratios(
                     obs_keys,
                     warm,
                     x_oaa_pc_orbit=x_oaa_pc_orbit,
+                    kernel=kernel,
                     fixed_index=j,
                     fixed_value=val,
-                    max_iter=3,
+                    max_iter=15,
                 )
                 return sse_p, th_p
 
@@ -1156,19 +1597,15 @@ def fit_tca_flux_ratios(
                 limit = 1.0 if direction > 0 else 0.0
                 if abs(best_th[j] - limit) <= 1e-7:
                     return limit, True
-                # Only probe domain boundary first when rank-deficient or near boundary
-                if spectrum["effective_rank"] < 5 or abs(limit - best_th[j]) <= 0.15:
-                    sse_lim, _ = _profile_sse(limit, best_th)
-                    if sse_lim <= sse_thresh:
-                        return limit, True
 
+                # Smooth continuation outward along the profile ridge before bisection
                 in_val = best_th[j]
                 in_warm = list(best_th)
                 out_val: float | None = None
                 span = abs(limit - best_th[j])
-                step = min(span, 0.12 if spectrum["effective_rank"] == 5 else 0.25 * span)
+                step = min(span, 0.06 if spectrum["effective_rank"] == 5 else min(0.15, 0.25 * span))
                 cur = best_th[j] + direction * step
-                for _ in range(3):
+                for _ in range(8):
                     if (direction > 0 and cur >= limit) or (direction < 0 and cur <= limit):
                         cur = limit
                     s_p, w_p = _profile_sse(cur, in_warm)
@@ -1176,20 +1613,22 @@ def fit_tca_flux_ratios(
                         in_val, in_warm = cur, w_p
                         if cur == limit:
                             return limit, True
-                        step *= 2.5
-                        cur = best_th[j] + direction * min(span, abs(cur - best_th[j]) + step)
+                        step = min(span, step * 1.8)
+                        cur = in_val + direction * step
                     else:
                         out_val = cur
                         break
                 if out_val is None:
-                    sse_lim2, _ = _profile_sse(limit, in_warm)
-                    if sse_lim2 <= sse_thresh:
+                    sse_lim, _ = _profile_sse(limit, in_warm)
+                    if sse_lim <= sse_thresh:
                         return limit, True
                     out_val = limit
 
                 lo_v, hi_v = in_val, out_val
                 warm_cur = in_warm
-                for _ in range(3):
+                for _ in range(8):
+                    if abs(hi_v - lo_v) <= 2e-3:
+                        break
                     mid = 0.5 * (lo_v + hi_v)
                     s_m, w_m = _profile_sse(mid, warm_cur)
                     if s_m <= sse_thresh:
@@ -1267,6 +1706,7 @@ def compute_nuisance_bands(
             co2_labeled_frac=co2_labeled_frac,
             pc_oaa_scrambling=pc_oaa_scrambling,
             compute_profile_bounds=False,
+            compute_spectrum=False,
             warm_start=warm,
         )
         fr = fit["fitted_ratios"]
@@ -1294,6 +1734,7 @@ def compute_nuisance_bands(
             co2_labeled_frac=co2_labeled_frac,
             pc_oaa_scrambling=pc_oaa_scrambling,
             compute_profile_bounds=False,
+            compute_spectrum=False,
             warm_start=warm,
         )
         precursor_comparison = {
@@ -1597,14 +2038,15 @@ def fit_three_compartment_transfer(
     raw_starts = [
         [e_inf_guess, 0.04, 0.04, gbp_guess, 0.04, gpe_guess],
         [e_inf_guess * 1.05, 0.02, 0.02, gbp_guess, 0.02, gpe_guess],
+        [e_inf_guess * 0.95, 0.10, 0.08, gbp_guess, 0.05, gpe_guess],
     ]
     u_starts = [_to_u(s) for s in raw_starts]
     best_u, best_sse = _multistart_optimize(
         _sse_u,
         u_starts,
         step=0.45,
-        tol=1e-9,
-        max_iter=120,
+        tol=1e-10,
+        max_iter=180,
     )
     best_p = _from_u(best_u)
     pred = eval_three_compartment_transfer(
@@ -1818,6 +2260,7 @@ def run_clean_checkout_identifiability_suite() -> dict:
         "theorem_id": "T4_spectral_conditioning_and_profile_bounds",
         "statement": "Full 4-metabolite panel (Cit+Glu+Suc+Mal) yields full rank 5 and bounded profile intervals, whereas reduced Cit+Mal (or Cit+Suc+Mal without Glu) is rank-deficient with vanishing smallest eigenvalue.",
         "full_panel_cit_glu_suc_mal": {
+            "rmse": fit_full["rmse"],
             "effective_rank": fit_full["spectrum"]["effective_rank"],
             "lambda_max": fit_full["spectrum"]["lambda_max"],
             "lambda_min": fit_full["spectrum"]["lambda_min"],
@@ -1825,6 +2268,7 @@ def run_clean_checkout_identifiability_suite() -> dict:
             "profile_bounds_95": fit_full["profile_bounds_95"],
         },
         "reduced_panel_cit_mal_only": {
+            "rmse": fit_cit_mal["rmse"],
             "effective_rank": fit_cit_mal["spectrum"]["effective_rank"],
             "lambda_max": fit_cit_mal["spectrum"]["lambda_max"],
             "lambda_min": fit_cit_mal["spectrum"]["lambda_min"],

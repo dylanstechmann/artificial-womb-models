@@ -10,6 +10,8 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -117,6 +119,24 @@ class MetabolicPartitioningPhysicsTests(unittest.TestCase):
         self.assertGreater(sol_scram["mids"]["glutamate"][3], sol_unscram["mids"]["glutamate"][3])
         sol_co2 = mp.solve_tca_steady_state((0.0, 0.0, 0.0, 1.0), r_gen, co2_labeled_frac=0.5)
         self.assertGreater(sol_co2["mids"]["malate"][4], sol_scram["mids"]["malate"][4])
+
+        # 5. Exact analytical Jacobian matches central finite differences (< 1e-9) on both 10-orbit & 16-state
+        eps = 1e-6
+        for scram in (0.5, 0.0):
+            xp_j = mp.pyruvate_mid_to_positional(pyr)
+            xpc_j = mp._build_oaa_pc_vector(xp_j, 0.1, scram)
+            xorb_j = tuple(sum(xpc_j[s] for s in orb) for orb in mp._SYM_ORBITS) if scram == 0.5 else None
+            kern_j = mp._build_tca_fast_kernel(xp_j, xpc_j, x_oaa_pc_orbit=xorb_j)
+            th_j = [0.68, 0.16, 0.12, 0.22, 0.15]
+            base_j, j_ana = mp._eval_tca_kernel_and_jacobian(kern_j, *th_j, obs_keys, [0, 1, 2, 3, 4])
+            for pj in range(5):
+                tp, tm = list(th_j), list(th_j)
+                tp[pj] += eps
+                tm[pj] -= eps
+                vp = mp._eval_tca_kernel(kern_j, *tp, obs_keys)
+                vm = mp._eval_tca_kernel(kern_j, *tm, obs_keys)
+                max_j_err = max(abs((vp[i] - vm[i]) / (2.0 * eps) - j_ana[pj][i]) for i in range(len(base_j)))
+                self.assertLess(max_j_err, 1e-9)
 
     def test_three_compartment_ode_matches_rk4_including_coinciding_rates(self) -> None:
         def _rk4_end(kb: float, kbp: float, kpe: float, t_end: float = 120.0, dt: float = 0.05) -> tuple[float, float, float]:
@@ -293,6 +313,147 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             with self.assertRaises(InputError):
                 cpa.read_safe_ooxml_workbook(many_path, "too many members")
 
+            # 6. UTF-16 encoded DTD/ENTITY injection rejected fail-closed (cannot expand &xxe;)
+            wb_b = (
+                b'<?xml version="1.0" encoding="UTF-8"?>'
+                b'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                b'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                b'<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>'
+            )
+            rels_b = (
+                b'<?xml version="1.0" encoding="UTF-8"?>'
+                b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                b'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+                b"</Relationships>"
+            )
+            utf16_dtd = (
+                '<?xml version="1.0" encoding="UTF-16"?>'
+                '<!DOCTYPE worksheet [<!ENTITY xxe "expanded">]>'
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>&xxe;</t></is></c></row></sheetData></worksheet>'
+            ).encode("utf-16")
+            utf16_path = td_path / "utf16_dtd.xlsx"
+            with zipfile.ZipFile(utf16_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("xl/workbook.xml", wb_b)
+                zf.writestr("xl/_rels/workbook.xml.rels", rels_b)
+                zf.writestr("xl/worksheets/sheet1.xml", utf16_dtd)
+            with self.assertRaisesRegex(InputError, "DTD/ENTITY"):
+                cpa.read_safe_ooxml_workbook(utf16_path, "utf16 dtd")
+
+            # 7. Duplicate archive member name rejected fail-closed
+            dup_path = td_path / "dup.xlsx"
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with zipfile.ZipFile(dup_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                    zf.writestr("xl/workbook.xml", wb_b)
+                    zf.writestr("xl/_rels/workbook.xml.rels", rels_b)
+                    zf.writestr("xl/worksheets/sheet1.xml", b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>')
+                    zi = zipfile.ZipInfo("xl/worksheets/sheet1.xml")
+                    zf.writestr(zi, b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>')
+            with self.assertRaisesRegex(InputError, "Duplicate"):
+                cpa.read_safe_ooxml_workbook(dup_path, "duplicate member")
+
+            # 8. Corrupt deflate stream raises InputError (not raw zlib.error)
+            good_bytes = bytearray(
+                _build_synthetic_xlsx_bytes(
+                    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                    '<sheetData><row r="1"><c r="A1"><v>1.23</v></c></row></sheetData></worksheet>'
+                )
+            )
+            idx_sh = good_bytes.find(b"xl/worksheets/sheet1.xml")
+            good_bytes[idx_sh + len(b"xl/worksheets/sheet1.xml") + 5] ^= 0xFF
+            corrupt_path = td_path / "corrupt.xlsx"
+            corrupt_path.write_bytes(bytes(good_bytes))
+            with self.assertRaises(InputError):
+                cpa.read_safe_ooxml_workbook(corrupt_path, "corrupt deflate")
+
+            # 9. External TargetMode relationship & percent-encoded traversal rejected; valid %20 target decoded
+            rels_ext = (
+                b'<?xml version="1.0" encoding="UTF-8"?>'
+                b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                b'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="http://example.invalid/s.xml" TargetMode="External"/>'
+                b"</Relationships>"
+            )
+            ext_path = td_path / "ext_rel.xlsx"
+            with zipfile.ZipFile(ext_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("xl/workbook.xml", wb_b)
+                zf.writestr("xl/_rels/workbook.xml.rels", rels_ext)
+            with self.assertRaisesRegex(InputError, "External"):
+                cpa.read_safe_ooxml_workbook(ext_path, "external target")
+
+            pct_esc_path = td_path / "pct_escape.xlsx"
+            pct_esc_path.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>',
+                    rel_target="..%2Foutside.xml",
+                )
+            )
+            with self.assertRaises(InputError):
+                cpa.read_safe_ooxml_workbook(pct_esc_path, "percent escape")
+
+            # 10. Cumulative streaming decompressed cap catches multi-member expansion & spoofed-size headers
+            ss_big = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                f'<si><t>{"S" * 1200}</t></si></sst>'
+            )
+            sh_big = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                f'<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>{"B" * 1200}</t></is></c></row></sheetData></worksheet>'
+            )
+            cum_path = td_path / "cumulative_bomb.xlsx"
+            cum_path.write_bytes(_build_synthetic_xlsx_bytes(sh_big, shared_strings_xml=ss_big))
+            with mock.patch.object(cpa, "MAX_XLSX_UNCOMPRESSED_BYTES", 2048):
+                with self.assertRaisesRegex(InputError, "decompressed payload exceeds"):
+                    cpa.read_safe_ooxml_workbook(cum_path, "cumulative bomb")
+
+            import struct
+            big_xml = (
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                f'<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>{"A" * 8000}</t></is></c></row></sheetData></worksheet>'
+            )
+            bomb_raw = bytearray(_build_synthetic_xlsx_bytes(big_xml))
+            orig_sz = struct.pack("<I", len(big_xml.encode("utf-8")))
+            spoof_sz = struct.pack("<I", 10)
+            self.assertGreaterEqual(bomb_raw.count(orig_sz), 2)
+            bomb_path = td_path / "bomb_spoofed.xlsx"
+            bomb_path.write_bytes(bytes(bomb_raw).replace(orig_sz, spoof_sz))
+            with mock.patch.object(cpa, "MAX_XLSX_UNCOMPRESSED_BYTES", 2048):
+                with self.assertRaises(InputError):
+                    cpa.read_safe_ooxml_workbook(bomb_path, "spoofed zip bomb")
+
+            # Valid percent-encoded worksheet path decodes cleanly
+            pct_ok_path = td_path / "pct_ok.xlsx"
+            with zipfile.ZipFile(pct_ok_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("xl/workbook.xml", wb_b)
+                zf.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    (
+                        b'<?xml version="1.0" encoding="UTF-8"?>'
+                        b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                        b'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet%201.xml"/>'
+                        b"</Relationships>"
+                    ),
+                )
+                zf.writestr(
+                    "xl/worksheets/sheet 1.xml",
+                    b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>3.5</v></c></row></sheetData></worksheet>',
+                )
+            _, pct_sheets = cpa.read_safe_ooxml_workbook(pct_ok_path, "percent ok")
+            self.assertAlmostEqual(cpa._require_raw_float(pct_sheets["Sheet1"], 1, 1, "pct A1"), 3.5, places=12)
+
+            # 11. Unaddressed formula cell without 'r' attribute rejected fail-closed
+            unaddr_xml = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                '<sheetData><row r="1"><c><f>1+1</f><v>2</v></c></row></sheetData></worksheet>'
+            )
+            unaddr_path = td_path / "unaddr_formula.xlsx"
+            unaddr_path.write_bytes(_build_synthetic_xlsx_bytes(unaddr_xml))
+            with self.assertRaisesRegex(InputError, "Unaddressed formula"):
+                cpa.read_safe_ooxml_workbook(unaddr_path, "unaddressed formula")
+
 
 class CarbonPartitioningBenchmarkTests(unittest.TestCase):
     """End-to-end CLI, governance, relocation, tampering, and opt-in Solmonson tests."""
@@ -384,9 +545,13 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
         self.assertGreater(th["T3_pre_vs_post_akgdh_confounding_without_glutamate"]["max_abs_diff_glutamate"], 0.01)
         self.assertEqual(th["T4_spectral_conditioning_and_profile_bounds"]["full_panel_cit_glu_suc_mal"]["effective_rank"], 5)
         self.assertLess(th["T4_spectral_conditioning_and_profile_bounds"]["reduced_panel_cit_mal_only"]["effective_rank"], 5)
+        # Accurate ridge continuation in rank-deficient Cit+Mal panel reaches ~0.507 on phi_gln / phi_post_akg
+        cm_bounds = th["T4_spectral_conditioning_and_profile_bounds"]["reduced_panel_cit_mal_only"]["profile_bounds_95"]
+        self.assertGreater(cm_bounds["phi_gln"]["ci95_high"], 0.495)
+        self.assertGreater(cm_bounds["phi_post_akg"]["ci95_high"], 0.495)
         self.assertLess(th["T5_synthetic_recovery_and_nuisance_bands"]["max_param_recovery_error"], 1e-4)
 
-        # Static CSV schema headers verified verbatim
+        # Static CSV schema headers verified verbatim and RMSE not hardcoded to 0.0
         for fname, cols in (
             ("identifiability_theorems.csv", cpa.IDENTIFIABILITY_THEOREM_COLUMNS),
             ("tca_fits_and_bounds.csv", cpa.TCA_FIT_COLUMNS),
@@ -397,6 +562,12 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
                 self.assertEqual(tuple(reader.fieldnames or ()), cols)
                 rows = list(reader)
                 self.assertGreaterEqual(len(rows), 2)
+                if fname == "tca_fits_and_bounds.csv":
+                    self.assertAlmostEqual(
+                        float(rows[0]["rmse"]),
+                        th["T4_spectral_conditioning_and_profile_bounds"]["full_panel_cit_glu_suc_mal"]["rmse"],
+                        places=15,
+                    )
 
         # Reproduction plan clean-checkout command omits opt-in flags
         plan = json.loads((self._bundle_dir / "reproduction_plan.json").read_text(encoding="utf-8"))

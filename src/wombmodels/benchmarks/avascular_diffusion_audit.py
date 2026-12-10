@@ -496,8 +496,8 @@ def _compute_critical_radii_matrix(regimes: list[dict]) -> tuple[list[dict], dic
             geometry=2,
             r_min_m=10e-6,
             r_max_m=5000e-6,
-            n_cells=12,
-            tol_rel=5e-3,
+            n_cells=24,
+            tol_rel=1e-3,
         )
         radii_by_preset: dict[str, dict[str, float | None]] = {"nominal": nom_radii}
         for preset_name in ("low", "high"):
@@ -515,8 +515,8 @@ def _compute_critical_radii_matrix(regimes: list[dict]) -> tuple[list[dict], dic
                 geometry=2,
                 r_min_m=10e-6,
                 r_max_m=5000e-6,
-                n_cells=12,
-                tol_rel=5e-3,
+                n_cells=24,
+                tol_rel=1e-3,
                 r_guesses=scaled_guesses,
             )
 
@@ -535,7 +535,7 @@ def _compute_critical_radii_matrix(regimes: list[dict]) -> tuple[list[dict], dic
                 bath=bath,
                 kinetics=kin_b05,
                 geometry=2,
-                n_cells=12,
+                n_cells=24,
             )
             c_rel = ref_sol["carbon_conservation"]["total_surface_rel_residual"]
 
@@ -751,12 +751,22 @@ def avascular_diffusion_benchmark(
     # 4A. Mouse peri-implantation (Bondarenko 2023)
     bond_reg = crit_by_regime["mouse_bondarenko_20pct_0mbar"]
     bond_comparisons: list[dict] = []
-    for gname, ginfo in sorted(BONDARENKO_PUBLISHED_SUMMARY["groups"].items()):
-        r_avg = ginfo["average_radius_mean_um"]
-        n_val = ginfo["n_published"]
-        if bondarenko_opt is not None and gname in bondarenko_opt["categories"]:
-            r_avg = bondarenko_opt["categories"][gname]["columns"]["Average radius"]["mean_um"]
-            n_val = bondarenko_opt["categories"][gname]["n_embryos"]
+    if bondarenko_opt is not None:
+        bond_iter = [
+            (
+                cat,
+                cd["n_embryos"],
+                cd["columns"]["Average radius"]["mean_um"],
+                cd["columns"]["Length"]["mean_um"],
+            )
+            for cat, cd in sorted(bondarenko_opt["categories"].items())
+        ]
+    else:
+        bond_iter = [
+            (gname, ginfo["n_published"], ginfo["average_radius_mean_um"], None)
+            for gname, ginfo in sorted(BONDARENKO_PUBLISHED_SUMMARY["groups"].items())
+        ]
+    for gname, n_val, r_avg, len_mean in bond_iter:
         status = _classify_radius_against_envelope(
             r_avg,
             bond_reg["high"]["r_crit_o2_um"],
@@ -767,6 +777,7 @@ def avascular_diffusion_benchmark(
             "group_label": gname,
             "n_embryos": n_val,
             "average_radius_um": r_avg,
+            "length_mean_um": len_mean,
             "reference_regime_id": "mouse_bondarenko_20pct_0mbar",
             "r_o2_low_um": bond_reg["low"]["r_crit_o2_um"],
             "r_o2_nominal_um": bond_reg["nominal"]["r_crit_o2_um"],
@@ -780,7 +791,7 @@ def avascular_diffusion_benchmark(
             "source_citation": "Bondarenko et al. (2023) PMC10476174",
             "group_or_stage": neutralize_csv_formula(gname),
             "n_specimens": n_val,
-            "length_mean_or_mid_um": "",
+            "length_mean_or_mid_um": "" if len_mean is None else f"{len_mean:.2f}",
             "r_eff_k2_um": f"{r_avg:.3f}",
             "r_eff_k4_um": f"{r_avg:.3f}",
             "r_eff_k6_um": f"{r_avg:.3f}",
