@@ -17,7 +17,8 @@ dependencies) for Wave C (Module 2B, ``G2`` core biophysics):
    Decomposes observed ``G6P (m+0..6)`` against ``Glucose (m+0..6)`` into
    direct hexokinase ``f_HK``, non-oxidative PPP/triose shuffling ``f_shuf``,
    and unlabeled glycogenolysis dilution ``f_glycog``, and quantifies ``R5P``
-   ``m+5`` vs de novo purine-ring excess (``>m+5``) in ``IMP/AMP/GMP``.
+   ``m+5`` vs de novo purine-ring excess (``>m+5``) in ``IMP``, ``AMP``, and
+   guanosine monophosphate.
 3. **3-compartment kinetic transfer ODE**:
    Exact divided-difference matrix exponential (smooth removable singularity
    for coinciding rate constants) for Blood -> Placenta -> Embryo tracer
@@ -1147,7 +1148,7 @@ def fit_tca_flux_ratios(
                     x_oaa_pc_orbit=x_oaa_pc_orbit,
                     fixed_index=j,
                     fixed_value=val,
-                    max_iter=4,
+                    max_iter=3,
                 )
                 return sse_p, th_p
 
@@ -1167,7 +1168,7 @@ def fit_tca_flux_ratios(
                 span = abs(limit - best_th[j])
                 step = min(span, 0.12 if spectrum["effective_rank"] == 5 else 0.25 * span)
                 cur = best_th[j] + direction * step
-                for _ in range(4):
+                for _ in range(3):
                     if (direction > 0 and cur >= limit) or (direction < 0 and cur <= limit):
                         cur = limit
                     s_p, w_p = _profile_sse(cur, in_warm)
@@ -1175,7 +1176,7 @@ def fit_tca_flux_ratios(
                         in_val, in_warm = cur, w_p
                         if cur == limit:
                             return limit, True
-                        step *= 2.2
+                        step *= 2.5
                         cur = best_th[j] + direction * min(span, abs(cur - best_th[j]) + step)
                     else:
                         out_val = cur
@@ -1188,7 +1189,7 @@ def fit_tca_flux_ratios(
 
                 lo_v, hi_v = in_val, out_val
                 warm_cur = in_warm
-                for _ in range(4):
+                for _ in range(3):
                     mid = 0.5 * (lo_v + hi_v)
                     s_m, w_m = _profile_sse(mid, warm_cur)
                     if s_m <= sse_thresh:
@@ -1596,15 +1597,14 @@ def fit_three_compartment_transfer(
     raw_starts = [
         [e_inf_guess, 0.04, 0.04, gbp_guess, 0.04, gpe_guess],
         [e_inf_guess * 1.05, 0.02, 0.02, gbp_guess, 0.02, gpe_guess],
-        [e_inf_guess * 0.95, 0.10, 0.08, gbp_guess, 0.05, gpe_guess],
     ]
     u_starts = [_to_u(s) for s in raw_starts]
     best_u, best_sse = _multistart_optimize(
         _sse_u,
         u_starts,
         step=0.45,
-        tol=1e-10,
-        max_iter=180,
+        tol=1e-9,
+        max_iter=120,
     )
     best_p = _from_u(best_u)
     pred = eval_three_compartment_transfer(

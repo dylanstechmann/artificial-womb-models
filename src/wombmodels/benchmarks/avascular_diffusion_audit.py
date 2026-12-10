@@ -496,7 +496,7 @@ def _compute_critical_radii_matrix(regimes: list[dict]) -> tuple[list[dict], dic
             geometry=2,
             r_min_m=10e-6,
             r_max_m=5000e-6,
-            n_cells=14,
+            n_cells=12,
             tol_rel=5e-3,
         )
         radii_by_preset: dict[str, dict[str, float | None]] = {"nominal": nom_radii}
@@ -515,7 +515,7 @@ def _compute_critical_radii_matrix(regimes: list[dict]) -> tuple[list[dict], dic
                 geometry=2,
                 r_min_m=10e-6,
                 r_max_m=5000e-6,
-                n_cells=14,
+                n_cells=12,
                 tol_rel=5e-3,
                 r_guesses=scaled_guesses,
             )
@@ -535,7 +535,7 @@ def _compute_critical_radii_matrix(regimes: list[dict]) -> tuple[list[dict], dic
                 bath=bath,
                 kinetics=kin_b05,
                 geometry=2,
-                n_cells=16,
+                n_cells=12,
             )
             c_rel = ref_sol["carbon_conservation"]["total_surface_rel_residual"]
 

@@ -1349,7 +1349,7 @@ def find_critical_radii_four_thresholds(
                 fv = _eval_four(g_clamped)[idx]
                 if fv < 0.0:
                     lo_r, lo_f, found_lo = g_clamped, fv, True
-                    step_up = 1.015 if supplied_guess is not None else 1.25
+                    step_up = 1.006 if supplied_guess is not None else 1.25
                     g_hi = min(g_clamped * step_up, upper_lim)
                     if g_hi > lo_r and g_hi < r_hi:
                         fv2 = _eval_four(g_hi)[idx]
@@ -1359,7 +1359,7 @@ def find_critical_radii_four_thresholds(
                             lo_r, lo_f = g_hi, fv2
                 else:
                     hi_r, hi_f, found_hi = g_clamped, fv, True
-                    step_dn = 0.985 if supplied_guess is not None else 0.78
+                    step_dn = 0.994 if supplied_guess is not None else 0.78
                     g_lo = max(g_clamped * step_dn, lower_lim)
                     if r_lo < g_lo < hi_r:
                         fv2 = _eval_four(g_lo)[idx]

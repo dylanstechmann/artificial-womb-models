@@ -711,11 +711,11 @@ def analyze_solmonson_fig2_xlsx(xlsx_path: Path) -> dict:
                 f"Fig2e AMP {sid}",
             )
         )
-        fig2e_groups[tis]["GMP"].append(
+        fig2e_groups[tis]["guanosine_monophosphate"].append(
             mp.validate_mid(
-                [_require_raw_float(sh2e, col, 39 + k, f"Fig2e GMP m+{k}") for k in range(11)],
+                [_require_raw_float(sh2e, col, 39 + k, f"Fig2e guanosine_monophosphate m+{k}") for k in range(11)],
                 11,
-                f"Fig2e GMP {sid}",
+                f"Fig2e guanosine_monophosphate {sid}",
             )
         )
 
@@ -728,7 +728,7 @@ def analyze_solmonson_fig2_xlsx(xlsx_path: Path) -> dict:
             {
                 "IMP": _mean_mid(grp["IMP"]),
                 "AMP": _mean_mid(grp["AMP"]),
-                "GMP": _mean_mid(grp["GMP"]),
+                "guanosine_monophosphate": _mean_mid(grp["guanosine_monophosphate"]),
             },
         )
         res["n_samples"] = len(grp["glucose"])
@@ -761,11 +761,11 @@ def analyze_solmonson_fig2_xlsx(xlsx_path: Path) -> dict:
                 f"Fig2f AMP {sid}",
             )
         )
-        fig2f_groups[tis]["GMP"].append(
+        fig2f_groups[tis]["guanosine_monophosphate"].append(
             mp.validate_mid(
-                [_require_raw_float(sh2f, col, 13 + k, f"Fig2f GMP m+{k}") for k in range(6)],
+                [_require_raw_float(sh2f, col, 13 + k, f"Fig2f guanosine_monophosphate m+{k}") for k in range(6)],
                 6,
-                f"Fig2f GMP {sid}",
+                f"Fig2f guanosine_monophosphate {sid}",
             )
         )
         fig2f_groups[tis]["IMP"].append(
@@ -781,7 +781,7 @@ def analyze_solmonson_fig2_xlsx(xlsx_path: Path) -> dict:
         grp = fig2f_groups[tis]
         gln_m = _mean_mid(grp["glutamine"])
         amp_m = _mean_mid(grp["AMP"])
-        gmp_m = _mean_mid(grp["GMP"])
+        guanosine_m = _mean_mid(grp["guanosine_monophosphate"])
         imp_m = _mean_mid(grp["IMP"])
         gln_m1 = gln_m[1]
         fig2f_summary[tis] = {
@@ -791,13 +791,13 @@ def analyze_solmonson_fig2_xlsx(xlsx_path: Path) -> dict:
             "AMP_labeled": 1.0 - amp_m[0],
             "AMP_m1": amp_m[1],
             "AMP_m2": amp_m[2],
-            "GMP_labeled": 1.0 - gmp_m[0],
-            "GMP_m1": gmp_m[1],
-            "GMP_m2": gmp_m[2],
+            "guanosine_monophosphate_labeled": 1.0 - guanosine_m[0],
+            "guanosine_monophosphate_m1": guanosine_m[1],
+            "guanosine_monophosphate_m2": guanosine_m[2],
             "IMP_labeled": 1.0 - imp_m[0],
             "IMP_m1": imp_m[1],
             "IMP_m2": imp_m[2],
-            "GMP_labeled_over_gln_m1": ((1.0 - gmp_m[0]) / gln_m1) if gln_m1 > 1e-12 else None,
+            "guanosine_monophosphate_labeled_over_gln_m1": ((1.0 - guanosine_m[0]) / gln_m1) if gln_m1 > 1e-12 else None,
             "IMP_labeled_over_gln_m1": ((1.0 - imp_m[0]) / gln_m1) if gln_m1 > 1e-12 else None,
         }
 
@@ -1446,7 +1446,7 @@ def carbon_partitioning_benchmark(
         (0.85, 0.01, 0.02, 0.01, 0.01, 0.10),
         {
             "IMP": (0.80, 0.01, 0.02, 0.01, 0.01, 0.11, 0.02, 0.01, 0.01, 0.0, 0.0),
-            "GMP": (0.78, 0.01, 0.02, 0.01, 0.01, 0.12, 0.03, 0.01, 0.01, 0.0, 0.0),
+            "guanosine_monophosphate": (0.78, 0.01, 0.02, 0.01, 0.01, 0.12, 0.03, 0.01, 0.01, 0.0, 0.0),
         },
     )
     syn_times = [0.0, 30.0, 60.0, 120.0, 180.0]
@@ -1701,8 +1701,8 @@ def carbon_partitioning_benchmark(
                     "metric_1_value": p2e["r5p_m5_over_labeled"],
                     "metric_2_name": "IMP_gt_m5_share",
                     "metric_2_value": p2e["purines"]["IMP"]["gt_m5_share_of_labeled"],
-                    "metric_3_name": "GMP_gt_m5_share",
-                    "metric_3_value": p2e["purines"]["GMP"]["gt_m5_share_of_labeled"],
+                    "metric_3_name": "guanosine_mp_gt_m5_share",
+                    "metric_3_value": p2e["purines"]["guanosine_monophosphate"]["gt_m5_share_of_labeled"],
                     "note": "E10.5 [U-13C]glucose PPP ribose & purine ring",
                 }
             )
