@@ -386,6 +386,101 @@ jobs:
               )
           PY
           echo "CI_WAVE_AB_SMOKE_OK"
+      - name: Wave C (D29) G2 Biophysics (avascular-diffusion-benchmark + carbon-partitioning-benchmark) CI checks
+        run: |
+          wombmodels avascular-diffusion-benchmark --root . --out artifacts/avascular-bench-ci
+          wombmodels verify-bundle --bundle artifacts/avascular-bench-ci --strict
+          wombmodels carbon-partitioning-benchmark --out artifacts/carbon-bench-ci
+          wombmodels verify-bundle --bundle artifacts/carbon-bench-ci --strict
+          python - <<'PY'
+          import json
+          import pathlib
+
+          a_rec = json.loads(pathlib.Path("artifacts/avascular-bench-ci/receipt.json").read_bytes())
+          a_rep = json.loads(pathlib.Path("artifacts/avascular-bench-ci/avascular_diffusion_report.json").read_bytes())
+          assert a_rec["bundle_kind"] == "dimensional_avascular_diffusion_benchmark", (
+              f"unexpected avascular bundle_kind: {a_rec['bundle_kind']!r}"
+          )
+          for impl_key in (
+              "src/wombmodels/physics/_fitting.py",
+              "src/wombmodels/physics/reaction_diffusion.py",
+              "src/wombmodels/benchmarks/avascular_diffusion_audit.py",
+          ):
+              assert impl_key in a_rec["implementation_sha256"], (
+                  f"avascular recursive implementation_sha256 missing {impl_key}"
+              )
+          for flag in (
+              "biological_validation_claim",
+              "clinical_setpoints",
+              "procurement_authorized",
+              "protocol_instruction",
+              "cross_species_pooling",
+              "author_contacted",
+              "artifacts_directory_consulted",
+          ):
+              assert a_rep[flag] is False, f"avascular_diffusion_report.{flag} must be False, got {a_rep[flag]!r}"
+          ag_cells = a_rep["comparators"]["mouse_post_implantation_aguilera_2021"]["total_cells"]
+          assert ag_cells == 216, f"expected 216 Aguilera cells, got {ag_cells}"
+          cons = a_rep["solver_conservation_summary"]
+          assert cons["closed_within_1e12"] is True, f"avascular carbon conservation failed: {cons}"
+          assert cons["max_carbon_balance_rel_residual"] < 1e-12, (
+              f"avascular carbon balance residual >= 1e-12: {cons['max_carbon_balance_rel_residual']}"
+          )
+          assert cons["extreme_r_5000um_check"]["converged"] is True, (
+              f"R=5000um extreme-radius check did not converge: {cons['extreme_r_5000um_check']}"
+          )
+
+          c_rec = json.loads(pathlib.Path("artifacts/carbon-bench-ci/receipt.json").read_bytes())
+          c_rep = json.loads(pathlib.Path("artifacts/carbon-bench-ci/carbon_partitioning_report.json").read_bytes())
+          assert c_rec["bundle_kind"] == "dimensional_carbon_partitioning_benchmark", (
+              f"unexpected carbon bundle_kind: {c_rec['bundle_kind']!r}"
+          )
+          for impl_key in (
+              "src/wombmodels/physics/_fitting.py",
+              "src/wombmodels/physics/metabolic_partitioning.py",
+              "src/wombmodels/benchmarks/carbon_partitioning_audit.py",
+          ):
+              assert impl_key in c_rec["implementation_sha256"], (
+                  f"carbon recursive implementation_sha256 missing {impl_key}"
+              )
+          cg = c_rep["guardrails"]
+          assert cg["biological_gates_advanced"] == 0, (
+              f"carbon biological_gates_advanced must be 0, got {cg['biological_gates_advanced']!r}"
+          )
+          for flag in (
+              "biological_validation_claim",
+              "clinical_setpoints",
+              "procurement_authorized",
+              "protocol_instruction",
+              "cross_species_pooling",
+              "author_contacted",
+              "artifacts_directory_consulted",
+              "formulas_executed",
+          ):
+              assert cg[flag] is False, f"carbon guardrails.{flag} must be False, got {cg[flag]!r}"
+          suite = c_rep["clean_checkout_identifiability_suite"]
+          assert suite["all_passed"] is True, f"identifiability suite failed: {suite}"
+          th = suite["theorems"]
+          assert th["T1_flux_scale_invariance"]["max_abs_mid_diff"] == 0.0, (
+              f"T1 flux scale invariance nonzero: {th['T1_flux_scale_invariance']['max_abs_mid_diff']}"
+          )
+          assert th["T2_kinetic_turnover_pool_confounding"]["max_abs_trajectory_diff"] == 0.0, (
+              f"T2 kinetic confounding nonzero: {th['T2_kinetic_turnover_pool_confounding']['max_abs_trajectory_diff']}"
+          )
+          assert th["T3_pre_vs_post_akgdh_confounding_without_glutamate"]["max_abs_diff_cit_suc_mal"] <= 1e-14, (
+              f"T3 non-Glu diff exceeded 1e-14: {th['T3_pre_vs_post_akgdh_confounding_without_glutamate']}"
+          )
+          assert th["T4_spectral_conditioning_and_profile_bounds"]["full_panel_cit_glu_suc_mal"]["effective_rank"] == 5, (
+              "T4 full panel expected rank 5"
+          )
+          assert th["T4_spectral_conditioning_and_profile_bounds"]["reduced_panel_cit_mal_only"]["effective_rank"] < 5, (
+              "T4 reduced Cit+Mal panel expected rank < 5"
+          )
+          assert th["T5_synthetic_recovery_and_nuisance_bands"]["max_param_recovery_error"] < 1e-4, (
+              f"T5 recovery error >= 1e-4: {th['T5_synthetic_recovery_and_nuisance_bands']['max_param_recovery_error']}"
+          )
+          PY
+          echo "CI_WAVE_C_SMOKE_OK"
       - name: Comprehensive audit-inventory v5 governance CI checks
         run: |
           wombmodels audit-inventory --root . --out artifacts/inventory-audit-ci
@@ -450,7 +545,7 @@ jobs:
               f"markdown_links failed: {gov['markdown_links']}"
           )
           parity = gov["cli_readme_parity"]
-          assert parity["clean"] is True and parity["cli_command_count"] >= 94 and parity["readme_command_count"] == parity["cli_command_count"], (
+          assert parity["clean"] is True and parity["cli_command_count"] >= 96 and parity["readme_command_count"] == parity["cli_command_count"], (
               f"cli_readme_parity failed: {parity}"
           )
           assert len(RERUN_ENTRY_POINTS) >= 39, f"expected >= 39 rerun entry points, got {len(RERUN_ENTRY_POINTS)}"
