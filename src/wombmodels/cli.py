@@ -103,6 +103,7 @@ from .observations import observation_report
 from .phenotype_intake import phenotype_report
 from .transport_identifiability import transport_identifiability
 from .benchmarks.placental_transport import placental_transport_benchmark
+from .benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
 
 
 def main(argv=None) -> int:
@@ -521,6 +522,16 @@ def main(argv=None) -> int:
         help="Optional local Mathiesen 2020 cell_observations.csv path (never auto-read from artifacts/)",
     )
     plac_bench.add_argument("--out", type=Path, required=True)
+    niche_bench = commands.add_parser(
+        "niche-relaxation-benchmark",
+        help="Run Module 1B (D29): viscoelastic/poroelastic niche mechanics & Guo (2026) hold-window truncation vs L^2/D benchmark (optional --guo-profile local extension)")
+    niche_bench.add_argument(
+        "--guo-profile",
+        type=Path,
+        default=None,
+        help="Optional local Guo 2026 profile_cells.csv path (never auto-read from artifacts/)",
+    )
+    niche_bench.add_argument("--out", type=Path, required=True)
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
@@ -1030,6 +1041,8 @@ def main(argv=None) -> int:
             receipt = audit_inventory(args.root, args.out)
         elif args.command == "placental-transport-benchmark":
             receipt = placental_transport_benchmark(args.root, args.out, mathiesen_csv=args.mathiesen)
+        elif args.command == "niche-relaxation-benchmark":
+            receipt = niche_relaxation_benchmark(args.out, guo_profile_csv=args.guo_profile)
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":

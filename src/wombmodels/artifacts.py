@@ -10,6 +10,7 @@ import os
 import platform
 import shutil
 import tempfile
+import time
 from pathlib import Path
 
 from . import __version__
@@ -19,6 +20,7 @@ MAX_JSON_DEPTH = 64
 MAX_JSON_INTEGER_DIGITS = 256
 EMPIRICAL_BENCHMARK_BUNDLE_KINDS = frozenset({
     "dimensional_placental_transport_benchmark",
+    "dimensional_niche_relaxation_benchmark",
 })
 DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_partial_fetal_support",
@@ -119,38 +121,75 @@ def read_json(path: Path) -> tuple[dict, bytes]:
     return value, raw
 
 
+_SHA256_RACY_WINDOW_NS = 2_000_000_000
+_SHA256_STAT_CACHE: dict[str, tuple[tuple[int, int, int, int, int], str]] = {}
+
+
+def _sha256_file(path_str: str, st: os.stat_result, now_ns: int) -> str:
+    """Hash a regular file, reusing a stat-validated digest only outside the racy window."""
+    sig = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+    stable = (
+        (now_ns - st.st_mtime_ns) > _SHA256_RACY_WINDOW_NS
+        and (now_ns - st.st_ctime_ns) > _SHA256_RACY_WINDOW_NS
+    )
+    if stable:
+        cached = _SHA256_STAT_CACHE.get(path_str)
+        if cached is not None and cached[0] == sig:
+            return cached[1]
+    else:
+        _SHA256_STAT_CACHE.pop(path_str, None)
+    with open(path_str, "rb") as stream:
+        digest = sha256(stream.read())
+    if stable:
+        if len(_SHA256_STAT_CACHE) >= 4096:
+            _SHA256_STAT_CACHE.clear()
+        _SHA256_STAT_CACHE[path_str] = (sig, digest)
+    return digest
+
+
 def _python_implementation_hashes(directory: Path, *, prefix: str = "src/wombmodels") -> dict[str, str]:
     """Recursively hash non-symlink Python modules under ``directory``, skipping ``__pycache__``."""
-    py_paths = sorted(
-        (
-            path
-            for path in directory.rglob("*.py")
-            if path.is_file()
-            and not path.is_symlink()
-            and "__pycache__" not in path.relative_to(directory).parts
-            and not any(
-                ancestor.is_symlink()
-                for ancestor in path.parents
-                if ancestor != directory and directory in ancestor.parents
-            )
-        ),
-        key=lambda path: path.relative_to(directory).as_posix(),
-    )
-    return {
-        f"{prefix}/{path.relative_to(directory).as_posix()}": sha256(path.read_bytes())
-        for path in py_paths
-    }
+    root_path = os.fspath(directory)
+    if not os.path.isdir(root_path):
+        return {}
+    now_ns = time.time_ns()
+    collected: dict[str, str] = {}
+
+    def walk(current_dir: str, rel_prefix: str) -> None:
+        with os.scandir(current_dir) as entries:
+            for entry in entries:
+                if entry.is_symlink():
+                    continue
+                name = entry.name
+                if entry.is_dir(follow_symlinks=False):
+                    if name != "__pycache__":
+                        walk(entry.path, f"{rel_prefix}{name}/")
+                elif name.endswith(".py") and entry.is_file(follow_symlinks=False):
+                    st = entry.stat(follow_symlinks=False)
+                    collected[f"{prefix}/{rel_prefix}{name}"] = _sha256_file(entry.path, st, now_ns)
+
+    walk(root_path, "")
+    return dict(sorted(collected.items()))
 
 
 def implementation_hashes() -> dict[str, str]:
     directory = Path(__file__).parent
     result = _python_implementation_hashes(directory)
     root = directory.parents[1]
-    result.update({f"schemas/{path.name}": sha256(path.read_bytes())
-                   for path in sorted((root / "schemas").glob("*.json"))})
-    project = root / "pyproject.toml"
-    if project.is_file():
-        result["pyproject.toml"] = sha256(project.read_bytes())
+    now_ns = time.time_ns()
+    schemas_dir = os.fspath(root / "schemas")
+    if os.path.isdir(schemas_dir):
+        schema_items: dict[str, str] = {}
+        with os.scandir(schemas_dir) as entries:
+            for entry in entries:
+                if entry.name.endswith(".json") and not entry.is_symlink() and entry.is_file(follow_symlinks=False):
+                    st = entry.stat(follow_symlinks=False)
+                    schema_items[f"schemas/{entry.name}"] = _sha256_file(entry.path, st, now_ns)
+        for key in sorted(schema_items):
+            result[key] = schema_items[key]
+    project = os.fspath(root / "pyproject.toml")
+    if os.path.isfile(project) and not os.path.islink(project):
+        result["pyproject.toml"] = _sha256_file(project, os.lstat(project), now_ns)
     return result
 
 
@@ -265,6 +304,8 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             "wombmodels dimensional-measurement-ledger --t36 <t36-bundle> --t37 <t37-bundle> --t38 <t38-bundle> --t39 <t39-bundle> --out <new-dir>",
         "dimensional_placental_transport_benchmark":
             "wombmodels placental-transport-benchmark --root <repo-root> --out <new-dir>",
+        "dimensional_niche_relaxation_benchmark":
+            "wombmodels niche-relaxation-benchmark --out <new-dir>",
         "dimensionless_habitat_support_interface":
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_multichannel_stress":

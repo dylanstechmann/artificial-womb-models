@@ -120,6 +120,8 @@ class ArtifactTests(unittest.TestCase):
             (pkg / "benchmarks" / "transport.py").write_bytes(bench_bytes)
             (pkg / "__pycache__" / "stale.py").write_bytes(b"IGNORED = 1\n")
             (pkg / "benchmarks" / "__pycache__" / "nested_stale.py").write_bytes(b"IGNORED = 2\n")
+            (pkg / "symlinked_file.py").symlink_to(pkg / "top.py")
+            (pkg / "symlinked_dir").symlink_to(pkg / "physics")
 
             hashes = _python_implementation_hashes(pkg)
             self.assertEqual(
@@ -130,6 +132,13 @@ class ArtifactTests(unittest.TestCase):
                     "src/wombmodels/top.py": sha256(top_bytes),
                 },
             )
+            # Immediate same-size mutation within the filesystem mtime racy window
+            # must never serve a stale digest.
+            updated_top_bytes = b"TOP = 2\n"
+            self.assertEqual(len(updated_top_bytes), len(top_bytes))
+            (pkg / "top.py").write_bytes(updated_top_bytes)
+            updated_hashes = _python_implementation_hashes(pkg)
+            self.assertEqual(updated_hashes["src/wombmodels/top.py"], sha256(updated_top_bytes))
             live = implementation_hashes()
             self.assertIn("src/wombmodels/artifacts.py", live)
             self.assertTrue(all("__pycache__" not in key for key in live))
