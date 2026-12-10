@@ -63,6 +63,8 @@ def _check_tracked_containment(path: Path, repo_root: Path, label: str) -> None:
         rel = path_abs.relative_to(root_abs)
     except ValueError as exc:
         raise InputError(f"{label} escapes repository root: {path.name}") from exc
+    if ".." in rel.parts:
+        raise InputError(f"Parent directory traversal not permitted for {label}: {path.name}")
     cur = root_abs
     for part in rel.parts[:-1]:
         cur = cur / part
@@ -178,6 +180,8 @@ def read_bounded_csv_rows(
         text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise InputError(f"{label} must be valid UTF-8 text") from exc
+    if "\x00" in text:
+        raise InputError(f"Malformed CSV syntax in {label}: embedded NUL byte")
     try:
         reader = csv.DictReader(io.StringIO(text, newline=""))
         fieldnames = reader.fieldnames
@@ -230,4 +234,4 @@ def is_under_artifacts_dir(path: Path, repo_root: Path | None = None) -> bool:
         resolved_root = candidate_root.resolve(strict=False)
         if resolved.is_relative_to(resolved_root):
             return resolved.is_relative_to((resolved_root / "artifacts").resolve(strict=False))
-    return any(part.lower() == "artifacts" for part in resolved.parts)
+    return any(part.lower() == "artifacts" for part in resolved.parent.parts)

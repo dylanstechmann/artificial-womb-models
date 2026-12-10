@@ -33,7 +33,6 @@ from ._fitting import (
     _clamp,
     _golden_section_1d,
     _multistart_optimize,
-    _nelder_mead,
     _r_squared,
     _sigmoid,
     _validate_finite_float,
@@ -265,7 +264,9 @@ def boltzmann_ramp_hold_numerical(
     raw = [_avg_on(th) for th in t_hold_grid]
     s0 = _avg_on(0.0)
     if not math.isfinite(s0) or s0 <= 1e-15:
-        raise InputError("Zero peak stress at end of ramp")
+        raise InputError("Zero or non-finite peak stress at end of ramp")
+    if not all(math.isfinite(val) for val in raw):
+        raise InputError("Non-finite ramp-hold convolution output encountered")
     return [val / s0 for val in raw]
 
 

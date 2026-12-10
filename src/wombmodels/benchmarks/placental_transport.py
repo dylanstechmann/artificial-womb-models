@@ -404,6 +404,13 @@ def fit_open_circuit_two_stage(
 # ---------------------------------------------------------------------------
 
 
+def _ensure_finite_series(*series: list[float], label: str) -> None:
+    for seq in series:
+        for val in seq:
+            if not math.isfinite(val):
+                raise InputError(f"Non-finite concentration produced in {label}")
+
+
 def _solve_closed_m0_cm_cf(
     times: list[float],
     c_m0: float,
@@ -412,9 +419,13 @@ def _solve_closed_m0_cm_cf(
     c_f0: float,
 ) -> tuple[list[float], list[float]]:
     lam = k_mf + k_fm
+    if not math.isfinite(lam):
+        raise InputError("Non-finite rate sum in solve_closed_m0")
     if lam <= 1e-15:
         return [c_m0 for _ in times], [c_f0 for _ in times]
     c_eq = (k_fm * c_m0 + k_mf * c_f0) / lam
+    if not math.isfinite(c_eq):
+        raise InputError("Non-finite equilibrium concentration in solve_closed_m0")
     cm = [c_m0 if t == 0.0 else c_eq + (c_m0 - c_eq) * math.exp(-lam * t) for t in times]
     cf = [c_f0 if t == 0.0 else c_eq + (c_f0 - c_eq) * math.exp(-lam * t) for t in times]
     return cm, cf
@@ -433,13 +444,15 @@ def solve_closed_m0(
         ``dC_f/dt =  k_fm * (C_m - C_f)``
     """
     _validate_times(times, max_abs=None)
-    return _solve_closed_m0_cm_cf(
+    cm, cf = _solve_closed_m0_cm_cf(
         times,
         _validate_nonneg_finite(c_m0, "c_m0"),
         _validate_nonneg_finite(k_mf, "k_mf"),
         _validate_nonneg_finite(k_fm, "k_fm"),
         _validate_nonneg_finite(c_f0, "c_f0"),
     )
+    _ensure_finite_series(cm, cf, label="solve_closed_m0")
+    return cm, cf
 
 
 def _solve_closed_m2_cm_cf(
@@ -459,6 +472,8 @@ def _solve_closed_m2_cm_cf(
     m2 = k_loss * (k_fm / m1) if m1 > 0.0 else 0.0
     dcm0 = -a * c_m0 + k_mf * c_f0
     dcf0 = k_fm * (c_m0 - c_f0)
+    if not all(math.isfinite(val) for val in (a, b, s, m1, m2, dcm0, dcf0)):
+        raise InputError("Non-finite rate parameters or eigenvalues in solve_closed_m2")
     cm = _eval_two_mode_series(times, c_m0, dcm0, m1, m2)
     cf = _eval_two_mode_series(times, c_f0, dcf0, m1, m2)
     return cm, cf
@@ -478,7 +493,7 @@ def solve_closed_m2(
         ``dC_f/dt =  k_fm * (C_m - C_f)``
     """
     _validate_times(times, max_abs=None)
-    return _solve_closed_m2_cm_cf(
+    cm, cf = _solve_closed_m2_cm_cf(
         times,
         _validate_nonneg_finite(c_m0, "c_m0"),
         _validate_nonneg_finite(k_mf, "k_mf"),
@@ -486,6 +501,8 @@ def solve_closed_m2(
         _validate_nonneg_finite(k_loss, "k_loss"),
         _validate_nonneg_finite(c_f0, "c_f0"),
     )
+    _ensure_finite_series(cm, cf, label="solve_closed_m2")
+    return cm, cf
 
 
 def _solve_closed_m1_unchecked(
@@ -531,6 +548,8 @@ def _solve_closed_m1_unchecked(
     c_eq = (k_fm * c_m0 + k_mf * c_f0) / denom_eq if denom_eq > 0.0 else 0.0
     dcm0 = -(k_mf + k_mt) * c_m0 + k_mf * c_f0
     dcf0 = k_fm * (c_m0 - c_f0)
+    if not all(math.isfinite(val) for val in (b, s, m1, m2, c_eq, dcm0, dcf0)):
+        raise InputError("Non-finite rate parameters or eigenvalues in solve_closed_m1")
     cm = _eval_two_mode_series(times, c_m0, dcm0, m1, m2, eq=c_eq)
     cf = _eval_two_mode_series(times, c_f0, dcf0, m1, m2, eq=c_eq)
     xt = (
@@ -560,7 +579,7 @@ def solve_closed_m1(
     ``C_m(t) + X_t(t) + (k_mf / k_fm) * C_f(t) == C_m0 + (k_mf / k_fm) * C_f0``.
     """
     _validate_times(times, max_abs=None)
-    return _solve_closed_m1_unchecked(
+    cm, cf, xt = _solve_closed_m1_unchecked(
         times,
         _validate_nonneg_finite(c_m0, "c_m0"),
         _validate_nonneg_finite(k_mf, "k_mf"),
@@ -570,6 +589,8 @@ def solve_closed_m1(
         _validate_nonneg_finite(c_f0, "c_f0"),
         need_xt=True,
     )
+    _ensure_finite_series(cm, cf, xt, label="solve_closed_m1")
+    return cm, cf, xt
 
 
 def _solve_closed_m1_loss_unchecked(
@@ -598,6 +619,8 @@ def _solve_closed_m1_loss_unchecked(
         m2 = k_tot * (k_fm / m1) if m1 > 0.0 else 0.0
         dcm0 = -a * c_m0 + k_mf * c_f0
         dcf0 = k_fm * (c_m0 - c_f0)
+        if not all(math.isfinite(val) for val in (k_tot, a, b, s, m1, m2, dcm0, dcf0)):
+            raise InputError("Non-finite rate parameters or eigenvalues in solve_closed_m1_loss")
         cm = _eval_two_mode_series(times, c_m0, dcm0, m1, m2)
         cf = _eval_two_mode_series(times, c_f0, dcf0, m1, m2)
         if not need_xt:
@@ -622,6 +645,8 @@ def _solve_closed_m1_loss_unchecked(
         cf = [c_f0 for _ in times]
         if k_mf + k_loss <= 1e-15:
             lam = k_mt + k_tm
+            if not math.isfinite(lam):
+                raise InputError("Non-finite rate sum in solve_closed_m1_loss")
             c_eq = c_m0 * (k_tm / lam)
             cm = [c_m0 if t == 0.0 else c_eq + (c_m0 - c_eq) * math.exp(-lam * t) for t in times]
             xt = (
@@ -637,6 +662,8 @@ def _solve_closed_m1_loss_unchecked(
         m1 = 0.5 * (b + s)
         m2 = (k_mf + k_loss) * (k_tm / m1) if m1 > 0.0 else 0.0
         dcm0 = -a * c_m0 + k_mf * c_f0
+        if not all(math.isfinite(val) for val in (a, b, s, m1, m2, c_meq, dcm0)):
+            raise InputError("Non-finite rate parameters or eigenvalues in solve_closed_m1_loss")
         cm = _eval_two_mode_series(times, c_m0, dcm0, m1, m2, eq=c_meq)
         xt = (
             _integrate_tissue_from_two_mode_cm(times, k_mt, k_tm, c_m0, dcm0, m1, m2, c_eq=c_meq)
@@ -655,6 +682,8 @@ def _solve_closed_m1_loss_unchecked(
         m2 = k_loss * (k_tm / m1) if m1 > 0.0 else 0.0
         dcm0 = -a * c_m0
         dxt0 = k_mt * c_m0
+        if not all(math.isfinite(val) for val in (a, b, s, m1, m2, dcm0, dxt0)):
+            raise InputError("Non-finite rate parameters or eigenvalues in solve_closed_m1_loss")
         if abs(m1 - m2) < 1e-12:
             p1 = dcm0 + m1 * c_m0
             cm = [c_m0 if t == 0.0 else (c_m0 + p1 * t) * math.exp(-m1 * t) for t in times]
@@ -695,7 +724,7 @@ def _solve_closed_m1_loss_unchecked(
     d2 = math.sqrt(k_mf / k_fm)
     s1 = math.sqrt(k_mt) * math.sqrt(k_tm)
     s2 = math.sqrt(k_mf) * math.sqrt(k_fm)
-    if not all(math.isfinite(val) for val in (a, d1, d2, s1, s2)):
+    if d1 <= 0.0 or d2 <= 0.0 or not all(math.isfinite(val) for val in (a, d1, d2, s1, s2)):
         raise InputError("Non-finite symmetrized rate matrix in solve_closed_m1_loss")
     s00, s11, s22 = -a, -k_tm, -k_fm
     s01, s02, s12 = s1, s2, 0.0
@@ -760,10 +789,14 @@ def _solve_closed_m1_loss_unchecked(
     m0, m1_c, m2_c = v00 * c0, v01 * c1, v02 * c2
     inv_d2 = 1.0 / d2
     f0, f1, f2 = v20 * c0 * inv_d2, v21 * c1 * inv_d2, v22 * c2 * inv_d2
+    if not all(math.isfinite(val) for val in (y0_2, m0, m1_c, m2_c, f0, f1, f2)):
+        raise InputError("Non-finite modal amplitudes in solve_closed_m1_loss")
     _exp = math.exp
     if need_xt:
         inv_d1 = 1.0 / d1
         x0, x1, x2 = v10 * c0 * inv_d1, v11 * c1 * inv_d1, v12 * c2 * inv_d1
+        if not (math.isfinite(x0) and math.isfinite(x1) and math.isfinite(x2)):
+            raise InputError("Non-finite tissue modal amplitudes in solve_closed_m1_loss")
         cm_out: list[float] = []
         cf_out: list[float] = []
         xt_out: list[float] = []
@@ -813,7 +846,7 @@ def solve_closed_m1_loss(
     zero so no ``1/sqrt(eps)`` cancellation can occur.
     """
     _validate_times(times, max_abs=None)
-    return _solve_closed_m1_loss_unchecked(
+    cm, cf, xt = _solve_closed_m1_loss_unchecked(
         times,
         _validate_nonneg_finite(c_m0, "c_m0"),
         _validate_nonneg_finite(k_mf, "k_mf"),
@@ -824,6 +857,8 @@ def solve_closed_m1_loss(
         _validate_nonneg_finite(c_f0, "c_f0"),
         need_xt=True,
     )
+    _ensure_finite_series(cm, cf, xt, label="solve_closed_m1_loss")
+    return cm, cf, xt
 
 
 def solve_closed_m1_loss_rk4(
@@ -963,12 +998,12 @@ def _cm0_bounds(cm_obs: list[float]) -> tuple[float, float]:
 
 
 def _k_tissue_or_none(k_mt: float, k_tm: float) -> float | None:
-    """Return equilibrium partition ratio ``k_mt / k_tm``, ``0.0`` if ``k_mt == 0``, or ``None`` at irreversible limit."""
-    if k_tm > 1e-12:
-        return k_mt / k_tm
+    """Return equilibrium partition ratio ``k_mt / k_tm``, ``0.0`` if ``k_mt == 0``, or ``None`` at irreversible/lower-bound limit."""
     if k_mt <= 1e-12:
         return 0.0
-    return None
+    if k_tm <= 1.01 * _KTM_FLOOR:
+        return None
+    return k_mt / k_tm
 
 
 def _eval_projected_m0(
@@ -1452,6 +1487,13 @@ def trace_profile_likelihood_ridge(
             if sse_zero_loss < sse:
                 sse = sse_zero_loss
                 kl = 0.0
+            # When k_tm sits at the lower clamp, also check exact k_tm = 0 (irreversible M2 boundary)
+            if kmt > 1e-12 and ktm <= 1.01 * _KTM_FLOOR:
+                _, sse_exact_ktm0 = _eval_projected_m2(
+                    t_eval, kfm / r_val, kfm, kmt + kl, cf0_fixed, cm_obs, cf_obs, c_m0_lo, c_m0_hi
+                )
+                if sse_exact_ktm0 <= sse + 1e-12 * max(sse, 1.0):
+                    sse, ktm = sse_exact_ktm0, 0.0
             # Strictly bound against M1_reversible_tissue exact optimum at r_val
             if sse_m1 < sse or (ktm <= 1.01 * _KTM_FLOOR and sse >= sse_m1 - 1e-12 * max(sse_m1, 1.0)):
                 sse, kfm, kmt, ktm, kl = sse_m1, kfm_1, kmt_1, ktm_1, 0.0

@@ -111,6 +111,18 @@ class PlacentalTransportSolverTests(unittest.TestCase):
             pt.fit_closed_circuit_models(times[:5], [100.0] * 5, [0.0] * 5, r_bounds=(True, 2.5))
         with self.assertRaisesRegex(InputError, "M2_irreversible_loss"):
             pt.trace_profile_likelihood_ridge(times[:5], [100.0] * 5, [0.0] * 5, (1.0,), mode="bad_mode")
+        # Extreme finite rates/concentrations that overflow intermediate ODE parameters must fail closed (never NaN)
+        for bad_call in (
+            lambda: pt.solve_closed_m0([0.0, 1.0], 100.0, 1e308, 1e308, 0.0),
+            lambda: pt.solve_closed_m1([0.0, 1.0], 100.0, 1e308, 1e308, 1e308, 1e308, 0.0),
+            lambda: pt.solve_closed_m2([0.0, 1.0], 100.0, 1e308, 1e308, 1e308, 0.0),
+            lambda: pt.solve_closed_m1_loss([0.0, 1.0], 100.0, 1e308, 1e308, 1e308, 0.0, 1e308, 0.0),
+            lambda: pt.solve_closed_m1_loss([0.0, 1.0], 100.0, 1e308, 0.0, 1e308, 1e308, 1e308, 10.0),
+            lambda: pt.solve_closed_m1_loss([0.0, 1.0], 100.0, 0.0, 1.0, 1e308, 1e308, 1e308, 10.0),
+            lambda: pt.solve_closed_m1_loss([0.0, 1.0], 1e200, 1e200, 1e-14, 0.01, 0.01, 0.01, 1e250),
+        ):
+            with self.assertRaises(InputError):
+                bad_call()
 
     def test_synthetic_open_circuit_parameter_recovery(self):
         times = [float(t) for t in range(5, 95, 5)]
@@ -214,6 +226,14 @@ class PlacentalTransportSolverTests(unittest.TestCase):
             for a, b, c in zip(r_m2, r_m1, r_m1l):
                 self.assertLessEqual(c["sse"], b["sse"] + 1e-9, (fit_cf0, a["r_vm_over_vf"]))
                 self.assertLessEqual(b["sse"], a["sse"] + 1e-9, (fit_cf0, a["r_vm_over_vf"]))
+        # Sub-floor k_tm trapping curve: whenever ktm_at_lower_bound is True, K_tissue_equiv & distribution_capacity_proxy MUST be None
+        ts_slow = [0.0, 15.0, 30.0, 60.0, 120.0, 180.0, 360.0]
+        cm_slow, cf_slow, _ = pt.solve_closed_m1_loss(ts_slow, 1000.0, 0.004, 0.008, 0.03, 4e-7, 0.005, 0.0)
+        for mode_s in ("M1_reversible_tissue", "M1_tissue_plus_loss"):
+            for row in pt.trace_profile_likelihood_ridge(ts_slow, cm_slow, cf_slow, (0.5, 1.0, 2.0), mode=mode_s):
+                if row["ktm_at_lower_bound"]:
+                    self.assertIsNone(row["K_tissue_equiv"])
+                    self.assertIsNone(row["distribution_capacity_proxy"])
 
 
 class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
@@ -538,7 +558,7 @@ class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "Nonfinite"):
                 pt.analyze_faure_bardon_open_circuit(bad_fb)
 
-            # Symlinked input file rejected (Windows-safe guard)
+            # Symlinked input file and symlinked tracked directory escape rejected (Windows-safe guard)
             link_el = Path(tmp) / "link_eliesen.csv"
             try:
                 link_el.symlink_to(ROOT / pt.ELIESEN_REL)
@@ -547,6 +567,18 @@ class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
             else:
                 with self.assertRaisesRegex(InputError, "non-symlink"):
                     pt.analyze_eliesen_closed_circuit(link_el)
+
+            fake_repo = Path(tmp) / "fake_repo"
+            (fake_repo / "config").mkdir(parents=True)
+            try:
+                (fake_repo / "config" / "observations").symlink_to(
+                    ROOT / "config" / "observations", target_is_directory=True
+                )
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                with self.assertRaisesRegex(InputError, "Symlinked directory"):
+                    pt.analyze_ashley_mass_balance(fake_repo / pt.ASHLEY_REL, repo_root=fake_repo)
 
             # Conflicting Mathiesen antagonist labels & unexpected compartment rejected
             bad_math_antag = Path(tmp) / "bad_math_antag.csv"

@@ -770,6 +770,7 @@ class EvidenceTests(unittest.TestCase):
             '<footer class="footer">',
             "<noscript>",
             "max-width:none",
+            "#f-search{flex:0 0 auto;width:100%}",
             "Stage Transitions (Same-Unit Continuity Ledger)",
         ):
             self.assertIn(token, hum_html)
@@ -823,6 +824,49 @@ class EvidenceTests(unittest.TestCase):
         for title_el in root_l.iter(f"{svg_ns}title"):
             if title_el.attrib.get("id") != "atlas-svg-title":
                 self.assertLessEqual(len(title_el.text or ""), MAX_ATLAS_TOOLTIP_CHARS)
+
+        # High-dimensional sparse (500x500) and HTML-escape-amplified valid ledgers stay bounded and strictly verifiable
+        sparse = copy.deepcopy(hum)
+        sparse["stages"] = [{"id": f"st-{i:03d}", "label": f"Stage {i}", "boundary": "b"} for i in range(500)]
+        sparse["sources"] = [
+            {
+                "id": f"sp_src_{i:03d}",
+                "title": f"Author {i} (2025), " + ("&" * 1000),
+                "url": f"https://example.org/sp/{i}",
+                "kind": "peer_reviewed_animal",
+                "species": f"custom_species_{i:03d}",
+                "stage_ids": [f"st-{i:03d}"],
+                "interval": "1-10 days",
+                "boundary": "b " + ("&" * 1000),
+            }
+            for i in range(500)
+        ]
+        for c in sparse["claims"]:
+            c["stage_ids"] = ["st-000"]
+        sparse["requirements"][0]["stage_ids"] = ["st-000"]
+        sparse["transitions"][0]["from_stage_id"] = "st-000"
+        sparse["transitions"][0]["to_stage_id"] = "st-001"
+        with tempfile.TemporaryDirectory() as tmp_sp:
+            sp_in = Path(tmp_sp) / "sparse.json"
+            sp_in.write_text(json.dumps(sparse), encoding="utf-8")
+            sp_out = Path(tmp_sp) / "sparse_out"
+            evidence_report(sp_in, sp_out)
+            sp_chk = verify_bundle(sp_out, strict=True)
+            self.assertTrue(sp_chk["bytes_verified"], sp_chk["errors"])
+            self.assertLess((sp_out / "gestation_atlas.svg").stat().st_size, MAX_FILE_BYTES // 10)
+            self.assertLess((sp_out / "gestation_atlas.html").stat().st_size, MAX_FILE_BYTES // 5)
+            ET.fromstring((sp_out / "gestation_atlas.svg").read_text(encoding="utf-8"))
+
+        # Non-human source reusing ID 'goh2023' must NOT emit human yolk-sac chasm snapshot note
+        nonhum_id = copy.deepcopy(hum)
+        nonhum_id["sources"][0]["id"] = "goh2023"
+        nonhum_id["sources"][0]["species"] = "mouse"
+        nonhum_id["sources"][0]["kind"] = "peer_reviewed_animal"
+        validate_ledger(nonhum_id)
+        self.assertEqual(
+            _build_atlas_summary(nonhum_id)["human_unbridged_chasm"]["non_support_observational_snapshots_only"],
+            [],
+        )
 
 
 if __name__ == "__main__":

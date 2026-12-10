@@ -116,6 +116,8 @@ def _nelder_mead(
 ) -> tuple[list[float], float]:
     """Deterministic pure-stdlib Nelder-Mead simplex optimizer with scale-invariant tolerance."""
     n = len(x0)
+    if n == 0:
+        raise InputError("Nelder-Mead requires a non-empty initial parameter vector")
     simplex = [list(x0)]
     for i in range(n):
         v = list(x0)
@@ -187,6 +189,14 @@ def _multistart_optimize(
     return best_p, best_f
 
 
+def _safe_eval_1d(score_fn: Callable[[float], float], x: float) -> float:
+    try:
+        val = score_fn(x)
+    except OverflowError:
+        return float("inf")
+    return float(val) if math.isfinite(val) else float("inf")
+
+
 def _golden_section_1d(
     score_fn: Callable[[float], float],
     lo: float,
@@ -196,8 +206,10 @@ def _golden_section_1d(
     n_iter: int = 42,
 ) -> float:
     """Deterministic coarse grid scan + golden-section search on ``[lo, hi]``."""
+    if not (math.isfinite(lo) and math.isfinite(hi)) or hi <= lo or n_grid < 1:
+        raise InputError(f"Invalid 1D optimization interval: lo={lo!r}, hi={hi!r}, n_grid={n_grid!r}")
     grid_vals = [lo + (hi - lo) * i / n_grid for i in range(n_grid + 1)]
-    grid_scores = [score_fn(x) for x in grid_vals]
+    grid_scores = [_safe_eval_1d(score_fn, x) for x in grid_vals]
     best_idx = min(range(len(grid_vals)), key=lambda i: grid_scores[i])
     if not math.isfinite(grid_scores[best_idx]):
         raise InputError("1D optimization objective produced non-finite values")
@@ -205,19 +217,19 @@ def _golden_section_1d(
     b = grid_vals[min(n_grid, best_idx + 1)]
     c = b - _GOLDEN_PHI * (b - a)
     d = a + _GOLDEN_PHI * (b - a)
-    fc = score_fn(c)
-    fd = score_fn(d)
+    fc = _safe_eval_1d(score_fn, c)
+    fd = _safe_eval_1d(score_fn, d)
     for _ in range(n_iter):
         if fc < fd:
             b, d, fd = d, c, fc
             c = b - _GOLDEN_PHI * (b - a)
-            fc = score_fn(c)
+            fc = _safe_eval_1d(score_fn, c)
         else:
             a, c, fc = c, d, fd
             d = a + _GOLDEN_PHI * (b - a)
-            fd = score_fn(d)
+            fd = _safe_eval_1d(score_fn, d)
     best_x = 0.5 * (a + b)
-    best_s = score_fn(best_x)
+    best_s = _safe_eval_1d(score_fn, best_x)
     if grid_scores[best_idx] < best_s:
         return grid_vals[best_idx]
     return best_x

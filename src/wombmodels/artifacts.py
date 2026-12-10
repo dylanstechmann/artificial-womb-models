@@ -601,6 +601,10 @@ def publish_bundle(output: Path, *, kind: str, input_raw: bytes,
     ):
         system_roots.add(base)
         system_roots.update(base.parents)
+    if os.name == "posix":
+        mac_tmp = Path("/tmp")
+        if mac_tmp.is_symlink() and mac_tmp.resolve() == Path("/private/tmp"):
+            system_roots.add(mac_tmp)
     for ancestor in (output.parent, *output.parent.parents):
         if ancestor not in system_roots and ancestor.is_symlink():
             raise InputError(f"Output destination has a symlinked parent: {ancestor}")

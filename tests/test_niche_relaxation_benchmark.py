@@ -127,6 +127,13 @@ class NicheMechanicsPhysicsTests(unittest.TestCase):
         with self.assertRaises(InputError):
             nm.sls_relaxation([-1.0, 1.0], 0.1, 10.0)
         with self.assertRaises(InputError):
+            nm.boltzmann_ramp_hold_numerical(lambda u: float("nan") if u > 5.0 else 1.0, [0.0, 10.0], 4.0)
+        from wombmodels.physics import _fitting
+        x_opt = _fitting._golden_section_1d(
+            lambda x: float("nan") if x < 0.2 else ((x - 3.5) ** 2), 0.0, 10.0, n_grid=40, n_iter=30
+        )
+        self.assertAlmostEqual(x_opt, 3.5, delta=1e-4)
+        with self.assertRaises(InputError):
             nm.sls_relaxation([5.0, 1.0], 0.1, 10.0)
         with self.assertRaises(InputError):
             nm.kww_relaxation([0.0, 1.0], 0.1, 10.0, beta=1.5)
@@ -320,11 +327,21 @@ class NicheRelaxationBenchmarkTests(unittest.TestCase):
             with self.assertRaisesRegex(InputError, "Unrecognized column_role"):
                 gra.analyze_guo_profile_csv(bad_role)
 
-            # Invalid UTF-8, truncated row, and duplicate/non-increasing timestamps rejected with InputError
+            # Invalid UTF-8, embedded NUL, truncated row, and duplicate/non-increasing timestamps rejected with InputError
             bad_utf8 = Path(tmp) / "bad_utf8.csv"
             bad_utf8.write_bytes(b"\xff\xfe\x00bad")
             with self.assertRaisesRegex(InputError, "valid UTF-8"):
                 gra.analyze_guo_profile_csv(bad_utf8)
+
+            nul_csv = Path(tmp) / "nul.csv"
+            nul_csv.write_bytes(b"column_role,source_condition,value\nsource_time_coordinate,,1\x00\n")
+            with self.assertRaisesRegex(InputError, "embedded NUL"):
+                gra.analyze_guo_profile_csv(nul_csv)
+
+            from wombmodels.benchmarks import _io
+            art_file = Path(tmp) / "artifacts"
+            art_file.write_text("x", encoding="utf-8")
+            self.assertFalse(_io.is_under_artifacts_dir(art_file))
 
             trunc_csv = Path(tmp) / "trunc.csv"
             trunc_csv.write_text("column_role,source_condition,value\nsource_time_coordinate\n", encoding="utf-8")

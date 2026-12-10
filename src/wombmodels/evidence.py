@@ -10,11 +10,15 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .artifacts import InputError, csv_bytes, json_bytes, publish_bundle, read_json
+from .artifacts import InputError, csv_bytes, json_bytes, publish_bundle, read_json, sha256
 
 MAX_ATLAS_MATRIX_PILLS = 2_000
 MAX_ATLAS_TOOLTIP_CHARS = 240
-MAX_ATLAS_OUTPUT_BYTES = 10_000_000
+MAX_ATLAS_SVG_SPECIES = 20
+MAX_ATLAS_SVG_STAGES = 20
+MAX_ATLAS_SVG_TRANSITIONS = 40
+MAX_ATLAS_HTML_CELL_CHARS = 600
+MAX_ATLAS_OUTPUT_BYTES = 20_000_000
 
 
 def escape(value: str) -> str:
@@ -489,11 +493,21 @@ def _build_atlas_summary(ledger: dict) -> dict:
     )
     protected_unestablished = protected_demonstrated == 0
 
-    source_ids = {source["id"] for source in sources}
+    sources_by_id = {source["id"]: source for source in sources}
     chasm_snapshots: list[str] = []
-    if "goh2023" in source_ids:
+    goh_src = sources_by_id.get("goh2023")
+    if (
+        goh_src is not None
+        and classify_species_group(goh_src["species"]) == "Human (Homo sapiens)"
+        and goh_src["kind"] == "peer_reviewed_human_invivo_observational"
+    ):
         chasm_snapshots.append("Cross-sectional human yolk-sac multiomics (Goh 2023, CS15-CS18)")
-    if "machrafi2026" in source_ids:
+    machrafi_src = sources_by_id.get("machrafi2026")
+    if (
+        machrafi_src is not None
+        and classify_species_group(machrafi_src["species"]) == "Human (Homo sapiens)"
+        and machrafi_src["kind"] == "peer_reviewed_human_invivo_observational"
+    ):
         chasm_snapshots.append("In-utero first-trimester umbilical-vein Doppler (Machrafi 2026, 11-14 wk)")
 
     has_human_sources = "Human (Homo sapiens)" in species_counts
@@ -541,24 +555,44 @@ def render_atlas_svg(ledger: dict, *, summary: dict | None = None) -> str:
     short_labels = {src["id"]: _short_source_label(src) for src in sources}
 
     # Order species rows: canonical 5 groups present in ledger + any extra custom species sorted.
-    present_groups = {classify_species_group(s["species"]) for s in sources}
-    species_rows = [g for g in SPECIES_GROUP_ORDER if g in present_groups]
-    extra_groups = sorted(present_groups - set(SPECIES_GROUP_ORDER))
-    species_rows.extend(extra_groups)
-
-    # Build (species_group, stage_id) -> list[source]
-    matrix: dict[tuple[str, str], list[dict]] = {
-        (sp, st["id"]): [] for sp in species_rows for st in stages
-    }
-    sources_by_species: dict[str, list[dict]] = {sp: [] for sp in species_rows}
+    all_sources_by_species: dict[str, list[dict]] = {}
     for source in sources:
-        sp = classify_species_group(source["species"])
-        sources_by_species[sp].append(source)
-        for sid in source["stage_ids"]:
-            if (sp, sid) in matrix:
-                matrix[(sp, sid)].append(source)
+        all_sources_by_species.setdefault(classify_species_group(source["species"]), []).append(source)
+    present_groups = set(all_sources_by_species)
+    canonical_present = [g for g in SPECIES_GROUP_ORDER if g in present_groups]
+    extra_groups = sorted(
+        present_groups - set(SPECIES_GROUP_ORDER),
+        key=lambda g: (-len(all_sources_by_species[g]), g),
+    )
+    all_species_rows = canonical_present + extra_groups
+    species_rows = all_species_rows[:MAX_ATLAS_SVG_SPECIES]
+    omitted_species_count = len(all_species_rows) - len(species_rows)
 
-    # Cap total rendered matrix pills to prevent output amplification DoS on large multi-stage ledgers.
+    # Bound rendered SVG stage columns so large multi-stage ledgers cannot amplify into huge grids.
+    if len(stages) > MAX_ATLAS_SVG_STAGES:
+        complete_stages = [st for st in stages if st["id"] == "complete-gestation"]
+        other_stages = [st for st in stages if st["id"] != "complete-gestation"]
+        displayed_stages = other_stages[: MAX_ATLAS_SVG_STAGES - len(complete_stages)] + complete_stages
+    else:
+        displayed_stages = list(stages)
+    omitted_stages_count = len(stages) - len(displayed_stages)
+
+    # Bound rendered SVG transition strip boxes.
+    displayed_transitions = transitions[:MAX_ATLAS_SVG_TRANSITIONS]
+    omitted_transitions_count = len(transitions) - len(displayed_transitions)
+
+    # Build (species_group, stage_id) -> list[source] strictly for displayed SVG matrix cells.
+    matrix: dict[tuple[str, str], list[dict]] = {
+        (sp, st["id"]): [] for sp in species_rows for st in displayed_stages
+    }
+    sources_by_species: dict[str, list[dict]] = {sp: all_sources_by_species[sp] for sp in species_rows}
+    for sp in species_rows:
+        for source in sources_by_species[sp]:
+            for sid in source["stage_ids"]:
+                if (sp, sid) in matrix:
+                    matrix[(sp, sid)].append(source)
+
+    # Cap total rendered matrix pills strictly <= MAX_ATLAS_MATRIX_PILLS.
     non_empty_cells = [items for items in matrix.values() if items]
     total_pills_raw = sum(len(items) for items in non_empty_cells)
     if total_pills_raw > MAX_ATLAS_MATRIX_PILLS and non_empty_cells:
@@ -572,7 +606,7 @@ def render_atlas_svg(ledger: dict, *, summary: dict | None = None) -> str:
     stage_col_w = 186
     wall_col_w = 270
     col_gap = 8
-    n_stages = len(stages)
+    n_stages = len(displayed_stages)
     total_w = margin_x * 2 + species_col_w + n_stages * (stage_col_w + col_gap) + wall_col_w + col_gap
     inner_w = total_w - 2 * margin_x
 
@@ -678,13 +712,28 @@ def render_atlas_svg(ledger: dict, *, summary: dict | None = None) -> str:
 
     row_heights: dict[str, int] = {}
     for sp in species_rows:
-        max_items = max((_displayed_pill_slots(len(matrix[(sp, st["id"])])) for st in stages), default=0)
+        max_items = max((_displayed_pill_slots(len(matrix[(sp, st["id"])])) for st in displayed_stages), default=0)
         needed = cell_top_pad + max(1, max_items) * (pill_h + pill_gap) + cell_bottom_pad
         row_heights[sp] = max(110, needed)
+
+    matrix_cap_lines: list[str] = []
+    matrix_cap_h = 0
+    if omitted_species_count > 0 or omitted_stages_count > 0:
+        cap_msg = (
+            f"Visual matrix bounded to {len(species_rows)}/{len(all_species_rows)} species groups and "
+            f"{len(displayed_stages)}/{len(stages)} stages to prevent SVG amplification; "
+            "all records remain preserved in sources.csv and evidence_report.json."
+        )
+        matrix_cap_lines = _wrap_text(cap_msg, max(54, int((inner_w - 28) / 6.5)), 2)
+        matrix_cap_h = 12 + len(matrix_cap_lines) * 14 + 10
 
     # Pre-compute transition strip grid (wraps across rows on narrow canvases so nothing overflows viewBox).
     tr_hdr_raw = (
         f"Same-Unit Stage Continuity Transitions "
+        f"(showing {len(displayed_transitions)} of {len(transitions)} edges tracked explicitly — "
+        "complete ledger in transitions.csv)"
+        if omitted_transitions_count > 0
+        else f"Same-Unit Stage Continuity Transitions "
         f"(all {len(transitions)} edges tracked explicitly — never interpolated across studies or species)"
     )
     tr_hdr_lines = _wrap_text(tr_hdr_raw, max(54, int((inner_w - 28) / 6.9)), 2)
@@ -692,13 +741,13 @@ def render_atlas_svg(ledger: dict, *, summary: dict | None = None) -> str:
     tr_row_gap = 8
     tr_box_gap = 10
     tr_boxes_top_offset = 14 + len(tr_hdr_lines) * 15 + 6
-    if transitions:
+    if displayed_transitions:
         avail_tr_w = inner_w - 28
         min_box_w = min(210, avail_tr_w)
         max_cols = max(1, (avail_tr_w + tr_box_gap) // (min_box_w + tr_box_gap))
-        tr_cols = min(len(transitions), max_cols)
+        tr_cols = min(len(displayed_transitions), max_cols)
         tr_box_w = (avail_tr_w - tr_box_gap * (tr_cols - 1)) // tr_cols
-        tr_rows = math.ceil(len(transitions) / tr_cols)
+        tr_rows = math.ceil(len(displayed_transitions) / tr_cols)
         trans_strip_h = tr_boxes_top_offset + tr_rows * tr_box_h + (tr_rows - 1) * tr_row_gap + 12
     else:
         tr_cols = 1
@@ -723,12 +772,12 @@ def render_atlas_svg(ledger: dict, *, summary: dict | None = None) -> str:
 
     row_gap = 10
     grid_top = header_h + legend_h + col_header_h
-    grid_body_h = sum(row_heights[sp] + row_gap for sp in species_rows) + chasm_banner_h
+    grid_body_h = sum(row_heights[sp] + row_gap for sp in species_rows) + chasm_banner_h + matrix_cap_h
     total_h = grid_top + grid_body_h + 18 + trans_strip_h + footer_h
 
     svg_desc = (
         f"Offline matrix showing {summary['source_count']} reviewed sources across "
-        f"{len(species_rows)} species groups and {len(stages)} developmental stages, "
+        f"{len(all_species_rows)} species groups and {len(stages)} developmental stages, "
         f"{len(transitions)} same-unit stage transitions ({ht_summary} human), "
         f"and {len(PROTECTED_CLAIMS)} protected unestablished claims."
     )
@@ -814,7 +863,7 @@ def render_atlas_svg(ledger: dict, *, summary: dict | None = None) -> str:
     )
     stage_x_map: dict[str, int] = {}
     cur_x = margin_x + species_col_w + col_gap
-    for stage in stages:
+    for stage in displayed_stages:
         sid = stage["id"]
         stage_x_map[sid] = cur_x
         is_complete = sid == "complete-gestation"
@@ -875,7 +924,7 @@ def render_atlas_svg(ledger: dict, *, summary: dict | None = None) -> str:
         )
 
         # Stage cells
-        for stage in stages:
+        for stage in displayed_stages:
             sid = stage["id"]
             cx = stage_x_map[sid]
             cell_sources = matrix[(sp, sid)]
@@ -1002,6 +1051,19 @@ def render_atlas_svg(ledger: dict, *, summary: dict | None = None) -> str:
                 chy += 14
             cur_y += chasm_banner_h
 
+    if matrix_cap_lines:
+        cap_box_h = matrix_cap_h - 6
+        parts.append(
+            f'<rect x="{margin_x}" y="{cur_y}" width="{inner_w}" height="{cap_box_h}" '
+            f'rx="6" fill="#f0f4f8" stroke="#627d98" stroke-width="1"/>'
+        )
+        for m_i, m_line in enumerate(matrix_cap_lines):
+            parts.append(
+                f'<text x="{margin_x + 14}" y="{cur_y + 16 + m_i * 14}" font-family="sans-serif" '
+                f'font-size="10.5" fill="#334e68">{escape(m_line)}</text>'
+            )
+        cur_y += matrix_cap_h
+
     # Stage-transition strip
     trans_y = cur_y + 10
     parts.append(
@@ -1013,9 +1075,9 @@ def render_atlas_svg(ledger: dict, *, summary: dict | None = None) -> str:
             f'<text x="{margin_x + 14}" y="{trans_y + 20 + tidx * 15}" font-family="sans-serif" font-size="12" '
             f'font-weight="bold" fill="#132238">{escape(tline)}</text>'
         )
-    if transitions:
+    if displayed_transitions:
         tr_label_chars = max(18, int((tr_box_w - 16) / 6.0))
-        for idx, tr in enumerate(transitions):
+        for idx, tr in enumerate(displayed_transitions):
             row_i, col_i = divmod(idx, tr_cols)
             tx = margin_x + 14 + col_i * (tr_box_w + tr_box_gap)
             ty = trans_y + tr_boxes_top_offset + row_i * (tr_box_h + tr_row_gap)
@@ -1078,7 +1140,7 @@ def render_atlas_html(ledger: dict, svg: str, *, summary: dict | None = None) ->
     if summary is None:
         summary = _build_atlas_summary(ledger)
     stages = ledger["stages"]
-    stage_labels = {st["id"]: st["label"] for st in stages}
+    stage_labels = {st["id"]: _truncate_text(st["label"], 120) for st in stages}
     svg_body = svg.split("\n", 1)[1] if svg.startswith("<?xml") else svg
     width_match = re.search(r'\bwidth="(\d+)"', svg_body[:400])
     svg_native_w = int(width_match.group(1)) if width_match else 1820
@@ -1093,6 +1155,10 @@ def render_atlas_html(ledger: dict, svg: str, *, summary: dict | None = None) ->
     species_options = [g for g in SPECIES_GROUP_ORDER if g in present_groups] + sorted(
         present_groups - set(SPECIES_GROUP_ORDER)
     )
+    species_filter_keys = {
+        sp: (sp if len(sp) <= 160 else f"{sp[:120]}…#{sha256(sp.encode('utf-8'))[:8]}")
+        for sp in species_options
+    }
     kind_options = sorted(summary["source_kind_counts"])
     tier_options = sorted(summary["review_tier_counts"])
 
@@ -1102,21 +1168,27 @@ def render_atlas_html(ledger: dict, svg: str, *, summary: dict | None = None) ->
         sp_meas = sum(1 for s in sp_srcs if s["kind"] in MEASURED_SOURCE_KINDS)
         sp_non = len(sp_srcs) - sp_meas
         covered_stage_ids = {sid for s in sp_srcs for sid in s["stage_ids"]}
-        covered_labels = [stage_labels[st["id"]] for st in stages if st["id"] in covered_stage_ids]
+        covered_labels_all = [stage_labels[st["id"]] for st in stages if st["id"] in covered_stage_ids]
+        covered_disp = covered_labels_all[:24]
+        omitted_cov = len(covered_labels_all) - len(covered_disp)
+        covered_str = ", ".join(covered_disp) if covered_disp else "None"
+        if omitted_cov > 0:
+            covered_str += f", +{omitted_cov} more"
         wall_summary = _summarize_species_failure_walls(sp, sp_srcs, summary, short_labels)
         species_summary_rows_html.append(
             "<tr>"
-            f"<td><strong>{escape(sp)}</strong></td>"
+            f"<td><strong>{escape(_truncate_text(sp, 160))}</strong></td>"
             f'<td class="num">{len(sp_srcs)}</td>'
             f"<td>{sp_meas}M / {sp_non}N</td>"
-            f"<td>{escape(', '.join(covered_labels) if covered_labels else 'None')}</td>"
-            f"<td>{escape(wall_summary)}</td>"
+            f"<td>{escape(covered_str)}</td>"
+            f"<td>{escape(_truncate_text(wall_summary, MAX_ATLAS_HTML_CELL_CHARS))}</td>"
             "</tr>"
         )
 
     row_html: list[str] = []
     for idx, src in enumerate(ledger["sources"], 1):
         sp_group = classify_species_group(src["species"])
+        sp_key = species_filter_keys[sp_group]
         kind = src["kind"]
         is_measured = kind in MEASURED_SOURCE_KINDS
         fill, stroke, _, kind_label = _SOURCE_KIND_STYLE[kind]
@@ -1133,26 +1205,27 @@ def render_atlas_html(ledger: dict, svg: str, *, summary: dict | None = None) ->
         )
         if omitted_stages > 0:
             stage_badges += f' <span class="stage-tag">+{omitted_stages} more</span>'
-        display_ref = _display_url_without_scheme(src["url"])
+        display_ref = _truncate_text(_display_url_without_scheme(src["url"]), MAX_ATLAS_HTML_CELL_CHARS)
         wall_note = src.get("failure_wall", "")
         wall_block = (
-            f'<div class="wall-callout"><strong>Failure / attrition wall:</strong> {escape(wall_note)}</div>'
+            f'<div class="wall-callout"><strong>Failure / attrition wall:</strong> '
+            f'{escape(_truncate_text(wall_note, MAX_ATLAS_HTML_CELL_CHARS))}</div>'
             if wall_note
             else ""
         )
         row_html.append(
-            f'<tr data-species="{escape(sp_group)}" data-kind="{escape(kind)}" '
+            f'<tr data-species="{escape(sp_key)}" data-kind="{escape(kind)}" '
             f'data-tier="{escape(tier)}" data-stages="{escape(stage_ids_str)}" '
             f'data-measured="{measured_flag}">'
             f'<td class="num">{md_row}</td>'
-            f'<td><strong>{escape(src["title"])}</strong>'
+            f'<td><strong>{escape(_truncate_text(src["title"], MAX_ATLAS_HTML_CELL_CHARS))}</strong>'
             f'<div class="meta-id"><code>{escape(src["id"])}</code> · <code class="ref">{escape(display_ref)}</code></div></td>'
-            f'<td><div>{escape(sp_group)}</div><div class="sub">{escape(src["species"])}</div></td>'
+            f'<td><div>{escape(_truncate_text(sp_group, 160))}</div><div class="sub">{escape(_truncate_text(src["species"], 240))}</div></td>'
             f'<td>{stage_badges}</td>'
             f'<td><span class="{kind_cls}" style="background:{fill};border-color:{stroke}">{escape(kind_label)}</span>'
             f'<div class="tier-pill">{escape(tier)}</div></td>'
-            f'<td>{escape(src["interval"])}</td>'
-            f'<td>{wall_block}<div>{escape(src["boundary"])}</div></td>'
+            f'<td>{escape(_truncate_text(src["interval"], MAX_ATLAS_HTML_CELL_CHARS))}</td>'
+            f'<td>{wall_block}<div>{escape(_truncate_text(src["boundary"], MAX_ATLAS_HTML_CELL_CHARS))}</div></td>'
             "</tr>"
         )
 
@@ -1169,10 +1242,10 @@ def render_atlas_html(ledger: dict, svg: str, *, summary: dict | None = None) ->
             f'<td><code>{escape(tr["id"])}</code></td>'
             f'<td>{escape(stage_labels.get(tr["from_stage_id"], tr["from_stage_id"]))} → '
             f'{escape(stage_labels.get(tr["to_stage_id"], tr["to_stage_id"]))}</td>'
-            f'<td>{escape(tr["species"])}</td>'
+            f'<td>{escape(_truncate_text(tr["species"], 160))}</td>'
             f'<td><span class="{b_cls}">{escape(tr["continuity_state"])}</span></td>'
             f'<td>{len(tr["unit_ids"])}</td>'
-            f'<td>{escape(tr["boundary"])}</td>'
+            f'<td>{escape(_truncate_text(tr["boundary"], MAX_ATLAS_HTML_CELL_CHARS))}</td>'
             "</tr>"
         )
 
@@ -1183,13 +1256,19 @@ def render_atlas_html(ledger: dict, svg: str, *, summary: dict | None = None) ->
                 "<tr>"
                 f'<td><code>{escape(claim["id"])}</code></td>'
                 f'<td><span class="gap-badge">{escape(claim["status"])}</span></td>'
-                f'<td>{escape(claim["text"])}</td>'
-                f'<td>{escape(claim["boundary"])}</td>'
+                f'<td>{escape(_truncate_text(claim["text"], MAX_ATLAS_HTML_CELL_CHARS))}</td>'
+                f'<td>{escape(_truncate_text(claim["boundary"], MAX_ATLAS_HTML_CELL_CHARS))}</td>'
                 "</tr>"
             )
 
-    species_opts_html = "".join(f'<option value="{escape(sp)}">{escape(sp)}</option>' for sp in species_options)
-    stage_opts_html = "".join(f'<option value="{escape(st["id"])}">{escape(st["label"])}</option>' for st in stages)
+    species_opts_html = "".join(
+        f'<option value="{escape(species_filter_keys[sp])}">{escape(_truncate_text(sp, 160))}</option>'
+        for sp in species_options
+    )
+    stage_opts_html = "".join(
+        f'<option value="{escape(st["id"])}">{escape(stage_labels[st["id"]])}</option>'
+        for st in stages
+    )
     kind_opts_html = "".join(
         f'<option value="{escape(k)}">{escape(_SOURCE_KIND_STYLE[k][3])} ({summary["source_kind_counts"][k]})</option>'
         for k in kind_options
@@ -1285,7 +1364,7 @@ def render_atlas_html(ledger: dict, svg: str, *, summary: dict | None = None) ->
         ".ok-badge{display:inline-block;background:#edf7eb;border:1px solid #2e6b2e;color:#1b4d1b;border-radius:4px;padding:2px 7px;font-weight:700;font-size:.78rem}"
         "code{background:#f0f4f8;padding:1px 4px;border-radius:3px;font-size:.78rem}"
         ".footer{font-size:.82rem;color:#486581;margin-top:8px}"
-        "@media (max-width:650px){body{padding:12px}.kpis{grid-template-columns:1fr}.filters{flex-direction:column;align-items:stretch}.count-note{margin-left:0}}"
+        "@media (max-width:650px){body{padding:12px}.kpis{grid-template-columns:1fr}.filters{flex-direction:column;align-items:stretch}#f-search{flex:0 0 auto;width:100%}.count-note{margin-left:0}}"
         "</style>\n"
         "</head>\n"
         "<body>\n"
