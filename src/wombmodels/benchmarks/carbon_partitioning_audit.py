@@ -66,21 +66,26 @@ MAX_XLSX_SHARED_STRINGS = 250_000
 # event (start, end, comment or PI) costs one unit, plus one per attribute on a start
 # event, plus one per namespace declaration. Sized to cover the full MAX_XLSX_CELLS and
 # MAX_XLSX_SHARED_STRINGS caps in the worst 20-event cell shape (row+c+f+v+is+t with
-# attribute-bearing f/is) and the 16-event rich shared-string shape (si+r+rPr+t with
-# attribute-bearing r/rPr), with headroom. The per-element attribute, cumulative
-# namespace and element caps below still bound single-shape floods.
-MAX_XLSX_XML_EVENTS = MAX_XLSX_CELLS * 20 + MAX_XLSX_SHARED_STRINGS * 16 + 100_000
+# attribute-bearing f/is) and the measured 38-event two-run rich shared-string shape
+# (si+r+rPr+five property children+t per run, attribute-bearing r/rPr), with headroom.
+# The per-element attribute, cumulative namespace and element caps below still bound
+# single-shape floods.
+MAX_XLSX_XML_EVENTS = MAX_XLSX_CELLS * 20 + MAX_XLSX_SHARED_STRINGS * 40 + 100_000
 # Total elements across every parsed member of one workbook, sized to cover the full
 # MAX_XLSX_CELLS and MAX_XLSX_SHARED_STRINGS caps at 6 elements per worst-case cell
-# (row+c+f+v+is+t) and 8 per rich shared string (si with two runs of r+rPr children,
-# plus t), with structural slack, so empty-element floods that carry no cells are
-# bounded. The per-element attribute and cumulative namespace caps below bound
-# single-shape floods.
-MAX_XLSX_XML_ELEMENTS = MAX_XLSX_CELLS * 6 + MAX_XLSX_SHARED_STRINGS * 8 + 100_000
+# (row+c+f+v+is+t) and 18 per measured two-run rich shared string (si, then r+rPr with
+# five property children and t per run), with structural slack, so empty-element floods
+# that carry no cells are bounded. The per-element attribute and cumulative namespace
+# caps below bound single-shape floods.
+MAX_XLSX_XML_ELEMENTS = MAX_XLSX_CELLS * 6 + MAX_XLSX_SHARED_STRINGS * 18 + 100_000
 # Cumulative ``xmlns=``/``xmlns:`` declarations across every parsed member of one
 # workbook; namespace declarations are invisible to ``len(elem.attrib)``, so an exact
 # expat pre-pass counts them and they need their own cap.
 MAX_XLSX_NAMESPACE_DECLS = 250_000
+# Longest accepted namespace URI, in characters. Expanded names retain the URI per
+# element, so a long URI multiplied across the full element cap would otherwise grow
+# the DOM working set without bound.
+MAX_XLSX_NAMESPACE_URI_BYTES = 256
 # Per-element attribute cap, so one element with millions of attributes cannot pass.
 MAX_XLSX_ATTRIBUTES_PER_ELEMENT = 250_000
 
@@ -214,38 +219,71 @@ def _charge_namespace_declarations(
     label: str,
     member_name: str,
     event_counter: list[int],
+    element_counter: list[int] | None = None,
     ns_counter: list[int] | None = None,
 ) -> None:
     """Charge the exact ``xmlns=``/``xmlns:`` declarations from an expat pre-pass.
 
     Namespace declarations are invisible to ``len(elem.attrib)`` and keyword counting
     misreads spaced ``xmlns = "u"`` or text ``xmlns=``, so a dedicated
-    ``StartNamespaceDeclHandler`` pass counts them exactly before the real parse.
+    ``StartNamespaceDeclHandler`` pass counts them exactly before the real parse. The
+    parser uses the same ``}`` expanded-name separator as ElementTree, so legal spaced
+    URIs such as ``xmlns="urn:foo bar"`` are accepted exactly as they are by ET; the
+    pre-pass is intentionally stricter only for duplicate same-prefix declarations,
+    which it rejects before any DOM exists rather than while building one.
+
+    The pass is a fail-fast preflight: a ``StartElementHandler`` raises as soon as the
+    cumulative element or per-element attribute cap is crossed, before a DOM is built,
+    and over-long namespace URIs are rejected in the declaration handler so retained
+    expanded names stay bounded. ``InputError`` from any handler propagates unchanged.
     UTF-16 payloads are parsed as-is so expat can honour the BOM/encoding declaration;
     the common UTF-8 path parses the NUL-stripped bytes.
     """
     normalized = data.replace(b"\x00", b"")
-    parser = pyexpat.ParserCreate(namespace_separator=" ")
+    parser = pyexpat.ParserCreate(namespace_separator="}")
     ns_count = 0
+    ns = ns_counter if ns_counter is not None else [0]
+    elems = element_counter if element_counter is not None else [0]
 
-    def _count_decl(_prefix: str | None, _uri: str | None) -> None:
+    def _count_decl(_prefix: str | None, uri: str | None) -> None:
         nonlocal ns_count
         ns_count += 1
+        ns[0] += 1
+        if uri is not None and len(uri) > MAX_XLSX_NAMESPACE_URI_BYTES:
+            raise InputError(
+                f"OOXML namespace URI exceeds {MAX_XLSX_NAMESPACE_URI_BYTES} characters "
+                f"(observed {len(uri)}) in {label} at member {member_name!r}"
+            )
+        if ns[0] > MAX_XLSX_NAMESPACE_DECLS:
+            raise InputError(
+                f"OOXML namespace declaration limit exceeded (cumulative {ns[0]}, "
+                f"limit {MAX_XLSX_NAMESPACE_DECLS}) in {label} at member {member_name!r}"
+            )
+
+    def _count_element(_name: str, attrs: dict[str, str]) -> None:
+        elems[0] += 1
+        if elems[0] > MAX_XLSX_XML_ELEMENTS:
+            raise InputError(
+                f"OOXML element limit exceeded ({MAX_XLSX_XML_ELEMENTS} elements) "
+                f"in {label} at member {member_name!r}"
+            )
+        attr_count = len(attrs)
+        if attr_count > MAX_XLSX_ATTRIBUTES_PER_ELEMENT:
+            raise InputError(
+                f"OOXML XML event budget exceeded: element carries {attr_count} attributes "
+                f"(limit {MAX_XLSX_ATTRIBUTES_PER_ELEMENT}) in {label} at member {member_name!r}"
+            )
 
     parser.StartNamespaceDeclHandler = _count_decl
+    parser.StartElementHandler = _count_element
     try:
         parser.Parse(data if b"\x00" in data else normalized, True)
+    except InputError:
+        raise
     except (pyexpat.ExpatError, LookupError) as exc:
         raise InputError(f"Malformed XML in {label} member {member_name!r}: {exc}") from exc
     del parser
-    ns = ns_counter if ns_counter is not None else [0]
-    ns[0] += ns_count
     event_counter[0] += ns_count
-    if ns[0] > MAX_XLSX_NAMESPACE_DECLS:
-        raise InputError(
-            f"OOXML namespace declaration limit exceeded (cumulative {ns[0]}, "
-            f"limit {MAX_XLSX_NAMESPACE_DECLS}) in {label} at member {member_name!r}"
-        )
     if event_counter[0] > MAX_XLSX_XML_EVENTS:
         raise InputError(
             f"OOXML XML event budget exceeded ({MAX_XLSX_XML_EVENTS} events, attributes "
@@ -266,18 +304,25 @@ def _iterparse_counted(
     """Stream XML events while charging shared event, element and namespace budgets.
 
     Comments and processing instructions are charged as events. The element cap and the
-    per-element attribute cap are evaluated on each emitted ``start`` event.
+    per-element attribute cap are evaluated on each emitted ``start`` event. When the
+    namespace pre-pass runs it already counted and preflighted every element, so the
+    element counter is restored to its prior cumulative value afterwards and the
+    following parse does not double-count; namespace and event charges from the
+    pre-pass remain.
     """
     elems = element_counter if element_counter is not None else [0]
     ns = ns_counter if ns_counter is not None else [0]
     if charge_namespaces:
+        base_elems = elems[0]
         _charge_namespace_declarations(
             data,
             label=label,
             member_name=member_name,
             event_counter=event_counter,
+            element_counter=elems,
             ns_counter=ns,
         )
+        elems[0] = base_elems
     for event, elem in ET.iterparse(
         io.BytesIO(data), events=("start", "end", "comment", "pi")
     ):
@@ -318,13 +363,19 @@ def _safe_parse_xml(
     _reject_dtd_declaration(data, label, member_name)
     counter = event_counter if event_counter is not None else [0]
     ns = ns_counter if ns_counter is not None else [0]
+    elems = element_counter if element_counter is not None else [0]
+    base_elems = elems[0]
     _charge_namespace_declarations(
         data,
         label=label,
         member_name=member_name,
         event_counter=counter,
+        element_counter=elems,
         ns_counter=ns,
     )
+    # The pre-pass already counted and preflighted this member's elements; restore the
+    # prior cumulative value so the following iterparse does not double-count.
+    elems[0] = base_elems
     checker = pyexpat.ParserCreate()
 
     def _reject_dtd(*_args: object, **_kwargs: object) -> None:
@@ -346,7 +397,7 @@ def _safe_parse_xml(
             label=label,
             member_name=member_name,
             event_counter=counter,
-            element_counter=element_counter,
+            element_counter=elems,
             ns_counter=ns,
             charge_namespaces=False,
         ):
@@ -436,14 +487,21 @@ def read_safe_ooxml_workbook(
     * At most ``MAX_XLSX_ATTRIBUTES_PER_ELEMENT`` attributes on any single element
       and ``MAX_XLSX_XML_ELEMENTS`` elements across every parsed member, both evaluated
       on each emitted ``start`` event; at most ``MAX_XLSX_NAMESPACE_DECLS`` cumulative
-      ``xmlns=``/``xmlns:`` declarations, counted exactly by an expat pre-pass before
-      parsing any member; plus a cumulative ``MAX_XLSX_XML_EVENTS`` event budget that
-      charges each event (start, end, comment or PI), every attribute a start event
-      carries and every namespace declaration; the caps cover 6 elements and 20 events
-      per worst-case ``f+v+is`` cell plus 8/16 per rich shared string; these are the
-      effective bounds against element floods (e.g. millions of empty rows or ``<t/>``
-      runs) that carry no cells. Closed rows are detached from ``sheetData`` as they
-      complete, so row count alone never grows the DOM.
+      ``xmlns=``/``xmlns:`` declarations and ``MAX_XLSX_NAMESPACE_URI_BYTES`` characters
+      per namespace URI. An exact expat pre-pass runs before any DOM is built for a
+      member and fails fast on an element or attribute flood and on the cumulative
+      namespace budget; it uses ElementTree's ``}`` namespace separator, so legal
+      spaced URIs parse identically to ET, though it is intentionally stricter by
+      rejecting duplicate same-prefix declarations before the DOM exists. Plus a
+      cumulative ``MAX_XLSX_XML_EVENTS`` event budget that charges each event (start,
+      end, comment or PI), every attribute a start event carries and every namespace
+      declaration; the caps cover 6 elements and 20 events per worst-case ``f+v+is``
+      cell plus 18/38 per measured two-run rich shared string; these are the effective
+      bounds against element floods (e.g. millions of empty rows or ``<t/>`` runs) that
+      carry no cells. Closed rows are detached from ``sheetData`` as they complete, so
+      row count alone never grows the DOM. The worst-case multi-GB working set at the
+      byte ceiling with long namespace URIs is bounded by the 256-character URI cap,
+      since every element retains its expanded name.
     * Rejects ``<!DOCTYPE`` and ``<!ENTITY`` declarations before XML parsing.
     * Records ``has_formula = (f_elem is not None)`` on every cell so shared-formula
       followers (``<f t="shared" si="..."/>`` with ``f.text is None``) are caught fail-closed.
@@ -580,6 +638,7 @@ def _read_safe_ooxml_workbook_impl(
         f_tag = f"{{{_MAIN_NS}}}f"
         v_tag = f"{{{_MAIN_NS}}}v"
         t_tag = f"{{{_MAIN_NS}}}t"
+        is_tag = f"{{{_MAIN_NS}}}is"
         row_tag = f"{{{_MAIN_NS}}}row"
         sheet_data_tag = f"{{{_MAIN_NS}}}sheetData"
 
@@ -663,7 +722,9 @@ def _read_safe_ooxml_workbook_impl(
                                 raise InputError(
                                     f"Invalid shared string index at {sname}!{ref} in {label}"
                                 ) from exc
-                    elif ctype == "inlineStr":
+                    elif ctype == "inlineStr" or (
+                        ctype == "shared" and c_elem.find(is_tag) is not None
+                    ):
                         val = "".join(t.text or "" for t in c_elem.iter(t_tag))
                     elif ctype == "b":
                         if v_elem is not None and v_elem.text is not None:

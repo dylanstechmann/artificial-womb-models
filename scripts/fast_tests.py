@@ -1,4 +1,4 @@
-"""Fast pure-stdlib inner-loop test runner (~1-2 min) for active development.
+"""Fast pure-stdlib inner-loop test runner (~40 s) for active development.
 
 Runs core unit, governance/contract, evidence, and living-subpackage physics,
 benchmark, and engineering tests with ``-W error::ResourceWarning`` while
@@ -197,7 +197,7 @@ def _normalize_target(raw_target: str) -> str:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        description="Run fast pure-stdlib unit, physics, benchmark, and governance/contract tests (~1-2 min)."
+        description="Run fast pure-stdlib unit, physics, benchmark, and governance/contract tests (~40 s)."
     )
     parser.add_argument(
         "-v", "--verbose", action="store_true",

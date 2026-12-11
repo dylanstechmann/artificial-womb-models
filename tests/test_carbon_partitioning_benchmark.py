@@ -838,7 +838,6 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                     continue
                 minimal = cap
                 break
-        self.assertIsNotNone(minimal)
         assert minimal is not None
         return minimal
 
@@ -871,10 +870,11 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             # Declarations are cumulative across members (workbook 2 + relationships 1 +
             # sheet 3), so derive the boundary instead of pinning the constant.
             minimal = self._minimal_namespace_cap(workbook, "namespace flood")
+            self.assertEqual(minimal, 6)
             with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", minimal - 1):
                 with self.assertRaises(InputError) as ctx:
                     cpa.read_safe_ooxml_workbook(workbook, "namespace flood under")
-            self.assertIn("cumulative", str(ctx.exception))
+            self.assertIn("cumulative 6", str(ctx.exception))
             self.assertIn("xl/worksheets/sheet1.xml", str(ctx.exception))
             with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", minimal):
                 _, sheets = cpa.read_safe_ooxml_workbook(workbook, "namespace flood ok")
@@ -913,10 +913,34 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 _, text_sheets = cpa.read_safe_ooxml_workbook(text_workbook, "text namespace ok")
             self.assertEqual(text_sheets["Sheet1"].cells[(1, 1)].value, "xmlns=")
 
+    def test_spaced_namespace_uri_parses_end_to_end(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><v>7.5</v></c></row></sheetData></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "spaced_uri.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "spaced uri")
+        self.assertEqual(sheets["Sheet1"].cells[(1, 1)].value, 7.5)
+
+    def test_namespace_uri_length_cap(self) -> None:
+        probe = b'<a xmlns:p="urn:abcdefghijklmnopq"><p:b/></a>'
+        with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_URI_BYTES", 20):
+            with self.assertRaisesRegex(InputError, "namespace URI exceeds"):
+                self._consume_events(probe, [0])
+        with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_URI_BYTES", 21):
+            self.assertEqual(self._consume_events(probe, [0]), 4)
+
     def test_xml_caps_cover_the_full_cell_and_shared_string_caps(self) -> None:
-        worst_cell = b'<c r="A1"><f t="shared" si="0">1+1</f><is><t>x</t></is></c>'
+        worst_cell = (
+            b'<row r="1"><c r="A1" t="shared"><f t="shared" si="0">1+1</f><v>1.0</v>'
+            b"<is><t>1.0</t></is></c></row>"
+        )
         rich_string = (
-            b'<si><r><rPr><b/><i/><u/><sz val="1"/><color rgb="FF000000"/></rPr><t>x</t></r></si>'
+            b'<si><r><rPr><b/><i/><u/><sz val="1"/><color rgb="FF000000"/></rPr><t>x</t></r>'
+            b"<r><t>y</t></r></si>"
         )
         cell_elems: list[int] = [0]
         cell_events: list[int] = [0]
@@ -932,7 +956,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                     )
                 )
             ),
-            8,
+            12,
         )
         str_elems: list[int] = [0]
         str_events: list[int] = [0]
@@ -948,33 +972,41 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                     )
                 )
             ),
-            18,
+            22,
         )
-        self.assertEqual(cell_elems[0], 4)
-        self.assertEqual(cell_events[0], 11)
-        self.assertEqual(str_elems[0], 9)
-        self.assertEqual(str_events[0], 20)
+        self.assertEqual(cell_elems[0], 6)
+        self.assertEqual(cell_events[0], 17)
+        self.assertEqual(str_elems[0], 11)
+        self.assertEqual(str_events[0], 24)
+        measured_elements = (
+            cell_elems[0] * cpa.MAX_XLSX_CELLS + str_elems[0] * cpa.MAX_XLSX_SHARED_STRINGS
+        )
+        measured_events = (
+            cell_events[0] * cpa.MAX_XLSX_CELLS + str_events[0] * cpa.MAX_XLSX_SHARED_STRINGS
+        )
+        # The caps are also sized from the documented worst shapes; if that arithmetic
+        # ever diverges from the measured costs, the asserted sum keeps the larger bound.
+        documented_elements = 6 * cpa.MAX_XLSX_CELLS + 18 * cpa.MAX_XLSX_SHARED_STRINGS + 100_000
+        documented_events = 20 * cpa.MAX_XLSX_CELLS + 40 * cpa.MAX_XLSX_SHARED_STRINGS + 100_000
         self.assertGreaterEqual(
-            cpa.MAX_XLSX_XML_ELEMENTS,
-            cell_elems[0] * cpa.MAX_XLSX_CELLS + str_elems[0] * cpa.MAX_XLSX_SHARED_STRINGS,
+            cpa.MAX_XLSX_XML_ELEMENTS, max(measured_elements, documented_elements)
         )
-        self.assertGreaterEqual(
-            cpa.MAX_XLSX_XML_EVENTS,
-            cell_events[0] * cpa.MAX_XLSX_CELLS + str_events[0] * cpa.MAX_XLSX_SHARED_STRINGS,
-        )
+        self.assertGreaterEqual(cpa.MAX_XLSX_XML_EVENTS, max(measured_events, documented_events))
 
         sheet_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>'
             '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            '<sheetData><row r="1">'
+            "<sheetData>"
             + worst_cell.decode("ascii")
-            + "</row></sheetData></worksheet>"
+            + "</sheetData></worksheet>"
         )
         with tempfile.TemporaryDirectory() as td:
             workbook = Path(td) / "worst_cell.xlsx"
             workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
             _, sheets = cpa.read_safe_ooxml_workbook(workbook, "worst cell")
-        self.assertEqual(sheets["Sheet1"].cells[(1, 1)].formula_text, "1+1")
+        cell = sheets["Sheet1"].cells[(1, 1)]
+        self.assertEqual(cell.formula_text, "1+1")
+        self.assertEqual(cell.value, "1.0")
 
     def test_element_cap_rejects_empty_element_flood(self) -> None:
         four_elements = b"<x><x/><x/><x/></x>"
@@ -1747,8 +1779,9 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
             err_cwd.mkdir()
             os.chdir(err_cwd)
             try:
-                with mock.patch.object(
-                    sys.modules[__name__], "cli_main", side_effect=RuntimeError("boom")
+                with mock.patch(
+                    "wombmodels.cli.carbon_partitioning_benchmark",
+                    side_effect=RuntimeError("boom"),
                 ):
                     with self.assertRaises(RuntimeError):
                         cli_main(["carbon-partitioning-benchmark", "--out", str(Path(td) / "error_out")])
