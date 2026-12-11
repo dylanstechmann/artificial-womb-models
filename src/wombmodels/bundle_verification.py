@@ -207,6 +207,7 @@ _CARBON_THEOREM_IDS = frozenset({
     "T4_spectral_conditioning_and_profile_bounds",
     "T5_synthetic_recovery_and_nuisance_bands",
 })
+_CARBON_SUITE_KEYS = frozenset({"all_passed", "failed_cases", "n_theorems", "theorems"})
 _AVASCULAR_SUITE_ROW_COUNTS = {
     "zeroth_order": 3,
     "first_order_sphere": 4,
@@ -260,6 +261,24 @@ def _suite_shape_errors(kind: str, report_name: str, suite_name: str, suite: dic
                 errors.append(
                     f"{report_name} {suite_name}.theorems theorem ids must be exactly the five pinned ids "
                     f"(missing {missing!r}, unexpected {extra!r})")
+            for theorem_id in sorted(_CARBON_THEOREM_IDS & set(theorems)):
+                value = theorems[theorem_id]
+                if not isinstance(value, dict):
+                    errors.append(
+                        f"{report_name} {suite_name}.theorems.{theorem_id} must be an object "
+                        f"with a passed verdict (observed {type(value).__name__})")
+                    continue
+                if "passed" not in value:
+                    errors.append(
+                        f"{report_name} {suite_name}.theorems.{theorem_id} must be an object "
+                        f"with a passed verdict")
+                if value.get("theorem_id") != theorem_id:
+                    errors.append(
+                        f"{report_name} {suite_name}.theorems.{theorem_id}.theorem_id must equal {theorem_id}")
+        unexpected_suite_keys = sorted(set(suite) - _CARBON_SUITE_KEYS)
+        if unexpected_suite_keys:
+            errors.append(
+                f"{report_name} {suite_name} has unexpected suite keys {unexpected_suite_keys!r}")
         n_theorems = suite.get("n_theorems")
         if type(n_theorems) is not int or n_theorems != 5:
             errors.append(f"{report_name} {suite_name}.n_theorems must be 5 (observed {n_theorems!r})")
@@ -281,7 +300,9 @@ def _suite_shape_errors(kind: str, report_name: str, suite_name: str, suite: dic
     return errors
 
 
-def _published_gate_errors(kind: str, metadata: dict, outputs: dict, files: dict) -> list[str]:
+def _published_gate_errors(
+        kind: str, metadata: dict, outputs: dict, files: dict,
+        warnings: list[str], *, strict: bool = False) -> list[str]:
     """Check a benchmark's receipt gate against the hash-pinned report that records it.
 
     The receipt flag alone is metadata a forger can flip. A gated bundle must
@@ -364,13 +385,18 @@ def _published_gate_errors(kind: str, metadata: dict, outputs: dict, files: dict
         shown = ", ".join(offenders[:5])
         extra = "" if len(offenders) <= 5 else f" (+{len(offenders) - 5} more)"
         errors.append(f"{report_name} {suite_name} has rows without passed true: {shown}{extra}")
-    top = report.get(flag_name)
-    if top is not True:
-        errors.append(f"{report_name} {flag_name} must be true (observed {top!r})")
-    if suite_passed is not None and top != suite_passed:
-        errors.append(
-            f"{report_name} {flag_name} disagrees with {suite_name}.all_passed "
-            f"({top!r} vs {suite_passed!r})")
+    if flag_name not in report:
+        message = (
+            f"{report_name} {flag_name} is missing: the report predates the round-4 gate flag")
+        (errors if strict else warnings).append(message)
+    else:
+        top = report[flag_name]
+        if top is not True:
+            errors.append(f"{report_name} {flag_name} must be true (observed {top!r})")
+        if suite_passed is not None and top != suite_passed:
+            errors.append(
+                f"{report_name} {flag_name} disagrees with {suite_name}.all_passed "
+                f"({top!r} vs {suite_passed!r})")
     return errors
 
 
@@ -467,7 +493,7 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         (errors if strict else warnings).append(message)
 
     metadata = receipt.get("metadata") if isinstance(receipt.get("metadata"), dict) else {}
-    errors.extend(_published_gate_errors(kind, metadata, outputs, files))
+    errors.extend(_published_gate_errors(kind, metadata, outputs, files, warnings, strict=strict))
     parent_file = metadata.get("parent_receipt_file")
     parent_hash = metadata.get("parent_receipt_sha256")
     ancestry = {"declared_parent_receipt": parent_file, "declared_parent_sha256": parent_hash}

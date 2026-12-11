@@ -523,7 +523,7 @@ def main(argv=None) -> int:
         "--root",
         type=Path,
         default=Path("."),
-        help="Repository root containing tracked config/perfusion_observations and config/observations inputs (default: .)",
+        help="Repository root containing tracked config/perfusion_observations and config/observations inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
     )
     plac_bench.add_argument(
         "--mathiesen",
@@ -560,7 +560,7 @@ def main(argv=None) -> int:
         "--root",
         type=Path,
         default=Path("."),
-        help="Repository root containing tracked config/observations inputs (default: .)",
+        help="Repository root containing tracked config/observations inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
     )
     avasc_bench.add_argument(
         "--bondarenko-dims",
@@ -582,7 +582,7 @@ def main(argv=None) -> int:
         "--root",
         type=Path,
         default=Path("."),
-        help="Repository root used only to classify whether opt-in workbooks sit under artifacts/ (default: .)",
+        help="Repository root used only to classify whether opt-in workbooks sit under artifacts/ (default: . = auto-detect package root; pass an explicit path to pin it)",
     )
     carbon_bench.add_argument(
         "--solmonson-fig2",

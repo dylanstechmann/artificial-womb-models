@@ -63,11 +63,17 @@ MAX_XLSX_UNCOMPRESSED_BYTES = 32 * 1024 * 1024
 MAX_XLSX_CELLS = 500_000
 MAX_XLSX_SHARED_STRINGS = 250_000
 # Cumulative XML event budget across every parsed XML member of one workbook. Each
-# event costs one unit, plus one per attribute on a start event; derived from both the
-# cell and shared-string caps with slack so it covers a legitimate max workbook
-# (about 5 charges per cell plus 4 per shared string) with headroom. The per-element
-# attribute cap below still bounds single-element floods.
-MAX_XLSX_XML_EVENTS = MAX_XLSX_CELLS * 8 + MAX_XLSX_SHARED_STRINGS * 6 + 100_000
+# event costs one unit, plus one per attribute on a start event, plus one per namespace
+# declaration; sized for worst-case fully attribute-bearing cells (12 charges each) plus
+# shared strings (6 each) and namespace charges, with headroom. The per-element
+# attribute, namespace and element caps below still bound single-shape floods.
+MAX_XLSX_XML_EVENTS = MAX_XLSX_CELLS * 12 + MAX_XLSX_SHARED_STRINGS * 6 + 100_000
+# Total elements across every parsed member of one workbook, sized to cells plus shared
+# strings with structural slack, so empty-element floods that carry no cells are bounded.
+MAX_XLSX_XML_ELEMENTS = MAX_XLSX_CELLS * 3 + MAX_XLSX_SHARED_STRINGS * 2 + 100_000
+# Total ``xmlns`` declarations across every parsed member of one workbook; namespace
+# declarations are invisible to ``len(elem.attrib)``, so they need their own cap.
+MAX_XLSX_NAMESPACE_DECLS = 250_000
 # Per-element attribute cap, so one element with millions of attributes cannot pass.
 MAX_XLSX_ATTRIBUTES_PER_ELEMENT = 250_000
 
@@ -201,10 +207,25 @@ def _iterparse_counted(
     label: str,
     member_name: str,
     event_counter: list[int],
+    element_counter: list[int] | None = None,
 ) -> Iterable[tuple[str, ET.Element]]:
-    """Stream XML events while charging a shared event budget (events and attributes)."""
+    """Stream XML events while charging shared event, element and namespace budgets."""
+    ns_count = data.replace(b"\x00", b"").count(b"xmlns")
+    if ns_count > MAX_XLSX_NAMESPACE_DECLS:
+        raise InputError(
+            f"OOXML namespace declaration limit exceeded: {ns_count} declarations "
+            f"(limit {MAX_XLSX_NAMESPACE_DECLS}) in {label} at member {member_name!r}"
+        )
+    event_counter[0] += ns_count
+    elems = element_counter if element_counter is not None else [0]
     for event, elem in ET.iterparse(io.BytesIO(data), events=("start", "end")):
         if event == "start":
+            elems[0] += 1
+            if elems[0] > MAX_XLSX_XML_ELEMENTS:
+                raise InputError(
+                    f"OOXML element limit exceeded ({MAX_XLSX_XML_ELEMENTS} elements) "
+                    f"in {label} at member {member_name!r}"
+                )
             attr_count = len(elem.attrib)
             if attr_count > MAX_XLSX_ATTRIBUTES_PER_ELEMENT:
                 raise InputError(
@@ -228,6 +249,7 @@ def _safe_parse_xml(
     member_name: str,
     *,
     event_counter: list[int] | None = None,
+    element_counter: list[int] | None = None,
 ) -> ET.Element:
     """Parse XML fail-closed, rejecting DTD/ENTITY declarations in ANY encoding (incl. UTF-16)."""
     _reject_dtd_declaration(data, label, member_name)
@@ -249,7 +271,11 @@ def _safe_parse_xml(
         counter = event_counter if event_counter is not None else [0]
         root: ET.Element | None = None
         for _event, elem in _iterparse_counted(
-            data, label=label, member_name=member_name, event_counter=counter
+            data,
+            label=label,
+            member_name=member_name,
+            event_counter=counter,
+            element_counter=element_counter,
         ):
             if root is None:
                 root = elem
@@ -335,11 +361,12 @@ def read_safe_ooxml_workbook(
       ref-less ``<c/>`` shells); worksheets stream through
       ``iterparse`` so a large sheet never materializes as a second full DOM.
     * At most ``MAX_XLSX_ATTRIBUTES_PER_ELEMENT`` attributes on any single element
-      (rejected on its start event), plus a cumulative
-      ``MAX_XLSX_XML_EVENTS`` event budget across every parsed member that charges
-      each event and every attribute it carries; this is the effective bound
-      against element floods (e.g. millions of empty rows or ``<t/>`` runs) that
-      carry no cells. Closed rows are detached from ``sheetData`` as they
+      (rejected on its start event), at most ``MAX_XLSX_NAMESPACE_DECLS`` ``xmlns``
+      declarations and ``MAX_XLSX_XML_ELEMENTS`` elements across every parsed member,
+      plus a cumulative ``MAX_XLSX_XML_EVENTS`` event budget that charges each event,
+      every attribute it carries and every namespace declaration; these are the
+      effective bounds against element floods (e.g. millions of empty rows or ``<t/>``
+      runs) that carry no cells. Closed rows are detached from ``sheetData`` as they
       complete, so row count alone never grows the DOM.
     * Rejects ``<!DOCTYPE`` and ``<!ENTITY`` declarations before XML parsing.
     * Records ``has_formula = (f_elem is not None)`` on every cell so shared-formula
@@ -382,6 +409,7 @@ def _read_safe_ooxml_workbook_impl(
 
         budget = [0]
         event_counter = [0]
+        element_counter = [0]
         names_set = set(zf.namelist())
 
         # Shared strings (optional in valid OOXML); streamed with a hard entry cap.
@@ -397,6 +425,7 @@ def _read_safe_ooxml_workbook_impl(
                     label=label,
                     member_name="xl/sharedStrings.xml",
                     event_counter=event_counter,
+                    element_counter=element_counter,
                 ):
                     if ss_root is None:
                         ss_root = ss_elem
@@ -420,9 +449,19 @@ def _read_safe_ooxml_workbook_impl(
         # Workbook & relationships
         wb_bytes = _read_bounded_zip_member(zf, "xl/workbook.xml", budget=budget, label=label)
         rels_bytes = _read_bounded_zip_member(zf, "xl/_rels/workbook.xml.rels", budget=budget, label=label)
-        wb_root = _safe_parse_xml(wb_bytes, label, "xl/workbook.xml", event_counter=event_counter)
+        wb_root = _safe_parse_xml(
+            wb_bytes,
+            label,
+            "xl/workbook.xml",
+            event_counter=event_counter,
+            element_counter=element_counter,
+        )
         rels_root = _safe_parse_xml(
-            rels_bytes, label, "xl/_rels/workbook.xml.rels", event_counter=event_counter
+            rels_bytes,
+            label,
+            "xl/_rels/workbook.xml.rels",
+            event_counter=event_counter,
+            element_counter=element_counter,
         )
 
         rel_map: dict[str, str] = {}
@@ -482,6 +521,7 @@ def _read_safe_ooxml_workbook_impl(
                     label=label,
                     member_name=tgt,
                     event_counter=event_counter,
+                    element_counter=element_counter,
                 ):
                     if sheet_root is None:
                         sheet_root = c_elem

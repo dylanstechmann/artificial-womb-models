@@ -264,6 +264,17 @@ class MetabolicPartitioningPhysicsTests(unittest.TestCase):
         self.assertEqual(mp._dd2_exp(0.0, 1000.0, 1000.0), math.inf)
         self.assertEqual(mp._dd1_exp(800.0, 800.0), math.inf)
 
+        # exp(705) is still representable while exp(1500) overflows even after the
+        # 1e304 mantissa rescale; only the OverflowError branch keeps 1500 as +inf.
+        self.assertTrue(math.isfinite(mp._dd2_exp(705.0, 705.0, 705.0)))
+        self.assertTrue(math.isinf(mp._dd2_exp(1500.0, 1500.0, 1500.0)))
+
+    def test_package_math_shim_resolves_the_stdlib_module(self) -> None:
+        namespace: dict[str, object] = {}
+        exec("from wombmodels.physics import metabolic_partitioning as _mp, math as _m", namespace)
+        self.assertIs(namespace["_m"], math)
+        self.assertIs(namespace["_mp"], mp)
+
     def test_bundle_kind_registration_is_empirical_dimensional_not_dimensionless(self) -> None:
         kind = cpa.RESULT_KIND
         self.assertEqual(kind, "dimensional_carbon_partitioning_benchmark")
@@ -809,6 +820,89 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 _, sheets = cpa.read_safe_ooxml_workbook(workbook, "attribute flood ok")
             self.assertEqual(sheets["Sheet1"].cells, {})
 
+    def test_namespace_declaration_cap_rejects_declaration_flood(self) -> None:
+        four_decls = b'<a xmlns:p="u" xmlns:q="v" xmlns:r="w" xmlns:s="x"/>'
+        with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 3):
+            with self.assertRaisesRegex(InputError, "namespace declaration limit"):
+                self._consume_events(four_decls, [0])
+        with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 4):
+            self.assertEqual(self._consume_events(four_decls, [0]), 2)
+
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns:a="urn:a" xmlns:b="urn:b" xmlns:c="urn:c"><sheetData/></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "namespace_flood.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 2):
+                with self.assertRaisesRegex(InputError, "namespace declaration limit"):
+                    cpa.read_safe_ooxml_workbook(workbook, "namespace flood")
+            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 3):
+                _, sheets = cpa.read_safe_ooxml_workbook(workbook, "namespace flood ok")
+            self.assertEqual(sheets["Sheet1"].cells, {})
+
+    def test_element_cap_rejects_empty_element_flood(self) -> None:
+        four_elements = b"<x><x/><x/><x/></x>"
+        with mock.patch.object(cpa, "MAX_XLSX_XML_ELEMENTS", 3):
+            with self.assertRaisesRegex(InputError, "element limit"):
+                self._consume_events(four_elements, [0])
+        with mock.patch.object(cpa, "MAX_XLSX_XML_ELEMENTS", 4):
+            self.assertEqual(self._consume_events(four_elements, [0]), 8)
+
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            "<x/><x/><x/><x/></worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "element_flood.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            # The element counter is cumulative: 3 workbook + 2 relationships + 5 sheet
+            # (worksheet + four <x/>) elements make 9 the last failing cap and 10 the first pass.
+            with mock.patch.object(cpa, "MAX_XLSX_XML_ELEMENTS", 9):
+                with self.assertRaisesRegex(InputError, "element limit"):
+                    cpa.read_safe_ooxml_workbook(workbook, "element flood")
+            with mock.patch.object(cpa, "MAX_XLSX_XML_ELEMENTS", 10):
+                _, sheets = cpa.read_safe_ooxml_workbook(workbook, "element flood ok")
+            self.assertEqual(sheets["Sheet1"].cells, {})
+
+    def test_xml_event_budget_is_cumulative_across_parsed_members(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            "<sheetData/></worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            one_sheet = Path(td) / "one_sheet.xlsx"
+            one_sheet.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            two_sheets = Path(td) / "two_sheets.xlsx"
+            two_sheets.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    sheet_xml,
+                    extra_sheets=[("Sheet2", "worksheets/sheet2.xml", sheet_xml)],
+                )
+            )
+            minimal: int | None = None
+            for cap in range(1, 101):
+                with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", cap):
+                    try:
+                        cpa.read_safe_ooxml_workbook(one_sheet, "one sheet probe")
+                    except InputError:
+                        continue
+                    minimal = cap
+                    break
+            self.assertIsNotNone(minimal)
+            assert minimal is not None
+            with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", minimal):
+                cpa.read_safe_ooxml_workbook(one_sheet, "one sheet exact budget")
+            with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", minimal - 1):
+                with self.assertRaisesRegex(InputError, "event budget"):
+                    cpa.read_safe_ooxml_workbook(one_sheet, "one sheet one under budget")
+            with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", minimal):
+                with self.assertRaisesRegex(InputError, "event budget"):
+                    cpa.read_safe_ooxml_workbook(two_sheets, "two sheets share one budget")
+
     def test_analyzer_memory_error_labels_workbook_and_path(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             fig2 = Path(td) / "fig2.xlsx"
@@ -1238,6 +1332,77 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
             self._mutate_report(deleted_row, delete_row_only)
             self._assert_gate_error(deleted_row, "theorem ids")
 
+    def test_gate_theorem_row_type_id_and_extra_suite_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            wrong_type = Path(td) / "theorem_row_list"
+            shutil.copytree(self._bundle_dir, wrong_type)
+
+            def replace_row_with_list(report: dict) -> None:
+                report["clean_checkout_identifiability_suite"]["theorems"][
+                    "T5_synthetic_recovery_and_nuisance_bands"
+                ] = []
+
+            replaced = self._mutate_report(wrong_type, replace_row_with_list)
+            suite = replaced["clean_checkout_identifiability_suite"]
+            self.assertTrue(suite["all_passed"])
+            self.assertTrue(suite["theorems"]["T1_flux_scale_invariance"]["passed"])
+            self._assert_gate_error(
+                wrong_type,
+                "T5_synthetic_recovery_and_nuisance_bands must be an object with a passed verdict",
+            )
+
+            wrong_id = Path(td) / "theorem_wrong_id"
+            shutil.copytree(self._bundle_dir, wrong_id)
+
+            def rename_theorem_id(report: dict) -> None:
+                report["clean_checkout_identifiability_suite"]["theorems"][
+                    "T5_synthetic_recovery_and_nuisance_bands"
+                ]["theorem_id"] = "T9_wrong"
+
+            renamed = self._mutate_report(wrong_id, rename_theorem_id)
+            self.assertTrue(renamed["clean_checkout_identifiability_suite"]["all_passed"])
+            self._assert_gate_error(
+                wrong_id,
+                "T5_synthetic_recovery_and_nuisance_bands.theorem_id must equal "
+                "T5_synthetic_recovery_and_nuisance_bands",
+            )
+
+            extra_key = Path(td) / "extra_suite_key"
+            shutil.copytree(self._bundle_dir, extra_key)
+
+            def add_extra_key(report: dict) -> None:
+                report["clean_checkout_identifiability_suite"]["extra_key"] = {}
+
+            extra = self._mutate_report(extra_key, add_extra_key)
+            self.assertTrue(extra["clean_checkout_identifiability_suite"]["all_passed"])
+            self._assert_gate_error(extra_key, "unexpected suite keys")
+
+    def test_gate_missing_top_flag_is_strict_error_but_legacy_loose_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            bundle = Path(td) / "legacy_flag_bundle"
+            shutil.copytree(self._bundle_dir, bundle)
+
+            def drop_top_flag(report: dict) -> None:
+                del report["all_identifiability_theorems_passed"]
+
+            report = self._mutate_report(bundle, drop_top_flag)
+            self.assertNotIn("all_identifiability_theorems_passed", report)
+            suite = report["clean_checkout_identifiability_suite"]
+            self.assertTrue(suite["all_passed"])
+            receipt = json.loads((bundle / "receipt.json").read_text(encoding="utf-8"))
+            self.assertIs(receipt["metadata"]["all_identifiability_theorems_passed"], True)
+
+            fragment = "all_identifiability_theorems_passed is missing"
+            strict = verify_bundle(bundle, strict=True)
+            self.assertFalse(strict["bytes_verified"])
+            self.assertTrue(any(fragment in err for err in strict["errors"]), strict["errors"])
+            self.assertFalse(any(fragment in warn for warn in strict["warnings"]), strict["warnings"])
+
+            loose = verify_bundle(bundle)
+            self.assertTrue(loose["bytes_verified"])
+            self.assertEqual(loose["errors"], [])
+            self.assertTrue(any(fragment in warn for warn in loose["warnings"]), loose["warnings"])
+
     def test_gate_kind_binding_between_receipt_and_report(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             bundle = Path(td) / "kind_bundle"
@@ -1397,14 +1562,28 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
 
     def test_is_under_artifacts_dir_authoritative_root_and_dot_default(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / "artifacts").mkdir()
+            root = Path(td) / "repo"
+            (root / "artifacts").mkdir(parents=True)
             self.assertTrue(_io.is_under_artifacts_dir(root / "artifacts" / "x", repo_root=root))
             self.assertFalse(_io.is_under_artifacts_dir(root / "artifacts-evil" / "x", repo_root=root))
             cwd_before = os.getcwd()
             os.chdir(root)
             try:
                 self.assertTrue(_io.is_under_artifacts_dir(Path("artifacts") / "x", repo_root=Path(".")))
+            finally:
+                os.chdir(cwd_before)
+
+            # The "." sentinel is not an authoritative root: from a cwd outside the root
+            # it must fall back to package-root/heuristic detection and still accept the
+            # caller's root path, while an explicit root keeps authority over foreign paths.
+            outside = Path(td) / "cwd_outside"
+            outside.mkdir()
+            os.chdir(outside)
+            try:
+                self.assertTrue(_io.is_under_artifacts_dir(root / "artifacts" / "x", repo_root=Path(".")))
+                self.assertFalse(
+                    _io.is_under_artifacts_dir(Path(td) / "elsewhere" / "artifacts" / "x", repo_root=root)
+                )
             finally:
                 os.chdir(cwd_before)
 
