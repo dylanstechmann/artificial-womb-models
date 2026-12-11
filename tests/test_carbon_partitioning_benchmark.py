@@ -25,6 +25,7 @@ from wombmodels.artifacts import (
     InputError,
     SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
 )
+from wombmodels.benchmarks import _io
 from wombmodels.benchmarks import carbon_partitioning_audit as cpa
 from wombmodels.benchmarks._io import neutralize_csv_formula, sanitize_md_inline
 from wombmodels.bundle_verification import (
@@ -44,6 +45,7 @@ EDFIG5_XLSX = REPO_ROOT / "artifacts" / "midgestation-frontier-2026-10-09" / "so
 def _build_synthetic_xlsx_bytes(
     sheet_xml: str,
     *,
+    sheet_xml_bytes: bytes | None = None,
     sheet_name: str = "Sheet1",
     rel_target: str = "worksheets/sheet1.xml",
     extra_sheets: list[tuple[str, str, str]] | None = None,
@@ -82,7 +84,7 @@ def _build_synthetic_xlsx_bytes(
         if shared_strings_xml is not None:
             zf.writestr("xl/sharedStrings.xml", shared_strings_xml.encode("utf-8"))
         if not rel_target.startswith("..") and not rel_target.startswith("/"):
-            zf.writestr(f"xl/{rel_target}", sheet_xml.encode("utf-8"))
+            zf.writestr(f"xl/{rel_target}", sheet_xml_bytes if sheet_xml_bytes is not None else sheet_xml.encode("utf-8"))
         for _extra_name, extra_target, extra_xml in extra_sheets or ():
             if not extra_target.startswith("..") and not extra_target.startswith("/"):
                 zf.writestr(f"xl/{extra_target}", extra_xml.encode("utf-8"))
@@ -665,16 +667,31 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>'
         )
         utf16_declared = (
-            '<?xml version="1.0" encoding="utf-16-le"?>'
+            '<?xml version="1.0" encoding="UTF-16LE"?>'
             '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
             '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>'
         )
+        malformed = '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">'
         with tempfile.TemporaryDirectory() as td:
-            for enc_name, xml in (("unknown_encoding", bad_encoding), ("utf16_declared", utf16_declared)):
-                p = Path(td) / f"{enc_name}.xlsx"
-                p.write_bytes(_build_synthetic_xlsx_bytes(xml))
-                with self.assertRaises(InputError):
-                    cpa.read_safe_ooxml_workbook(p, enc_name)
+            unknown_path = Path(td) / "unknown_encoding.xlsx"
+            unknown_path.write_bytes(_build_synthetic_xlsx_bytes(bad_encoding))
+            with self.assertRaisesRegex(InputError, "unknown encoding"):
+                cpa.read_safe_ooxml_workbook(unknown_path, "unknown encoding")
+
+            utf16_path = Path(td) / "utf16_declared.xlsx"
+            utf16_path.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    utf16_declared,
+                    sheet_xml_bytes=b"\xff\xfe" + utf16_declared.encode("utf-16-le"),
+                )
+            )
+            _, utf16_sheets = cpa.read_safe_ooxml_workbook(utf16_path, "utf16 declared")
+            self.assertEqual(utf16_sheets["Sheet1"].cells[(1, 1)].value, 1.0)
+
+            malformed_path = Path(td) / "malformed.xlsx"
+            malformed_path.write_bytes(_build_synthetic_xlsx_bytes(malformed))
+            with self.assertRaisesRegex(InputError, "Malformed XML"):
+                cpa.read_safe_ooxml_workbook(malformed_path, "malformed xml")
 
             # Set the UTF-8 filename flag and splice a non-UTF-8 byte into a central-directory name.
             clean = (
@@ -698,7 +715,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             ).to_bytes(2, "little")
             bad_name_path = Path(td) / "invalid_member_name.xlsx"
             bad_name_path.write_bytes(bytes(raw))
-            with self.assertRaises(InputError):
+            with self.assertRaisesRegex(InputError, "Malformed or unsupported OOXML ZIP archive"):
                 cpa.read_safe_ooxml_workbook(bad_name_path, "invalid member name")
 
     def test_shared_string_index_out_of_range_and_negative_rejected(self) -> None:
@@ -741,6 +758,72 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", 200):
                 _, sheets = cpa.read_safe_ooxml_workbook(p, "row flood ok")
             self.assertEqual(len(sheets["Sheet1"].cells), 4)
+
+    def _consume_events(self, data: bytes, counter: list[int]) -> int:
+        events = list(
+            cpa._iterparse_counted(data, label="budget probe", member_name="probe.xml", event_counter=counter)
+        )
+        return len(events)
+
+    def test_iterparse_event_and_attribute_budget_is_cumulative(self) -> None:
+        probe = b'<a x="1"><b/></a>'
+        first_counter: list[int] = [0]
+        self.assertEqual(self._consume_events(probe, first_counter), 4)
+        self.assertEqual(first_counter[0], 5)
+        shared: list[int] = [0]
+        self._consume_events(probe, shared)
+        self.assertEqual(self._consume_events(probe, shared), 4)
+        self.assertEqual(shared[0], 10)
+        with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", 4):
+            with self.assertRaisesRegex(InputError, "event budget"):
+                self._consume_events(probe, [0])
+        with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", 5):
+            self.assertEqual(self._consume_events(probe, [0]), 4)
+        with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", 9):
+            nine_counter: list[int] = [0]
+            self._consume_events(probe, nine_counter)
+            with self.assertRaisesRegex(InputError, "event budget"):
+                self._consume_events(probe, nine_counter)
+        with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", 10):
+            ten_counter: list[int] = [0]
+            self._consume_events(probe, ten_counter)
+            self.assertEqual(self._consume_events(probe, ten_counter), 4)
+            self.assertEqual(ten_counter[0], 10)
+
+        four_attributes = b'<a a1="x" a2="x" a3="x" a4="x"/>'
+        with mock.patch.object(cpa, "MAX_XLSX_ATTRIBUTES_PER_ELEMENT", 3):
+            with self.assertRaisesRegex(InputError, "event budget"):
+                self._consume_events(four_attributes, [0])
+        with mock.patch.object(cpa, "MAX_XLSX_ATTRIBUTES_PER_ELEMENT", 4):
+            self.assertEqual(self._consume_events(four_attributes, [0]), 2)
+
+    def test_single_element_attribute_flood_rejected_end_to_end(self) -> None:
+        sheet_xml = '<sheetData a1="x" a2="x" a3="x" a4="x"/>'
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "attribute_flood.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            with mock.patch.object(cpa, "MAX_XLSX_ATTRIBUTES_PER_ELEMENT", 3):
+                with self.assertRaisesRegex(InputError, "event budget"):
+                    cpa.read_safe_ooxml_workbook(workbook, "attribute flood")
+            with mock.patch.object(cpa, "MAX_XLSX_ATTRIBUTES_PER_ELEMENT", 4):
+                _, sheets = cpa.read_safe_ooxml_workbook(workbook, "attribute flood ok")
+            self.assertEqual(sheets["Sheet1"].cells, {})
+
+    def test_analyzer_memory_error_labels_workbook_and_path(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            fig2 = Path(td) / "fig2.xlsx"
+            with mock.patch.object(cpa, "_analyze_solmonson_fig2_xlsx_impl", side_effect=MemoryError):
+                with self.assertRaises(InputError) as fig2_ctx:
+                    cpa.analyze_solmonson_fig2_xlsx(fig2)
+            self.assertIn("Figure 2", str(fig2_ctx.exception))
+            self.assertIn(str(fig2.absolute()), str(fig2_ctx.exception))
+
+            edfig5 = Path(td) / "edfig5.xlsx"
+            with mock.patch.object(cpa, "_analyze_solmonson_edfig5_xlsx_impl", side_effect=MemoryError):
+                with self.assertRaises(InputError) as edfig5_ctx:
+                    cpa.analyze_solmonson_edfig5_xlsx(edfig5)
+            self.assertIn("Extended Data Figure 5", str(edfig5_ctx.exception))
+            self.assertIn(str(edfig5.absolute()), str(edfig5_ctx.exception))
 
 
 class CarbonPartitioningBenchmarkTests(unittest.TestCase):
@@ -1020,6 +1103,212 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
                 )
             json.dumps(verification_receipt(bundle, strict=True), allow_nan=False)
 
+    @staticmethod
+    def _canonical_report_bytes(report: dict) -> bytes:
+        return (json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+
+    def _publish_report(self, bundle: Path, payload: bytes | dict) -> None:
+        data = payload if isinstance(payload, bytes) else self._canonical_report_bytes(payload)
+        (bundle / "carbon_partitioning_report.json").write_bytes(data)
+        receipt_path = bundle / "receipt.json"
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        receipt["outputs"]["carbon_partitioning_report.json"] = {
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "size_bytes": len(data),
+        }
+        receipt_path.write_text(
+            json.dumps(receipt, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+        )
+
+    def _mutate_report(self, bundle: Path, mutate) -> dict:
+        report_path = bundle / "carbon_partitioning_report.json"
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        mutate(report)
+        self._publish_report(bundle, report)
+        return report
+
+    def _assert_gate_error(self, bundle: Path, fragment: str) -> None:
+        for label, verify in (("strict", lambda: verify_bundle(bundle, strict=True)), ("loose", lambda: verify_bundle(bundle))):
+            result = verify()
+            self.assertFalse(result["bytes_verified"], label)
+            self.assertTrue(any(fragment in err for err in result["errors"]), (label, result["errors"]))
+
+    def test_gate_row_verdict_caught_without_failed_cases_and_empty_suite_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            bundle = Path(td) / "row_verdict_bundle"
+            shutil.copytree(self._bundle_dir, bundle)
+
+            def flip_one_row(report: dict) -> None:
+                suite = report["clean_checkout_identifiability_suite"]
+                suite["theorems"]["T5_synthetic_recovery_and_nuisance_bands"]["passed"] = False
+                suite["all_passed"] = True
+                suite["failed_cases"] = []
+                report["all_identifiability_theorems_passed"] = True
+
+            self._mutate_report(bundle, flip_one_row)
+            receipt_path = bundle / "receipt.json"
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            receipt["metadata"]["all_identifiability_theorems_passed"] = True
+            receipt_path.write_text(
+                json.dumps(receipt, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+            )
+            for label, verify in (("strict", lambda: verify_bundle(bundle, strict=True)), ("loose", lambda: verify_bundle(bundle))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any(
+                        "has rows without passed true" in err
+                        and "T5_synthetic_recovery_and_nuisance_bands" in err
+                        for err in result["errors"]
+                    ),
+                    (label, result["errors"]),
+                )
+                self.assertFalse(
+                    any("failed_cases must be empty" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+                self.assertFalse(
+                    any("receipt metadata all_identifiability_theorems_passed" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+
+            self._publish_report(bundle, b"{}")
+            self._assert_gate_error(bundle, "has no object field clean_checkout_identifiability_suite")
+            self._publish_report(
+                bundle,
+                {
+                    "clean_checkout_identifiability_suite": {
+                        "all_passed": True,
+                        "failed_cases": [],
+                        "n_theorems": 5,
+                        "theorems": {},
+                    }
+                },
+            )
+            self._assert_gate_error(bundle, "records no case rows")
+
+    def test_gate_suite_shape_pins_theorem_ids_and_count(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            deleted_id = Path(td) / "deleted_theorem_id"
+            shutil.copytree(self._bundle_dir, deleted_id)
+
+            def delete_id_and_count(report: dict) -> None:
+                suite = report["clean_checkout_identifiability_suite"]
+                del suite["theorems"]["T5_synthetic_recovery_and_nuisance_bands"]
+                suite["n_theorems"] = 4
+
+            self._mutate_report(deleted_id, delete_id_and_count)
+            for label, verify in (("strict", lambda: verify_bundle(deleted_id, strict=True)), ("loose", lambda: verify_bundle(deleted_id))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any("theorem ids" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+                self.assertTrue(
+                    any("n_theorems must be 5" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+
+            short_count = Path(td) / "short_count"
+            shutil.copytree(self._bundle_dir, short_count)
+
+            def set_short_count(report: dict) -> None:
+                report["clean_checkout_identifiability_suite"]["n_theorems"] = 4
+
+            self._mutate_report(short_count, set_short_count)
+            for label, verify in (("strict", lambda: verify_bundle(short_count, strict=True)), ("loose", lambda: verify_bundle(short_count))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any("n_theorems must be 5" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+                self.assertFalse(
+                    any("theorem ids" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+
+            deleted_row = Path(td) / "deleted_row"
+            shutil.copytree(self._bundle_dir, deleted_row)
+
+            def delete_row_only(report: dict) -> None:
+                del report["clean_checkout_identifiability_suite"]["theorems"]["T5_synthetic_recovery_and_nuisance_bands"]
+
+            self._mutate_report(deleted_row, delete_row_only)
+            self._assert_gate_error(deleted_row, "theorem ids")
+
+    def test_gate_kind_binding_between_receipt_and_report(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            bundle = Path(td) / "kind_bundle"
+            shutil.copytree(self._bundle_dir, bundle)
+            receipt_path = bundle / "receipt.json"
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            receipt["bundle_kind"] = "research_program_status"
+            receipt_path.write_text(
+                json.dumps(receipt, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+            )
+            self._assert_gate_error(
+                bundle,
+                "is not a gated benchmark kind but receipt outputs declare gate report",
+            )
+
+            report_bytes = (bundle / "carbon_partitioning_report.json").read_bytes()
+            (bundle / "avascular_diffusion_report.json").write_bytes(report_bytes)
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            receipt["bundle_kind"] = "dimensional_avascular_diffusion_benchmark"
+            receipt["outputs"]["avascular_diffusion_report.json"] = {
+                "sha256": hashlib.sha256(report_bytes).hexdigest(),
+                "size_bytes": len(report_bytes),
+            }
+            receipt["metadata"]["all_analytic_verifications_passed"] = True
+            receipt_path.write_text(
+                json.dumps(receipt, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+            )
+            self._assert_gate_error(bundle, "does not match receipt bundle_kind")
+
+    def test_gate_carbon_top_flag_must_agree_with_suite(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            bundle = Path(td) / "top_flag_bundle"
+            shutil.copytree(self._bundle_dir, bundle)
+            self._mutate_report(bundle, lambda report: report.__setitem__("all_identifiability_theorems_passed", False))
+            for label, verify in (("strict", lambda: verify_bundle(bundle, strict=True)), ("loose", lambda: verify_bundle(bundle))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any("all_identifiability_theorems_passed must be true" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+                self.assertTrue(
+                    any(
+                        "disagrees with clean_checkout_identifiability_suite.all_passed" in err
+                        for err in result["errors"]
+                    ),
+                    (label, result["errors"]),
+                )
+
+    def test_gate_read_reason_distinguishes_size_from_disk_error(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            bundle = Path(td) / "read_reason_bundle"
+            shutil.copytree(self._bundle_dir, bundle)
+            with mock.patch("wombmodels.bundle_verification.MAX_FILE_BYTES", 1):
+                self._assert_gate_error(
+                    bundle,
+                    "benchmark gate report carbon_partitioning_report.json exceeds the read limit",
+                )
+            original_read_bytes = Path.read_bytes
+
+            def flaky_read_bytes(self: Path) -> bytes:
+                if self.name == "carbon_partitioning_report.json":
+                    raise OSError("simulated read failure")
+                return original_read_bytes(self)
+
+            with mock.patch.object(Path, "read_bytes", flaky_read_bytes):
+                self._assert_gate_error(
+                    bundle,
+                    "benchmark gate report carbon_partitioning_report.json is not readable from disk",
+                )
+
     def test_build_input_manifest_flat_provenance_helper(self) -> None:
         fig2 = {"source_xlsx_basename": "fig2.xlsx", "source_xlsx_sha256": "a" * 64}
         ed5 = {"source_xlsx_basename": "ed5.xlsx", "source_xlsx_sha256": "b" * 64}
@@ -1086,14 +1375,38 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
                         "--solmonson-fig2", str(FIG2_XLSX),
                         "--out", str(out_default),
                     ])
+                out_repo_root = Path(td) / "with_repo_root"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc_repo_root = cli_main([
+                        "carbon-partitioning-benchmark",
+                        "--root", str(REPO_ROOT),
+                        "--solmonson-fig2", str(FIG2_XLSX),
+                        "--out", str(out_repo_root),
+                    ])
             finally:
                 os.chdir(cwd_before)
             self.assertEqual(rc_unrelated, 0)
             self.assertEqual(rc_default, 0)
+            self.assertEqual(rc_repo_root, 0)
             rep_unrelated = json.loads((out_unrelated / "carbon_partitioning_report.json").read_text(encoding="utf-8"))
             rep_default = json.loads((out_default / "carbon_partitioning_report.json").read_text(encoding="utf-8"))
+            rep_repo_root = json.loads((out_repo_root / "carbon_partitioning_report.json").read_text(encoding="utf-8"))
             self.assertIs(rep_unrelated["artifacts_directory_consulted"], False)
             self.assertIs(rep_default["artifacts_directory_consulted"], True)
+            self.assertIs(rep_repo_root["artifacts_directory_consulted"], True)
+
+    def test_is_under_artifacts_dir_authoritative_root_and_dot_default(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "artifacts").mkdir()
+            self.assertTrue(_io.is_under_artifacts_dir(root / "artifacts" / "x", repo_root=root))
+            self.assertFalse(_io.is_under_artifacts_dir(root / "artifacts-evil" / "x", repo_root=root))
+            cwd_before = os.getcwd()
+            os.chdir(root)
+            try:
+                self.assertTrue(_io.is_under_artifacts_dir(Path("artifacts") / "x", repo_root=Path(".")))
+            finally:
+                os.chdir(cwd_before)
 
     def test_workbook_memory_error_maps_to_input_error_and_cli_exit_2(self) -> None:
         # Reader-level MemoryError is relabelled with the caller's workbook label.

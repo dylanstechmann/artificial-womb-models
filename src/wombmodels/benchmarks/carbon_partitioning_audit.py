@@ -62,8 +62,14 @@ MAX_XLSX_UNCOMPRESSED_BYTES = 32 * 1024 * 1024
 # Selected-worksheet bound: accumulated cells across the sheets actually read.
 MAX_XLSX_CELLS = 500_000
 MAX_XLSX_SHARED_STRINGS = 250_000
-# Cumulative XML "end" event budget across every parsed XML member of one workbook.
-MAX_XLSX_XML_EVENTS = 2_000_000
+# Cumulative XML event budget across every parsed XML member of one workbook. Each
+# event costs one unit, plus one per attribute on a start event; derived from both the
+# cell and shared-string caps with slack so it covers a legitimate max workbook
+# (about 5 charges per cell plus 4 per shared string) with headroom. The per-element
+# attribute cap below still bounds single-element floods.
+MAX_XLSX_XML_EVENTS = MAX_XLSX_CELLS * 8 + MAX_XLSX_SHARED_STRINGS * 6 + 100_000
+# Per-element attribute cap, so one element with millions of attributes cannot pass.
+MAX_XLSX_ATTRIBUTES_PER_ELEMENT = 250_000
 
 _MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 _REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -196,15 +202,23 @@ def _iterparse_counted(
     member_name: str,
     event_counter: list[int],
 ) -> Iterable[tuple[str, ET.Element]]:
-    """Stream XML events while charging a shared end-event budget against element floods."""
+    """Stream XML events while charging a shared event budget (events and attributes)."""
     for event, elem in ET.iterparse(io.BytesIO(data), events=("start", "end")):
-        if event == "end":
-            event_counter[0] += 1
-            if event_counter[0] > MAX_XLSX_XML_EVENTS:
+        if event == "start":
+            attr_count = len(elem.attrib)
+            if attr_count > MAX_XLSX_ATTRIBUTES_PER_ELEMENT:
                 raise InputError(
-                    f"OOXML XML event budget exceeded ({MAX_XLSX_XML_EVENTS} end events) "
-                    f"in {label} at member {member_name!r}"
+                    f"OOXML XML event budget exceeded: element carries {attr_count} attributes "
+                    f"(limit {MAX_XLSX_ATTRIBUTES_PER_ELEMENT}) in {label} at member {member_name!r}"
                 )
+            event_counter[0] += 1 + attr_count
+        else:
+            event_counter[0] += 1
+        if event_counter[0] > MAX_XLSX_XML_EVENTS:
+            raise InputError(
+                f"OOXML XML event budget exceeded ({MAX_XLSX_XML_EVENTS} events, attributes "
+                f"counted) in {label} at member {member_name!r}"
+            )
         yield event, elem
 
 
@@ -320,10 +334,13 @@ def read_safe_ooxml_workbook(
     * At most ``MAX_XLSX_CELLS`` cells across the selected worksheets (including
       ref-less ``<c/>`` shells); worksheets stream through
       ``iterparse`` so a large sheet never materializes as a second full DOM.
-    * At most ``MAX_XLSX_XML_EVENTS`` cumulative XML end events across every
-      parsed member, bounding element floods (e.g. millions of empty rows or
-      ``<t/>`` runs) that carry no cells. Closed rows are detached from
-      ``sheetData`` as they complete, so row count alone never grows the DOM.
+    * At most ``MAX_XLSX_ATTRIBUTES_PER_ELEMENT`` attributes on any single element
+      (rejected on its start event), plus a cumulative
+      ``MAX_XLSX_XML_EVENTS`` event budget across every parsed member that charges
+      each event and every attribute it carries; this is the effective bound
+      against element floods (e.g. millions of empty rows or ``<t/>`` runs) that
+      carry no cells. Closed rows are detached from ``sheetData`` as they
+      complete, so row count alone never grows the DOM.
     * Rejects ``<!DOCTYPE`` and ``<!ENTITY`` declarations before XML parsing.
     * Records ``has_formula = (f_elem is not None)`` on every cell so shared-formula
       followers (``<f t="shared" si="..."/>`` with ``f.text is None``) are caught fail-closed.
@@ -2073,6 +2090,7 @@ def _carbon_partitioning_benchmark_impl(
             "opt_in_solmonson_edfig5_supplied": ed5_data is not None,
         },
         "clean_checkout_identifiability_suite": ident_suite,
+        "all_identifiability_theorems_passed": ident_suite["all_passed"],
         "synthetic_auxiliary_verifications": {
             "g6p_shuffling": syn_g6p,
             "ppp_purine_routing": syn_ppp,

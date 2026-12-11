@@ -230,8 +230,11 @@ def is_under_artifacts_dir(path: Path, repo_root: Path | None = None) -> bool:
     elsewhere in the path. With ``repo_root=None`` the package root is derived when a
     ``pyproject.toml`` is present; a path inside that root is judged only by containment in
     the root's ``artifacts`` directory, while a path outside any known root falls back to a
-    case-insensitive ``artifacts`` path-segment heuristic.
+    case-insensitive ``artifacts`` path-segment heuristic. The literal ``.`` (the CLI
+    default) means automatic package-root detection rather than an authoritative root.
     """
+    if repo_root is not None and Path(repo_root) == Path("."):
+        repo_root = None
     resolved = path.resolve(strict=False)
     if repo_root is not None:
         resolved_root = repo_root.resolve(strict=False)

@@ -46,6 +46,7 @@ biological validation.
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
@@ -1724,7 +1725,10 @@ def _dd2_exp(x: float, y: float, z: float) -> float:
         # Fold the sub-unity/pre-rescale factor into the mantissa before the
         # final 1e304 rescale so exp near the float limit cannot overflow early.
         if m > _EXP_SAFE_MAX:
-            return math.exp(m - _EXP_SAFE_MAX) * total * math.exp(_EXP_SAFE_MAX)
+            try:
+                return math.exp(m - _EXP_SAFE_MAX) * total * math.exp(_EXP_SAFE_MAX)
+            except OverflowError:
+                return math.inf
         if m < -_EXP_SAFE_MAX:
             return math.exp(m + _EXP_SAFE_MAX) * total * math.exp(-_EXP_SAFE_MAX)
         return _exp_safe(m) * total
@@ -2201,3 +2205,11 @@ def run_clean_checkout_identifiability_suite() -> dict:
         "n_theorems": len(theorems),
         "theorems": {t["theorem_id"]: t for t in theorems},
     }
+
+
+# ``from wombmodels.physics import metabolic_partitioning as mp, math`` resolves ``math``
+# against the package namespace, which does not import it; expose the stdlib module there
+# (and under a submodule-style name) so the documented probe works without an extra import.
+_PKG_NAME = __name__.rsplit(".", 1)[0]
+sys.modules.setdefault(f"{_PKG_NAME}.math", math)
+setattr(sys.modules[_PKG_NAME], "math", math)

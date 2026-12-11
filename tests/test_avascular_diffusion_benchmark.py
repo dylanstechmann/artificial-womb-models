@@ -20,6 +20,7 @@ from wombmodels.artifacts import (
     SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
 )
+from wombmodels import bundle_verification as bv
 from wombmodels.benchmarks import avascular_diffusion_audit as ada
 from wombmodels.bundle_verification import (
     DIMENSIONLESS_BUNDLE_KINDS,
@@ -307,9 +308,13 @@ class ReactionDiffusionPhysicsTests(unittest.TestCase):
             geometry=2,
             n_cells=32,
         )
-        rescued = rd.solve_steady_state(**common, max_iter=17)
         reference = rd.solve_steady_state(**common, max_iter=2000)
+        n = reference["solver_diagnostics"]["iterations"]
+        if n - 2 < 10:
+            self.skipTest(f"reference converged in only {n} iterations, too few to stall")
+        rescued = rd.solve_steady_state(**common, max_iter=n - 2)
         diag = rescued["solver_diagnostics"]
+        self.assertEqual(diag["iterations"], n - 2)
         self.assertIs(diag["accepted_best_iterate"], True)
         self.assertTrue(diag["converged"])
         self.assertLessEqual(diag["best_scaled_nonlinear_residual"], 1e-10)
@@ -496,7 +501,7 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
             error_field, error_key, needs_ratio, requires_uptake, uptake_key = spec
             self.assertIn(error_field, ("max_abs_error_mM", "uptake_or_eta_rel_error"), suite)
             self.assertIn(error_key, ada.ANALYTIC_VERIFICATION_THRESHOLDS, suite)
-            self.assertIn(needs_ratio, (True, False), suite)
+            self.assertIs(needs_ratio, suite != "zeroth_order")
             if suite == "transient_crank_nicolson_sphere":
                 self.assertIs(requires_uptake, False, suite)
                 self.assertIsNone(uptake_key, suite)
@@ -661,6 +666,149 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
                     (label, result["errors"]),
                 )
             json.dumps(verification_receipt(bundle, strict=True), allow_nan=False)
+
+    def _rewrite_gate_report(self, bundle: Path, mutate) -> dict:
+        report_path = bundle / "avascular_diffusion_report.json"
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        mutate(report)
+        report_bytes = (json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+        report_path.write_bytes(report_bytes)
+        receipt_path = bundle / "receipt.json"
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        receipt["outputs"]["avascular_diffusion_report.json"] = {
+            "sha256": hashlib.sha256(report_bytes).hexdigest(),
+            "size_bytes": len(report_bytes),
+        }
+        receipt_path.write_text(
+            json.dumps(receipt, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+        )
+        return report
+
+    def test_forged_zeroth_row_failure_with_true_aggregates_is_caught_by_row_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "forged_row_failure"
+            shutil.copytree(self.out, bundle)
+
+            def mutate(report):
+                ver = report["analytic_verification"]
+                self.assertIs(ver["zeroth_order"][0]["passed"], True)
+                ver["zeroth_order"][0]["passed"] = False
+                ver["all_passed"] = True
+                ver["failed_cases"] = []
+                report["all_analytic_verifications_passed"] = True
+
+            report = self._rewrite_gate_report(bundle, mutate)
+            case = report["analytic_verification"]["zeroth_order"][0]["case"]
+            self.assertIs(report["analytic_verification"]["zeroth_order"][0]["passed"], False)
+            self.assertIs(report["analytic_verification"]["all_passed"], True)
+            self.assertEqual(report["analytic_verification"]["failed_cases"], [])
+            self.assertIs(report["all_analytic_verifications_passed"], True)
+            receipt = json.loads((bundle / "receipt.json").read_text(encoding="utf-8"))
+            self.assertIs(receipt["metadata"]["all_analytic_verifications_passed"], True)
+            for label, verify in (("strict", lambda: verify_bundle(bundle, strict=True)), ("loose", lambda: verify_bundle(bundle))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any(f"has rows without passed true: {case}" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+                self.assertFalse(
+                    [err for err in result["errors"] if "failed_cases must be empty" in err],
+                    (label, result["errors"]),
+                )
+
+    def test_suite_shape_deleted_first_order_sphere_row_is_caught(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "deleted_row"
+            shutil.copytree(self.out, bundle)
+
+            def mutate(report):
+                rows = report["analytic_verification"]["first_order_sphere"]
+                self.assertEqual(len(rows), 4)
+                del rows[-1]
+
+            self._rewrite_gate_report(bundle, mutate)
+            for label, verify in (("strict", lambda: verify_bundle(bundle, strict=True)), ("loose", lambda: verify_bundle(bundle))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any("first_order_sphere row counts must be 4" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+
+    def test_suite_shape_renamed_row_container_is_caught(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "renamed_suite"
+            shutil.copytree(self.out, bundle)
+
+            def mutate(report):
+                ver = report["analytic_verification"]
+                ver["krogh_typo"] = ver.pop("krogh_erlang_cylinder")
+
+            self._rewrite_gate_report(bundle, mutate)
+            for label, verify in (("strict", lambda: verify_bundle(bundle, strict=True)), ("loose", lambda: verify_bundle(bundle))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any(
+                        "suite keys must be exactly the five analytic row containers" in err
+                        for err in result["errors"]
+                    ),
+                    (label, result["errors"]),
+                )
+
+    def test_suite_shape_non_list_row_container_is_caught(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "dict_container"
+            shutil.copytree(self.out, bundle)
+
+            def mutate(report):
+                ver = report["analytic_verification"]
+                ver["zeroth_order"] = {row["case"]: row for row in ver["zeroth_order"]}
+
+            self._rewrite_gate_report(bundle, mutate)
+            for label, verify in (("strict", lambda: verify_bundle(bundle, strict=True)), ("loose", lambda: verify_bundle(bundle))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any("zeroth_order row container must be a list" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+
+    def test_gate_report_read_reason_limit_and_read_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "unreadable_report"
+            shutil.copytree(self.out, bundle)
+            with mock.patch.object(bv, "MAX_FILE_BYTES", 1):
+                for label, verify in (("strict", lambda: verify_bundle(bundle, strict=True)), ("loose", lambda: verify_bundle(bundle))):
+                    result = verify()
+                    self.assertFalse(result["bytes_verified"], label)
+                    self.assertTrue(
+                        any(
+                            "benchmark gate report avascular_diffusion_report.json exceeds the read limit" in err
+                            for err in result["errors"]
+                        ),
+                        (label, result["errors"]),
+                    )
+
+            original_read_bytes = Path.read_bytes
+
+            def failing_read(path):
+                if path.name == "avascular_diffusion_report.json":
+                    raise OSError("simulated unreadable report")
+                return original_read_bytes(path)
+
+            with mock.patch.object(Path, "read_bytes", failing_read):
+                for label, verify in (("strict", lambda: verify_bundle(bundle, strict=True)), ("loose", lambda: verify_bundle(bundle))):
+                    result = verify()
+                    self.assertFalse(result["bytes_verified"], label)
+                    self.assertTrue(
+                        any(
+                            "benchmark gate report avascular_diffusion_report.json is not readable from disk" in err
+                            for err in result["errors"]
+                        ),
+                        (label, result["errors"]),
+                    )
 
     def test_preflight_rejections_and_csv_formula_neutralization(self):
         with self.assertRaisesRegex(InputError, "already exists"):
