@@ -913,34 +913,83 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 _, text_sheets = cpa.read_safe_ooxml_workbook(text_workbook, "text namespace ok")
             self.assertEqual(text_sheets["Sheet1"].cells[(1, 1)].value, "xmlns=")
 
+    def test_namespace_prepass_rejects_before_dom_parse(self) -> None:
+        four_decls = b'<a xmlns:p="u" xmlns:q="v" xmlns:r="w" xmlns:s="x"/>'
+        with mock.patch.object(cpa.ET, "iterparse", side_effect=AssertionError("iterparse entered")):
+            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 3):
+                with self.assertRaises(InputError) as ctx:
+                    self._consume_events(four_decls, [0])
+        self.assertIn("namespace declaration limit", str(ctx.exception))
+
     def test_spaced_namespace_uri_parses_end_to_end(self) -> None:
+        # A space inside a prefixed namespace URI is legal XML and ET parses it; the
+        # expat pre-pass must use ET's '}' separator to reach the real parse.
         sheet_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>'
-            '<worksheet xmlns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            '<sheetData><row r="1"><c r="A1"><v>7.5</v></c></row></sheetData></worksheet>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            'xmlns:x="urn:foo bar">'
+            '<sheetData><row r="1"><c r="A1" xmlns:x="urn:foo bar"><v>7.5</v></c></row>'
+            "</sheetData></worksheet>"
         )
         with tempfile.TemporaryDirectory() as td:
             workbook = Path(td) / "spaced_uri.xlsx"
             workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
             _, sheets = cpa.read_safe_ooxml_workbook(workbook, "spaced uri")
-        self.assertEqual(sheets["Sheet1"].cells[(1, 1)].value, 7.5)
+        value = sheets["Sheet1"].cells[(1, 1)].value
+        self.assertIsInstance(value, float)
+        self.assertEqual(value, 7.5)
+
+        # Spacing around '=' is independent of a space inside the URI itself.
+        spaced_equals_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            'xmlns:x = "urn:foo bar">'
+            '<sheetData><row r="1"><c r="A1" xmlns:x = "urn:foo bar"><v>7.5</v></c></row>'
+            "</sheetData></worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "spaced_equals_uri.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(spaced_equals_xml))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "spaced equals uri")
+        value = sheets["Sheet1"].cells[(1, 1)].value
+        self.assertIsInstance(value, float)
+        self.assertEqual(value, 7.5)
 
     def test_namespace_uri_length_cap(self) -> None:
         probe = b'<a xmlns:p="urn:abcdefghijklmnopq"><p:b/></a>'
-        with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_URI_BYTES", 20):
+        with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_URI_CHARS", 20):
             with self.assertRaisesRegex(InputError, "namespace URI exceeds"):
                 self._consume_events(probe, [0])
-        with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_URI_BYTES", 21):
+        with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_URI_CHARS", 21):
             self.assertEqual(self._consume_events(probe, [0]), 4)
+
+        # End-to-end: a 257-character URI crosses the 256-character bound.
+        long_uri = "urn:" + "a" * 253
+        self.assertEqual(len(long_uri), 257)
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            f'xmlns:p="{long_uri}">'
+            "<sheetData/></worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "long_uri.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            with self.assertRaises(InputError) as ctx:
+                cpa.read_safe_ooxml_workbook(workbook, "long uri")
+        self.assertIn("characters", str(ctx.exception))
+        self.assertIn("observed 257", str(ctx.exception))
 
     def test_xml_caps_cover_the_full_cell_and_shared_string_caps(self) -> None:
         worst_cell = (
-            b'<row r="1"><c r="A1" t="shared"><f t="shared" si="0">1+1</f><v>1.0</v>'
-            b"<is><t>1.0</t></is></c></row>"
+            b'<row r="1"><c r="A1"><f t="shared" si="0">1+1</f><v>9.5</v></c>'
+            b'<c r="A2" t="inlineStr"><is><t>1.0</t></is></c></row>'
         )
         rich_string = (
-            b'<si><r><rPr><b/><i/><u/><sz val="1"/><color rgb="FF000000"/></rPr><t>x</t></r>'
-            b"<r><t>y</t></r></si>"
+            b"<si>"
+            b'<r><rPr><b/><i/><u/><sz val="1"/><color rgb="FF000000"/></rPr><t>x</t></r>'
+            b'<r><rPr><b/><i/><u/><sz val="1"/><color rgb="FF000000"/></rPr><t>y</t></r>'
+            b"</si>"
         )
         cell_elems: list[int] = [0]
         cell_events: list[int] = [0]
@@ -956,7 +1005,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                     )
                 )
             ),
-            12,
+            14,
         )
         str_elems: list[int] = [0]
         str_events: list[int] = [0]
@@ -972,12 +1021,12 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                     )
                 )
             ),
-            22,
+            34,
         )
-        self.assertEqual(cell_elems[0], 6)
-        self.assertEqual(cell_events[0], 17)
-        self.assertEqual(str_elems[0], 11)
-        self.assertEqual(str_events[0], 24)
+        self.assertEqual(cell_elems[0], 7)
+        self.assertEqual(cell_events[0], 20)
+        self.assertEqual(str_elems[0], 17)
+        self.assertEqual(str_events[0], 38)
         measured_elements = (
             cell_elems[0] * cpa.MAX_XLSX_CELLS + str_elems[0] * cpa.MAX_XLSX_SHARED_STRINGS
         )
@@ -1006,7 +1055,11 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             _, sheets = cpa.read_safe_ooxml_workbook(workbook, "worst cell")
         cell = sheets["Sheet1"].cells[(1, 1)]
         self.assertEqual(cell.formula_text, "1+1")
-        self.assertEqual(cell.value, "1.0")
+        self.assertEqual(cell.formula_type, "shared")
+        self.assertEqual(cell.formula_si, "0")
+        self.assertIsInstance(cell.value, float)
+        self.assertEqual(cell.value, 9.5)
+        self.assertEqual(sheets["Sheet1"].cells[(1, 2)].value, "1.0")
 
     def test_element_cap_rejects_empty_element_flood(self) -> None:
         four_elements = b"<x><x/><x/><x/></x>"
@@ -1775,19 +1828,21 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
             self.assertIs(rep_default["artifacts_directory_consulted"], True)
             self.assertIs(rep_repo_root["artifacts_directory_consulted"], True)
 
-            err_cwd = Path(td) / "error_path_cwd"
-            err_cwd.mkdir()
-            os.chdir(err_cwd)
+            os.chdir(td)
             try:
                 with mock.patch(
                     "wombmodels.cli.carbon_partitioning_benchmark",
                     side_effect=RuntimeError("boom"),
                 ):
                     with self.assertRaises(RuntimeError):
-                        cli_main(["carbon-partitioning-benchmark", "--out", str(Path(td) / "error_out")])
+                        try:
+                            cli_main(["carbon-partitioning-benchmark", "--out", str(Path(td) / "error_out")])
+                        finally:
+                            err_cwd = os.getcwd()
             finally:
                 os.chdir(cwd_before)
             self.assertEqual(Path(os.getcwd()).resolve(), Path(cwd_before).resolve())
+            self.assertEqual(Path(err_cwd).resolve(), Path(td).resolve())
 
     def test_is_under_artifacts_dir_authoritative_root_and_dot_default(self) -> None:
         with tempfile.TemporaryDirectory() as td:

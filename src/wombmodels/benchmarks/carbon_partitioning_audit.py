@@ -72,12 +72,12 @@ MAX_XLSX_SHARED_STRINGS = 250_000
 # single-shape floods.
 MAX_XLSX_XML_EVENTS = MAX_XLSX_CELLS * 20 + MAX_XLSX_SHARED_STRINGS * 40 + 100_000
 # Total elements across every parsed member of one workbook, sized to cover the full
-# MAX_XLSX_CELLS and MAX_XLSX_SHARED_STRINGS caps at 6 elements per worst-case cell
-# (row+c+f+v+is+t) and 18 per measured two-run rich shared string (si, then r+rPr with
-# five property children and t per run), with structural slack, so empty-element floods
-# that carry no cells are bounded. The per-element attribute and cumulative namespace
-# caps below bound single-shape floods.
-MAX_XLSX_XML_ELEMENTS = MAX_XLSX_CELLS * 6 + MAX_XLSX_SHARED_STRINGS * 18 + 100_000
+# MAX_XLSX_CELLS and MAX_XLSX_SHARED_STRINGS caps at 7 elements per selected cell (the
+# measured worst two-cell row shape row+c+f+v+c+is+t) and 17 per measured two-run rich
+# shared string (si, then r+rPr with five property children and t per run), with
+# structural slack, so empty-element floods that carry no cells are bounded. The
+# per-element attribute and cumulative namespace caps below bound single-shape floods.
+MAX_XLSX_XML_ELEMENTS = MAX_XLSX_CELLS * 7 + MAX_XLSX_SHARED_STRINGS * 17 + 100_000
 # Cumulative ``xmlns=``/``xmlns:`` declarations across every parsed member of one
 # workbook; namespace declarations are invisible to ``len(elem.attrib)``, so an exact
 # expat pre-pass counts them and they need their own cap.
@@ -85,7 +85,7 @@ MAX_XLSX_NAMESPACE_DECLS = 250_000
 # Longest accepted namespace URI, in characters. Expanded names retain the URI per
 # element, so a long URI multiplied across the full element cap would otherwise grow
 # the DOM working set without bound.
-MAX_XLSX_NAMESPACE_URI_BYTES = 256
+MAX_XLSX_NAMESPACE_URI_CHARS = 256
 # Per-element attribute cap, so one element with millions of attributes cannot pass.
 MAX_XLSX_ATTRIBUTES_PER_ELEMENT = 250_000
 
@@ -227,10 +227,9 @@ def _charge_namespace_declarations(
     Namespace declarations are invisible to ``len(elem.attrib)`` and keyword counting
     misreads spaced ``xmlns = "u"`` or text ``xmlns=``, so a dedicated
     ``StartNamespaceDeclHandler`` pass counts them exactly before the real parse. The
-    parser uses the same ``}`` expanded-name separator as ElementTree, so legal spaced
-    URIs such as ``xmlns="urn:foo bar"`` are accepted exactly as they are by ET; the
-    pre-pass is intentionally stricter only for duplicate same-prefix declarations,
-    which it rejects before any DOM exists rather than while building one.
+    parser uses the same expat namespace mode and ``}`` expanded-name separator as
+    ElementTree, so legal spaced URIs such as ``xmlns="urn:foo bar"`` and duplicate
+    same-prefix declarations are accepted or rejected exactly as they are by ET.
 
     The pass is a fail-fast preflight: a ``StartElementHandler`` raises as soon as the
     cumulative element or per-element attribute cap is crossed, before a DOM is built,
@@ -249,9 +248,9 @@ def _charge_namespace_declarations(
         nonlocal ns_count
         ns_count += 1
         ns[0] += 1
-        if uri is not None and len(uri) > MAX_XLSX_NAMESPACE_URI_BYTES:
+        if uri is not None and len(uri) > MAX_XLSX_NAMESPACE_URI_CHARS:
             raise InputError(
-                f"OOXML namespace URI exceeds {MAX_XLSX_NAMESPACE_URI_BYTES} characters "
+                f"OOXML namespace URI exceeds {MAX_XLSX_NAMESPACE_URI_CHARS} characters "
                 f"(observed {len(uri)}) in {label} at member {member_name!r}"
             )
         if ns[0] > MAX_XLSX_NAMESPACE_DECLS:
@@ -487,21 +486,20 @@ def read_safe_ooxml_workbook(
     * At most ``MAX_XLSX_ATTRIBUTES_PER_ELEMENT`` attributes on any single element
       and ``MAX_XLSX_XML_ELEMENTS`` elements across every parsed member, both evaluated
       on each emitted ``start`` event; at most ``MAX_XLSX_NAMESPACE_DECLS`` cumulative
-      ``xmlns=``/``xmlns:`` declarations and ``MAX_XLSX_NAMESPACE_URI_BYTES`` characters
+      ``xmlns=``/``xmlns:`` declarations and ``MAX_XLSX_NAMESPACE_URI_CHARS`` characters
       per namespace URI. An exact expat pre-pass runs before any DOM is built for a
       member and fails fast on an element or attribute flood and on the cumulative
-      namespace budget; it uses ElementTree's ``}`` namespace separator, so legal
-      spaced URIs parse identically to ET, though it is intentionally stricter by
-      rejecting duplicate same-prefix declarations before the DOM exists. Plus a
-      cumulative ``MAX_XLSX_XML_EVENTS`` event budget that charges each event (start,
-      end, comment or PI), every attribute a start event carries and every namespace
-      declaration; the caps cover 6 elements and 20 events per worst-case ``f+v+is``
-      cell plus 18/38 per measured two-run rich shared string; these are the effective
-      bounds against element floods (e.g. millions of empty rows or ``<t/>`` runs) that
-      carry no cells. Closed rows are detached from ``sheetData`` as they complete, so
-      row count alone never grows the DOM. The worst-case multi-GB working set at the
-      byte ceiling with long namespace URIs is bounded by the 256-character URI cap,
-      since every element retains its expanded name.
+      namespace budget; it uses the same expat namespace mode and ``}`` separator as
+      ElementTree, so acceptance and rejection are identical to ET, duplicate
+      same-prefix declarations included. Plus a cumulative ``MAX_XLSX_XML_EVENTS``
+      event budget that charges each event (start, end, comment or PI), every attribute
+      a start event carries and every namespace declaration; the caps cover 7 elements
+      and 20 events per measured worst two-cell row plus 17/38 per measured two-run rich
+      shared string; these are the effective bounds against element floods (e.g.
+      millions of empty rows or ``<a/>`` runs) that carry no cells. Worst-case time
+      stays linear (about a minute at the 7.85M element cap), while live memory is
+      bounded by detaching closed rows, cells and structural nodes rather than by the
+      URI cap.
     * Rejects ``<!DOCTYPE`` and ``<!ENTITY`` declarations before XML parsing.
     * Records ``has_formula = (f_elem is not None)`` on every cell so shared-formula
       followers (``<f t="shared" si="..."/>`` with ``f.text is None``) are caught fail-closed.
@@ -654,6 +652,15 @@ def _read_safe_ooxml_workbook_impl(
             max_row = 0
             sheet_root: ET.Element | None = None
             sheet_data: ET.Element | None = None
+            current_row: ET.Element | None = None
+            current_cell: ET.Element | None = None
+            pending_v_text: str | None = None
+            pending_has_formula = False
+            pending_f_text: str | None = None
+            pending_f_type: str | None = None
+            pending_f_si: str | None = None
+            pending_f_ref: str | None = None
+            pending_t_parts: list[str] = []
             try:
                 for event, c_elem in _iterparse_counted(
                     sh_bytes,
@@ -668,14 +675,51 @@ def _read_safe_ooxml_workbook_impl(
                     if event == "start" and c_elem.tag == sheet_data_tag:
                         sheet_data = c_elem
                         continue
+                    if event == "start" and c_elem.tag == row_tag:
+                        current_row = c_elem
+                        continue
                     if event == "end" and c_elem.tag == row_tag:
                         c_elem.clear()
                         if sheet_data is not None:
                             sheet_data.clear()
                         else:
                             sheet_root.clear()
+                        current_row = None
+                        current_cell = None
                         continue
-                    if event != "end" or c_elem.tag != c_tag:
+                    if event == "start" and c_elem.tag == c_tag:
+                        current_cell = c_elem
+                        pending_v_text = None
+                        pending_has_formula = False
+                        pending_f_text = None
+                        pending_f_type = None
+                        pending_f_si = None
+                        pending_f_ref = None
+                        pending_t_parts = []
+                        continue
+                    if event == "end" and c_elem.tag == c_tag:
+                        pass
+                    elif event == "end":
+                        if current_cell is not None:
+                            if c_elem.tag == f_tag:
+                                pending_has_formula = True
+                                pending_f_text = c_elem.text
+                                pending_f_type = c_elem.attrib.get("t")
+                                pending_f_si = c_elem.attrib.get("si")
+                                pending_f_ref = c_elem.attrib.get("ref")
+                            elif c_elem.tag == v_tag:
+                                pending_v_text = c_elem.text
+                            elif c_elem.tag == t_tag:
+                                pending_t_parts.append(c_elem.text or "")
+                        parent = current_row if current_row is not None else sheet_data
+                        if parent is not None:
+                            try:
+                                parent.remove(c_elem)
+                            except ValueError:
+                                pass
+                        c_elem.clear()
+                        continue
+                    else:
                         continue
                     cell_total += 1
                     if cell_total > MAX_XLSX_CELLS:
@@ -684,11 +728,14 @@ def _read_safe_ooxml_workbook_impl(
                         )
                     ref = c_elem.attrib.get("r")
                     if not ref:
-                        if c_elem.find(f_tag) is not None:
+                        if pending_has_formula:
                             raise InputError(
                                 f"Unaddressed formula cell without 'r' attribute in {sname} ({label})"
                             )
                         c_elem.clear()
+                        if current_row is not None:
+                            current_row.remove(c_elem)
+                        current_cell = None
                         continue
                     try:
                         col_i, row_i = _parse_cell_ref(ref)
@@ -702,19 +749,12 @@ def _read_safe_ooxml_workbook_impl(
                         max_row = row_i
 
                     ctype = c_elem.attrib.get("t")
-                    f_elem = c_elem.find(f_tag)
-                    v_elem = c_elem.find(v_tag)
-                    has_formula = f_elem is not None
-                    f_text = f_elem.text if f_elem is not None else None
-                    f_type = f_elem.attrib.get("t") if f_elem is not None else None
-                    f_si = f_elem.attrib.get("si") if f_elem is not None else None
-                    f_ref = f_elem.attrib.get("ref") if f_elem is not None else None
 
                     val: float | str | bool | None = None
                     if ctype == "s":
-                        if v_elem is not None and v_elem.text is not None:
+                        if pending_v_text is not None:
                             try:
-                                s_idx = int(v_elem.text)
+                                s_idx = int(pending_v_text)
                                 if s_idx < 0:
                                     raise ValueError(f"negative shared string index {s_idx}")
                                 val = shared_strings[s_idx]
@@ -725,17 +765,17 @@ def _read_safe_ooxml_workbook_impl(
                     elif ctype == "inlineStr" or (
                         ctype == "shared" and c_elem.find(is_tag) is not None
                     ):
-                        val = "".join(t.text or "" for t in c_elem.iter(t_tag))
+                        val = "".join(pending_t_parts)
                     elif ctype == "b":
-                        if v_elem is not None and v_elem.text is not None:
-                            val = v_elem.text.strip() == "1"
+                        if pending_v_text is not None:
+                            val = pending_v_text.strip() == "1"
                     elif ctype == "str":
-                        val = v_elem.text if v_elem is not None else ""
+                        val = pending_v_text if pending_v_text is not None else ""
                     elif ctype == "e":
-                        val = v_elem.text if v_elem is not None else "#ERR"
+                        val = pending_v_text if pending_v_text is not None else "#ERR"
                     else:
-                        if v_elem is not None and v_elem.text is not None:
-                            txt = v_elem.text.strip()
+                        if pending_v_text is not None:
+                            txt = pending_v_text.strip()
                             if txt != "":
                                 try:
                                     num = float(txt)
@@ -748,13 +788,16 @@ def _read_safe_ooxml_workbook_impl(
                         col=col_i,
                         row=row_i,
                         value=val,
-                        has_formula=has_formula,
-                        formula_text=f_text,
-                        formula_type=f_type,
-                        formula_si=f_si,
-                        formula_ref=f_ref,
+                        has_formula=pending_has_formula,
+                        formula_text=pending_f_text,
+                        formula_type=pending_f_type,
+                        formula_si=pending_f_si,
+                        formula_ref=pending_f_ref,
                     )
                     c_elem.clear()
+                    if current_row is not None:
+                        current_row.remove(c_elem)
+                    current_cell = None
             except InputError:
                 raise
             except (ET.ParseError, LookupError, ValueError) as exc:
