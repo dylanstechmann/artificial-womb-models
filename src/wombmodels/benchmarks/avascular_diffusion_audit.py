@@ -71,7 +71,77 @@ ANALYTIC_VERIFICATION_COLUMNS = (
     "max_abs_error_mM",
     "refinement_ratio",
     "uptake_or_eta_rel_error",
+    "passed",
 )
+
+# Documented per-row acceptance bounds. Measured worst cases on the reference
+# stdlib platform with 2-5x headroom (zeroth-order uptake worst 4.16e-14,
+# first-order eta worst 4.03e-3, Krogh uptake worst 8.91e-13, transient CN
+# error worst 2.77e-4 at the fixed 16-64 cell grids); the O(h^2)/O(dt^2)
+# refinement ratio window matches the observed 3.80-4.00 band.
+ANALYTIC_VERIFICATION_SUITE_KEYS = (
+    "zeroth_order",
+    "first_order_sphere",
+    "first_order_cylinder",
+    "krogh_erlang_cylinder",
+    "transient_crank_nicolson_sphere",
+)
+
+ANALYTIC_VERIFICATION_THRESHOLDS = {
+    "zeroth_order_max_abs_error_mM": 1e-14,
+    "zeroth_order_uptake_or_eta_rel_error": 1e-12,
+    "first_order_sphere_uptake_or_eta_rel_error": 1.5e-2,
+    "first_order_cylinder_uptake_or_eta_rel_error": 1.5e-2,
+    "krogh_uptake_or_eta_rel_error": 2.5e-12,
+    "transient_cn_max_abs_error_mM": 1e-3,
+    "refinement_ratio_min": 3.8,
+    "refinement_ratio_max": 4.2,
+    "refinement_ratio_tolerance": 1e-3,
+}
+
+
+def _annotate_analytic_verification(ver: dict) -> dict:
+    """Attach per-row ``passed`` flags plus aggregate verdict metadata to a suite result."""
+    th = ANALYTIC_VERIFICATION_THRESHOLDS
+    failed_cases: list[str] = []
+    for suite_name in ANALYTIC_VERIFICATION_SUITE_KEYS:
+        for row in ver[suite_name]:
+            ratio = row.get("refinement_ratio")
+            uptake_err = row.get("uptake_or_eta_rel_error")
+            ratio_ok = ratio is None or (
+                th["refinement_ratio_min"] - th["refinement_ratio_tolerance"]
+                <= ratio
+                <= th["refinement_ratio_max"] + th["refinement_ratio_tolerance"]
+            )
+            if suite_name == "zeroth_order":
+                passed = (
+                    row["max_abs_error_mM"] < th["zeroth_order_max_abs_error_mM"]
+                    and uptake_err is not None
+                    and uptake_err < th["zeroth_order_uptake_or_eta_rel_error"]
+                )
+            elif suite_name in ("first_order_sphere", "first_order_cylinder"):
+                passed = (
+                    ratio_ok
+                    and uptake_err is not None
+                    and uptake_err < th[f"{suite_name}_uptake_or_eta_rel_error"]
+                )
+            elif suite_name == "krogh_erlang_cylinder":
+                passed = (
+                    ratio_ok
+                    and uptake_err is not None
+                    and uptake_err < th["krogh_uptake_or_eta_rel_error"]
+                )
+            elif suite_name == "transient_crank_nicolson_sphere":
+                passed = row["max_abs_error_mM"] < th["transient_cn_max_abs_error_mM"] and ratio_ok
+            else:
+                passed = True
+            row["passed"] = passed
+            if not passed:
+                failed_cases.append(f"{suite_name}:{row['case']}@n_cells={row['n_cells']}")
+    ver["all_passed"] = not failed_cases
+    ver["failed_cases"] = failed_cases
+    ver["thresholds"] = dict(th)
+    return ver
 
 CRITICAL_RADII_COLUMNS = (
     "regime_id",
@@ -593,6 +663,11 @@ def _render_report_markdown(report: dict) -> str:
         "",
         "## 1. Analytic Verification & Global Conservation",
         "",
+        f"- **Analytic verification verdict:** `{'PASS' if ver['all_passed'] else 'FAIL'}` "
+        f"({sum(len(ver[k]) for k in ANALYTIC_VERIFICATION_SUITE_KEYS)} rows checked against documented thresholds: "
+        "0th-order `max_abs_error < 1e-14 mM` and uptake `< 1e-12`; 1st-order/Krogh refinement ratio in `[3.8, 4.2]` "
+        "with eta/uptake bounds; transient Crank-Nicolson `max_abs_error < 1e-3 mM`; ratios carry a 1e-3 numerical tolerance)."
+        + ("" if ver["all_passed"] else f" Failed cases: `{', '.join(ver['failed_cases'])}`."),
         f"- 0th-order slab/cylinder/sphere max absolute error (`N = 32`): `{max_0th:.2e} mM` (`< 1e-14`).",
         f"- 1st-order sphere (`phi = {ver['first_order_sphere'][-1]['thiele_phi']:.3f}`) finest error (`N = 128`): "
         f"`{ver['first_order_sphere'][-1]['max_abs_error_mM']:.2e} mM`, refinement ratio `{ver['first_order_sphere'][-1]['refinement_ratio']:.3f}`.",
@@ -609,6 +684,8 @@ def _render_report_markdown(report: dict) -> str:
         "",
         "## 2. Actual Drum Pressure (5 mbar) vs Counterfactual 6.5 psi Sensitivity",
         "",
+        f"- **Analytic verification verdict:** `{'PASS' if ver['all_passed'] else 'FAIL'}` "
+        f"(`all_analytic_verifications_passed = {str(report['all_analytic_verifications_passed']).lower()}`).",
         f"- **Actual drum-interior baseline (`5 mbar`, `21% O2`, `5% CO2`, `22.2 mM` Glc):** "
         f"`pO2_bath = {cf['baseline_5mbar']['po2_bath_mmHg']:.2f} mmHg` (`{cf['baseline_5mbar']['c_o2_bath_mM']:.4f} mM`), "
         f"`pH_bath = {cf['baseline_5mbar']['ph_bath']:.3f}`, nominal `R_O2 = {fmt_opt(cf['baseline_5mbar']['r_crit_o2_um'], '.1f')} um`, "
@@ -621,6 +698,14 @@ def _render_report_markdown(report: dict) -> str:
         "unless `F_CO2` scales down inversely (`~3.42%`).",
         "",
         "## 3. Species-Separated Morphometry Comparators (Zero Cross-Species Pooling)",
+        "",
+        "**Status legend (applies to every comparator table below):**",
+        "",
+        "- `below_threshold_all_radii` — nominal critical radius indeterminate (threshold never crossed in the searched radius range).",
+        "- `diffusion_safe_all_presets` — effective radius at or below the critical radius even under high demand.",
+        "- `borderline_safe_nominal_breaches_high_demand` — safe at nominal demand only; breaches under high demand.",
+        "- `breaches_nominal_within_low_demand` — breaches nominal demand but remains within the low-demand limit.",
+        "- `breaches_all_demand_presets` — exceeds the critical radius even under low demand.",
         "",
         "### 3A. Mouse Peri-Implantation (`Bondarenko 2023`, `PMC10476174`)",
         "",
@@ -669,7 +754,8 @@ def _render_report_markdown(report: dict) -> str:
         f"- At physiological `5.5 mM` glucose and `17.9 mmHg` intervillous pO2 (`Jauniaux 2000`), nominal `R_O2 = {fmt_opt(hum['jauniaux_mean_nominal_r_o2_um'], '.1f')} um` "
         f"(`[15, 25] mmHg` sensitivity: `{fmt_opt(hum['jauniaux_15mmHg_nominal_r_o2_um'], '.1f')}` to `{fmt_opt(hum['jauniaux_25mmHg_nominal_r_o2_um'], '.1f')} um`), "
         f"`R_Lac(10 mM) = {fmt_opt(hum['jauniaux_mean_nominal_r_lac_um'], '.1f', 'None (never crossed)')}`, "
-        f"`R_pH(7.15, beta_buf=0) = {fmt_opt(hum['jauniaux_mean_nominal_r_ph_beta0_um'], '.1f', 'None (never crossed)')}`.",
+        f"`R_pH(7.15, beta_buf=0) = {fmt_opt(hum['jauniaux_mean_nominal_r_ph_beta0_um'], '.1f', 'None (never crossed)')}`, "
+        f"`R_pH(7.15, beta_buf=0.5) = {fmt_opt(hum['jauniaux_mean_nominal_r_ph_beta05_um'], '.1f', 'None (never crossed)')}`.",
         "",
         "| Human stage | Days | GL range (um) | Mid `L/4` (um) | Nominal `R_O2` at 17.9 mmHg (um) | Status at `L/4` | Notes |",
         "| --- | --- | --- | ---: | ---: | --- | --- |",
@@ -724,8 +810,8 @@ def avascular_diffusion_benchmark(
     _, aguilera_data = _load_aguilera_lengths(root)
     bondarenko_opt = analyze_bondarenko_dimensions_csv(bond_path) if bond_path is not None else None
 
-    # 2. Run analytic verification suite
-    analytic_ver = rd.run_analytic_verification_suite()
+    # 2. Run analytic verification suite and apply documented pass thresholds
+    analytic_ver = _annotate_analytic_verification(rd.run_analytic_verification_suite())
 
     # 3. Compute critical radii across all regimes & metabolic demand presets
     regimes = _build_regime_catalog()
@@ -966,6 +1052,7 @@ def avascular_diffusion_benchmark(
             "(beta_NB = 15.0 mM/pH, pK1' = 6.10, HCO3_bath = 24.0 mM); sensitivity swept over beta_buf in {0.0, 0.5}."
         ),
         "analytic_verification": analytic_ver,
+        "all_analytic_verifications_passed": analytic_ver["all_passed"],
         "solver_conservation_summary": {
             "max_carbon_balance_rel_residual": max_c_res,
             "closed_within_1e12": max_c_res < 1e-12,
@@ -1023,8 +1110,8 @@ def avascular_diffusion_benchmark(
     }
 
     ver_csv_rows: list[dict] = []
-    for suite_name, entries in analytic_ver.items():
-        for e in entries:
+    for suite_name in ANALYTIC_VERIFICATION_SUITE_KEYS:
+        for e in analytic_ver[suite_name]:
             ver_csv_rows.append({
                 "suite": suite_name,
                 "case": e["case"],
@@ -1034,6 +1121,7 @@ def avascular_diffusion_benchmark(
                 "max_abs_error_mM": f"{e['max_abs_error_mM']:.4e}",
                 "refinement_ratio": fmt_opt(e.get("refinement_ratio"), ".4f", ""),
                 "uptake_or_eta_rel_error": fmt_opt(e.get("uptake_or_eta_rel_error"), ".4e", ""),
+                "passed": "true" if e["passed"] else "false",
             })
 
     crit_csv_rows = [
@@ -1078,5 +1166,11 @@ def avascular_diffusion_benchmark(
         "artifacts_directory_consulted": artifacts_consulted,
         "opt_in_bondarenko_dims_supplied": bondarenko_opt is not None,
         "scientific_review": "not_established_by_this_tool",
+        "all_analytic_verifications_passed": analytic_ver["all_passed"],
     }
-    return publish_bundle(out_path, kind=RESULT_KIND, input_raw=input_raw, files=files, metadata=metadata)
+    receipt = publish_bundle(out_path, kind=RESULT_KIND, input_raw=input_raw, files=files, metadata=metadata)
+    if not analytic_ver["all_passed"]:
+        raise InputError(
+            "Analytic verification thresholds failed for: " + ", ".join(analytic_ver["failed_cases"])
+        )
+    return receipt

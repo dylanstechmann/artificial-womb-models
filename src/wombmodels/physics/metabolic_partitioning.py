@@ -741,205 +741,6 @@ def _build_oaa_pc_vector(
     return tuple(x_oaa_pc)
 
 
-def _eval_tca_mids_fast(
-    x_pyr: tuple[float, ...],
-    x_oaa_pc: tuple[float, ...],
-    alpha_pdh: float,
-    phi_pc: float,
-    phi_unlab_oaa: float,
-    phi_gln: float,
-    phi_post_akg: float,
-    obs_keys: tuple[str, ...],
-    x_oaa_pc_orbit: tuple[float, ...] | None = None,
-) -> list[float]:
-    """Fast pre-validated TCA evaluator returning flattened observed MIDs.
-
-    Uses exact 10-orbit palindromic symmetry reduction when ``x_oaa_pc_orbit``
-    is provided (exact to ~1e-16), and full 16-state linear solve otherwise.
-    """
-    x_ac = [1.0 - alpha_pdh, 0.0, 0.0, 0.0]
-    for p_idx in range(8):
-        x_ac[(p_idx >> 1) & 3] += alpha_pdh * x_pyr[p_idx]
-
-    w_tca = 1.0 - phi_pc - phi_unlab_oaa
-    if w_tca < 0.0:
-        w_tca = 0.0
-    one_minus_suc_dil = (1.0 - phi_gln) * (1.0 - phi_post_akg)
-    phi_suc_dil = 1.0 - one_minus_suc_dil
-    rho = w_tca * one_minus_suc_dil
-
-    need_cit = "citrate" in obs_keys
-    need_glu = "glutamate" in obs_keys
-    need_suc = "succinate" in obs_keys
-
-    if x_oaa_pc_orbit is not None:
-        t_orb = [[0.0] * 10 for _ in range(10)] if need_suc else None
-        mat10 = [[0.0] * 10 for _ in range(10)]
-        for i in range(10):
-            mat10[i][i] = 1.0
-        for oi in range(10):
-            sz = _ORBIT_SIZES[oi]
-            inv_sz = 1.0 if sz == 1 else 0.5
-            trans = _ORBIT_SUC_TRANS[oi]
-            if sz == 1:
-                for a_idx in range(4):
-                    xa = x_ac[a_idx]
-                    if xa == 0.0:
-                        continue
-                    tgt = trans[a_idx]
-                    mat10[tgt][oi] -= rho * xa
-                    if t_orb is not None:
-                        t_orb[tgt][oi] += xa
-            else:
-                for k_mem in range(2):
-                    base = k_mem * 4
-                    for a_idx in range(4):
-                        xa = x_ac[a_idx]
-                        if xa == 0.0:
-                            continue
-                        w_xa = inv_sz * xa
-                        tgt = trans[base + a_idx]
-                        mat10[tgt][oi] -= rho * w_xa
-                        if t_orb is not None:
-                            t_orb[tgt][oi] += w_xa
-
-        rhs10 = [phi_pc * x_oaa_pc_orbit[i] for i in range(10)]
-        rhs10[0] += phi_unlab_oaa + w_tca * phi_suc_dil
-        if rho >= 1.0 - 1e-12:
-            mat10[0] = [1.0] * 10
-            rhs10[0] = 1.0
-
-        y_orb = _solve_linear_fast(mat10, rhs10)
-        s_y = sum(y_orb)
-        inv_sy = 1.0 / s_y
-        for i in range(10):
-            v = y_orb[i] * inv_sy
-            y_orb[i] = 0.0 if v < 0.0 else v
-
-        cit_mid = [0.0] * 7 if need_cit else None
-        glu_mid = [0.0] * 6 if need_glu else None
-        if need_cit or need_glu:
-            one_minus_gln = 1.0 - phi_gln
-            for oi in range(10):
-                yo = y_orb[oi]
-                if yo == 0.0:
-                    continue
-                sz = _ORBIT_SIZES[oi]
-                per_mem = yo if sz == 1 else 0.5 * yo
-                cm_row = _ORBIT_CIT_MASS[oi]
-                am_row = _ORBIT_AKG_MASS[oi]
-                for idx_m in range(sz * 4):
-                    prob = per_mem * x_ac[idx_m & 3]
-                    if prob == 0.0:
-                        continue
-                    if cit_mid is not None:
-                        cit_mid[cm_row[idx_m]] += prob
-                    if glu_mid is not None:
-                        glu_mid[am_row[idx_m]] += one_minus_gln * prob
-            if glu_mid is not None:
-                glu_mid[0] += phi_gln
-
-        out: list[float] = []
-        for k in obs_keys:
-            if k == "citrate" and cit_mid is not None:
-                out.extend(cit_mid)
-            elif k == "glutamate" and glu_mid is not None:
-                out.extend(glu_mid)
-            elif k == "succinate" and t_orb is not None:
-                suc_mid = [0.0] * 5
-                for i in range(10):
-                    ti = t_orb[i]
-                    acc = 0.0
-                    for j in range(10):
-                        acc += ti[j] * y_orb[j]
-                    val = one_minus_suc_dil * acc + (phi_suc_dil if i == 0 else 0.0)
-                    suc_mid[_ORBIT_POP[i]] += val
-                out.extend(suc_mid)
-            elif k == "malate":
-                mal_mid = [0.0] * 5
-                for i in range(10):
-                    mal_mid[_ORBIT_POP[i]] += y_orb[i]
-                out.extend(mal_mid)
-        return out
-
-    # General asymmetric 16-state path
-    t_mat = [[0.0] * 16 for _ in range(16)] if need_suc else None
-    mat = [[0.0] * 16 for _ in range(16)]
-    for i in range(16):
-        mat[i][i] = 1.0
-    for o_idx in range(16):
-        suc_row = _SUC_STATES_TABLE[o_idx]
-        for a_idx in range(4):
-            xa = x_ac[a_idx]
-            if xa == 0.0:
-                continue
-            h_xa = 0.5 * xa
-            rh_xa = rho * h_xa
-            s1, s2 = suc_row[a_idx]
-            mat[s1][o_idx] -= rh_xa
-            mat[s2][o_idx] -= rh_xa
-            if t_mat is not None:
-                t_mat[s1][o_idx] += h_xa
-                t_mat[s2][o_idx] += h_xa
-
-    rhs = [phi_pc * x_oaa_pc[i] for i in range(16)]
-    rhs[0] += phi_unlab_oaa + w_tca * phi_suc_dil
-    if rho >= 1.0 - 1e-12:
-        mat[0] = [1.0] * 16
-        rhs[0] = 1.0
-
-    x_oaa = _solve_linear_fast(mat, rhs)
-    s_oaa = sum(x_oaa)
-    inv_s = 1.0 / s_oaa
-    for i in range(16):
-        v = x_oaa[i] * inv_s
-        x_oaa[i] = 0.0 if v < 0.0 else v
-
-    out = []
-    cit_mid = [0.0] * 7 if need_cit else None
-    glu_mid = [0.0] * 6 if need_glu else None
-    if need_cit or need_glu:
-        one_minus_gln = 1.0 - phi_gln
-        for o_idx in range(16):
-            xo = x_oaa[o_idx]
-            if xo == 0.0:
-                continue
-            cm_row = _CIT_MASS_TABLE[o_idx]
-            am_row = _AKG_MASS_TABLE[o_idx]
-            for a_idx in range(4):
-                prob = xo * x_ac[a_idx]
-                if prob == 0.0:
-                    continue
-                if cit_mid is not None:
-                    cit_mid[cm_row[a_idx]] += prob
-                if glu_mid is not None:
-                    glu_mid[am_row[a_idx]] += one_minus_gln * prob
-        if glu_mid is not None:
-            glu_mid[0] += phi_gln
-
-    for k in obs_keys:
-        if k == "citrate" and cit_mid is not None:
-            out.extend(cit_mid)
-        elif k == "glutamate" and glu_mid is not None:
-            out.extend(glu_mid)
-        elif k == "succinate" and t_mat is not None:
-            suc_mid = [0.0] * 5
-            for i in range(16):
-                ti = t_mat[i]
-                acc = 0.0
-                for j in range(16):
-                    acc += ti[j] * x_oaa[j]
-                val = one_minus_suc_dil * acc + (phi_suc_dil if i == 0 else 0.0)
-                suc_mid[_POP4[i]] += val
-            out.extend(suc_mid)
-        elif k == "malate":
-            mal_mid = [0.0] * 5
-            for i in range(16):
-                mal_mid[_POP4[i]] += x_oaa[i]
-            out.extend(mal_mid)
-    return out
-
-
 def _lu_factor_fast(mat: list[list[float]]) -> tuple[list[list[float]], list[int]]:
     """In-place-copied LU factorization with partial pivoting for small dense systems."""
     n = len(mat)
@@ -1848,7 +1649,24 @@ def _expm1_over_x(z: float) -> float:
 
 def _dd1_exp(x: float, y: float) -> float:
     """First divided difference ``(exp(x) - exp(y)) / (x - y)`` smooth at ``x == y``."""
-    return math.exp(y) * _expm1_over_x(x - y)
+    z = x - y
+    if z == 0.0:
+        return math.exp(y)
+    if z > 700.0:
+        if x <= 700.0:
+            return math.exp(x) / z
+        try:
+            return math.exp(x - 700.0) / z * math.exp(700.0)
+        except OverflowError:
+            return math.inf
+    if y > 700.0:
+        try:
+            if z > 0.0:
+                return math.exp(y - 700.0) * _expm1_over_x(z) * math.exp(700.0)
+            return math.exp(y - 700.0) * (1.0 - math.exp(z)) / (-z) * math.exp(700.0)
+        except OverflowError:
+            return math.inf
+    return math.exp(y) * _expm1_over_x(z)
 
 
 def _dd2_exp(x: float, y: float, z: float) -> float:
@@ -1883,7 +1701,23 @@ def _dd2_exp(x: float, y: float, z: float) -> float:
             total += h_n[n] / fact
             fact *= (n + 3)
         return math.exp(m) * total
-    return (_dd1_exp(c, b) - _dd1_exp(b, a)) / span
+    hi = _dd1_exp(c, b)
+    lo = _dd1_exp(b, a)
+    if c <= 700.0 and not (math.isinf(hi) and math.isinf(lo)):
+        return (hi - lo) / span
+    ac = a - c
+    bc = b - c
+    scaled = (
+        math.exp(ac) / ((a - b) * ac)
+        + math.exp(bc) / ((b - a) * bc)
+        + 1.0 / ((c - a) * (c - b))
+    )
+    if c <= 700.0:
+        return math.exp(c) * scaled
+    try:
+        return math.exp(c - 700.0) * scaled * math.exp(700.0)
+    except OverflowError:
+        return math.inf
 
 
 def eval_three_compartment_transfer(

@@ -576,7 +576,13 @@ def main(argv=None) -> int:
     )
     carbon_bench = commands.add_parser(
         "carbon-partitioning-benchmark",
-        help="Run the Wave C Module 2B 13C carbon-partitioning and flux-identifiability benchmark (optional local Solmonson 2022 Fig 2 / ED Fig 5 workbooks)",
+        help="Run the Wave C Module 2B 13C carbon-partitioning and flux-identifiability benchmark (optional local Solmonson 2022 Fig 2 / ED Fig 5 workbooks; never read unless explicitly passed)",
+    )
+    carbon_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/observations inputs (default: .)",
     )
     carbon_bench.add_argument(
         "--solmonson-fig2",
@@ -1114,6 +1120,7 @@ def main(argv=None) -> int:
         elif args.command == "carbon-partitioning-benchmark":
             receipt = carbon_partitioning_benchmark(
                 args.out,
+                repo_root=args.root,
                 solmonson_fig2_xlsx=args.solmonson_fig2,
                 solmonson_edfig5_xlsx=args.solmonson_edfig5,
             )
@@ -1127,8 +1134,18 @@ def main(argv=None) -> int:
             receipt = habitat_occupancy_rollup(args.input, args.out)
         else:
             receipt = simulate(args.config, args.out)
+    except MemoryError:
+        parser.exit(
+            2,
+            "error: out of memory while building bundle; input may exceed the bounded "
+            "OOXML limits (clean exit, no partial traceback)\n",
+        )
     except (InputError, OSError) as exc:
         parser.exit(2, f"error: {exc}\n")
     print(json.dumps({"output": str(args.out), "bundle_kind": receipt["bundle_kind"],
                       "input_sha256": receipt["input_sha256"]}, indent=2))
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

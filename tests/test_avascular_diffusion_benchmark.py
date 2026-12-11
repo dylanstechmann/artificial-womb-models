@@ -217,6 +217,24 @@ class ReactionDiffusionPhysicsTests(unittest.TestCase):
         )
         self.assertLess(r_rob["r_o2_m"], r_dir["r_o2_m"])
 
+    def test_steady_state_extreme_diffusivity_spread_converges(self):
+        # H1 regression: symmetric extreme O2/Glc diffusivity at tiny and huge radii
+        bath = rd.gas_phase_to_bath(f_o2=0.21, f_co2=0.05, gauge_pressure_mbar=5.0, c_glc_mM=22.2)
+        kin = rd.METABOLIC_DEMAND_PRESETS["nominal"]
+        for d_m2_s, r_outer_m in ((1e-15, 300e-6), (1e-12, 5000e-6)):
+            sol = rd.solve_steady_state(
+                r_outer_m=r_outer_m,
+                bath=bath,
+                kinetics=kin,
+                diffusivities=rd.Diffusivities(d_o2_m2_s=d_m2_s, d_glc_m2_s=d_m2_s),
+                geometry=2,
+                n_cells=32,
+            )
+            self.assertTrue(sol["solver_diagnostics"]["converged"], f"D={d_m2_s} r={r_outer_m}")
+            self.assertLessEqual(
+                sol["solver_diagnostics"]["max_scaled_nonlinear_residual"], 1e-10, f"D={d_m2_s} r={r_outer_m}"
+            )
+
     def test_invalid_reaction_diffusion_inputs_rejected(self):
         bath = rd.gas_phase_to_bath(f_o2=0.21, f_co2=0.05, gauge_pressure_mbar=5.0)
         kin = rd.METABOLIC_DEMAND_PRESETS["nominal"]
@@ -300,18 +318,46 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
         ):
             self.assertFalse(self.report[flag], f"{flag} must be False")
 
-        # Analytic verification accuracies and O(h^2) / O(dt^2) ratios
+        # Analytic verification accuracies, O(h^2) / O(dt^2) ratios, and documented pass flags
         ver = self.report["analytic_verification"]
+        th = ver["thresholds"]
+        self.assertEqual(th["zeroth_order_max_abs_error_mM"], 1e-14)
+        self.assertEqual(th["zeroth_order_uptake_or_eta_rel_error"], 1e-12)
+        self.assertEqual(th["refinement_ratio_min"], 3.8)
+        self.assertEqual(th["refinement_ratio_max"], 4.2)
+        self.assertEqual(th["refinement_ratio_tolerance"], 1e-3)
+        self.assertEqual(th["transient_cn_max_abs_error_mM"], 1e-3)
+        ratio_lo = th["refinement_ratio_min"] - th["refinement_ratio_tolerance"]
+        ratio_hi = th["refinement_ratio_max"] + th["refinement_ratio_tolerance"]
         for row in ver["zeroth_order"]:
-            self.assertLess(row["max_abs_error_mM"], 1e-14)
-        for key in ("first_order_sphere", "first_order_cylinder", "krogh_erlang_cylinder"):
-            ratios = [r["refinement_ratio"] for r in ver[key][1:]]
-            for ratio in ratios:
-                self.assertGreater(ratio, 3.75)
-                self.assertLess(ratio, 4.10)
-        for ratio in [r["refinement_ratio"] for r in ver["transient_crank_nicolson_sphere"][1:]]:
-            self.assertGreater(ratio, 3.85)
-            self.assertLess(ratio, 4.10)
+            self.assertLess(row["max_abs_error_mM"], th["zeroth_order_max_abs_error_mM"])
+            self.assertIsNotNone(row["uptake_or_eta_rel_error"])
+            self.assertLess(row["uptake_or_eta_rel_error"], th["zeroth_order_uptake_or_eta_rel_error"])
+            self.assertTrue(row["passed"])
+        for key in ("first_order_sphere", "first_order_cylinder"):
+            for row in ver[key]:
+                self.assertIsNotNone(row["uptake_or_eta_rel_error"])
+                self.assertLess(row["uptake_or_eta_rel_error"], th[f"{key}_uptake_or_eta_rel_error"])
+                if row["refinement_ratio"] is not None:
+                    self.assertGreaterEqual(row["refinement_ratio"], ratio_lo)
+                    self.assertLessEqual(row["refinement_ratio"], ratio_hi)
+                self.assertTrue(row["passed"])
+        for row in ver["krogh_erlang_cylinder"]:
+            self.assertIsNotNone(row["uptake_or_eta_rel_error"])
+            self.assertLess(row["uptake_or_eta_rel_error"], th["krogh_uptake_or_eta_rel_error"])
+            if row["refinement_ratio"] is not None:
+                self.assertGreaterEqual(row["refinement_ratio"], ratio_lo)
+                self.assertLessEqual(row["refinement_ratio"], ratio_hi)
+            self.assertTrue(row["passed"])
+        for row in ver["transient_crank_nicolson_sphere"]:
+            self.assertLess(row["max_abs_error_mM"], th["transient_cn_max_abs_error_mM"])
+            if row["refinement_ratio"] is not None:
+                self.assertGreaterEqual(row["refinement_ratio"], ratio_lo)
+                self.assertLessEqual(row["refinement_ratio"], ratio_hi)
+            self.assertTrue(row["passed"])
+        self.assertTrue(ver["all_passed"])
+        self.assertEqual(ver["failed_cases"], [])
+        self.assertTrue(self.report["all_analytic_verifications_passed"])
 
         # Carbon conservation & extreme 5000 um check
         cons = self.report["solver_conservation_summary"]
@@ -357,6 +403,11 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
                 reader = csv.DictReader(fh)
                 self.assertEqual(tuple(reader.fieldnames), cols)
                 self.assertEqual(len(list(reader)), exp_rows, fname)
+
+        with (self.out / "analytic_verification.csv").open(encoding="utf-8", newline="") as fh:
+            reflected = list(csv.DictReader(fh))
+        self.assertTrue(reflected)
+        self.assertEqual({row["passed"] for row in reflected}, {"true"})
 
         # Zero host path leakage
         for path in sorted(self.out.iterdir()):

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import csv
 import io
 import json
+import math
 import os
 import shutil
 import tempfile
@@ -107,9 +109,8 @@ class MetabolicPartitioningPhysicsTests(unittest.TestCase):
         x_pyr = mp.pyruvate_mid_to_positional(pyr)
         x_pc = mp._build_oaa_pc_vector(x_pyr, 0.0, 0.5)
         x_pc_orb = tuple(sum(x_pc[s] for s in orb) for orb in mp._SYM_ORBITS)
-        v10 = mp._eval_tca_mids_fast(
-            x_pyr, x_pc, 0.68, 0.16, 0.12, 0.22, 0.15, obs_keys, x_oaa_pc_orbit=x_pc_orb
-        )
+        kern10 = mp._build_tca_fast_kernel(x_pyr, x_pc, x_oaa_pc_orbit=x_pc_orb)
+        v10 = mp._eval_tca_kernel(kern10, 0.68, 0.16, 0.12, 0.22, 0.15, obs_keys)
         v16 = mp._flatten_mids(sol16["mids"], obs_keys)
         self.assertLess(max(abs(a - b) for a, b in zip(v10, v16)), 1e-14)
 
@@ -210,6 +211,26 @@ class MetabolicPartitioningPhysicsTests(unittest.TestCase):
         with self.assertRaises(InputError):
             mp.eval_three_compartment_transfer([0.0, 30.0], e_inf=0.3, k_b=0.0, k_bp=0.04, gamma_bp=0.9, k_pe=0.03, gamma_pe=0.9)
 
+    def test_three_compartment_large_rate_time_arguments_stay_finite(self) -> None:
+        for k in (0.5, 1.0, 100.0):
+            for t_max in (60.0, 1000.0, 1e6):
+                with self.subTest(k=k, t_max=t_max):
+                    traj = mp.eval_three_compartment_transfer(
+                        [0.0, t_max / 2.0, t_max],
+                        e_inf=0.35,
+                        k_b=k,
+                        k_bp=k,
+                        gamma_bp=0.9,
+                        k_pe=k,
+                        gamma_pe=0.95,
+                    )
+                    self.assertEqual(set(traj), {"blood", "placenta", "embryo"})
+                    for values in traj.values():
+                        for value in values:
+                            self.assertTrue(math.isfinite(value))
+                            self.assertGreaterEqual(value, 0.0)
+                            self.assertLessEqual(value, 1.5)
+
     def test_bundle_kind_registration_is_empirical_dimensional_not_dimensionless(self) -> None:
         kind = cpa.RESULT_KIND
         self.assertEqual(kind, "dimensional_carbon_partitioning_benchmark")
@@ -257,6 +278,23 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             self.assertEqual(audit["shared_formula_masters"], 1)
             self.assertEqual(audit["shared_formula_followers"], 1)
             self.assertFalse(audit["formulas_executed"])
+
+    def test_cell_cap_rejects_oversized_worksheet(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1"><v>3</v></c></row></sheetData>'
+            "</worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "three_cells.xlsx"
+            p.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            with mock.patch.object(cpa, "MAX_XLSX_CELLS", 2):
+                with self.assertRaisesRegex(InputError, "cell limit"):
+                    cpa.read_safe_ooxml_workbook(p, "cell cap")
+            with mock.patch.object(cpa, "MAX_XLSX_CELLS", 3):
+                _, sheets = cpa.read_safe_ooxml_workbook(p, "cell cap ok")
+            self.assertEqual(len(sheets["Sheet1"].cells), 3)
 
     def test_ooxml_rejects_dtd_traversal_excess_members_and_bad_zip(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -615,10 +653,56 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
                         places=15,
                     )
 
-        # Reproduction plan clean-checkout command omits opt-in flags
+        # Input manifest mirrors the standard avascular schema and stays location-independent
+        manifest = json.loads((self._bundle_dir / "input_manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            set(manifest),
+            {"schema_version", "benchmark", "mode", "tracked_inputs", "opt_in_external_inputs"},
+        )
+        self.assertEqual(manifest["schema_version"], 1)
+        self.assertEqual(manifest["benchmark"], cpa.RESULT_KIND)
+        self.assertEqual(manifest["mode"], rep["execution_mode"])
+        self.assertEqual(manifest["tracked_inputs"], {})
+        self.assertEqual(manifest["opt_in_external_inputs"], {})
+        self.assertNotIn("artifacts_directory_consulted", manifest)
+
+        # Reproduction plan clean-checkout command omits opt-in flags and carries --root
         plan = json.loads((self._bundle_dir / "reproduction_plan.json").read_text(encoding="utf-8"))
-        self.assertEqual(plan["command"], "wombmodels carbon-partitioning-benchmark --out <new-dir>")
+        self.assertEqual(
+            plan["command"], "wombmodels carbon-partitioning-benchmark --root <repo-root> --out <new-dir>"
+        )
         self.assertEqual(plan["inputs"], ["input_manifest.json"])
+
+    def test_failed_identifiability_theorem_gates_run_and_strict_verification(self) -> None:
+        suite = copy.deepcopy(mp.run_clean_checkout_identifiability_suite())
+        suite["theorems"]["T5_synthetic_recovery_and_nuisance_bands"]["passed"] = False
+        suite["all_passed"] = False
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "failed_gate"
+            with mock.patch.object(mp, "run_clean_checkout_identifiability_suite", return_value=suite):
+                with self.assertRaises(InputError) as ctx:
+                    cpa.carbon_partitioning_benchmark(out)
+            self.assertIn("T5_synthetic_recovery_and_nuisance_bands", str(ctx.exception))
+            # The bundle remains published for diagnosis, but its receipt records the failure
+            rec = json.loads((out / "receipt.json").read_text(encoding="utf-8"))
+            self.assertIs(rec["metadata"]["all_identifiability_theorems_passed"], False)
+            ver = verify_bundle(out, strict=True)
+            self.assertFalse(ver["bytes_verified"])
+            self.assertTrue(
+                any("all_identifiability_theorems_passed" in err for err in ver["errors"]),
+                ver["errors"],
+            )
+
+    def test_workbook_memory_error_maps_to_cli_exit_2(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "mem_bundle"
+            with mock.patch(
+                "wombmodels.cli.carbon_partitioning_benchmark", side_effect=MemoryError("too big")
+            ):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as caught:
+                        cli_main(["carbon-partitioning-benchmark", "--out", str(out)])
+            self.assertEqual(caught.exception.code, 2)
 
     def test_preflight_rejections_and_csv_md_sanitization(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -808,11 +892,42 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
             self.assertIs(rep_ext["artifacts_directory_consulted"], False)
             self.assertIs(rep_ext["guardrails"]["artifacts_directory_consulted"], False)
             self.assertIs(rec_ext["metadata"]["artifacts_directory_consulted"], False)
-            self.assertIs(inp_ext["artifacts_directory_consulted"], False)
+            self.assertNotIn("artifacts_directory_consulted", inp_ext)
             self.assertIs(rep_ext["inputs"]["opt_in_solmonson_fig2_supplied"], True)
             self.assertIs(rep_ext["inputs"]["opt_in_solmonson_edfig5_supplied"], False)
             self.assertIn("--solmonson-fig2", plan_ext["command"])
             self.assertNotIn("--solmonson-edfig5", plan_ext["command"])
+
+            # Same workbook bytes (same basename) under artifacts/ vs a temp dir yield identical
+            # manifest bytes and input_sha256: location alone must not perturb the receipt.
+            copy_dir = Path(td) / "byte_identical_copy"
+            copy_dir.mkdir()
+            same_name_fig2 = copy_dir / FIG2_XLSX.name
+            shutil.copy2(FIG2_XLSX, same_name_fig2)
+            out_art = Path(td) / "solmonson_artifacts_fig2"
+            out_copy = Path(td) / "solmonson_copy_fig2"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_art = cli_main([
+                    "carbon-partitioning-benchmark",
+                    "--solmonson-fig2", str(FIG2_XLSX),
+                    "--out", str(out_art),
+                ])
+                rc_copy = cli_main([
+                    "carbon-partitioning-benchmark",
+                    "--solmonson-fig2", str(same_name_fig2),
+                    "--out", str(out_copy),
+                ])
+            self.assertEqual(rc_art, 0)
+            self.assertEqual(rc_copy, 0)
+            rec_art = json.loads((out_art / "receipt.json").read_text(encoding="utf-8"))
+            rec_copy = json.loads((out_copy / "receipt.json").read_text(encoding="utf-8"))
+            self.assertIs(rec_art["metadata"]["artifacts_directory_consulted"], True)
+            self.assertIs(rec_copy["metadata"]["artifacts_directory_consulted"], False)
+            self.assertEqual(rec_art["input_sha256"], rec_copy["input_sha256"])
+            self.assertEqual(
+                (out_art / "input_manifest.json").read_bytes(),
+                (out_copy / "input_manifest.json").read_bytes(),
+            )
 
 
 if __name__ == "__main__":

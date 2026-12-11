@@ -264,6 +264,13 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         (errors if strict else warnings).append(message)
 
     metadata = receipt.get("metadata") if isinstance(receipt.get("metadata"), dict) else {}
+    if kind == "dimensional_carbon_partitioning_benchmark":
+        theorem_flag = metadata.get("all_identifiability_theorems_passed")
+        if theorem_flag is not True:
+            errors.append(
+                "receipt metadata all_identifiability_theorems_passed must be true "
+                f"(observed {theorem_flag!r})"
+            )
     parent_file = metadata.get("parent_receipt_file")
     parent_hash = metadata.get("parent_receipt_sha256")
     ancestry = {"declared_parent_receipt": parent_file, "declared_parent_sha256": parent_hash}

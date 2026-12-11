@@ -390,7 +390,7 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             else "wombmodels avascular-diffusion-benchmark --root <repo-root> --out <new-dir>"
         ),
         "dimensional_carbon_partitioning_benchmark": (
-            "wombmodels carbon-partitioning-benchmark "
+            "wombmodels carbon-partitioning-benchmark --root <repo-root> "
             "--solmonson-fig2 <external-solmonson-source-fig2.xlsx> "
             "--solmonson-edfig5 <external-solmonson-source-edfig5.xlsx> --out <new-dir>"
             if (
@@ -398,14 +398,14 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                 or metadata.get("opt_in_external_input_supplied")
             )
             else (
-                "wombmodels carbon-partitioning-benchmark "
+                "wombmodels carbon-partitioning-benchmark --root <repo-root> "
                 "--solmonson-fig2 <external-solmonson-source-fig2.xlsx> --out <new-dir>"
                 if metadata.get("opt_in_solmonson_fig2_supplied")
                 else (
-                    "wombmodels carbon-partitioning-benchmark "
+                    "wombmodels carbon-partitioning-benchmark --root <repo-root> "
                     "--solmonson-edfig5 <external-solmonson-source-edfig5.xlsx> --out <new-dir>"
                     if metadata.get("opt_in_solmonson_edfig5_supplied")
-                    else "wombmodels carbon-partitioning-benchmark --out <new-dir>"
+                    else "wombmodels carbon-partitioning-benchmark --root <repo-root> --out <new-dir>"
                 )
             )
         ),

@@ -59,6 +59,7 @@ RESULT_KIND = "dimensional_carbon_partitioning_benchmark"  # SECRETS-GUARD-IGNOR
 MAX_XLSX_BYTES = 32 * 1024 * 1024
 MAX_XLSX_MEMBERS = 256
 MAX_XLSX_UNCOMPRESSED_BYTES = 32 * 1024 * 1024
+MAX_XLSX_CELLS = 1_000_000
 
 _MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 _REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -253,6 +254,13 @@ def _read_bounded_zip_member(
     return data
 
 
+def _reject_dtd_declaration(data: bytes, label: str, member_name: str) -> None:
+    """Fail closed on ``<!DOCTYPE``/``<!ENTITY`` in either 8-bit or UTF-16 sheet XML."""
+    haystack = data.replace(b"\x00", b"") if b"\x00" in data else data
+    if _DTD_ENTITY_RE.search(haystack):
+        raise InputError(f"XML DTD/ENTITY declaration rejected in {label} member {member_name!r}")
+
+
 def read_safe_ooxml_workbook(
     path: Path,
     label: str,
@@ -265,10 +273,24 @@ def read_safe_ooxml_workbook(
     * Compressed archive size ``<= 32 MB`` (via ``read_bounded_file``, non-symlink regular file).
     * Archive member count ``<= 256``, no encrypted entries, no path traversal.
     * Per-member and cumulative decompressed XML bytes ``<= 32 MB``.
+    * At most ``MAX_XLSX_CELLS`` cells workbook-wide; worksheets stream through
+      ``iterparse`` so a large sheet never materializes as a second full DOM.
     * Rejects ``<!DOCTYPE`` and ``<!ENTITY`` declarations before XML parsing.
     * Records ``has_formula = (f_elem is not None)`` on every cell so shared-formula
       followers (``<f t="shared" si="..."/>`` with ``f.text is None``) are caught fail-closed.
     """
+    try:
+        return _read_safe_ooxml_workbook_impl(path, label, required_sheets=required_sheets)
+    except MemoryError:
+        raise InputError(f"Workbook is too large to read in memory: {label}") from None
+
+
+def _read_safe_ooxml_workbook_impl(
+    path: Path,
+    label: str,
+    *,
+    required_sheets: Sequence[str] | None = None,
+) -> tuple[bytes, dict[str, OoxmlSheet]]:
     raw = read_bounded_file(path, label, max_bytes=MAX_XLSX_BYTES)
     try:
         zf_ctx = zipfile.ZipFile(io.BytesIO(raw), "r")
@@ -346,77 +368,99 @@ def read_safe_ooxml_workbook(
         f_tag = f"{{{_MAIN_NS}}}f"
         v_tag = f"{{{_MAIN_NS}}}v"
         t_tag = f"{{{_MAIN_NS}}}t"
+        row_tag = f"{{{_MAIN_NS}}}row"
 
         sheets_out: dict[str, OoxmlSheet] = {}
+        cell_total = 0
         for sname in selected:
             tgt = sheet_targets[sname]
             sh_bytes = _read_bounded_zip_member(zf, tgt, budget=budget, label=label)
-            sh_root = _safe_parse_xml(sh_bytes, label, tgt)
+            _reject_dtd_declaration(sh_bytes, label, tgt)
 
             cells: dict[tuple[int, int], OoxmlCell] = {}
             max_col = 0
             max_row = 0
-            for c_elem in sh_root.iter(c_tag):
-                ref = c_elem.attrib.get("r")
-                if not ref:
-                    if c_elem.find(f_tag) is not None:
-                        raise InputError(f"Unaddressed formula cell without 'r' attribute in {sname} ({label})")
-                    continue
-                col_i, row_i = _parse_cell_ref(ref)
-                if col_i > max_col:
-                    max_col = col_i
-                if row_i > max_row:
-                    max_row = row_i
-
-                ctype = c_elem.attrib.get("t")
-                f_elem = c_elem.find(f_tag)
-                v_elem = c_elem.find(v_tag)
-                has_formula = f_elem is not None
-                f_text = f_elem.text if f_elem is not None else None
-                f_type = f_elem.attrib.get("t") if f_elem is not None else None
-                f_si = f_elem.attrib.get("si") if f_elem is not None else None
-                f_ref = f_elem.attrib.get("ref") if f_elem is not None else None
-
-                val: float | str | bool | None = None
-                if ctype == "s":
-                    if v_elem is not None and v_elem.text is not None:
-                        try:
-                            s_idx = int(v_elem.text)
-                            val = shared_strings[s_idx]
-                        except (ValueError, IndexError) as exc:
+            try:
+                for event, c_elem in ET.iterparse(io.BytesIO(sh_bytes), events=("start", "end")):
+                    if event == "end" and c_elem.tag == row_tag:
+                        c_elem.clear()
+                        continue
+                    if event != "end" or c_elem.tag != c_tag:
+                        continue
+                    ref = c_elem.attrib.get("r")
+                    if not ref:
+                        if c_elem.find(f_tag) is not None:
                             raise InputError(
-                                f"Invalid shared string index at {sname}!{ref} in {label}"
-                            ) from exc
-                elif ctype == "inlineStr":
-                    val = "".join(t.text or "" for t in c_elem.iter(t_tag))
-                elif ctype == "b":
-                    if v_elem is not None and v_elem.text is not None:
-                        val = v_elem.text.strip() == "1"
-                elif ctype == "str":
-                    val = v_elem.text if v_elem is not None else ""
-                elif ctype == "e":
-                    val = v_elem.text if v_elem is not None else "#ERR"
-                else:
-                    if v_elem is not None and v_elem.text is not None:
-                        txt = v_elem.text.strip()
-                        if txt != "":
-                            try:
-                                num = float(txt)
-                                val = num if math.isfinite(num) else txt
-                            except ValueError:
-                                val = txt
+                                f"Unaddressed formula cell without 'r' attribute in {sname} ({label})"
+                            )
+                        c_elem.clear()
+                        continue
+                    col_i, row_i = _parse_cell_ref(ref)
+                    if col_i > max_col:
+                        max_col = col_i
+                    if row_i > max_row:
+                        max_row = row_i
 
-                cells[(col_i, row_i)] = OoxmlCell(
-                    ref=ref,
-                    col=col_i,
-                    row=row_i,
-                    value=val,
-                    has_formula=has_formula,
-                    formula_text=f_text,
-                    formula_type=f_type,
-                    formula_si=f_si,
-                    formula_ref=f_ref,
-                )
+                    cell_total += 1
+                    if cell_total > MAX_XLSX_CELLS:
+                        raise InputError(
+                            f"OOXML workbook exceeds {MAX_XLSX_CELLS} cell limit in {label}"
+                        )
+
+                    ctype = c_elem.attrib.get("t")
+                    f_elem = c_elem.find(f_tag)
+                    v_elem = c_elem.find(v_tag)
+                    has_formula = f_elem is not None
+                    f_text = f_elem.text if f_elem is not None else None
+                    f_type = f_elem.attrib.get("t") if f_elem is not None else None
+                    f_si = f_elem.attrib.get("si") if f_elem is not None else None
+                    f_ref = f_elem.attrib.get("ref") if f_elem is not None else None
+
+                    val: float | str | bool | None = None
+                    if ctype == "s":
+                        if v_elem is not None and v_elem.text is not None:
+                            try:
+                                s_idx = int(v_elem.text)
+                                val = shared_strings[s_idx]
+                            except (ValueError, IndexError) as exc:
+                                raise InputError(
+                                    f"Invalid shared string index at {sname}!{ref} in {label}"
+                                ) from exc
+                    elif ctype == "inlineStr":
+                        val = "".join(t.text or "" for t in c_elem.iter(t_tag))
+                    elif ctype == "b":
+                        if v_elem is not None and v_elem.text is not None:
+                            val = v_elem.text.strip() == "1"
+                    elif ctype == "str":
+                        val = v_elem.text if v_elem is not None else ""
+                    elif ctype == "e":
+                        val = v_elem.text if v_elem is not None else "#ERR"
+                    else:
+                        if v_elem is not None and v_elem.text is not None:
+                            txt = v_elem.text.strip()
+                            if txt != "":
+                                try:
+                                    num = float(txt)
+                                    val = num if math.isfinite(num) else txt
+                                except ValueError:
+                                    val = txt
+
+                    cells[(col_i, row_i)] = OoxmlCell(
+                        ref=ref,
+                        col=col_i,
+                        row=row_i,
+                        value=val,
+                        has_formula=has_formula,
+                        formula_text=f_text,
+                        formula_type=f_type,
+                        formula_si=f_si,
+                        formula_ref=f_ref,
+                    )
+                    c_elem.clear()
+            except InputError:
+                raise
+            except (ET.ParseError, LookupError) as exc:
+                raise InputError(f"Malformed XML in {label} member {tgt!r}: {exc}") from exc
 
             sheets_out[sname] = OoxmlSheet(
                 name=sname,
@@ -1374,6 +1418,8 @@ def _build_report_markdown(report: dict) -> str:
         "",
         "## 2. Five Mathematical Identifiability Proofs (Clean-Checkout Suite)",
         "",
+        f"- **all_identifiability_theorems_passed:** `{str(suite['all_passed']).lower()}`",
+        "",
         "| Theorem | Passed | Primary Diagnostic | Secondary Diagnostic |",
         "| --- | --- | --- | --- |",
         (
@@ -1460,6 +1506,17 @@ def _build_report_markdown(report: dict) -> str:
             )
         lines.append("")
 
+    lines.extend(
+        [
+            "## Limitations",
+            "",
+            "- Retrospective computational identifiability only: no prospective biological validation and no clinical setpoints.",
+            "- Formula cells are audited read-only and never executed, so derived values are trusted exactly as stored.",
+            "- Opt-in Solmonson 2022 cohorts are destructive cross-sectional serial-litter samples, not longitudinal same-embryo trajectories.",
+            "- Scope is mouse midgestation E9.5/E10.5 placenta and embryo under Decision D29; nothing here extrapolates to human gestation.",
+            "",
+        ]
+    )
     return "\n".join(lines) + "\n"
 
 
@@ -1795,32 +1852,26 @@ def carbon_partitioning_benchmark(
                     }
                 )
 
+    # Location-independent: identical workbook bytes at any path yield identical manifest bytes.
+    opt_in_manifest: dict[str, dict[str, str]] = {}
+    if fig2_data is not None:
+        opt_in_manifest["solmonson_fig2_xlsx"] = {
+            "basename": fig2_data["source_xlsx_basename"],
+            "sha256": fig2_data["source_xlsx_sha256"],
+            "license": "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM5)",
+        }
+    if ed5_data is not None:
+        opt_in_manifest["solmonson_edfig5_xlsx"] = {
+            "basename": ed5_data["source_xlsx_basename"],
+            "sha256": ed5_data["source_xlsx_sha256"],
+            "license": "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM10)",
+        }
     input_manifest = {
-        "bundle_kind": RESULT_KIND,
-        "execution_mode": exec_mode,
-        "opt_in_solmonson_fig2_supplied": fig2_data is not None,
-        "opt_in_solmonson_edfig5_supplied": ed5_data is not None,
-        "artifacts_directory_consulted": artifacts_consulted,
-        "inputs": {
-            "solmonson_fig2": (
-                None
-                if fig2_data is None
-                else {
-                    "basename": fig2_data["source_xlsx_basename"],
-                    "sha256": fig2_data["source_xlsx_sha256"],
-                    "license": "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM5)",
-                }
-            ),
-            "solmonson_edfig5": (
-                None
-                if ed5_data is None
-                else {
-                    "basename": ed5_data["source_xlsx_basename"],
-                    "sha256": ed5_data["source_xlsx_sha256"],
-                    "license": "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM10)",
-                }
-            ),
-        },
+        "schema_version": 1,
+        "benchmark": RESULT_KIND,
+        "mode": exec_mode,
+        "tracked_inputs": {},
+        "opt_in_external_inputs": opt_in_manifest,
     }
 
     species_scope = "mus_musculus_midgestation_13c_15n_carbon_partitioning_and_identifiability"
@@ -1908,10 +1959,20 @@ def carbon_partitioning_benchmark(
         "opt_in_solmonson_edfig5_supplied": ed5_data is not None,
         "scientific_review": scientific_review,
     }
-    return publish_bundle(
+    receipt = publish_bundle(
         out_path,
         kind=RESULT_KIND,
         input_raw=input_raw,
         files=files,
         metadata=metadata,
     )
+    if not ident_suite["all_passed"]:
+        failed_theorems = sorted(
+            tid for tid, theorem in ident_suite["theorems"].items() if not theorem["passed"]
+        )
+        raise InputError(
+            "Identifiability theorem(s) failed: "
+            + (", ".join(failed_theorems) if failed_theorems else "all_passed=false")
+            + f" (bundle remains published for diagnosis at {out_path})"
+        )
+    return receipt
