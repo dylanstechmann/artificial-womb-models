@@ -331,6 +331,89 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             self.assertEqual(audit["shared_formula_followers"], 1)
             self.assertFalse(audit["formulas_executed"])
 
+    def test_wrapped_cell_inside_extlst_parses_both_cells(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><extLst><ext><c r="A1"><v>1.5</v></c></ext></extLst>'
+            '<c r="A2"><v>2.5</v></c></row></sheetData></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "wrapped_cell.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "wrapped cell")
+        cells = sheets["Sheet1"].cells
+        self.assertEqual(len(cells), 2)
+        self.assertEqual(cells[(1, 1)].value, 1.5)
+        self.assertEqual(cells[(1, 2)].value, 2.5)
+
+    def test_cell_direct_child_values_are_first_wins_and_ignore_nested_values(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1">'
+            '<c r="A1"><v>7</v><x><v/></x></c>'
+            '<c r="A2"><v>7</v><v/></c>'
+            '<c r="A3" t="s"><v>0</v><x><v/></x></c>'
+            '<c r="A4"><f>1+1</f><x><f>9+9</f></x><v>2</v></c>'
+            "</row></sheetData></worksheet>"
+        )
+        shared_strings = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            "<si><t>alpha</t></si><si><t>beta</t></si></sst>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "direct_child_values.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml, shared_strings_xml=shared_strings))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "direct child values")
+        cells = sheets["Sheet1"].cells
+        self.assertEqual(cells[(1, 1)].value, 7.0)
+        self.assertFalse(cells[(1, 1)].has_formula)
+        self.assertEqual(cells[(1, 2)].value, 7.0)
+        self.assertFalse(cells[(1, 2)].has_formula)
+        self.assertIsNotNone(cells[(1, 3)].value)
+        self.assertEqual(cells[(1, 3)].value, "alpha")
+        self.assertFalse(cells[(1, 3)].has_formula)
+        self.assertTrue(cells[(1, 4)].has_formula)
+        self.assertEqual(cells[(1, 4)].formula_text, "1+1")
+        self.assertEqual(cells[(1, 4)].value, 2.0)
+
+    def test_shared_typed_inline_is_joins_runs_under_spaced_namespace_root(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="main ns" xmlns:x="urn:foo bar">'
+            "<sheetData><x:marker/>"
+            '<row r="1"><c r="A2" t="shared"><is><r><t>ab</t></r><r><t>cd</t></r></is></c></row>'
+            "</sheetData></worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "shared_inline_is.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "shared inline is")
+        cells = sheets["Sheet1"].cells
+        self.assertEqual(len(cells), 1)
+        self.assertEqual(cells[(1, 2)].value, "abcd")
+        self.assertFalse(cells[(1, 2)].has_formula)
+
+    def test_two_row_sheet_parses_both_addresses(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><v>1.5</v></c></row>'
+            '<row r="2"><c r="A2"><v>2.5</v></c></row></sheetData></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "two_rows.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "two rows")
+        cells = sheets["Sheet1"].cells
+        self.assertEqual(len(cells), 2)
+        self.assertIn((1, 1), cells)
+        self.assertIn((1, 2), cells)
+        self.assertEqual(cells[(1, 1)].value, 1.5)
+        self.assertEqual(cells[(1, 2)].value, 2.5)
+
     def test_cell_cap_rejects_oversized_worksheet(self) -> None:
         sheet_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>'
@@ -341,7 +424,8 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         two_cell_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>'
             '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            '<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c></row></sheetData>'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c></row>'
+            '<row r="2"><c r="A2"><v>2</v></c></row><row r="3"><c r="A3"/></row></sheetData>'
             "</worksheet>"
         )
         one_cell_xml = (
@@ -360,7 +444,8 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 _, sheets = cpa.read_safe_ooxml_workbook(p, "cell cap ok")
             self.assertEqual(len(sheets["Sheet1"].cells), 3)
 
-            # The cap accumulates across selected sheets; a per-sheet reset would wrongly admit 2+2 under 3.
+            # The cap accumulates across selected sheets; both sheets carrying the two value cells
+            # plus the empty addressed shell make 6 cells total against this cap.
             over_path = Path(td) / "two_plus_two.xlsx"
             over_path.write_bytes(
                 _build_synthetic_xlsx_bytes(
@@ -368,7 +453,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                     extra_sheets=[("Sheet2", "worksheets/sheet2.xml", two_cell_xml)],
                 )
             )
-            with mock.patch.object(cpa, "MAX_XLSX_CELLS", 3):
+            with mock.patch.object(cpa, "MAX_XLSX_CELLS", 5):
                 with self.assertRaisesRegex(InputError, "cell limit"):
                     cpa.read_safe_ooxml_workbook(over_path, "two plus two")
             ok_path = Path(td) / "two_plus_one.xlsx"
@@ -378,9 +463,19 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                     extra_sheets=[("Sheet2", "worksheets/sheet2.xml", one_cell_xml)],
                 )
             )
-            with mock.patch.object(cpa, "MAX_XLSX_CELLS", 3):
+            with mock.patch.object(cpa, "MAX_XLSX_CELLS", 4):
                 _, sheets = cpa.read_safe_ooxml_workbook(ok_path, "two plus one")
-            self.assertEqual(sum(len(sheet.cells) for sheet in sheets.values()), 3)
+            self.assertEqual(sum(len(sheet.cells) for sheet in sheets.values()), 4)
+            raw_cell = sheets["Sheet1"].cells[(1, 2)]
+            self.assertEqual(raw_cell.value, 2.0)
+            self.assertFalse(raw_cell.has_formula)
+            self.assertIsNone(raw_cell.formula_text)
+            self.assertIsNone(raw_cell.formula_type)
+            self.assertIsNone(raw_cell.formula_si)
+            self.assertIsNone(raw_cell.formula_ref)
+            empty_cell = sheets["Sheet1"].cells[(1, 3)]
+            self.assertIsNone(empty_cell.value)
+            self.assertFalse(empty_cell.has_formula)
 
     def test_reader_rejects_truncated_xml_bad_refs_and_dtd_in_second_sheet(self) -> None:
         clean = (
@@ -963,6 +1058,21 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_URI_CHARS", 21):
             self.assertEqual(self._consume_events(probe, [0]), 4)
 
+        # Exactly at the bound: a 256-character URI parses.
+        boundary_uri = "urn:" + "u" * 252
+        self.assertEqual(len(boundary_uri), 256)
+        boundary_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            f'xmlns:p="{boundary_uri}">'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            boundary = Path(td) / "boundary_uri.xlsx"
+            boundary.write_bytes(_build_synthetic_xlsx_bytes(boundary_xml))
+            _, boundary_sheets = cpa.read_safe_ooxml_workbook(boundary, "boundary uri")
+        self.assertEqual(boundary_sheets["Sheet1"].cells[(1, 1)].value, 1.0)
+
         # End-to-end: a 257-character URI crosses the 256-character bound.
         long_uri = "urn:" + "a" * 253
         self.assertEqual(len(long_uri), 257)
@@ -1035,7 +1145,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         )
         # The caps are also sized from the documented worst shapes; if that arithmetic
         # ever diverges from the measured costs, the asserted sum keeps the larger bound.
-        documented_elements = 6 * cpa.MAX_XLSX_CELLS + 18 * cpa.MAX_XLSX_SHARED_STRINGS + 100_000
+        documented_elements = 7 * cpa.MAX_XLSX_CELLS + 17 * cpa.MAX_XLSX_SHARED_STRINGS + 100_000
         documented_events = 20 * cpa.MAX_XLSX_CELLS + 40 * cpa.MAX_XLSX_SHARED_STRINGS + 100_000
         self.assertGreaterEqual(
             cpa.MAX_XLSX_XML_ELEMENTS, max(measured_elements, documented_elements)
@@ -1085,6 +1195,38 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             with mock.patch.object(cpa, "MAX_XLSX_XML_ELEMENTS", 10):
                 _, sheets = cpa.read_safe_ooxml_workbook(workbook, "element flood ok")
             self.assertEqual(sheets["Sheet1"].cells, {})
+
+    def test_element_and_attribute_prepass_reject_before_dom_parse(self) -> None:
+        element_flood = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            "<sheetData><x/><x/><x/><x/></sheetData></worksheet>"
+        )
+        attribute_flood = '<sheetData a1="x" a2="x" a3="x" a4="x"/>'
+        with tempfile.TemporaryDirectory() as td:
+            element_workbook = Path(td) / "element_prepass.xlsx"
+            element_workbook.write_bytes(_build_synthetic_xlsx_bytes(element_flood))
+            attribute_workbook = Path(td) / "attribute_prepass.xlsx"
+            attribute_workbook.write_bytes(_build_synthetic_xlsx_bytes(attribute_flood))
+
+            real_iterparse = cpa.ET.iterparse
+
+            def _guard(source: io.BytesIO, **kwargs: object) -> object:
+                if b"<sheetData" in source.getvalue():
+                    raise AssertionError("iterparse entered for the sheet DOM")
+                return real_iterparse(source, **kwargs)
+
+            # Workbook and relationships already preflight and parse, so reaching the sheet
+            # DOM would raise; the flood caps sit one below the cumulative element total
+            # (3 workbook + 2 relationships + 6 sheet elements) and one below the 4
+            # attributes, so the expat pre-pass must reject before ET.iterparse runs.
+            with mock.patch.object(cpa.ET, "iterparse", side_effect=_guard):
+                with mock.patch.object(cpa, "MAX_XLSX_XML_ELEMENTS", 10):
+                    with self.assertRaisesRegex(InputError, "element limit"):
+                        cpa.read_safe_ooxml_workbook(element_workbook, "element preflight")
+                with mock.patch.object(cpa, "MAX_XLSX_ATTRIBUTES_PER_ELEMENT", 3):
+                    with self.assertRaisesRegex(InputError, "event budget"):
+                        cpa.read_safe_ooxml_workbook(attribute_workbook, "attribute preflight")
 
     def test_formula_shaped_element_boundary_includes_workbook_and_rels_overhead(self) -> None:
         # The element boundary includes workbook, relationships and sheet overhead
@@ -1843,6 +1985,25 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
                 os.chdir(cwd_before)
             self.assertEqual(Path(os.getcwd()).resolve(), Path(cwd_before).resolve())
             self.assertEqual(Path(err_cwd).resolve(), Path(td).resolve())
+
+    def test_cwd_preserved_when_dispatch_target_raises_without_local_evidence(self) -> None:
+        cwd_before = os.getcwd()
+        with tempfile.TemporaryDirectory() as td:
+            os.chdir(td)
+            try:
+                with mock.patch(
+                    "wombmodels.cli.carbon_partitioning_benchmark",
+                    side_effect=RuntimeError("boom"),
+                ):
+                    with self.assertRaises(RuntimeError):
+                        try:
+                            cli_main(["carbon-partitioning-benchmark", "--out", str(Path(td) / "error_out")])
+                        finally:
+                            err_cwd = os.getcwd()
+            finally:
+                os.chdir(cwd_before)
+        self.assertEqual(Path(os.getcwd()).resolve(), Path(cwd_before).resolve())
+        self.assertEqual(Path(err_cwd).resolve(), Path(td).resolve())
 
     def test_is_under_artifacts_dir_authoritative_root_and_dot_default(self) -> None:
         with tempfile.TemporaryDirectory() as td:

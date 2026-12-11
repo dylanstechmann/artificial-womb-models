@@ -497,12 +497,15 @@ def read_safe_ooxml_workbook(
       and 20 events per measured worst two-cell row plus 17/38 per measured two-run rich
       shared string; these are the effective bounds against element floods (e.g.
       millions of empty rows or ``<a/>`` runs) that carry no cells. Worst-case time
-      stays linear (about a minute at the 7.85M element cap), while live memory is
-      bounded by detaching closed rows, cells and structural nodes rather than by the
-      URI cap.
+      stays linear (about a minute at the 7.85M element cap), while live memory stays
+      bounded: every ended element is detached from its true parent and cleared, so
+      only the open ancestor chain plus one pending cell's direct-child state is
+      retained and everything closed is dropped rather than held until the member ends.
     * Rejects ``<!DOCTYPE`` and ``<!ENTITY`` declarations before XML parsing.
-    * Records ``has_formula = (f_elem is not None)`` on every cell so shared-formula
-      followers (``<f t="shared" si="..."/>`` with ``f.text is None``) are caught fail-closed.
+    * Records ``has_formula = (a direct ``<f>`` child is present)`` on every cell so
+      shared-formula followers (``<f t="shared" si="..."/>`` with no text) are caught
+      fail-closed; only direct ``<f>``/``<v>``/``<is>`` children are consulted, so a
+      ``<v>`` or ``<f>`` nested deeper is ignored.
     """
     try:
         return _read_safe_ooxml_workbook_impl(path, label, required_sheets=required_sheets)
@@ -654,12 +657,17 @@ def _read_safe_ooxml_workbook_impl(
             sheet_data: ET.Element | None = None
             current_row: ET.Element | None = None
             current_cell: ET.Element | None = None
+            stack: list[ET.Element] = []
+            pending_has_v = False
             pending_v_text: str | None = None
+            pending_v_elem: ET.Element | None = None
             pending_has_formula = False
             pending_f_text: str | None = None
             pending_f_type: str | None = None
             pending_f_si: str | None = None
             pending_f_ref: str | None = None
+            pending_f_elem: ET.Element | None = None
+            pending_has_is = False
             pending_t_parts: list[str] = []
             try:
                 for event, c_elem in _iterparse_counted(
@@ -670,134 +678,152 @@ def _read_safe_ooxml_workbook_impl(
                     element_counter=element_counter,
                     ns_counter=ns_counter,
                 ):
-                    if event == "start" and sheet_root is None:
-                        sheet_root = c_elem
-                    if event == "start" and c_elem.tag == sheet_data_tag:
-                        sheet_data = c_elem
+                    if event == "start":
+                        if sheet_root is None:
+                            sheet_root = c_elem
+                            root_ns = c_elem.tag[: c_elem.tag.rindex("}") + 1] if c_elem.tag.startswith("{") else ""
+                            sheet_data_tag = f"{root_ns}sheetData"
+                            row_tag = f"{root_ns}row"
+                            c_tag = f"{root_ns}c"
+                            f_tag = f"{root_ns}f"
+                            v_tag = f"{root_ns}v"
+                            t_tag = f"{root_ns}t"
+                            is_tag = f"{root_ns}is"
+                        stack.append(c_elem)
+                        parent = stack[-2] if len(stack) >= 2 else None
+                        if c_elem.tag == sheet_data_tag:
+                            sheet_data = c_elem
+                        elif c_elem.tag == row_tag:
+                            current_row = c_elem
+                        elif c_elem.tag == c_tag:
+                            current_cell = c_elem
+                            pending_has_v = False
+                            pending_v_text = None
+                            pending_v_elem = None
+                            pending_has_formula = False
+                            pending_f_text = None
+                            pending_f_type = None
+                            pending_f_si = None
+                            pending_f_ref = None
+                            pending_f_elem = None
+                            pending_has_is = False
+                            pending_t_parts = []
+                        elif current_cell is not None and parent is current_cell:
+                            if c_elem.tag == f_tag:
+                                if not pending_has_formula:
+                                    pending_has_formula = True
+                                    pending_f_elem = c_elem
+                                    pending_f_type = c_elem.attrib.get("t")
+                                    pending_f_si = c_elem.attrib.get("si")
+                                    pending_f_ref = c_elem.attrib.get("ref")
+                            elif c_elem.tag == v_tag:
+                                if not pending_has_v:
+                                    pending_has_v = True
+                                    pending_v_elem = c_elem
+                            elif c_elem.tag == is_tag:
+                                pending_has_is = True
                         continue
-                    if event == "start" and c_elem.tag == row_tag:
-                        current_row = c_elem
+                    if event in ("comment", "pi"):
+                        if stack:
+                            try:
+                                stack[-1].remove(c_elem)
+                            except ValueError:
+                                pass
+                        c_elem.clear()
                         continue
-                    if event == "end" and c_elem.tag == row_tag:
+                    parent = stack[-2] if len(stack) >= 2 else None
+                    if c_elem is current_cell:
+                        current_cell = None
+                        cell_total += 1
+                        if cell_total > MAX_XLSX_CELLS:
+                            raise InputError(
+                                f"OOXML selected worksheets exceed {MAX_XLSX_CELLS} cell limit in {label}"
+                            )
+                        ref = c_elem.attrib.get("r")
+                        if not ref:
+                            if pending_has_formula:
+                                raise InputError(
+                                    f"Unaddressed formula cell without 'r' attribute in {sname} ({label})"
+                                )
+                        else:
+                            try:
+                                col_i, row_i = _parse_cell_ref(ref)
+                            except (ValueError, IndexError) as exc:
+                                raise InputError(
+                                    f"Malformed OOXML cell reference {ref!r} at {sname} in {label}"
+                                ) from exc
+                            if col_i > max_col:
+                                max_col = col_i
+                            if row_i > max_row:
+                                max_row = row_i
+
+                            ctype = c_elem.attrib.get("t")
+
+                            val: float | str | bool | None = None
+                            if ctype == "s":
+                                if pending_has_v and pending_v_text is not None:
+                                    try:
+                                        s_idx = int(pending_v_text)
+                                        if s_idx < 0:
+                                            raise ValueError(f"negative shared string index {s_idx}")
+                                        val = shared_strings[s_idx]
+                                    except (ValueError, IndexError) as exc:
+                                        raise InputError(
+                                            f"Invalid shared string index at {sname}!{ref} in {label}"
+                                        ) from exc
+                            elif ctype == "inlineStr" or (ctype == "shared" and pending_has_is):
+                                val = "".join(pending_t_parts)
+                            elif ctype == "b":
+                                if pending_has_v and pending_v_text is not None:
+                                    val = pending_v_text.strip() == "1"
+                            elif ctype == "str":
+                                val = pending_v_text if pending_has_v else ""
+                            elif ctype == "e":
+                                val = pending_v_text if pending_has_v else "#ERR"
+                            else:
+                                if pending_has_v and pending_v_text is not None:
+                                    txt = pending_v_text.strip()
+                                    if txt != "":
+                                        try:
+                                            num = float(txt)
+                                            val = num if math.isfinite(num) else txt
+                                        except ValueError:
+                                            val = txt
+
+                            cells[(col_i, row_i)] = OoxmlCell(
+                                ref=ref,
+                                col=col_i,
+                                row=row_i,
+                                value=val,
+                                has_formula=pending_has_formula,
+                                formula_text=pending_f_text,
+                                formula_type=pending_f_type,
+                                formula_si=pending_f_si,
+                                formula_ref=pending_f_ref,
+                            )
+                    elif c_elem is current_row:
+                        current_row = None
+                        current_cell = None
                         c_elem.clear()
                         if sheet_data is not None:
                             sheet_data.clear()
                         else:
                             sheet_root.clear()
-                        current_row = None
-                        current_cell = None
-                        continue
-                    if event == "start" and c_elem.tag == c_tag:
-                        current_cell = c_elem
-                        pending_v_text = None
-                        pending_has_formula = False
-                        pending_f_text = None
-                        pending_f_type = None
-                        pending_f_si = None
-                        pending_f_ref = None
-                        pending_t_parts = []
-                        continue
-                    if event == "end" and c_elem.tag == c_tag:
-                        pass
-                    elif event == "end":
-                        if current_cell is not None:
-                            if c_elem.tag == f_tag:
-                                pending_has_formula = True
-                                pending_f_text = c_elem.text
-                                pending_f_type = c_elem.attrib.get("t")
-                                pending_f_si = c_elem.attrib.get("si")
-                                pending_f_ref = c_elem.attrib.get("ref")
-                            elif c_elem.tag == v_tag:
-                                pending_v_text = c_elem.text
-                            elif c_elem.tag == t_tag:
-                                pending_t_parts.append(c_elem.text or "")
-                        parent = current_row if current_row is not None else sheet_data
-                        if parent is not None:
-                            try:
-                                parent.remove(c_elem)
-                            except ValueError:
-                                pass
-                        c_elem.clear()
-                        continue
-                    else:
-                        continue
-                    cell_total += 1
-                    if cell_total > MAX_XLSX_CELLS:
-                        raise InputError(
-                            f"OOXML selected worksheets exceed {MAX_XLSX_CELLS} cell limit in {label}"
-                        )
-                    ref = c_elem.attrib.get("r")
-                    if not ref:
-                        if pending_has_formula:
-                            raise InputError(
-                                f"Unaddressed formula cell without 'r' attribute in {sname} ({label})"
-                            )
-                        c_elem.clear()
-                        if current_row is not None:
-                            current_row.remove(c_elem)
-                        current_cell = None
-                        continue
-                    try:
-                        col_i, row_i = _parse_cell_ref(ref)
-                    except (ValueError, IndexError) as exc:
-                        raise InputError(
-                            f"Malformed OOXML cell reference {ref!r} at {sname} in {label}"
-                        ) from exc
-                    if col_i > max_col:
-                        max_col = col_i
-                    if row_i > max_row:
-                        max_row = row_i
-
-                    ctype = c_elem.attrib.get("t")
-
-                    val: float | str | bool | None = None
-                    if ctype == "s":
-                        if pending_v_text is not None:
-                            try:
-                                s_idx = int(pending_v_text)
-                                if s_idx < 0:
-                                    raise ValueError(f"negative shared string index {s_idx}")
-                                val = shared_strings[s_idx]
-                            except (ValueError, IndexError) as exc:
-                                raise InputError(
-                                    f"Invalid shared string index at {sname}!{ref} in {label}"
-                                ) from exc
-                    elif ctype == "inlineStr" or (
-                        ctype == "shared" and c_elem.find(is_tag) is not None
-                    ):
-                        val = "".join(pending_t_parts)
-                    elif ctype == "b":
-                        if pending_v_text is not None:
-                            val = pending_v_text.strip() == "1"
-                    elif ctype == "str":
-                        val = pending_v_text if pending_v_text is not None else ""
-                    elif ctype == "e":
-                        val = pending_v_text if pending_v_text is not None else "#ERR"
-                    else:
-                        if pending_v_text is not None:
-                            txt = pending_v_text.strip()
-                            if txt != "":
-                                try:
-                                    num = float(txt)
-                                    val = num if math.isfinite(num) else txt
-                                except ValueError:
-                                    val = txt
-
-                    cells[(col_i, row_i)] = OoxmlCell(
-                        ref=ref,
-                        col=col_i,
-                        row=row_i,
-                        value=val,
-                        has_formula=pending_has_formula,
-                        formula_text=pending_f_text,
-                        formula_type=pending_f_type,
-                        formula_si=pending_f_si,
-                        formula_ref=pending_f_ref,
-                    )
+                    elif current_cell is not None:
+                        if c_elem is pending_f_elem:
+                            pending_f_text = c_elem.text
+                        elif c_elem is pending_v_elem:
+                            pending_v_text = c_elem.text
+                        elif c_elem.tag == t_tag:
+                            pending_t_parts.append(c_elem.text or "")
+                    if parent is not None:
+                        try:
+                            parent.remove(c_elem)
+                        except ValueError:
+                            pass
                     c_elem.clear()
-                    if current_row is not None:
-                        current_row.remove(c_elem)
-                    current_cell = None
+                    if stack:
+                        stack.pop()
             except InputError:
                 raise
             except (ET.ParseError, LookupError, ValueError) as exc:
