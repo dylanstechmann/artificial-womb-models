@@ -63,16 +63,22 @@ MAX_XLSX_UNCOMPRESSED_BYTES = 32 * 1024 * 1024
 MAX_XLSX_CELLS = 500_000
 MAX_XLSX_SHARED_STRINGS = 250_000
 # Cumulative XML event budget across every parsed XML member of one workbook. Each
-# event costs one unit, plus one per attribute on a start event, plus one per namespace
-# declaration; sized for worst-case fully attribute-bearing cells (12 charges each) plus
-# shared strings (6 each) and namespace charges, with headroom. The per-element
-# attribute, namespace and element caps below still bound single-shape floods.
-MAX_XLSX_XML_EVENTS = MAX_XLSX_CELLS * 12 + MAX_XLSX_SHARED_STRINGS * 6 + 100_000
-# Total elements across every parsed member of one workbook, sized to cells plus shared
-# strings with structural slack, so empty-element floods that carry no cells are bounded.
-MAX_XLSX_XML_ELEMENTS = MAX_XLSX_CELLS * 3 + MAX_XLSX_SHARED_STRINGS * 2 + 100_000
-# Total ``xmlns`` declarations across every parsed member of one workbook; namespace
-# declarations are invisible to ``len(elem.attrib)``, so they need their own cap.
+# event (start, end, comment or PI) costs one unit, plus one per attribute on a start
+# event, plus one per namespace declaration. Sized to cover the full MAX_XLSX_CELLS and
+# MAX_XLSX_SHARED_STRINGS caps in the worst 5-element formula/inline cell shape
+# (row+c+f+v(+is/t), up to 16 charges each) and shared-string shape (si/t, 6 each), with
+# attribute headroom. The per-element attribute, cumulative namespace and element caps
+# below still bound single-shape floods.
+MAX_XLSX_XML_EVENTS = MAX_XLSX_CELLS * 16 + MAX_XLSX_SHARED_STRINGS * 6 + 100_000
+# Total elements across every parsed member of one workbook, sized to cover the full
+# MAX_XLSX_CELLS and MAX_XLSX_SHARED_STRINGS caps at 5 elements per cell
+# (row+c+f+v(+is/t)) and 2 per shared string (si/t), with structural slack, so
+# empty-element floods that carry no cells are bounded. The per-element attribute and
+# cumulative namespace caps below bound single-shape floods.
+MAX_XLSX_XML_ELEMENTS = MAX_XLSX_CELLS * 5 + MAX_XLSX_SHARED_STRINGS * 2 + 100_000
+# Cumulative ``xmlns=``/``xmlns:`` declaration tokens across every parsed member of one
+# workbook; namespace declarations are invisible to ``len(elem.attrib)``, so they need
+# their own cap.
 MAX_XLSX_NAMESPACE_DECLS = 250_000
 # Per-element attribute cap, so one element with millions of attributes cannot pass.
 MAX_XLSX_ATTRIBUTES_PER_ELEMENT = 250_000
@@ -201,6 +207,32 @@ def _reject_dtd_declaration(data: bytes, label: str, member: str) -> None:
         raise InputError(f"XML DTD/ENTITY declaration rejected in {label} member {member!r}")
 
 
+def _charge_namespace_declarations(
+    data: bytes,
+    *,
+    label: str,
+    member_name: str,
+    event_counter: list[int],
+    ns_counter: list[int] | None = None,
+) -> None:
+    """Charge ``xmlns=``/``xmlns:`` declaration tokens pre-parse against both budgets."""
+    stripped = data.replace(b"\x00", b"")
+    ns_count = stripped.count(b"xmlns=") + stripped.count(b"xmlns:")
+    ns = ns_counter if ns_counter is not None else [0]
+    ns[0] += ns_count
+    event_counter[0] += ns_count
+    if ns[0] > MAX_XLSX_NAMESPACE_DECLS:
+        raise InputError(
+            f"OOXML namespace declaration limit exceeded (cumulative {ns[0]}, "
+            f"limit {MAX_XLSX_NAMESPACE_DECLS}) in {label} at member {member_name!r}"
+        )
+    if event_counter[0] > MAX_XLSX_XML_EVENTS:
+        raise InputError(
+            f"OOXML XML event budget exceeded ({MAX_XLSX_XML_EVENTS} events, attributes "
+            f"counted) in {label} at member {member_name!r}"
+        )
+
+
 def _iterparse_counted(
     data: bytes,
     *,
@@ -208,17 +240,27 @@ def _iterparse_counted(
     member_name: str,
     event_counter: list[int],
     element_counter: list[int] | None = None,
+    ns_counter: list[int] | None = None,
+    charge_namespaces: bool = True,
 ) -> Iterable[tuple[str, ET.Element]]:
-    """Stream XML events while charging shared event, element and namespace budgets."""
-    ns_count = data.replace(b"\x00", b"").count(b"xmlns")
-    if ns_count > MAX_XLSX_NAMESPACE_DECLS:
-        raise InputError(
-            f"OOXML namespace declaration limit exceeded: {ns_count} declarations "
-            f"(limit {MAX_XLSX_NAMESPACE_DECLS}) in {label} at member {member_name!r}"
-        )
-    event_counter[0] += ns_count
+    """Stream XML events while charging shared event, element and namespace budgets.
+
+    Comments and processing instructions are charged as events. The element cap and the
+    per-element attribute cap are evaluated on each emitted ``start`` event.
+    """
     elems = element_counter if element_counter is not None else [0]
-    for event, elem in ET.iterparse(io.BytesIO(data), events=("start", "end")):
+    ns = ns_counter if ns_counter is not None else [0]
+    if charge_namespaces:
+        _charge_namespace_declarations(
+            data,
+            label=label,
+            member_name=member_name,
+            event_counter=event_counter,
+            ns_counter=ns,
+        )
+    for event, elem in ET.iterparse(
+        io.BytesIO(data), events=("start", "end", "comment", "pi")
+    ):
         if event == "start":
             elems[0] += 1
             if elems[0] > MAX_XLSX_XML_ELEMENTS:
@@ -250,9 +292,19 @@ def _safe_parse_xml(
     *,
     event_counter: list[int] | None = None,
     element_counter: list[int] | None = None,
+    ns_counter: list[int] | None = None,
 ) -> ET.Element:
     """Parse XML fail-closed, rejecting DTD/ENTITY declarations in ANY encoding (incl. UTF-16)."""
     _reject_dtd_declaration(data, label, member_name)
+    counter = event_counter if event_counter is not None else [0]
+    ns = ns_counter if ns_counter is not None else [0]
+    _charge_namespace_declarations(
+        data,
+        label=label,
+        member_name=member_name,
+        event_counter=counter,
+        ns_counter=ns,
+    )
     checker = pyexpat.ParserCreate()
 
     def _reject_dtd(*_args: object, **_kwargs: object) -> None:
@@ -268,16 +320,17 @@ def _safe_parse_xml(
     try:
         checker.Parse(data, True)
         del checker
-        counter = event_counter if event_counter is not None else [0]
         root: ET.Element | None = None
-        for _event, elem in _iterparse_counted(
+        for event, elem in _iterparse_counted(
             data,
             label=label,
             member_name=member_name,
             event_counter=counter,
             element_counter=element_counter,
+            ns_counter=ns,
+            charge_namespaces=False,
         ):
-            if root is None:
+            if event == "start" and root is None:
                 root = elem
         if root is None:
             raise ET.ParseError("no element found")
@@ -361,13 +414,15 @@ def read_safe_ooxml_workbook(
       ref-less ``<c/>`` shells); worksheets stream through
       ``iterparse`` so a large sheet never materializes as a second full DOM.
     * At most ``MAX_XLSX_ATTRIBUTES_PER_ELEMENT`` attributes on any single element
-      (rejected on its start event), at most ``MAX_XLSX_NAMESPACE_DECLS`` ``xmlns``
-      declarations and ``MAX_XLSX_XML_ELEMENTS`` elements across every parsed member,
-      plus a cumulative ``MAX_XLSX_XML_EVENTS`` event budget that charges each event,
-      every attribute it carries and every namespace declaration; these are the
-      effective bounds against element floods (e.g. millions of empty rows or ``<t/>``
-      runs) that carry no cells. Closed rows are detached from ``sheetData`` as they
-      complete, so row count alone never grows the DOM.
+      and ``MAX_XLSX_XML_ELEMENTS`` elements across every parsed member, both evaluated
+      on each emitted ``start`` event; at most ``MAX_XLSX_NAMESPACE_DECLS`` cumulative
+      ``xmlns=``/``xmlns:`` declaration tokens, preflighted before parsing any member;
+      plus a cumulative ``MAX_XLSX_XML_EVENTS`` event budget that charges each event
+      (start, end, comment or PI), every attribute a start event carries and every
+      namespace declaration; these are the effective bounds against element floods
+      (e.g. millions of empty rows or ``<t/>`` runs) that carry no cells. Closed rows
+      are detached from ``sheetData`` as they complete, so row count alone never grows
+      the DOM.
     * Rejects ``<!DOCTYPE`` and ``<!ENTITY`` declarations before XML parsing.
     * Records ``has_formula = (f_elem is not None)`` on every cell so shared-formula
       followers (``<f t="shared" si="..."/>`` with ``f.text is None``) are caught fail-closed.
@@ -410,6 +465,7 @@ def _read_safe_ooxml_workbook_impl(
         budget = [0]
         event_counter = [0]
         element_counter = [0]
+        ns_counter = [0]
         names_set = set(zf.namelist())
 
         # Shared strings (optional in valid OOXML); streamed with a hard entry cap.
@@ -426,8 +482,9 @@ def _read_safe_ooxml_workbook_impl(
                     member_name="xl/sharedStrings.xml",
                     event_counter=event_counter,
                     element_counter=element_counter,
+                    ns_counter=ns_counter,
                 ):
-                    if ss_root is None:
+                    if ss_event == "start" and ss_root is None:
                         ss_root = ss_elem
                     if ss_event != "end" or ss_elem.tag != si_tag:
                         continue
@@ -455,6 +512,7 @@ def _read_safe_ooxml_workbook_impl(
             "xl/workbook.xml",
             event_counter=event_counter,
             element_counter=element_counter,
+            ns_counter=ns_counter,
         )
         rels_root = _safe_parse_xml(
             rels_bytes,
@@ -462,6 +520,7 @@ def _read_safe_ooxml_workbook_impl(
             "xl/_rels/workbook.xml.rels",
             event_counter=event_counter,
             element_counter=element_counter,
+            ns_counter=ns_counter,
         )
 
         rel_map: dict[str, str] = {}
@@ -522,8 +581,9 @@ def _read_safe_ooxml_workbook_impl(
                     member_name=tgt,
                     event_counter=event_counter,
                     element_counter=element_counter,
+                    ns_counter=ns_counter,
                 ):
-                    if sheet_root is None:
+                    if event == "start" and sheet_root is None:
                         sheet_root = c_elem
                     if event == "start" and c_elem.tag == sheet_data_tag:
                         sheet_data = c_elem

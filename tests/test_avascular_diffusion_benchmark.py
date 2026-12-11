@@ -684,6 +684,43 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
         )
         return report
 
+    def test_report_missing_top_flag_is_strict_error_but_legacy_loose_warning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "legacy_flag_bundle"
+            shutil.copytree(self.out, bundle)
+
+            def mutate(report):
+                del report["all_analytic_verifications_passed"]
+
+            report = self._rewrite_gate_report(bundle, mutate)
+            self.assertNotIn("all_analytic_verifications_passed", report)
+            self.assertTrue(report["analytic_verification"]["all_passed"])
+            receipt = json.loads((bundle / "receipt.json").read_text(encoding="utf-8"))
+            self.assertIs(receipt["metadata"]["all_analytic_verifications_passed"], True)
+
+            fragment = "all_analytic_verifications_passed is missing"
+            for label, verify, verified in (
+                ("strict", lambda: verify_bundle(bundle, strict=True), False),
+                ("loose", lambda: verify_bundle(bundle), True),
+            ):
+                result = verify()
+                self.assertIs(result["bytes_verified"], verified, label)
+                if verified:
+                    self.assertEqual(result["errors"], [], label)
+                    self.assertTrue(
+                        any(fragment in warn for warn in result["warnings"]),
+                        (label, result["warnings"]),
+                    )
+                else:
+                    self.assertTrue(
+                        any(fragment in error for error in result["errors"]),
+                        (label, result["errors"]),
+                    )
+                    self.assertFalse(
+                        any(fragment in warn for warn in result["warnings"]),
+                        (label, result["warnings"]),
+                    )
+
     def test_forged_zeroth_row_failure_with_true_aggregates_is_caught_by_row_check(self):
         with tempfile.TemporaryDirectory() as tmp:
             bundle = Path(tmp) / "forged_row_failure"

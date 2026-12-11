@@ -387,7 +387,7 @@ def _published_gate_errors(
         errors.append(f"{report_name} {suite_name} has rows without passed true: {shown}{extra}")
     if flag_name not in report:
         message = (
-            f"{report_name} {flag_name} is missing: the report predates the round-4 gate flag")
+            f"{report_name} {flag_name} is missing: the report predates the flag or it was stripped")
         (errors if strict else warnings).append(message)
     else:
         top = report[flag_name]

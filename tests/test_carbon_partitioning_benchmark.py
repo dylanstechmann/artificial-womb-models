@@ -6,11 +6,13 @@ import contextlib
 import copy
 import csv
 import hashlib
+import importlib
 import io
 import json
 import math
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -274,6 +276,8 @@ class MetabolicPartitioningPhysicsTests(unittest.TestCase):
         exec("from wombmodels.physics import metabolic_partitioning as _mp, math as _m", namespace)
         self.assertIs(namespace["_m"], math)
         self.assertIs(namespace["_mp"], mp)
+        self.assertIs(sys.modules.get("wombmodels.physics.math"), math)
+        self.assertIs(importlib.import_module("wombmodels.physics.math"), math)
 
     def test_bundle_kind_registration_is_empirical_dimensional_not_dimensionless(self) -> None:
         kind = cpa.RESULT_KIND
@@ -825,8 +829,19 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 3):
             with self.assertRaisesRegex(InputError, "namespace declaration limit"):
                 self._consume_events(four_decls, [0])
+        counter: list[int] = [0]
         with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 4):
-            self.assertEqual(self._consume_events(four_decls, [0]), 2)
+            self.assertEqual(self._consume_events(four_decls, counter), 2)
+        # 4 namespace tokens plus the start and end of <a>.
+        self.assertEqual(counter[0], 6)
+
+        # Text "xmlns" without "=" is not a declaration token, so only the
+        # 1 real declaration plus 4 element events are charged.
+        text_probe = b'<a xmlns="u"><t>xmlns</t></a>'
+        text_counter: list[int] = [0]
+        with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 1):
+            self.assertEqual(self._consume_events(text_probe, text_counter), 4)
+        self.assertEqual(text_counter[0], 5)
 
         sheet_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>'
@@ -835,12 +850,24 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             workbook = Path(td) / "namespace_flood.xlsx"
             workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
-            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 2):
-                with self.assertRaisesRegex(InputError, "namespace declaration limit"):
+            # Declarations are cumulative across members: workbook 2 + relationships 1 +
+            # sheet 3 make 6 the first passing cap and 5 the last failing cap.
+            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 5):
+                with self.assertRaises(InputError) as ctx:
                     cpa.read_safe_ooxml_workbook(workbook, "namespace flood")
-            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 3):
+            self.assertIn("xl/worksheets/sheet1.xml", str(ctx.exception))
+            self.assertIn("cumulative 6", str(ctx.exception))
+            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 6):
                 _, sheets = cpa.read_safe_ooxml_workbook(workbook, "namespace flood ok")
             self.assertEqual(sheets["Sheet1"].cells, {})
+
+    def test_xml_caps_cover_the_full_cell_and_shared_string_caps(self) -> None:
+        self.assertGreaterEqual(
+            cpa.MAX_XLSX_XML_ELEMENTS, cpa.MAX_XLSX_CELLS * 5 + cpa.MAX_XLSX_SHARED_STRINGS * 2
+        )
+        self.assertGreaterEqual(
+            cpa.MAX_XLSX_XML_EVENTS, cpa.MAX_XLSX_CELLS * 16 + cpa.MAX_XLSX_SHARED_STRINGS * 6
+        )
 
     def test_element_cap_rejects_empty_element_flood(self) -> None:
         four_elements = b"<x><x/><x/><x/></x>"
@@ -866,6 +893,35 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             with mock.patch.object(cpa, "MAX_XLSX_XML_ELEMENTS", 10):
                 _, sheets = cpa.read_safe_ooxml_workbook(workbook, "element flood ok")
             self.assertEqual(sheets["Sheet1"].cells, {})
+
+    def test_formula_shaped_element_boundary_includes_workbook_and_rels_overhead(self) -> None:
+        # The element boundary includes workbook, relationships and sheet overhead
+        # (3 + 2 + 6 elements), so 11 is the first passing cap and 10 the last failing one.
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><f>1+1</f><v>2</v></c></row></sheetData></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "formula_boundary.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            with mock.patch.object(cpa, "MAX_XLSX_XML_ELEMENTS", 10):
+                with self.assertRaisesRegex(InputError, "element limit"):
+                    cpa.read_safe_ooxml_workbook(workbook, "formula boundary")
+            with mock.patch.object(cpa, "MAX_XLSX_XML_ELEMENTS", 11):
+                _, sheets = cpa.read_safe_ooxml_workbook(workbook, "formula boundary ok")
+            self.assertTrue(sheets["Sheet1"].cells[(1, 1)].has_formula)
+
+    def test_comments_and_processing_instructions_charge_events(self) -> None:
+        # comment + PI + start + end = 4 charged units, so 4 is the first passing cap.
+        probe = b"<!-- c --><?pi x?><a/>"
+        with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", 3):
+            with self.assertRaisesRegex(InputError, "event budget"):
+                self._consume_events(probe, [0])
+        counter: list[int] = [0]
+        with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", 4):
+            self.assertEqual(self._consume_events(probe, counter), 4)
+        self.assertEqual(counter[0], 4)
 
     def test_xml_event_budget_is_cumulative_across_parsed_members(self) -> None:
         sheet_xml = (
@@ -1550,6 +1606,7 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
                     ])
             finally:
                 os.chdir(cwd_before)
+            self.assertEqual(Path(os.getcwd()).resolve(), Path(cwd_before).resolve())
             self.assertEqual(rc_unrelated, 0)
             self.assertEqual(rc_default, 0)
             self.assertEqual(rc_repo_root, 0)
