@@ -21,6 +21,7 @@ import zipfile
 from pathlib import Path
 
 from local_evidence import requires_local_evidence
+import wombmodels.physics as pkg
 from wombmodels.artifacts import (
     DIMENSIONAL_BUNDLE_KINDS,
     EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
@@ -53,6 +54,7 @@ def _build_synthetic_xlsx_bytes(
     extra_sheets: list[tuple[str, str, str]] | None = None,
     extra_members: dict[str, bytes] | None = None,
     shared_strings_xml: str | None = None,
+    workbook_xml_prefix: str = "",
 ) -> bytes:
     """Build a minimal valid (or deliberately adversarial) in-memory OOXML .xlsx archive."""
     sheet_entries = f'<sheet name="{sheet_name}" sheetId="1" r:id="rId1"/>'
@@ -68,7 +70,8 @@ def _build_synthetic_xlsx_bytes(
         )
     wb_xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
-        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        + workbook_xml_prefix
+        + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
         f"<sheets>{sheet_entries}</sheets>"
         "</workbook>"
@@ -276,6 +279,7 @@ class MetabolicPartitioningPhysicsTests(unittest.TestCase):
         exec("from wombmodels.physics import metabolic_partitioning as _mp, math as _m", namespace)
         self.assertIs(namespace["_m"], math)
         self.assertIs(namespace["_mp"], mp)
+        self.assertIs(pkg.math, math)
         self.assertIs(sys.modules.get("wombmodels.physics.math"), math)
         self.assertIs(importlib.import_module("wombmodels.physics.math"), math)
 
@@ -824,6 +828,20 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 _, sheets = cpa.read_safe_ooxml_workbook(workbook, "attribute flood ok")
             self.assertEqual(sheets["Sheet1"].cells, {})
 
+    def _minimal_namespace_cap(self, workbook: Path, label: str) -> int:
+        minimal: int | None = None
+        for cap in range(1, 101):
+            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", cap):
+                try:
+                    cpa.read_safe_ooxml_workbook(workbook, f"{label} probe")
+                except InputError:
+                    continue
+                minimal = cap
+                break
+        self.assertIsNotNone(minimal)
+        assert minimal is not None
+        return minimal
+
     def test_namespace_declaration_cap_rejects_declaration_flood(self) -> None:
         four_decls = b'<a xmlns:p="u" xmlns:q="v" xmlns:r="w" xmlns:s="x"/>'
         with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 3):
@@ -850,24 +868,113 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             workbook = Path(td) / "namespace_flood.xlsx"
             workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
-            # Declarations are cumulative across members: workbook 2 + relationships 1 +
-            # sheet 3 make 6 the first passing cap and 5 the last failing cap.
-            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 5):
+            # Declarations are cumulative across members (workbook 2 + relationships 1 +
+            # sheet 3), so derive the boundary instead of pinning the constant.
+            minimal = self._minimal_namespace_cap(workbook, "namespace flood")
+            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", minimal - 1):
                 with self.assertRaises(InputError) as ctx:
-                    cpa.read_safe_ooxml_workbook(workbook, "namespace flood")
+                    cpa.read_safe_ooxml_workbook(workbook, "namespace flood under")
+            self.assertIn("cumulative", str(ctx.exception))
             self.assertIn("xl/worksheets/sheet1.xml", str(ctx.exception))
-            self.assertIn("cumulative 6", str(ctx.exception))
-            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", 6):
+            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", minimal):
                 _, sheets = cpa.read_safe_ooxml_workbook(workbook, "namespace flood ok")
             self.assertEqual(sheets["Sheet1"].cells, {})
 
+            # Spaced declarations are real namespace declarations: the same minimal cap
+            # must hold and the numbered declaration must be charged before the cell parses.
+            spaced_sheet = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<worksheet xmlns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                'xmlns:a="urn:a" xmlns:b="urn:b">'
+                '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>'
+            )
+            spaced = Path(td) / "namespace_spaced.xlsx"
+            spaced.write_bytes(_build_synthetic_xlsx_bytes(spaced_sheet))
+            spaced_min = self._minimal_namespace_cap(spaced, "spaced namespace")
+            self.assertEqual(spaced_min, minimal)
+            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", spaced_min):
+                _, spaced_sheets = cpa.read_safe_ooxml_workbook(spaced, "spaced namespace ok")
+            self.assertEqual(spaced_sheets["Sheet1"].cells[(1, 1)].value, 1.0)
+
+            # The literal text "xmlns=" inside an inline string is not a declaration and
+            # must not raise the derived cap.
+            text_sheet = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                'xmlns:b="urn:b" xmlns:c="urn:c">'
+                '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>xmlns=</t></is></c></row>'
+                "</sheetData></worksheet>"
+            )
+            text_workbook = Path(td) / "namespace_text.xlsx"
+            text_workbook.write_bytes(_build_synthetic_xlsx_bytes(text_sheet))
+            text_min = self._minimal_namespace_cap(text_workbook, "text namespace")
+            self.assertEqual(text_min, minimal)
+            with mock.patch.object(cpa, "MAX_XLSX_NAMESPACE_DECLS", text_min):
+                _, text_sheets = cpa.read_safe_ooxml_workbook(text_workbook, "text namespace ok")
+            self.assertEqual(text_sheets["Sheet1"].cells[(1, 1)].value, "xmlns=")
+
     def test_xml_caps_cover_the_full_cell_and_shared_string_caps(self) -> None:
+        worst_cell = b'<c r="A1"><f t="shared" si="0">1+1</f><is><t>x</t></is></c>'
+        rich_string = (
+            b'<si><r><rPr><b/><i/><u/><sz val="1"/><color rgb="FF000000"/></rPr><t>x</t></r></si>'
+        )
+        cell_elems: list[int] = [0]
+        cell_events: list[int] = [0]
+        self.assertEqual(
+            len(
+                list(
+                    cpa._iterparse_counted(
+                        worst_cell,
+                        label="worst cell cost",
+                        member_name="cell.xml",
+                        event_counter=cell_events,
+                        element_counter=cell_elems,
+                    )
+                )
+            ),
+            8,
+        )
+        str_elems: list[int] = [0]
+        str_events: list[int] = [0]
+        self.assertEqual(
+            len(
+                list(
+                    cpa._iterparse_counted(
+                        rich_string,
+                        label="rich string cost",
+                        member_name="string.xml",
+                        event_counter=str_events,
+                        element_counter=str_elems,
+                    )
+                )
+            ),
+            18,
+        )
+        self.assertEqual(cell_elems[0], 4)
+        self.assertEqual(cell_events[0], 11)
+        self.assertEqual(str_elems[0], 9)
+        self.assertEqual(str_events[0], 20)
         self.assertGreaterEqual(
-            cpa.MAX_XLSX_XML_ELEMENTS, cpa.MAX_XLSX_CELLS * 5 + cpa.MAX_XLSX_SHARED_STRINGS * 2
+            cpa.MAX_XLSX_XML_ELEMENTS,
+            cell_elems[0] * cpa.MAX_XLSX_CELLS + str_elems[0] * cpa.MAX_XLSX_SHARED_STRINGS,
         )
         self.assertGreaterEqual(
-            cpa.MAX_XLSX_XML_EVENTS, cpa.MAX_XLSX_CELLS * 16 + cpa.MAX_XLSX_SHARED_STRINGS * 6
+            cpa.MAX_XLSX_XML_EVENTS,
+            cell_events[0] * cpa.MAX_XLSX_CELLS + str_events[0] * cpa.MAX_XLSX_SHARED_STRINGS,
         )
+
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1">'
+            + worst_cell.decode("ascii")
+            + "</row></sheetData></worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "worst_cell.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "worst cell")
+        self.assertEqual(sheets["Sheet1"].cells[(1, 1)].formula_text, "1+1")
 
     def test_element_cap_rejects_empty_element_flood(self) -> None:
         four_elements = b"<x><x/><x/><x/></x>"
@@ -906,11 +1013,30 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             workbook = Path(td) / "formula_boundary.xlsx"
             workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
             with mock.patch.object(cpa, "MAX_XLSX_XML_ELEMENTS", 10):
-                with self.assertRaisesRegex(InputError, "element limit"):
+                with self.assertRaises(InputError) as ctx:
                     cpa.read_safe_ooxml_workbook(workbook, "formula boundary")
+            self.assertIn("element limit", str(ctx.exception))
+            self.assertIn("xl/worksheets/sheet1.xml", str(ctx.exception))
             with mock.patch.object(cpa, "MAX_XLSX_XML_ELEMENTS", 11):
                 _, sheets = cpa.read_safe_ooxml_workbook(workbook, "formula boundary ok")
-            self.assertTrue(sheets["Sheet1"].cells[(1, 1)].has_formula)
+            self.assertEqual(sheets["Sheet1"].cells[(1, 1)].formula_text, "1+1")
+
+    def test_leading_comments_and_processing_instructions_keep_root_selection(self) -> None:
+        sheet_xml = (
+            "<!-- sheet comment --><?sheet pi x?>"
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><v>7.5</v></c></row></sheetData></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "leading_markup.xlsx"
+            workbook.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    sheet_xml,
+                    workbook_xml_prefix="<!-- workbook comment --><?workbook pi x?>",
+                )
+            )
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "leading markup")
+        self.assertEqual(sheets["Sheet1"].cells[(1, 1)].value, 7.5)
 
     def test_comments_and_processing_instructions_charge_events(self) -> None:
         # comment + PI + start + end = 4 charged units, so 4 is the first passing cap.
@@ -1616,6 +1742,19 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
             self.assertIs(rep_unrelated["artifacts_directory_consulted"], False)
             self.assertIs(rep_default["artifacts_directory_consulted"], True)
             self.assertIs(rep_repo_root["artifacts_directory_consulted"], True)
+
+            err_cwd = Path(td) / "error_path_cwd"
+            err_cwd.mkdir()
+            os.chdir(err_cwd)
+            try:
+                with mock.patch.object(
+                    sys.modules[__name__], "cli_main", side_effect=RuntimeError("boom")
+                ):
+                    with self.assertRaises(RuntimeError):
+                        cli_main(["carbon-partitioning-benchmark", "--out", str(Path(td) / "error_out")])
+            finally:
+                os.chdir(cwd_before)
+            self.assertEqual(Path(os.getcwd()).resolve(), Path(cwd_before).resolve())
 
     def test_is_under_artifacts_dir_authoritative_root_and_dot_default(self) -> None:
         with tempfile.TemporaryDirectory() as td:

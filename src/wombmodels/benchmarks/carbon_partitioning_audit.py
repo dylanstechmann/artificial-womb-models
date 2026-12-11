@@ -65,20 +65,21 @@ MAX_XLSX_SHARED_STRINGS = 250_000
 # Cumulative XML event budget across every parsed XML member of one workbook. Each
 # event (start, end, comment or PI) costs one unit, plus one per attribute on a start
 # event, plus one per namespace declaration. Sized to cover the full MAX_XLSX_CELLS and
-# MAX_XLSX_SHARED_STRINGS caps in the worst 5-element formula/inline cell shape
-# (row+c+f+v(+is/t), up to 16 charges each) and shared-string shape (si/t, 6 each), with
-# attribute headroom. The per-element attribute, cumulative namespace and element caps
-# below still bound single-shape floods.
-MAX_XLSX_XML_EVENTS = MAX_XLSX_CELLS * 16 + MAX_XLSX_SHARED_STRINGS * 6 + 100_000
+# MAX_XLSX_SHARED_STRINGS caps in the worst 20-event cell shape (row+c+f+v+is+t with
+# attribute-bearing f/is) and the 16-event rich shared-string shape (si+r+rPr+t with
+# attribute-bearing r/rPr), with headroom. The per-element attribute, cumulative
+# namespace and element caps below still bound single-shape floods.
+MAX_XLSX_XML_EVENTS = MAX_XLSX_CELLS * 20 + MAX_XLSX_SHARED_STRINGS * 16 + 100_000
 # Total elements across every parsed member of one workbook, sized to cover the full
-# MAX_XLSX_CELLS and MAX_XLSX_SHARED_STRINGS caps at 5 elements per cell
-# (row+c+f+v(+is/t)) and 2 per shared string (si/t), with structural slack, so
-# empty-element floods that carry no cells are bounded. The per-element attribute and
-# cumulative namespace caps below bound single-shape floods.
-MAX_XLSX_XML_ELEMENTS = MAX_XLSX_CELLS * 5 + MAX_XLSX_SHARED_STRINGS * 2 + 100_000
-# Cumulative ``xmlns=``/``xmlns:`` declaration tokens across every parsed member of one
-# workbook; namespace declarations are invisible to ``len(elem.attrib)``, so they need
-# their own cap.
+# MAX_XLSX_CELLS and MAX_XLSX_SHARED_STRINGS caps at 6 elements per worst-case cell
+# (row+c+f+v+is+t) and 8 per rich shared string (si with two runs of r+rPr children,
+# plus t), with structural slack, so empty-element floods that carry no cells are
+# bounded. The per-element attribute and cumulative namespace caps below bound
+# single-shape floods.
+MAX_XLSX_XML_ELEMENTS = MAX_XLSX_CELLS * 6 + MAX_XLSX_SHARED_STRINGS * 8 + 100_000
+# Cumulative ``xmlns=``/``xmlns:`` declarations across every parsed member of one
+# workbook; namespace declarations are invisible to ``len(elem.attrib)``, so an exact
+# expat pre-pass counts them and they need their own cap.
 MAX_XLSX_NAMESPACE_DECLS = 250_000
 # Per-element attribute cap, so one element with millions of attributes cannot pass.
 MAX_XLSX_ATTRIBUTES_PER_ELEMENT = 250_000
@@ -215,9 +216,28 @@ def _charge_namespace_declarations(
     event_counter: list[int],
     ns_counter: list[int] | None = None,
 ) -> None:
-    """Charge ``xmlns=``/``xmlns:`` declaration tokens pre-parse against both budgets."""
-    stripped = data.replace(b"\x00", b"")
-    ns_count = stripped.count(b"xmlns=") + stripped.count(b"xmlns:")
+    """Charge the exact ``xmlns=``/``xmlns:`` declarations from an expat pre-pass.
+
+    Namespace declarations are invisible to ``len(elem.attrib)`` and keyword counting
+    misreads spaced ``xmlns = "u"`` or text ``xmlns=``, so a dedicated
+    ``StartNamespaceDeclHandler`` pass counts them exactly before the real parse.
+    UTF-16 payloads are parsed as-is so expat can honour the BOM/encoding declaration;
+    the common UTF-8 path parses the NUL-stripped bytes.
+    """
+    normalized = data.replace(b"\x00", b"")
+    parser = pyexpat.ParserCreate(namespace_separator=" ")
+    ns_count = 0
+
+    def _count_decl(_prefix: str | None, _uri: str | None) -> None:
+        nonlocal ns_count
+        ns_count += 1
+
+    parser.StartNamespaceDeclHandler = _count_decl
+    try:
+        parser.Parse(data if b"\x00" in data else normalized, True)
+    except (pyexpat.ExpatError, LookupError) as exc:
+        raise InputError(f"Malformed XML in {label} member {member_name!r}: {exc}") from exc
+    del parser
     ns = ns_counter if ns_counter is not None else [0]
     ns[0] += ns_count
     event_counter[0] += ns_count
@@ -416,13 +436,14 @@ def read_safe_ooxml_workbook(
     * At most ``MAX_XLSX_ATTRIBUTES_PER_ELEMENT`` attributes on any single element
       and ``MAX_XLSX_XML_ELEMENTS`` elements across every parsed member, both evaluated
       on each emitted ``start`` event; at most ``MAX_XLSX_NAMESPACE_DECLS`` cumulative
-      ``xmlns=``/``xmlns:`` declaration tokens, preflighted before parsing any member;
-      plus a cumulative ``MAX_XLSX_XML_EVENTS`` event budget that charges each event
-      (start, end, comment or PI), every attribute a start event carries and every
-      namespace declaration; these are the effective bounds against element floods
-      (e.g. millions of empty rows or ``<t/>`` runs) that carry no cells. Closed rows
-      are detached from ``sheetData`` as they complete, so row count alone never grows
-      the DOM.
+      ``xmlns=``/``xmlns:`` declarations, counted exactly by an expat pre-pass before
+      parsing any member; plus a cumulative ``MAX_XLSX_XML_EVENTS`` event budget that
+      charges each event (start, end, comment or PI), every attribute a start event
+      carries and every namespace declaration; the caps cover 6 elements and 20 events
+      per worst-case ``f+v+is`` cell plus 8/16 per rich shared string; these are the
+      effective bounds against element floods (e.g. millions of empty rows or ``<t/>``
+      runs) that carry no cells. Closed rows are detached from ``sheetData`` as they
+      complete, so row count alone never grows the DOM.
     * Rejects ``<!DOCTYPE`` and ``<!ENTITY`` declarations before XML parsing.
     * Records ``has_formula = (f_elem is not None)`` on every cell so shared-formula
       followers (``<f t="shared" si="..."/>`` with ``f.text is None``) are caught fail-closed.

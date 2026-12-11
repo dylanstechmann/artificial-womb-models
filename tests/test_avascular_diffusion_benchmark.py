@@ -699,6 +699,7 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
             self.assertIs(receipt["metadata"]["all_analytic_verifications_passed"], True)
 
             fragment = "all_analytic_verifications_passed is missing"
+            tail_fragment = "predates the flag or it was stripped"
             for label, verify, verified in (
                 ("strict", lambda: verify_bundle(bundle, strict=True), False),
                 ("loose", lambda: verify_bundle(bundle), True),
@@ -711,6 +712,10 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
                         any(fragment in warn for warn in result["warnings"]),
                         (label, result["warnings"]),
                     )
+                    self.assertTrue(
+                        any(tail_fragment in warn for warn in result["warnings"]),
+                        (label, result["warnings"]),
+                    )
                 else:
                     self.assertTrue(
                         any(fragment in error for error in result["errors"]),
@@ -719,6 +724,10 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
                     self.assertFalse(
                         any(fragment in warn for warn in result["warnings"]),
                         (label, result["warnings"]),
+                    )
+                    self.assertTrue(
+                        any(tail_fragment in error for error in result["errors"]),
+                        (label, result["errors"]),
                     )
 
     def test_forged_zeroth_row_failure_with_true_aggregates_is_caught_by_row_check(self):
