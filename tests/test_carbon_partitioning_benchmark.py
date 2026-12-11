@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import csv
+import hashlib
 import io
 import json
 import math
@@ -44,21 +45,33 @@ def _build_synthetic_xlsx_bytes(
     *,
     sheet_name: str = "Sheet1",
     rel_target: str = "worksheets/sheet1.xml",
+    extra_sheets: list[tuple[str, str, str]] | None = None,
     extra_members: dict[str, bytes] | None = None,
     shared_strings_xml: str | None = None,
 ) -> bytes:
     """Build a minimal valid (or deliberately adversarial) in-memory OOXML .xlsx archive."""
+    sheet_entries = f'<sheet name="{sheet_name}" sheetId="1" r:id="rId1"/>'
+    rel_entries = (
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+        f'Target="{rel_target}"/>'
+    )
+    for idx, (extra_name, extra_target, _extra_xml) in enumerate(extra_sheets or (), start=2):
+        sheet_entries += f'<sheet name="{extra_name}" sheetId="{idx}" r:id="rId{idx}"/>'
+        rel_entries += (
+            f'<Relationship Id="rId{idx}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+            f'Target="{extra_target}"/>'
+        )
     wb_xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-        f'<sheets><sheet name="{sheet_name}" sheetId="1" r:id="rId1"/></sheets>'
+        f"<sheets>{sheet_entries}</sheets>"
         "</workbook>"
     )
     rels_xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        f'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="{rel_target}"/>'
+        f"{rel_entries}"
         "</Relationships>"
     )
     buf = io.BytesIO()
@@ -69,6 +82,9 @@ def _build_synthetic_xlsx_bytes(
             zf.writestr("xl/sharedStrings.xml", shared_strings_xml.encode("utf-8"))
         if not rel_target.startswith("..") and not rel_target.startswith("/"):
             zf.writestr(f"xl/{rel_target}", sheet_xml.encode("utf-8"))
+        for _extra_name, extra_target, extra_xml in extra_sheets or ():
+            if not extra_target.startswith("..") and not extra_target.startswith("/"):
+                zf.writestr(f"xl/{extra_target}", extra_xml.encode("utf-8"))
         if extra_members:
             for mname, mbytes in extra_members.items():
                 zf.writestr(mname, mbytes)
@@ -212,24 +228,38 @@ class MetabolicPartitioningPhysicsTests(unittest.TestCase):
             mp.eval_three_compartment_transfer([0.0, 30.0], e_inf=0.3, k_b=0.0, k_bp=0.04, gamma_bp=0.9, k_pe=0.03, gamma_pe=0.9)
 
     def test_three_compartment_large_rate_time_arguments_stay_finite(self) -> None:
-        for k in (0.5, 1.0, 100.0):
-            for t_max in (60.0, 1000.0, 1e6):
-                with self.subTest(k=k, t_max=t_max):
-                    traj = mp.eval_three_compartment_transfer(
-                        [0.0, t_max / 2.0, t_max],
-                        e_inf=0.35,
-                        k_b=k,
-                        k_bp=k,
-                        gamma_bp=0.9,
-                        k_pe=k,
-                        gamma_pe=0.95,
-                    )
-                    self.assertEqual(set(traj), {"blood", "placenta", "embryo"})
-                    for values in traj.values():
-                        for value in values:
-                            self.assertTrue(math.isfinite(value))
-                            self.assertGreaterEqual(value, 0.0)
-                            self.assertLessEqual(value, 1.5)
+        # Equal rates keep z == 0; distinct rates drive the far-exponent divided-difference branches.
+        cases = (
+            ((0.5, 1.0, 100.0), 1e6),
+            ((60.0, 100.0, 50.0), 60.0),
+            ((0.5, 0.5, 0.5), 60.0),
+            ((1.0, 1.0, 1.0), 1e6),
+            ((100.0, 100.0, 100.0), 1e6),
+        )
+        for rates, t_max in cases:
+            with self.subTest(rates=rates, t_max=t_max):
+                traj = mp.eval_three_compartment_transfer(
+                    [0.0, t_max / 2.0, t_max],
+                    e_inf=0.35,
+                    k_b=rates[0],
+                    k_bp=rates[1],
+                    gamma_bp=0.9,
+                    k_pe=rates[2],
+                    gamma_pe=0.95,
+                )
+                self.assertEqual(set(traj), {"blood", "placenta", "embryo"})
+                for values in traj.values():
+                    for value in values:
+                        self.assertTrue(math.isfinite(value))
+                        self.assertGreaterEqual(value, 0.0)
+                        self.assertLessEqual(value, 1.5)
+
+        # Direct helper branches: |z| > 700 short path, repeated-argument scaled paths, exp(800).
+        # The positive-argument calls legitimately exceed float max and must yield +inf, not raise/NaN.
+        self.assertTrue(math.isfinite(mp._dd1_exp(-3600.0, -6000.0)))
+        self.assertEqual(mp._dd2_exp(0.0, 0.0, 1000.0), math.inf)
+        self.assertEqual(mp._dd2_exp(0.0, 1000.0, 1000.0), math.inf)
+        self.assertEqual(mp._dd1_exp(800.0, 800.0), math.inf)
 
     def test_bundle_kind_registration_is_empirical_dimensional_not_dimensionless(self) -> None:
         kind = cpa.RESULT_KIND
@@ -286,6 +316,18 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             '<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1"><v>3</v></c></row></sheetData>'
             "</worksheet>"
         )
+        two_cell_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c></row></sheetData>'
+            "</worksheet>"
+        )
+        one_cell_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>'
+            "</worksheet>"
+        )
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "three_cells.xlsx"
             p.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
@@ -295,6 +337,75 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             with mock.patch.object(cpa, "MAX_XLSX_CELLS", 3):
                 _, sheets = cpa.read_safe_ooxml_workbook(p, "cell cap ok")
             self.assertEqual(len(sheets["Sheet1"].cells), 3)
+
+            # The cap accumulates across selected sheets; a per-sheet reset would wrongly admit 2+2 under 3.
+            over_path = Path(td) / "two_plus_two.xlsx"
+            over_path.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    two_cell_xml,
+                    extra_sheets=[("Sheet2", "worksheets/sheet2.xml", two_cell_xml)],
+                )
+            )
+            with mock.patch.object(cpa, "MAX_XLSX_CELLS", 3):
+                with self.assertRaisesRegex(InputError, "cell limit"):
+                    cpa.read_safe_ooxml_workbook(over_path, "two plus two")
+            ok_path = Path(td) / "two_plus_one.xlsx"
+            ok_path.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    two_cell_xml,
+                    extra_sheets=[("Sheet2", "worksheets/sheet2.xml", one_cell_xml)],
+                )
+            )
+            with mock.patch.object(cpa, "MAX_XLSX_CELLS", 3):
+                _, sheets = cpa.read_safe_ooxml_workbook(ok_path, "two plus one")
+            self.assertEqual(sum(len(sheet.cells) for sheet in sheets.values()), 3)
+
+    def test_reader_rejects_truncated_xml_bad_refs_and_dtd_in_second_sheet(self) -> None:
+        clean = (
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+
+            truncated = td_path / "truncated.xlsx"
+            truncated.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    '<?xml version="1.0" encoding="UTF-8"?>'
+                    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                    '<sheetData><row r="1"><c r="A1"><v>1</v></c></row>'
+                )
+            )
+            with self.assertRaisesRegex(InputError, "Malformed XML"):
+                cpa.read_safe_ooxml_workbook(truncated, "truncated sheetData")
+
+            for bad_ref in ("A0", "ZZ"):
+                bad_path = td_path / f"bad_ref_{bad_ref}.xlsx"
+                bad_path.write_bytes(
+                    _build_synthetic_xlsx_bytes(
+                        '<?xml version="1.0" encoding="UTF-8"?>'
+                        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                        f'<sheetData><row r="1"><c r="{bad_ref}"><v>1</v></c></row></sheetData>'
+                        "</worksheet>"
+                    )
+                )
+                with self.assertRaisesRegex(InputError, "Malformed OOXML cell reference"):
+                    cpa.read_safe_ooxml_workbook(bad_path, f"bad ref {bad_ref}")
+
+            dtd_second = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<!DOCTYPE worksheet [<!ENTITY xxe "boom">]>'
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>'
+            )
+            dtd_path = td_path / "dtd_second.xlsx"
+            dtd_path.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    clean,
+                    extra_sheets=[("Sheet2", "worksheets/sheet2.xml", dtd_second)],
+                )
+            )
+            with self.assertRaisesRegex(InputError, "DTD/ENTITY"):
+                cpa.read_safe_ooxml_workbook(dtd_path, "dtd second sheet")
 
     def test_ooxml_rejects_dtd_traversal_excess_members_and_bad_zip(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -653,6 +764,7 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
                         places=15,
                     )
 
+    def test_manifest_and_reproduction_plan_contracts(self) -> None:
         # Input manifest mirrors the standard avascular schema and stays location-independent
         manifest = json.loads((self._bundle_dir / "input_manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(
@@ -661,7 +773,7 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
         )
         self.assertEqual(manifest["schema_version"], 1)
         self.assertEqual(manifest["benchmark"], cpa.RESULT_KIND)
-        self.assertEqual(manifest["mode"], rep["execution_mode"])
+        self.assertEqual(manifest["mode"], self._report["execution_mode"])
         self.assertEqual(manifest["tracked_inputs"], {})
         self.assertEqual(manifest["opt_in_external_inputs"], {})
         self.assertNotIn("artifacts_directory_consulted", manifest)
@@ -692,17 +804,37 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
                 any("all_identifiability_theorems_passed" in err for err in ver["errors"]),
                 ver["errors"],
             )
+            self.assertEqual(ver["inventory"]["verified_outputs"], ver["inventory"]["declared_outputs"])
+            # The same gate message must appear without --strict too.
+            loosen = verify_bundle(out)
+            self.assertFalse(loosen["bytes_verified"])
+            self.assertTrue(
+                any("all_identifiability_theorems_passed" in err for err in loosen["errors"]),
+                loosen["errors"],
+            )
+            self.assertEqual(loosen["inventory"]["verified_outputs"], loosen["inventory"]["declared_outputs"])
 
-    def test_workbook_memory_error_maps_to_cli_exit_2(self) -> None:
+    def test_workbook_memory_error_maps_to_input_error_and_cli_exit_2(self) -> None:
+        # Reader-level MemoryError is relabelled with the caller's workbook label.
         with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "big.xlsx"
+            workbook.write_bytes(b"not read because read_bounded_file is patched")
+            with mock.patch.object(cpa, "read_bounded_file", side_effect=MemoryError):
+                with self.assertRaises(InputError) as ctx:
+                    cpa.read_safe_ooxml_workbook(workbook, "labelled memory workbook")
+            self.assertIn("labelled memory workbook", str(ctx.exception))
+
             out = Path(td) / "mem_bundle"
+            stderr = io.StringIO()
             with mock.patch(
                 "wombmodels.cli.carbon_partitioning_benchmark", side_effect=MemoryError("too big")
             ):
-                with contextlib.redirect_stderr(io.StringIO()):
+                with contextlib.redirect_stderr(stderr):
                     with self.assertRaises(SystemExit) as caught:
                         cli_main(["carbon-partitioning-benchmark", "--out", str(out)])
             self.assertEqual(caught.exception.code, 2)
+            self.assertNotIn("Traceback", stderr.getvalue())
+            self.assertIn("out of memory", stderr.getvalue())
 
     def test_preflight_rejections_and_csv_md_sanitization(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -867,10 +999,24 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
             self.assertAlmostEqual(contrast["wt_mal2_over_cit2_rom"], 0.6956, places=3)
             self.assertAlmostEqual(contrast["mut_mal2_over_cit2_rom"], 0.5226, places=3)
 
-            # Reproduction plan records both opt-in flags
+            # Reproduction plan records both opt-in flags plus explicit --root forwarding
             plan = json.loads((out1 / "reproduction_plan.json").read_text(encoding="utf-8"))
             self.assertIn("--solmonson-fig2", plan["command"])
             self.assertIn("--solmonson-edfig5", plan["command"])
+            self.assertIn("--root <repo-root>", plan["command"])
+
+            inp1 = json.loads((out1 / "input_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                inp1["opt_in_external_inputs"],
+                {
+                    "solmonson_fig2_basename": FIG2_XLSX.name,
+                    "solmonson_fig2_sha256": hashlib.sha256(FIG2_XLSX.read_bytes()).hexdigest(),
+                    "solmonson_fig2_license": "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM5)",
+                    "solmonson_edfig5_basename": EDFIG5_XLSX.name,
+                    "solmonson_edfig5_sha256": hashlib.sha256(EDFIG5_XLSX.read_bytes()).hexdigest(),
+                    "solmonson_edfig5_license": "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM10)",
+                },
+            )
 
             # Opt-in workbook placed outside artifacts/ must report artifacts_directory_consulted=False across all surfaces
             ext_fig2 = Path(td) / "external_solmonson_fig2.xlsx"
@@ -897,6 +1043,15 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
             self.assertIs(rep_ext["inputs"]["opt_in_solmonson_edfig5_supplied"], False)
             self.assertIn("--solmonson-fig2", plan_ext["command"])
             self.assertNotIn("--solmonson-edfig5", plan_ext["command"])
+            self.assertIn("--root <repo-root>", plan_ext["command"])
+            self.assertEqual(
+                inp_ext["opt_in_external_inputs"],
+                {
+                    "solmonson_fig2_basename": ext_fig2.name,
+                    "solmonson_fig2_sha256": hashlib.sha256(ext_fig2.read_bytes()).hexdigest(),
+                    "solmonson_fig2_license": "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM5)",
+                },
+            )
 
             # Same workbook bytes (same basename) under artifacts/ vs a temp dir yield identical
             # manifest bytes and input_sha256: location alone must not perturb the receipt.
@@ -906,12 +1061,20 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
             shutil.copy2(FIG2_XLSX, same_name_fig2)
             out_art = Path(td) / "solmonson_artifacts_fig2"
             out_copy = Path(td) / "solmonson_copy_fig2"
+            cwd_before = os.getcwd()
+            with tempfile.TemporaryDirectory() as cwd_td:
+                os.chdir(cwd_td)
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        rc_art = cli_main([
+                            "carbon-partitioning-benchmark",
+                            "--root", str(REPO_ROOT),
+                            "--solmonson-fig2", str(FIG2_XLSX),
+                            "--out", str(out_art),
+                        ])
+                finally:
+                    os.chdir(cwd_before)
             with contextlib.redirect_stdout(io.StringIO()):
-                rc_art = cli_main([
-                    "carbon-partitioning-benchmark",
-                    "--solmonson-fig2", str(FIG2_XLSX),
-                    "--out", str(out_art),
-                ])
                 rc_copy = cli_main([
                     "carbon-partitioning-benchmark",
                     "--solmonson-fig2", str(same_name_fig2),

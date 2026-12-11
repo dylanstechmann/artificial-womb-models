@@ -1640,6 +1640,22 @@ def analyze_ppp_purine_routing(
     }
 
 
+# Largest exponent passed to math.exp without scale splitting
+_EXP_SAFE_MAX = 700.0
+
+
+def _exp_safe(m: float) -> float:
+    """``exp(m)`` with scale splitting outside the normal float exponent range."""
+    if -_EXP_SAFE_MAX <= m <= _EXP_SAFE_MAX:
+        return math.exp(m)
+    if m > _EXP_SAFE_MAX:
+        try:
+            return math.exp(m - _EXP_SAFE_MAX) * math.exp(_EXP_SAFE_MAX)
+        except OverflowError:
+            return math.inf
+    return math.exp(m + _EXP_SAFE_MAX) * math.exp(-_EXP_SAFE_MAX)
+
+
 def _expm1_over_x(z: float) -> float:
     """Numerically stable ``(exp(z) - 1) / z`` across ``|z| -> 0``."""
     if abs(z) < 1e-7:
@@ -1651,19 +1667,24 @@ def _dd1_exp(x: float, y: float) -> float:
     """First divided difference ``(exp(x) - exp(y)) / (x - y)`` smooth at ``x == y``."""
     z = x - y
     if z == 0.0:
-        return math.exp(y)
-    if z > 700.0:
-        if x <= 700.0:
-            return math.exp(x) / z
+        if y <= _EXP_SAFE_MAX:
+            return math.exp(y)
         try:
-            return math.exp(x - 700.0) / z * math.exp(700.0)
+            return math.exp(y - _EXP_SAFE_MAX) * math.exp(_EXP_SAFE_MAX)
         except OverflowError:
             return math.inf
-    if y > 700.0:
+    if z > _EXP_SAFE_MAX:
+        if x <= _EXP_SAFE_MAX:
+            return math.exp(x) / z
+        try:
+            return math.exp(x - _EXP_SAFE_MAX) / z * math.exp(_EXP_SAFE_MAX)
+        except OverflowError:
+            return math.inf
+    if y > _EXP_SAFE_MAX:
         try:
             if z > 0.0:
-                return math.exp(y - 700.0) * _expm1_over_x(z) * math.exp(700.0)
-            return math.exp(y - 700.0) * (1.0 - math.exp(z)) / (-z) * math.exp(700.0)
+                return math.exp(y - _EXP_SAFE_MAX) * _expm1_over_x(z) * math.exp(_EXP_SAFE_MAX)
+            return math.exp(y - _EXP_SAFE_MAX) * (1.0 - math.exp(z)) / (-z) * math.exp(_EXP_SAFE_MAX)
         except OverflowError:
             return math.inf
     return math.exp(y) * _expm1_over_x(z)
@@ -1700,22 +1721,27 @@ def _dd2_exp(x: float, y: float, z: float) -> float:
         for n in range(10):
             total += h_n[n] / fact
             fact *= (n + 3)
-        return math.exp(m) * total
+        return _exp_safe(m) * total
     hi = _dd1_exp(c, b)
     lo = _dd1_exp(b, a)
-    if c <= 700.0 and not (math.isinf(hi) and math.isinf(lo)):
+    if c <= _EXP_SAFE_MAX and not (math.isinf(hi) and math.isinf(lo)):
         return (hi - lo) / span
     ac = a - c
     bc = b - c
-    scaled = (
-        math.exp(ac) / ((a - b) * ac)
-        + math.exp(bc) / ((b - a) * bc)
-        + 1.0 / ((c - a) * (c - b))
-    )
-    if c <= 700.0:
+    if a == b:
+        scaled = (1.0 - math.exp(ac) * (1.0 - ac)) / (ac * ac)
+    elif b == c:
+        scaled = (math.exp(ac) - 1.0 - ac) / (ac * ac)
+    else:
+        scaled = (
+            math.exp(ac) / ((a - b) * ac)
+            + math.exp(bc) / ((b - a) * bc)
+            + 1.0 / ((c - a) * (c - b))
+        )
+    if c <= _EXP_SAFE_MAX:
         return math.exp(c) * scaled
     try:
-        return math.exp(c - 700.0) * scaled * math.exp(700.0)
+        return math.exp(c - _EXP_SAFE_MAX) * scaled * math.exp(_EXP_SAFE_MAX)
     except OverflowError:
         return math.inf
 

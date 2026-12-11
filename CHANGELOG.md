@@ -1,3 +1,7 @@
+# 2026-12-11
+
+- **Wave C review fixes (`c02bf7a`, findings `H1`–`H10` — solver stall rescue, bundle-gate hardening, OOXML bounds, CLI/docs):** best-iterate rescue with explicit diagnostics for stalled solver iterations; carbon manifest schema plus path-independent `input_sha256`; theorem/analytic verification gates in `verify-bundle`; bounded OOXML cell/shared-string caps and single-pass parsing; `--root` repository-root classification for carbon opt-in workbooks; CLI `MemoryError` exit code `2`; provenance hashes and status legend.
+
 # 2026-12-10
 
 - **Wave C (Decision D29 Core `G2` Biophysics — Shared Jacobi/linear helpers, Module 2A coupled 1D avascular reaction-diffusion & Krogh-cylinder PDE benchmark, Module 2B `Solmonson 2022` `13C` carbon-partitioning & flux-identifiability benchmark, and CI/governance/docs closeout; pure stdlib `dependencies = []`, `0` gates moved):**

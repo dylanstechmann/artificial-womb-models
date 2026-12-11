@@ -185,6 +185,52 @@ def _receipt_structure_errors(receipt: dict) -> list[str]:
     return errors
 
 
+_GATE_REPORTS = {
+    "dimensional_carbon_partitioning_benchmark": (
+        "carbon_partitioning_report.json",
+        "all_identifiability_theorems_passed",
+        "clean_checkout_identifiability_suite",
+    ),
+    "dimensional_avascular_diffusion_benchmark": (
+        "avascular_diffusion_report.json",
+        "all_analytic_verifications_passed",
+        "analytic_verification",
+    ),
+}
+
+
+def _published_gate_errors(kind: str, metadata: dict, root: Path, files: dict) -> list[str]:
+    """Check a benchmark's receipt gate against the hash-pinned report that records it.
+
+    The receipt flag alone is metadata a forger can flip; when the report travels
+    in the bundle and its bytes match, the embedded verdict must agree.
+    """
+    if not isinstance(kind, str) or kind not in _GATE_REPORTS:
+        return []
+    report_name, flag_name, suite_name = _GATE_REPORTS[kind]
+    errors = []
+    flag = metadata.get(flag_name)
+    if flag is not True:
+        errors.append(f"receipt metadata {flag_name} must be true (observed {flag!r})")
+    result = files.get(report_name, {})
+    if not (result.get("hash_match") and result.get("size_match")):
+        return errors
+    try:
+        report, _ = read_json(Path(root) / report_name)
+    except (InputError, OSError):
+        errors.append(f"{report_name} is verified but not at bounded readable JSON")
+        return errors
+    suite = report.get(suite_name)
+    suite_passed = suite.get("all_passed") if isinstance(suite, dict) else None
+    if suite_passed is not True:
+        errors.append(f"{report_name} {suite_name}.all_passed must be true (observed {suite_passed!r})")
+    if suite_passed != flag:
+        errors.append(
+            f"{report_name} {suite_name}.all_passed disagrees with receipt metadata {flag_name}"
+        )
+    return errors
+
+
 def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
     """Return a verification report for one published bundle directory.
 
@@ -264,13 +310,7 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         (errors if strict else warnings).append(message)
 
     metadata = receipt.get("metadata") if isinstance(receipt.get("metadata"), dict) else {}
-    if kind == "dimensional_carbon_partitioning_benchmark":
-        theorem_flag = metadata.get("all_identifiability_theorems_passed")
-        if theorem_flag is not True:
-            errors.append(
-                "receipt metadata all_identifiability_theorems_passed must be true "
-                f"(observed {theorem_flag!r})"
-            )
+    errors.extend(_published_gate_errors(kind, metadata, root, files))
     parent_file = metadata.get("parent_receipt_file")
     parent_hash = metadata.get("parent_receipt_sha256")
     ancestry = {"declared_parent_receipt": parent_file, "declared_parent_sha256": parent_hash}

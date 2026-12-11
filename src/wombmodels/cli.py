@@ -582,7 +582,7 @@ def main(argv=None) -> int:
         "--root",
         type=Path,
         default=Path("."),
-        help="Repository root containing tracked config/observations inputs (default: .)",
+        help="Repository root used only to classify whether opt-in workbooks sit under artifacts/ (default: .)",
     )
     carbon_bench.add_argument(
         "--solmonson-fig2",

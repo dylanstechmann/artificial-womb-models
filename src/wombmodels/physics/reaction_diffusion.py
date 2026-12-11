@@ -78,6 +78,11 @@ DEFAULT_GLC_DEPLETION_THRESHOLD_MM = 0.5
 DEFAULT_LAC_TOXICITY_THRESHOLD_MM = 10.0
 DEFAULT_PH_ACIDOSIS_THRESHOLD = 7.15
 
+# Best-iterate stall rescue bounds for solve_steady_state
+_SOLVER_STALL_ABS_FLOOR = 1e-10
+_SOLVER_STALL_TOL_FACTOR = 1000.0
+_SOLVER_STALL_REL_IMPROVEMENT = 0.1
+
 
 @dataclass(frozen=True)
 class BathConditions:
@@ -666,6 +671,16 @@ def solve_steady_state(
       Dirichlet/Robin bath boundary at ``r = r_outer_m``.
     * **Annular Krogh cylinder** (``r_inner_m > 0.0``, requires ``geometry == 1``):
       Dirichlet/Robin capillary wall at ``r = r_inner_m``, zero-flux at ``r = r_outer_m``.
+
+    Stall rescue: if ``max_iter`` is exhausted before meeting ``tol`` but the best
+    iterate satisfies both the tolerance-factor bound
+    (``best_res <= max(1000 * tol, 1e-10)``) and the improvement guard
+    (``best_res <= 0.1 * raw initial residual`` or ``best_res <= 1e-10``), the
+    best iterate is accepted and ``converged`` becomes ``True`` even though the
+    residual may then carry up to ``1000 * tol``. The
+    ``solver_diagnostics["accepted_best_iterate"]`` and
+    ``solver_diagnostics["best_scaled_nonlinear_residual"]`` fields disclose
+    that rescue path.
     """
     diffs = diffusivities if diffusivities is not None else Diffusivities()
     if _skip_validate:
@@ -843,6 +858,7 @@ def solve_steady_state(
 
     ro, rg, j00, j01, j10, j11, res_norm = _eval_residual_and_jac(dc_o2, dc_glc)
     init_res = max(res_norm, 1e-12)
+    init_res_raw = max(res_norm, 1e-300)
     newton_mode = (_init_dc is not None) or (res_norm < 1e-2 * init_res)
     converged = res_norm <= tol_f
     iters = 0
@@ -968,7 +984,10 @@ def solve_steady_state(
                     dtau = min(1e12, dtau * min(10.0, max(1.5, 2.0 * ratio)))
 
     if not converged:
-        if best_res <= max(1000.0 * tol_f, 1e-10) and best_res <= 0.1 * init_res:
+        if best_res <= max(_SOLVER_STALL_TOL_FACTOR * tol_f, _SOLVER_STALL_ABS_FLOOR) and (
+            best_res <= _SOLVER_STALL_REL_IMPROVEMENT * init_res_raw
+            or best_res <= _SOLVER_STALL_ABS_FLOOR
+        ):
             dc_o2 = best_dc_o2
             dc_glc = best_dc_glc
             res_norm = best_res
@@ -983,7 +1002,7 @@ def solve_steady_state(
     c_o2 = [max(0.0, bath.c_o2_mM + d) for d in dc_o2]
     c_glc = [max(0.0, bath.c_glc_mM + d) for d in dc_glc]
 
-    # Exact reaction arrays at converged (O2, Glc)
+    # Exact reaction arrays at final accepted (converged or best-iterate) (O2, Glc)
     r_o2_arr: list[float] = []
     r_glc_arr: list[float] = []
     r_lac_arr: list[float] = []

@@ -9,6 +9,7 @@ import math
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from local_evidence import requires_local_evidence
@@ -221,7 +222,8 @@ class ReactionDiffusionPhysicsTests(unittest.TestCase):
         # H1 regression: symmetric extreme O2/Glc diffusivity at tiny and huge radii
         bath = rd.gas_phase_to_bath(f_o2=0.21, f_co2=0.05, gauge_pressure_mbar=5.0, c_glc_mM=22.2)
         kin = rd.METABOLIC_DEMAND_PRESETS["nominal"]
-        for d_m2_s, r_outer_m in ((1e-15, 300e-6), (1e-12, 5000e-6)):
+        cases = ((1e-15, 300e-6), (1e-12, 5000e-6))
+        for d_m2_s, r_outer_m in cases:
             sol = rd.solve_steady_state(
                 r_outer_m=r_outer_m,
                 bath=bath,
@@ -230,10 +232,33 @@ class ReactionDiffusionPhysicsTests(unittest.TestCase):
                 geometry=2,
                 n_cells=32,
             )
-            self.assertTrue(sol["solver_diagnostics"]["converged"], f"D={d_m2_s} r={r_outer_m}")
-            self.assertLessEqual(
-                sol["solver_diagnostics"]["max_scaled_nonlinear_residual"], 1e-10, f"D={d_m2_s} r={r_outer_m}"
+            diag = sol["solver_diagnostics"]
+            self.assertTrue(diag["converged"], f"D={d_m2_s} r={r_outer_m}")
+            self.assertIs(diag["accepted_best_iterate"], True, f"D={d_m2_s} r={r_outer_m}")
+            self.assertEqual(
+                diag["max_scaled_nonlinear_residual"],
+                diag["best_scaled_nonlinear_residual"],
+                f"D={d_m2_s} r={r_outer_m}",
             )
+            self.assertLessEqual(diag["max_scaled_nonlinear_residual"], 1e-10, f"D={d_m2_s} r={r_outer_m}")
+
+        # Deterministic stall boundary on the tiny-radius case: 16 iterations must raise, 17 must rescue.
+        common = dict(
+            r_outer_m=cases[0][1],
+            bath=bath,
+            kinetics=kin,
+            diffusivities=rd.Diffusivities(d_o2_m2_s=cases[0][0], d_glc_m2_s=cases[0][0]),
+            geometry=2,
+            n_cells=32,
+        )
+        with self.assertRaises(InputError):
+            rd.solve_steady_state(**common, max_iter=16)
+        rescued = rd.solve_steady_state(**common, max_iter=17)
+        diag = rescued["solver_diagnostics"]
+        self.assertIs(diag["accepted_best_iterate"], True)
+        self.assertEqual(diag["max_scaled_nonlinear_residual"], diag["best_scaled_nonlinear_residual"])
+        self.assertLessEqual(diag["best_scaled_nonlinear_residual"], 1e-10)
+        self.assertTrue(diag["converged"])
 
     def test_invalid_reaction_diffusion_inputs_rejected(self):
         bath = rd.gas_phase_to_bath(f_o2=0.21, f_co2=0.05, gauge_pressure_mbar=5.0)
@@ -321,12 +346,17 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
         # Analytic verification accuracies, O(h^2) / O(dt^2) ratios, and documented pass flags
         ver = self.report["analytic_verification"]
         th = ver["thresholds"]
-        self.assertEqual(th["zeroth_order_max_abs_error_mM"], 1e-14)
-        self.assertEqual(th["zeroth_order_uptake_or_eta_rel_error"], 1e-12)
-        self.assertEqual(th["refinement_ratio_min"], 3.8)
-        self.assertEqual(th["refinement_ratio_max"], 4.2)
-        self.assertEqual(th["refinement_ratio_tolerance"], 1e-3)
-        self.assertEqual(th["transient_cn_max_abs_error_mM"], 1e-3)
+        self.assertEqual(th, {
+            "zeroth_order_max_abs_error_mM": 1e-14,
+            "zeroth_order_uptake_or_eta_rel_error": 1e-12,
+            "first_order_sphere_uptake_or_eta_rel_error": 1.5e-2,
+            "first_order_cylinder_uptake_or_eta_rel_error": 1.5e-2,
+            "krogh_uptake_or_eta_rel_error": 2.5e-12,
+            "transient_cn_max_abs_error_mM": 1e-3,
+            "refinement_ratio_min": 3.8,
+            "refinement_ratio_max": 4.2,
+            "refinement_ratio_tolerance": 1e-3,
+        })
         ratio_lo = th["refinement_ratio_min"] - th["refinement_ratio_tolerance"]
         ratio_hi = th["refinement_ratio_max"] + th["refinement_ratio_tolerance"]
         for row in ver["zeroth_order"]:
@@ -334,21 +364,20 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
             self.assertIsNotNone(row["uptake_or_eta_rel_error"])
             self.assertLess(row["uptake_or_eta_rel_error"], th["zeroth_order_uptake_or_eta_rel_error"])
             self.assertTrue(row["passed"])
-        for key in ("first_order_sphere", "first_order_cylinder"):
+        for key in ("first_order_sphere", "first_order_cylinder", "krogh_erlang_cylinder"):
+            if key == "krogh_erlang_cylinder":
+                uptake_key = "krogh_uptake_or_eta_rel_error"
+            else:
+                uptake_key = f"{key}_uptake_or_eta_rel_error"
             for row in ver[key]:
                 self.assertIsNotNone(row["uptake_or_eta_rel_error"])
-                self.assertLess(row["uptake_or_eta_rel_error"], th[f"{key}_uptake_or_eta_rel_error"])
+                self.assertLess(row["uptake_or_eta_rel_error"], th[uptake_key])
+                # Independent of the exact literal: analytic truncation error must stay sub-micromolar.
+                self.assertLess(row["max_abs_error_mM"], 1e-3)
                 if row["refinement_ratio"] is not None:
                     self.assertGreaterEqual(row["refinement_ratio"], ratio_lo)
                     self.assertLessEqual(row["refinement_ratio"], ratio_hi)
                 self.assertTrue(row["passed"])
-        for row in ver["krogh_erlang_cylinder"]:
-            self.assertIsNotNone(row["uptake_or_eta_rel_error"])
-            self.assertLess(row["uptake_or_eta_rel_error"], th["krogh_uptake_or_eta_rel_error"])
-            if row["refinement_ratio"] is not None:
-                self.assertGreaterEqual(row["refinement_ratio"], ratio_lo)
-                self.assertLessEqual(row["refinement_ratio"], ratio_hi)
-            self.assertTrue(row["passed"])
         for row in ver["transient_crank_nicolson_sphere"]:
             self.assertLess(row["max_abs_error_mM"], th["transient_cn_max_abs_error_mM"])
             if row["refinement_ratio"] is not None:
@@ -415,6 +444,23 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
                 raw = path.read_bytes()
                 self.assertNotIn(str(ROOT).encode("utf-8"), raw, path.name)
                 self.assertNotIn(self.temp.name.encode("utf-8"), raw, path.name)
+
+    def test_forced_analytic_verification_failure_gates_publish_and_strict_verify(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "forced_analytic_failure"
+            with mock.patch.dict(ada.ANALYTIC_VERIFICATION_THRESHOLDS, {"zeroth_order_max_abs_error_mM": 0.0}):
+                with self.assertRaises(InputError) as ctx:
+                    ada.avascular_diffusion_benchmark(ROOT, out)
+            self.assertIn("zeroth_order:", str(ctx.exception))
+            rep = json.loads((out / "avascular_diffusion_report.json").read_bytes())
+            rec = json.loads((out / "receipt.json").read_bytes())
+            self.assertIs(rep["all_analytic_verifications_passed"], False)
+            self.assertIs(rec["metadata"]["all_analytic_verifications_passed"], False)
+            ver = verify_bundle(out, strict=True)
+            self.assertTrue(
+                any("all_analytic_verifications_passed" in err for err in ver["errors"]),
+                ver["errors"],
+            )
 
     def test_preflight_rejections_and_csv_formula_neutralization(self):
         with self.assertRaisesRegex(InputError, "already exists"):

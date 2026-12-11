@@ -396,6 +396,8 @@ jobs:
           import json
           import pathlib
 
+          import wombmodels.benchmarks.avascular_diffusion_audit as ada
+
           a_rec = json.loads(pathlib.Path("artifacts/avascular-bench-ci/receipt.json").read_bytes())
           a_rep = json.loads(pathlib.Path("artifacts/avascular-bench-ci/avascular_diffusion_report.json").read_bytes())
           top_false_flags = (
@@ -408,21 +410,24 @@ jobs:
               "artifacts_directory_consulted",
           )
           a_ver = a_rep["analytic_verification"]
-          a_suite_keys = (
-              "zeroth_order",
-              "first_order_sphere",
-              "first_order_cylinder",
-              "krogh_erlang_cylinder",
-              "transient_crank_nicolson_sphere",
-          )
           assert a_ver["all_passed"] is True, f"avascular analytic suite failed: {a_ver['failed_cases']}"
-          for suite_name in a_suite_keys:
+          assert a_ver["failed_cases"] == [], f"avascular analytic failed_cases not empty: {a_ver['failed_cases']}"
+          assert set(a_ver) - {"all_passed", "failed_cases", "thresholds"} == set(
+              ada.ANALYTIC_VERIFICATION_SUITE_KEYS
+          ), f"analytic_verification key set drifted from source: {sorted(a_ver)}"
+          for suite_name in ada.ANALYTIC_VERIFICATION_SUITE_KEYS:
               for row in a_ver[suite_name]:
                   assert row["passed"] is True, (
                       f"avascular analytic row failed: {suite_name}:{row['case']}@n_cells={row['n_cells']}"
                   )
           assert a_rep["all_analytic_verifications_passed"] is True, (
               "avascular_diffusion_report.all_analytic_verifications_passed must be True"
+          )
+          assert a_rec["metadata"]["all_analytic_verifications_passed"] is True, (
+              "avascular receipt.metadata.all_analytic_verifications_passed must be True"
+          )
+          assert a_rec["metadata"]["all_analytic_verifications_passed"] == a_ver["all_passed"], (
+              "avascular receipt metadata aggregate disagrees with analytic_verification.all_passed"
           )
           a_header = pathlib.Path("artifacts/avascular-bench-ci/analytic_verification.csv").read_text(
               encoding="utf-8"
@@ -450,6 +455,14 @@ jobs:
           )
           assert cons["extreme_r_5000um_check"]["converged"] is True, (
               f"R=5000um extreme-radius check did not converge: {cons['extreme_r_5000um_check']}"
+          )
+          ext = cons["extreme_r_5000um_check"]
+          assert type(ext["accepted_best_iterate"]) is bool, (
+              f"extreme_r_5000um_check.accepted_best_iterate must be bool, got {ext['accepted_best_iterate']!r}"
+          )
+          assert ext["max_scaled_nonlinear_residual"] <= 1e-10, (
+              "extreme_r_5000um_check.max_scaled_nonlinear_residual > 1e-10: "
+              f"{ext['max_scaled_nonlinear_residual']}"
           )
 
           c_rec = json.loads(pathlib.Path("artifacts/carbon-bench-ci/receipt.json").read_bytes())
@@ -502,8 +515,7 @@ jobs:
           assert c_rep["scientific_review"] == "not_established_by_this_tool", (
               f"unexpected carbon scientific_review: {c_rep['scientific_review']!r}"
           )
-          c_top_false_flags = top_false_flags
-          for flag in c_top_false_flags:
+          for flag in top_false_flags:
               assert c_rep[flag] is False, f"carbon_partitioning_report.{flag} must be False, got {c_rep[flag]!r}"
           c_meta = c_rec["metadata"]
           for key in (
@@ -511,7 +523,7 @@ jobs:
               "species_and_material_scope",
               "developmental_stage",
               "scientific_review",
-              *c_top_false_flags,
+              *top_false_flags,
           ):
               assert type(c_rep[key]) is type(c_meta[key]) and c_rep[key] == c_meta[key], (
                   f"carbon_partitioning_report.{key} ({c_rep[key]!r}) != receipt.metadata.{key} ({c_meta[key]!r})"
@@ -522,10 +534,10 @@ jobs:
           )
           for flag in (*top_false_flags, "formulas_executed"):
               assert cg[flag] is False, f"carbon guardrails.{flag} must be False, got {cg[flag]!r}"
-          assert c_rec["metadata"]["all_identifiability_theorems_passed"] is True, (
-              "carbon receipt.metadata.all_identifiability_theorems_passed must be True"
-          )
           suite = c_rep["clean_checkout_identifiability_suite"]
+          assert suite.get("failed_cases", []) == [], (
+              f"identifiability suite failed_cases not empty: {suite.get('failed_cases')}"
+          )
           assert suite["all_passed"] is True, f"identifiability suite failed: {suite}"
           assert c_rec["metadata"]["all_identifiability_theorems_passed"] == suite["all_passed"], (
               "carbon receipt metadata theorem aggregate disagrees with identifiability suite"

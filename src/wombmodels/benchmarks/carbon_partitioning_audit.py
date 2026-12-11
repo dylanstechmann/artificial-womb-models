@@ -59,7 +59,9 @@ RESULT_KIND = "dimensional_carbon_partitioning_benchmark"  # SECRETS-GUARD-IGNOR
 MAX_XLSX_BYTES = 32 * 1024 * 1024
 MAX_XLSX_MEMBERS = 256
 MAX_XLSX_UNCOMPRESSED_BYTES = 32 * 1024 * 1024
-MAX_XLSX_CELLS = 1_000_000
+# Selected-worksheet bound: accumulated cells across the sheets actually read.
+MAX_XLSX_CELLS = 500_000
+MAX_XLSX_SHARED_STRINGS = 250_000
 
 _MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 _REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -179,10 +181,15 @@ class _XmlSecurityError(InputError):
     """Internal fail-closed sentinel raised when expat encounters a DTD or entity declaration."""
 
 
+def _reject_dtd_declaration(data: bytes, label: str, member: str) -> None:
+    """Fail closed on ``<!DOCTYPE``/``<!ENTITY`` in 8-bit or NUL-interleaved UTF-16 XML bytes."""
+    if _DTD_ENTITY_RE.search(data.replace(b"\x00", b"")):
+        raise InputError(f"XML DTD/ENTITY declaration rejected in {label} member {member!r}")
+
+
 def _safe_parse_xml(data: bytes, label: str, member_name: str) -> ET.Element:
     """Parse XML fail-closed, rejecting DTD/ENTITY declarations in ANY encoding (incl. UTF-16)."""
-    if _DTD_ENTITY_RE.search(data):
-        raise InputError(f"XML DTD/ENTITY declaration rejected in {label} member {member_name!r}")
+    _reject_dtd_declaration(data, label, member_name)
     checker = pyexpat.ParserCreate()
 
     def _reject_dtd(*_args: object, **_kwargs: object) -> None:
@@ -197,6 +204,7 @@ def _safe_parse_xml(data: bytes, label: str, member_name: str) -> ET.Element:
     checker.ExternalEntityRefHandler = lambda *_args: 0
     try:
         checker.Parse(data, True)
+        del checker
         return ET.fromstring(data)
     except _XmlSecurityError:
         raise
@@ -244,21 +252,21 @@ def _read_bounded_zip_member(
                 chunks.append(chunk)
     except InputError:
         raise
-    except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, OSError) as exc:
+    except (
+        zipfile.BadZipFile,
+        NotImplementedError,
+        zlib.error,
+        EOFError,
+        RuntimeError,
+        OSError,
+        ValueError,
+    ) as exc:
         raise InputError(
             f"Corrupt or unreadable OOXML member {member_name!r} in {label}: {exc}"
         ) from exc
     data = b"".join(chunks)
-    if _DTD_ENTITY_RE.search(data):
-        raise InputError(f"XML DTD/ENTITY declaration rejected in {label} member {member_name!r}")
+    _reject_dtd_declaration(data, label, member_name)
     return data
-
-
-def _reject_dtd_declaration(data: bytes, label: str, member_name: str) -> None:
-    """Fail closed on ``<!DOCTYPE``/``<!ENTITY`` in either 8-bit or UTF-16 sheet XML."""
-    haystack = data.replace(b"\x00", b"") if b"\x00" in data else data
-    if _DTD_ENTITY_RE.search(haystack):
-        raise InputError(f"XML DTD/ENTITY declaration rejected in {label} member {member_name!r}")
 
 
 def read_safe_ooxml_workbook(
@@ -273,7 +281,8 @@ def read_safe_ooxml_workbook(
     * Compressed archive size ``<= 32 MB`` (via ``read_bounded_file``, non-symlink regular file).
     * Archive member count ``<= 256``, no encrypted entries, no path traversal.
     * Per-member and cumulative decompressed XML bytes ``<= 32 MB``.
-    * At most ``MAX_XLSX_CELLS`` cells workbook-wide; worksheets stream through
+    * At most ``MAX_XLSX_CELLS`` cells across the selected worksheets (including
+      ref-less ``<c/>`` shells); worksheets stream through
       ``iterparse`` so a large sheet never materializes as a second full DOM.
     * Rejects ``<!DOCTYPE`` and ``<!ENTITY`` declarations before XML parsing.
     * Records ``has_formula = (f_elem is not None)`` on every cell so shared-formula
@@ -294,8 +303,8 @@ def _read_safe_ooxml_workbook_impl(
     raw = read_bounded_file(path, label, max_bytes=MAX_XLSX_BYTES)
     try:
         zf_ctx = zipfile.ZipFile(io.BytesIO(raw), "r")
-    except zipfile.BadZipFile as exc:
-        raise InputError(f"Malformed OOXML ZIP archive in {label}") from exc
+    except (zipfile.BadZipFile, NotImplementedError) as exc:
+        raise InputError(f"Malformed or unsupported OOXML ZIP archive in {label}") from exc
 
     with zf_ctx as zf:
         infos = zf.infolist()
@@ -317,14 +326,33 @@ def _read_safe_ooxml_workbook_impl(
         budget = [0]
         names_set = set(zf.namelist())
 
-        # Shared strings (optional in valid OOXML)
+        # Shared strings (optional in valid OOXML); streamed with a hard entry cap.
         shared_strings: list[str] = []
         if "xl/sharedStrings.xml" in names_set:
             ss_bytes = _read_bounded_zip_member(zf, "xl/sharedStrings.xml", budget=budget, label=label)
-            ss_root = _safe_parse_xml(ss_bytes, label, "xl/sharedStrings.xml")
-            t_tag = f"{{{_MAIN_NS}}}t"
-            for si in ss_root.findall(f"{{{_MAIN_NS}}}si"):
-                shared_strings.append("".join(t.text or "" for t in si.iter(t_tag)))
+            ss_root: ET.Element | None = None
+            si_tag = f"{{{_MAIN_NS}}}si"
+            ss_t_tag = f"{{{_MAIN_NS}}}t"
+            try:
+                for ss_event, ss_elem in ET.iterparse(io.BytesIO(ss_bytes), events=("start", "end")):
+                    if ss_root is None:
+                        ss_root = ss_elem
+                    if ss_event != "end" or ss_elem.tag != si_tag:
+                        continue
+                    if len(shared_strings) >= MAX_XLSX_SHARED_STRINGS:
+                        raise InputError(
+                            f"OOXML shared string table exceeds {MAX_XLSX_SHARED_STRINGS} "
+                            f"entry limit in {label}"
+                        )
+                    shared_strings.append("".join(t.text or "" for t in ss_elem.iter(ss_t_tag)))
+                    ss_elem.clear()
+                    ss_root.clear()
+            except InputError:
+                raise
+            except ET.ParseError as exc:
+                raise InputError(
+                    f"Malformed XML in {label} member 'xl/sharedStrings.xml': {exc}"
+                ) from exc
 
         # Workbook & relationships
         wb_bytes = _read_bounded_zip_member(zf, "xl/workbook.xml", budget=budget, label=label)
@@ -380,13 +408,22 @@ def _read_safe_ooxml_workbook_impl(
             cells: dict[tuple[int, int], OoxmlCell] = {}
             max_col = 0
             max_row = 0
+            sheet_root: ET.Element | None = None
             try:
                 for event, c_elem in ET.iterparse(io.BytesIO(sh_bytes), events=("start", "end")):
+                    if sheet_root is None:
+                        sheet_root = c_elem
                     if event == "end" and c_elem.tag == row_tag:
                         c_elem.clear()
+                        sheet_root.clear()
                         continue
                     if event != "end" or c_elem.tag != c_tag:
                         continue
+                    cell_total += 1
+                    if cell_total > MAX_XLSX_CELLS:
+                        raise InputError(
+                            f"OOXML selected worksheets exceed {MAX_XLSX_CELLS} cell limit in {label}"
+                        )
                     ref = c_elem.attrib.get("r")
                     if not ref:
                         if c_elem.find(f_tag) is not None:
@@ -395,17 +432,16 @@ def _read_safe_ooxml_workbook_impl(
                             )
                         c_elem.clear()
                         continue
-                    col_i, row_i = _parse_cell_ref(ref)
+                    try:
+                        col_i, row_i = _parse_cell_ref(ref)
+                    except (ValueError, IndexError) as exc:
+                        raise InputError(
+                            f"Malformed OOXML cell reference {ref!r} at {sname} in {label}"
+                        ) from exc
                     if col_i > max_col:
                         max_col = col_i
                     if row_i > max_row:
                         max_row = row_i
-
-                    cell_total += 1
-                    if cell_total > MAX_XLSX_CELLS:
-                        raise InputError(
-                            f"OOXML workbook exceeds {MAX_XLSX_CELLS} cell limit in {label}"
-                        )
 
                     ctype = c_elem.attrib.get("t")
                     f_elem = c_elem.find(f_tag)
@@ -457,9 +493,7 @@ def _read_safe_ooxml_workbook_impl(
                         formula_ref=f_ref,
                     )
                     c_elem.clear()
-            except InputError:
-                raise
-            except (ET.ParseError, LookupError) as exc:
+            except ET.ParseError as exc:
                 raise InputError(f"Malformed XML in {label} member {tgt!r}: {exc}") from exc
 
             sheets_out[sname] = OoxmlSheet(
@@ -1511,7 +1545,7 @@ def _build_report_markdown(report: dict) -> str:
             "## Limitations",
             "",
             "- Retrospective computational identifiability only: no prospective biological validation and no clinical setpoints.",
-            "- Formula cells are audited read-only and never executed, so derived values are trusted exactly as stored.",
+            "- Formula cells are audited read-only and never executed, so derived values are trusted exactly as stored (except the logged ED5g AR38 natural-abundance clamp).",
             "- Opt-in Solmonson 2022 cohorts are destructive cross-sectional serial-litter samples, not longitudinal same-embryo trajectories.",
             "- Scope is mouse midgestation E9.5/E10.5 placenta and embryo under Decision D29; nothing here extrapolates to human gestation.",
             "",
@@ -1528,6 +1562,26 @@ def carbon_partitioning_benchmark(
     repo_root: Path | None = None,
 ) -> dict:
     """Run Module 2B 13C carbon-partitioning & identifiability benchmark and publish bundle."""
+    try:
+        return _carbon_partitioning_benchmark_impl(
+            output,
+            solmonson_fig2_xlsx=solmonson_fig2_xlsx,
+            solmonson_edfig5_xlsx=solmonson_edfig5_xlsx,
+            repo_root=repo_root,
+        )
+    except MemoryError:
+        raise InputError(
+            f"Carbon partitioning benchmark is too large to compute in memory: {Path(output).absolute()}"
+        ) from None
+
+
+def _carbon_partitioning_benchmark_impl(
+    output: Path,
+    *,
+    solmonson_fig2_xlsx: Path | None = None,
+    solmonson_edfig5_xlsx: Path | None = None,
+    repo_root: Path | None = None,
+) -> dict:
     out_path = Path(output).absolute()
     if out_path.exists() or out_path.is_symlink():
         raise InputError(f"Output already exists: {out_path}")
@@ -1853,19 +1907,19 @@ def carbon_partitioning_benchmark(
                 )
 
     # Location-independent: identical workbook bytes at any path yield identical manifest bytes.
-    opt_in_manifest: dict[str, dict[str, str]] = {}
+    opt_in_manifest: dict[str, str] = {}
     if fig2_data is not None:
-        opt_in_manifest["solmonson_fig2_xlsx"] = {
-            "basename": fig2_data["source_xlsx_basename"],
-            "sha256": fig2_data["source_xlsx_sha256"],
-            "license": "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM5)",
-        }
+        opt_in_manifest["solmonson_fig2_basename"] = fig2_data["source_xlsx_basename"]
+        opt_in_manifest["solmonson_fig2_sha256"] = fig2_data["source_xlsx_sha256"]
+        opt_in_manifest["solmonson_fig2_license"] = (
+            "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM5)"
+        )
     if ed5_data is not None:
-        opt_in_manifest["solmonson_edfig5_xlsx"] = {
-            "basename": ed5_data["source_xlsx_basename"],
-            "sha256": ed5_data["source_xlsx_sha256"],
-            "license": "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM10)",
-        }
+        opt_in_manifest["solmonson_edfig5_basename"] = ed5_data["source_xlsx_basename"]
+        opt_in_manifest["solmonson_edfig5_sha256"] = ed5_data["source_xlsx_sha256"]
+        opt_in_manifest["solmonson_edfig5_license"] = (
+            "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM10)"
+        )
     input_manifest = {
         "schema_version": 1,
         "benchmark": RESULT_KIND,
