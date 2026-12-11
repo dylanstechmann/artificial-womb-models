@@ -1721,6 +1721,12 @@ def _dd2_exp(x: float, y: float, z: float) -> float:
         for n in range(10):
             total += h_n[n] / fact
             fact *= (n + 3)
+        # Fold the sub-unity/pre-rescale factor into the mantissa before the
+        # final 1e304 rescale so exp near the float limit cannot overflow early.
+        if m > _EXP_SAFE_MAX:
+            return math.exp(m - _EXP_SAFE_MAX) * total * math.exp(_EXP_SAFE_MAX)
+        if m < -_EXP_SAFE_MAX:
+            return math.exp(m + _EXP_SAFE_MAX) * total * math.exp(-_EXP_SAFE_MAX)
         return _exp_safe(m) * total
     hi = _dd1_exp(c, b)
     lo = _dd1_exp(b, a)

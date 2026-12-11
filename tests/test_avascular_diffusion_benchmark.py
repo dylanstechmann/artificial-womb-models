@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import hashlib
 import io
 import json
 import math
@@ -23,6 +24,7 @@ from wombmodels.benchmarks import avascular_diffusion_audit as ada
 from wombmodels.bundle_verification import (
     DIMENSIONLESS_BUNDLE_KINDS,
     KNOWN_BUNDLE_KINDS,
+    verification_receipt,
     verify_bundle,
 )
 from wombmodels.cli import main
@@ -294,6 +296,70 @@ class ReactionDiffusionPhysicsTests(unittest.TestCase):
             rd.Diffusivities(d_o2_m2_s=0.0).validate()
 
 
+    def test_stall_rescue_restores_best_iterate_against_independent_convergence(self):
+        bath = rd.gas_phase_to_bath(f_o2=0.21, f_co2=0.05, gauge_pressure_mbar=5.0, c_glc_mM=22.2)
+        kin = rd.METABOLIC_DEMAND_PRESETS["nominal"]
+        common = dict(
+            r_outer_m=300e-6,
+            bath=bath,
+            kinetics=kin,
+            diffusivities=rd.Diffusivities(d_o2_m2_s=1e-15, d_glc_m2_s=1e-15),
+            geometry=2,
+            n_cells=32,
+        )
+        rescued = rd.solve_steady_state(**common, max_iter=17)
+        reference = rd.solve_steady_state(**common, max_iter=2000)
+        diag = rescued["solver_diagnostics"]
+        self.assertIs(diag["accepted_best_iterate"], True)
+        self.assertTrue(diag["converged"])
+        self.assertLessEqual(diag["best_scaled_nonlinear_residual"], 1e-10)
+        self.assertEqual(diag["max_scaled_nonlinear_residual"], diag["best_scaled_nonlinear_residual"])
+        rel = abs(rescued["center_o2_mM"] - reference["center_o2_mM"]) / reference["center_o2_mM"]
+        self.assertLess(rel, 2e-4)
+        self.assertLess(
+            max(abs(a - b) for a, b in zip(rescued["c_o2_mM"], reference["c_o2_mM"])),
+            1e-6,
+        )
+
+        # tol=1e-9: accepted best must clear the absolute floor and pass via the 1000*tol factor guard.
+        guard = dict(common)
+        guard["n_cells"] = 16
+        guard["diffusivities"] = rd.Diffusivities(d_o2_m2_s=1e-11, d_glc_m2_s=1e-11)
+        guarded = rd.solve_steady_state(**guard, tol=1e-9, max_iter=32)
+        guarded_ref = rd.solve_steady_state(**guard, tol=1e-9, max_iter=2000)
+        gdiag = guarded["solver_diagnostics"]
+        self.assertIs(gdiag["accepted_best_iterate"], True)
+        self.assertGreater(gdiag["best_scaled_nonlinear_residual"], 1e-10)
+        self.assertLessEqual(gdiag["best_scaled_nonlinear_residual"], 1e-6)
+        self.assertLess(abs(guarded["center_o2_mM"] - guarded_ref["center_o2_mM"]), 1e-9)
+
+    def test_classify_radius_against_envelope_direct(self):
+        self.assertEqual(
+            ada._classify_radius_against_envelope(1000.0, None, 500.0, None),
+            "breaches_nominal_within_low_demand",
+        )
+        self.assertEqual(
+            ada._classify_radius_against_envelope(400.0, 300.0, 500.0, 600.0),
+            "borderline_safe_nominal_breaches_high_demand",
+        )
+        self.assertEqual(
+            ada._classify_radius_against_envelope(250.0, 300.0, 500.0, 600.0),
+            "diffusion_safe_all_presets",
+        )
+        self.assertEqual(
+            ada._classify_radius_against_envelope(550.0, 300.0, 500.0, 600.0),
+            "breaches_nominal_within_low_demand",
+        )
+        self.assertEqual(
+            ada._classify_radius_against_envelope(700.0, 300.0, 500.0, 600.0),
+            "breaches_all_demand_presets",
+        )
+        self.assertEqual(
+            ada._classify_radius_against_envelope(700.0, None, None, None),
+            "below_threshold_all_radii",
+        )
+
+
 class AvascularDiffusionBenchmarkTests(unittest.TestCase):
     """End-to-end clean-checkout and opt-in local Bondarenko (2023) benchmark tests."""
 
@@ -388,11 +454,70 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
         self.assertEqual(ver["failed_cases"], [])
         self.assertTrue(self.report["all_analytic_verifications_passed"])
 
+    def test_uptake_required_suite_row_without_uptake_fails_annotation(self):
+        ver = {key: [] for key in ada.ANALYTIC_VERIFICATION_SUITE_KEYS}
+        ver["zeroth_order"].append(
+            {"case": "slab_sphere_cylinder", "n_cells": 32, "max_abs_error_mM": 1e-15}
+        )
+        for suite in ("first_order_sphere", "first_order_cylinder", "krogh_erlang_cylinder"):
+            ver[suite].append({
+                "case": f"{suite}_case",
+                "n_cells": 128,
+                "refinement_ratio": 4.0,
+                "max_abs_error_mM": 0.0,
+                "uptake_or_eta_rel_error": 0.0,
+            })
+        ver["transient_crank_nicolson_sphere"].append(
+            {"case": "fourier_decay", "n_cells": 32, "max_abs_error_mM": 0.0}
+        )
+
+        ada._annotate_analytic_verification(ver)
+        zeroth = ver["zeroth_order"][0]
+        self.assertIs(zeroth["passed"], False)
+        self.assertEqual(ver["failed_cases"], ["zeroth_order:slab_sphere_cylinder@n_cells=32"])
+        self.assertIs(ver["all_passed"], False)
+        self.assertIs(ver["transient_crank_nicolson_sphere"][0]["passed"], True)
+
+        zeroth["uptake_or_eta_rel_error"] = 0.0
+        ada._annotate_analytic_verification(ver)
+        self.assertIs(zeroth["passed"], True)
+        self.assertIs(ver["all_passed"], True)
+        self.assertEqual(ver["failed_cases"], [])
+
+    def test_analytic_spec_marks_only_transient_suite_uptake_free(self):
+        self.assertEqual(
+            set(ada.ANALYTIC_VERIFICATION_SUITE_SPEC), set(ada.ANALYTIC_VERIFICATION_SUITE_KEYS)
+        )
+        self.assertEqual(
+            len(ada.ANALYTIC_VERIFICATION_SUITE_SPEC), len(ada.ANALYTIC_VERIFICATION_SUITE_KEYS)
+        )
+        for suite, spec in ada.ANALYTIC_VERIFICATION_SUITE_SPEC.items():
+            self.assertEqual(len(spec), 5, suite)
+            error_field, error_key, needs_ratio, requires_uptake, uptake_key = spec
+            self.assertIn(error_field, ("max_abs_error_mM", "uptake_or_eta_rel_error"), suite)
+            self.assertIn(error_key, ada.ANALYTIC_VERIFICATION_THRESHOLDS, suite)
+            self.assertIn(needs_ratio, (True, False), suite)
+            if suite == "transient_crank_nicolson_sphere":
+                self.assertIs(requires_uptake, False, suite)
+                self.assertIsNone(uptake_key, suite)
+            else:
+                expected_uptake_key = (
+                    "krogh_uptake_or_eta_rel_error"
+                    if suite == "krogh_erlang_cylinder"
+                    else f"{suite}_uptake_or_eta_rel_error"
+                )
+                self.assertIs(requires_uptake, True, suite)
+                self.assertIsNotNone(uptake_key, suite)
+                self.assertEqual(uptake_key, expected_uptake_key, suite)
+
         # Carbon conservation & extreme 5000 um check
         cons = self.report["solver_conservation_summary"]
         self.assertTrue(cons["closed_within_1e12"])
         self.assertLess(cons["max_carbon_balance_rel_residual"], 1e-12)
-        self.assertTrue(cons["extreme_r_5000um_check"]["converged"])
+        extreme = cons["extreme_r_5000um_check"]
+        self.assertTrue(extreme["converged"])
+        self.assertIs(type(extreme["accepted_best_iterate"]), bool)
+        self.assertLessEqual(extreme["max_scaled_nonlinear_residual"], 1e-10)
 
         # Aguilera-Castrejon 2021 tracked dataset: all 216 cells across 8 groups
         ag = self.report["comparators"]["mouse_post_implantation_aguilera_2021"]
@@ -461,6 +586,81 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
                 any("all_analytic_verifications_passed" in err for err in ver["errors"]),
                 ver["errors"],
             )
+
+            # Forge the receipt metadata flag (receipt.json is not hash-listed): BOTH modes
+            # must surface the report all_passed failure and the metadata disagreement.
+            receipt_path = out / "receipt.json"
+            forged = json.loads(receipt_path.read_text(encoding="utf-8"))
+            forged["metadata"]["all_analytic_verifications_passed"] = True
+            receipt_path.write_text(
+                json.dumps(forged, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+            )
+            for label, verify in (("strict", lambda: verify_bundle(out, strict=True)), ("loose", lambda: verify_bundle(out))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any("all_passed must be true" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+                self.assertTrue(
+                    any("disagrees with receipt metadata" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+
+            # Deleting the gate report and its outputs entry must not verify clean.
+            (out / "avascular_diffusion_report.json").unlink()
+            forged = json.loads(receipt_path.read_text(encoding="utf-8"))
+            del forged["outputs"]["avascular_diffusion_report.json"]
+            receipt_path.write_text(
+                json.dumps(forged, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+            )
+            for label, verify in (("strict", lambda: verify_bundle(out, strict=True)), ("loose", lambda: verify_bundle(out))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any(
+                        "benchmark gate report avascular_diffusion_report.json" in err
+                        and "do not declare it" in err
+                        for err in result["errors"]
+                    ),
+                    (label, result["errors"]),
+                )
+
+    def test_report_top_level_gate_flag_mismatch_detected_in_both_modes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "top_level_mismatch"
+            shutil.copytree(self.out, bundle)
+            report_path = bundle / "avascular_diffusion_report.json"
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            report["all_analytic_verifications_passed"] = False
+            report_bytes = (json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+            report_path.write_bytes(report_bytes)
+            receipt_path = bundle / "receipt.json"
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            receipt["outputs"]["avascular_diffusion_report.json"] = {
+                "sha256": hashlib.sha256(report_bytes).hexdigest(),
+                "size_bytes": len(report_bytes),
+            }
+            receipt_path.write_text(
+                json.dumps(receipt, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+            )
+            self.assertTrue(report["analytic_verification"]["all_passed"])
+            self.assertIs(receipt["metadata"]["all_analytic_verifications_passed"], True)
+            for label, verify in (("strict", lambda: verify_bundle(bundle, strict=True)), ("loose", lambda: verify_bundle(bundle))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any(
+                        "avascular_diffusion_report.json all_analytic_verifications_passed must be true" in err
+                        for err in result["errors"]
+                    ),
+                    (label, result["errors"]),
+                )
+                self.assertTrue(
+                    any("disagrees with analytic_verification.all_passed" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+            json.dumps(verification_receipt(bundle, strict=True), allow_nan=False)
 
     def test_preflight_rejections_and_csv_formula_neutralization(self):
         with self.assertRaisesRegex(InputError, "already exists"):

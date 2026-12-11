@@ -30,6 +30,7 @@ from wombmodels.benchmarks._io import neutralize_csv_formula, sanitize_md_inline
 from wombmodels.bundle_verification import (
     DIMENSIONLESS_BUNDLE_KINDS,
     KNOWN_BUNDLE_KINDS,
+    verification_receipt,
     verify_bundle,
 )
 from wombmodels.cli import main as cli_main
@@ -604,6 +605,144 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 cpa.read_safe_ooxml_workbook(unaddr_path, "unaddressed formula")
 
 
+    def test_ref_less_cell_shell_counts_against_cell_cap(self) -> None:
+        addressed = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>'
+        )
+        empty_shell = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c/></row></sheetData></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "ref_less_shell.xlsx"
+            p.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    addressed,
+                    extra_sheets=[("Sheet2", "worksheets/sheet2.xml", empty_shell)],
+                )
+            )
+            # Cap 1: one addressed cell plus one ref-less <c/> shell must trip the shared cap.
+            with mock.patch.object(cpa, "MAX_XLSX_CELLS", 1):
+                with self.assertRaisesRegex(InputError, "cell limit"):
+                    cpa.read_safe_ooxml_workbook(p, "ref-less shell cap")
+
+    def test_shared_string_cap_boundary_and_cell_resolution(self) -> None:
+        ss_two = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            "<si><t>alpha</t></si><si><t>beta</t></si></sst>"
+        )
+        sheet_second = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1" t="s"><v>1</v></c></row></sheetData></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "two_strings.xlsx"
+            p.write_bytes(_build_synthetic_xlsx_bytes(sheet_second, shared_strings_xml=ss_two))
+            with mock.patch.object(cpa, "MAX_XLSX_SHARED_STRINGS", 2):
+                _, sheets = cpa.read_safe_ooxml_workbook(p, "shared cap boundary")
+            self.assertEqual(sheets["Sheet1"].cells[(1, 1)].value, "beta")
+
+            p3 = Path(td) / "three_strings.xlsx"
+            p3.write_bytes(
+                _build_synthetic_xlsx_bytes(
+                    sheet_second,
+                    shared_strings_xml=ss_two.replace("</sst>", "<si><t>gamma</t></si></sst>"),
+                )
+            )
+            with mock.patch.object(cpa, "MAX_XLSX_SHARED_STRINGS", 2):
+                with self.assertRaisesRegex(InputError, "shared string table"):
+                    cpa.read_safe_ooxml_workbook(p3, "shared cap overflow")
+
+    def test_malformed_xml_encoding_and_invalid_utf8_member_name_rejected(self) -> None:
+        bad_encoding = (
+            '<?xml version="1.0" encoding="X-UNKNOWN"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>'
+        )
+        utf16_declared = (
+            '<?xml version="1.0" encoding="utf-16-le"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            for enc_name, xml in (("unknown_encoding", bad_encoding), ("utf16_declared", utf16_declared)):
+                p = Path(td) / f"{enc_name}.xlsx"
+                p.write_bytes(_build_synthetic_xlsx_bytes(xml))
+                with self.assertRaises(InputError):
+                    cpa.read_safe_ooxml_workbook(p, enc_name)
+
+            # Set the UTF-8 filename flag and splice a non-UTF-8 byte into a central-directory name.
+            clean = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>'
+            )
+            raw = bytearray(_build_synthetic_xlsx_bytes(clean))
+            good_name = b"xl/workbook.xml"
+            bad_name = b"xl/workboo\xff.xml"
+            self.assertEqual(len(good_name), len(bad_name))
+            local_at = raw.find(good_name)
+            raw[local_at:local_at + len(good_name)] = bad_name
+            raw[6:8] = (int.from_bytes(raw[6:8], "little") | 0x800).to_bytes(2, "little")
+            central_at = raw.find(b"PK\x01\x02", local_at)
+            name_at = central_at + 46
+            self.assertEqual(bytes(raw[name_at:name_at + len(good_name)]), good_name)
+            raw[name_at:name_at + len(good_name)] = bad_name
+            raw[central_at + 8:central_at + 10] = (
+                int.from_bytes(raw[central_at + 8:central_at + 10], "little") | 0x800
+            ).to_bytes(2, "little")
+            bad_name_path = Path(td) / "invalid_member_name.xlsx"
+            bad_name_path.write_bytes(bytes(raw))
+            with self.assertRaises(InputError):
+                cpa.read_safe_ooxml_workbook(bad_name_path, "invalid member name")
+
+    def test_shared_string_index_out_of_range_and_negative_rejected(self) -> None:
+        ss = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            "<si><t>alpha</t></si><si><t>beta</t></si></sst>"
+        )
+
+        def sheet(index: str) -> str:
+            return (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                f'<sheetData><row r="1"><c r="A1" t="s"><v>{index}</v></c></row></sheetData></worksheet>'
+            )
+
+        with tempfile.TemporaryDirectory() as td:
+            for label, index in (("out_of_range", "99"), ("negative", "-1")):
+                p = Path(td) / f"{label}.xlsx"
+                p.write_bytes(_build_synthetic_xlsx_bytes(sheet(index), shared_strings_xml=ss))
+                with self.assertRaisesRegex(InputError, "Invalid shared string index"):
+                    cpa.read_safe_ooxml_workbook(p, label)
+
+    def test_xml_event_budget_low_cap_row_flood(self) -> None:
+        self.assertTrue(hasattr(cpa, "MAX_XLSX_XML_EVENTS"))
+        rows = "".join(
+            f'<row r="{i}"><c r="A{i}"><v>{i}</v></c></row>' for i in range(1, 5)
+        )
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            f"<sheetData>{rows}</sheetData></worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "row_flood.xlsx"
+            p.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", 12):
+                with self.assertRaisesRegex(InputError, "event budget"):
+                    cpa.read_safe_ooxml_workbook(p, "row flood")
+            with mock.patch.object(cpa, "MAX_XLSX_XML_EVENTS", 200):
+                _, sheets = cpa.read_safe_ooxml_workbook(p, "row flood ok")
+            self.assertEqual(len(sheets["Sheet1"].cells), 4)
+
+
 class CarbonPartitioningBenchmarkTests(unittest.TestCase):
     """End-to-end CLI, governance, relocation, tampering, and opt-in Solmonson tests."""
 
@@ -813,6 +952,148 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
                 loosen["errors"],
             )
             self.assertEqual(loosen["inventory"]["verified_outputs"], loosen["inventory"]["declared_outputs"])
+
+            # Forge the receipt metadata flag (receipt.json is not hash-listed). BOTH modes
+            # must still report the report's all_passed failure and the metadata disagreement.
+            receipt_path = out / "receipt.json"
+            forged = json.loads(receipt_path.read_text(encoding="utf-8"))
+            forged["metadata"]["all_identifiability_theorems_passed"] = True
+            receipt_path.write_text(
+                json.dumps(forged, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+            )
+            for label, verify in (("strict", lambda: verify_bundle(out, strict=True)), ("loose", lambda: verify_bundle(out))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any("all_passed must be true" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+                self.assertTrue(
+                    any("disagrees with receipt metadata" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+
+            # Deleting the gate report and its outputs entry must not verify clean.
+            (out / "carbon_partitioning_report.json").unlink()
+            forged = json.loads(receipt_path.read_text(encoding="utf-8"))
+            del forged["outputs"]["carbon_partitioning_report.json"]
+            receipt_path.write_text(
+                json.dumps(forged, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+            )
+            for label, verify in (("strict", lambda: verify_bundle(out, strict=True)), ("loose", lambda: verify_bundle(out))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any(
+                        "benchmark gate report carbon_partitioning_report.json" in err
+                        and "do not declare it" in err
+                        for err in result["errors"]
+                    ),
+                    (label, result["errors"]),
+                )
+
+    def test_gate_evidence_failed_cases_without_flag_and_verification_receipt_serialization(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            bundle = Path(td) / "failed_cases_bundle"
+            shutil.copytree(self._bundle_dir, bundle)
+            report_path = bundle / "carbon_partitioning_report.json"
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            report["clean_checkout_identifiability_suite"]["failed_cases"] = ["x:y@n_cells=1"]
+            report_bytes = (json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+            report_path.write_bytes(report_bytes)
+            receipt_path = bundle / "receipt.json"
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            receipt["outputs"]["carbon_partitioning_report.json"] = {
+                "sha256": hashlib.sha256(report_bytes).hexdigest(),
+                "size_bytes": len(report_bytes),
+            }
+            receipt_path.write_text(
+                json.dumps(receipt, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+            )
+            self.assertTrue(report["clean_checkout_identifiability_suite"]["all_passed"])
+            for label, verify in (("strict", lambda: verify_bundle(bundle, strict=True)), ("loose", lambda: verify_bundle(bundle))):
+                result = verify()
+                self.assertFalse(result["bytes_verified"], label)
+                self.assertTrue(
+                    any("failed_cases must be empty" in err for err in result["errors"]),
+                    (label, result["errors"]),
+                )
+            json.dumps(verification_receipt(bundle, strict=True), allow_nan=False)
+
+    def test_build_input_manifest_flat_provenance_helper(self) -> None:
+        fig2 = {"source_xlsx_basename": "fig2.xlsx", "source_xlsx_sha256": "a" * 64}
+        ed5 = {"source_xlsx_basename": "ed5.xlsx", "source_xlsx_sha256": "b" * 64}
+        manifest = cpa._build_input_manifest("mode_x", fig2, ed5)
+        self.assertEqual(manifest["schema_version"], 1)
+        self.assertEqual(manifest["benchmark"], cpa.RESULT_KIND)
+        self.assertEqual(manifest["mode"], "mode_x")
+        self.assertEqual(manifest["tracked_inputs"], {})
+        flat = {key: value for key, value in manifest.items() if key.startswith("solmonson_")}
+        self.assertEqual(
+            set(flat),
+            {
+                "solmonson_fig2_basename",
+                "solmonson_fig2_sha256",
+                "solmonson_fig2_license",
+                "solmonson_edfig5_basename",
+                "solmonson_edfig5_sha256",
+                "solmonson_edfig5_license",
+            },
+        )
+        self.assertEqual(flat["solmonson_fig2_basename"], "fig2.xlsx")
+        self.assertEqual(flat["solmonson_fig2_sha256"], "a" * 64)
+        self.assertEqual(flat["solmonson_edfig5_basename"], "ed5.xlsx")
+        self.assertEqual(flat["solmonson_edfig5_sha256"], "b" * 64)
+        self.assertEqual(
+            flat["solmonson_fig2_license"],
+            "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM5)",
+        )
+        self.assertEqual(
+            flat["solmonson_edfig5_license"],
+            "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM10)",
+        )
+        empty = cpa._build_input_manifest("mode_y", None, None)
+        self.assertEqual(set(empty), {"schema_version", "benchmark", "mode", "tracked_inputs"})
+
+    def test_benchmark_level_memory_error_maps_to_input_error_with_output_path(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "bench_mem"
+            with mock.patch.object(cpa, "_carbon_partitioning_benchmark_impl", side_effect=MemoryError):
+                with self.assertRaises(InputError) as ctx:
+                    cpa.carbon_partitioning_benchmark(out)
+            self.assertIn(str(out), str(ctx.exception))
+
+    @requires_local_evidence("midgestation-frontier-2026-10-09")
+    def test_root_flag_discriminates_foreign_cwd_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            unrelated_root = Path(td) / "unrelated-parent"
+            unrelated_root.mkdir()
+            cwd_before = os.getcwd()
+            os.chdir(td)
+            try:
+                out_unrelated = Path(td) / "with_unrelated_root"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc_unrelated = cli_main([
+                        "carbon-partitioning-benchmark",
+                        "--root", str(unrelated_root),
+                        "--solmonson-fig2", str(FIG2_XLSX),
+                        "--out", str(out_unrelated),
+                    ])
+                out_default = Path(td) / "without_root"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc_default = cli_main([
+                        "carbon-partitioning-benchmark",
+                        "--solmonson-fig2", str(FIG2_XLSX),
+                        "--out", str(out_default),
+                    ])
+            finally:
+                os.chdir(cwd_before)
+            self.assertEqual(rc_unrelated, 0)
+            self.assertEqual(rc_default, 0)
+            rep_unrelated = json.loads((out_unrelated / "carbon_partitioning_report.json").read_text(encoding="utf-8"))
+            rep_default = json.loads((out_default / "carbon_partitioning_report.json").read_text(encoding="utf-8"))
+            self.assertIs(rep_unrelated["artifacts_directory_consulted"], False)
+            self.assertIs(rep_default["artifacts_directory_consulted"], True)
 
     def test_workbook_memory_error_maps_to_input_error_and_cli_exit_2(self) -> None:
         # Reader-level MemoryError is relabelled with the caller's workbook label.

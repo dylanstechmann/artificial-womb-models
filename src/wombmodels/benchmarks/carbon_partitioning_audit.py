@@ -62,6 +62,8 @@ MAX_XLSX_UNCOMPRESSED_BYTES = 32 * 1024 * 1024
 # Selected-worksheet bound: accumulated cells across the sheets actually read.
 MAX_XLSX_CELLS = 500_000
 MAX_XLSX_SHARED_STRINGS = 250_000
+# Cumulative XML "end" event budget across every parsed XML member of one workbook.
+MAX_XLSX_XML_EVENTS = 2_000_000
 
 _MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 _REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -187,7 +189,32 @@ def _reject_dtd_declaration(data: bytes, label: str, member: str) -> None:
         raise InputError(f"XML DTD/ENTITY declaration rejected in {label} member {member!r}")
 
 
-def _safe_parse_xml(data: bytes, label: str, member_name: str) -> ET.Element:
+def _iterparse_counted(
+    data: bytes,
+    *,
+    label: str,
+    member_name: str,
+    event_counter: list[int],
+) -> Iterable[tuple[str, ET.Element]]:
+    """Stream XML events while charging a shared end-event budget against element floods."""
+    for event, elem in ET.iterparse(io.BytesIO(data), events=("start", "end")):
+        if event == "end":
+            event_counter[0] += 1
+            if event_counter[0] > MAX_XLSX_XML_EVENTS:
+                raise InputError(
+                    f"OOXML XML event budget exceeded ({MAX_XLSX_XML_EVENTS} end events) "
+                    f"in {label} at member {member_name!r}"
+                )
+        yield event, elem
+
+
+def _safe_parse_xml(
+    data: bytes,
+    label: str,
+    member_name: str,
+    *,
+    event_counter: list[int] | None = None,
+) -> ET.Element:
     """Parse XML fail-closed, rejecting DTD/ENTITY declarations in ANY encoding (incl. UTF-16)."""
     _reject_dtd_declaration(data, label, member_name)
     checker = pyexpat.ParserCreate()
@@ -205,10 +232,19 @@ def _safe_parse_xml(data: bytes, label: str, member_name: str) -> ET.Element:
     try:
         checker.Parse(data, True)
         del checker
-        return ET.fromstring(data)
-    except _XmlSecurityError:
+        counter = event_counter if event_counter is not None else [0]
+        root: ET.Element | None = None
+        for _event, elem in _iterparse_counted(
+            data, label=label, member_name=member_name, event_counter=counter
+        ):
+            if root is None:
+                root = elem
+        if root is None:
+            raise ET.ParseError("no element found")
+        return root
+    except InputError:
         raise
-    except (pyexpat.ExpatError, ET.ParseError) as exc:
+    except (pyexpat.ExpatError, ET.ParseError, LookupError, ValueError) as exc:
         raise InputError(f"Malformed XML in {label} member {member_name!r}: {exc}") from exc
 
 
@@ -284,6 +320,10 @@ def read_safe_ooxml_workbook(
     * At most ``MAX_XLSX_CELLS`` cells across the selected worksheets (including
       ref-less ``<c/>`` shells); worksheets stream through
       ``iterparse`` so a large sheet never materializes as a second full DOM.
+    * At most ``MAX_XLSX_XML_EVENTS`` cumulative XML end events across every
+      parsed member, bounding element floods (e.g. millions of empty rows or
+      ``<t/>`` runs) that carry no cells. Closed rows are detached from
+      ``sheetData`` as they complete, so row count alone never grows the DOM.
     * Rejects ``<!DOCTYPE`` and ``<!ENTITY`` declarations before XML parsing.
     * Records ``has_formula = (f_elem is not None)`` on every cell so shared-formula
       followers (``<f t="shared" si="..."/>`` with ``f.text is None``) are caught fail-closed.
@@ -303,7 +343,7 @@ def _read_safe_ooxml_workbook_impl(
     raw = read_bounded_file(path, label, max_bytes=MAX_XLSX_BYTES)
     try:
         zf_ctx = zipfile.ZipFile(io.BytesIO(raw), "r")
-    except (zipfile.BadZipFile, NotImplementedError) as exc:
+    except (zipfile.BadZipFile, NotImplementedError, ValueError) as exc:
         raise InputError(f"Malformed or unsupported OOXML ZIP archive in {label}") from exc
 
     with zf_ctx as zf:
@@ -324,6 +364,7 @@ def _read_safe_ooxml_workbook_impl(
                 raise InputError(f"OOXML entry exceeds uncompressed size cap in {label}: {info.filename!r}")
 
         budget = [0]
+        event_counter = [0]
         names_set = set(zf.namelist())
 
         # Shared strings (optional in valid OOXML); streamed with a hard entry cap.
@@ -334,7 +375,12 @@ def _read_safe_ooxml_workbook_impl(
             si_tag = f"{{{_MAIN_NS}}}si"
             ss_t_tag = f"{{{_MAIN_NS}}}t"
             try:
-                for ss_event, ss_elem in ET.iterparse(io.BytesIO(ss_bytes), events=("start", "end")):
+                for ss_event, ss_elem in _iterparse_counted(
+                    ss_bytes,
+                    label=label,
+                    member_name="xl/sharedStrings.xml",
+                    event_counter=event_counter,
+                ):
                     if ss_root is None:
                         ss_root = ss_elem
                     if ss_event != "end" or ss_elem.tag != si_tag:
@@ -349,7 +395,7 @@ def _read_safe_ooxml_workbook_impl(
                     ss_root.clear()
             except InputError:
                 raise
-            except ET.ParseError as exc:
+            except (ET.ParseError, LookupError, ValueError) as exc:
                 raise InputError(
                     f"Malformed XML in {label} member 'xl/sharedStrings.xml': {exc}"
                 ) from exc
@@ -357,8 +403,10 @@ def _read_safe_ooxml_workbook_impl(
         # Workbook & relationships
         wb_bytes = _read_bounded_zip_member(zf, "xl/workbook.xml", budget=budget, label=label)
         rels_bytes = _read_bounded_zip_member(zf, "xl/_rels/workbook.xml.rels", budget=budget, label=label)
-        wb_root = _safe_parse_xml(wb_bytes, label, "xl/workbook.xml")
-        rels_root = _safe_parse_xml(rels_bytes, label, "xl/_rels/workbook.xml.rels")
+        wb_root = _safe_parse_xml(wb_bytes, label, "xl/workbook.xml", event_counter=event_counter)
+        rels_root = _safe_parse_xml(
+            rels_bytes, label, "xl/_rels/workbook.xml.rels", event_counter=event_counter
+        )
 
         rel_map: dict[str, str] = {}
         for rel in rels_root.findall(f"{{{_PKG_REL_NS}}}Relationship"):
@@ -397,6 +445,7 @@ def _read_safe_ooxml_workbook_impl(
         v_tag = f"{{{_MAIN_NS}}}v"
         t_tag = f"{{{_MAIN_NS}}}t"
         row_tag = f"{{{_MAIN_NS}}}row"
+        sheet_data_tag = f"{{{_MAIN_NS}}}sheetData"
 
         sheets_out: dict[str, OoxmlSheet] = {}
         cell_total = 0
@@ -409,13 +458,25 @@ def _read_safe_ooxml_workbook_impl(
             max_col = 0
             max_row = 0
             sheet_root: ET.Element | None = None
+            sheet_data: ET.Element | None = None
             try:
-                for event, c_elem in ET.iterparse(io.BytesIO(sh_bytes), events=("start", "end")):
+                for event, c_elem in _iterparse_counted(
+                    sh_bytes,
+                    label=label,
+                    member_name=tgt,
+                    event_counter=event_counter,
+                ):
                     if sheet_root is None:
                         sheet_root = c_elem
+                    if event == "start" and c_elem.tag == sheet_data_tag:
+                        sheet_data = c_elem
+                        continue
                     if event == "end" and c_elem.tag == row_tag:
                         c_elem.clear()
-                        sheet_root.clear()
+                        if sheet_data is not None:
+                            sheet_data.clear()
+                        else:
+                            sheet_root.clear()
                         continue
                     if event != "end" or c_elem.tag != c_tag:
                         continue
@@ -457,6 +518,8 @@ def _read_safe_ooxml_workbook_impl(
                         if v_elem is not None and v_elem.text is not None:
                             try:
                                 s_idx = int(v_elem.text)
+                                if s_idx < 0:
+                                    raise ValueError(f"negative shared string index {s_idx}")
                                 val = shared_strings[s_idx]
                             except (ValueError, IndexError) as exc:
                                 raise InputError(
@@ -493,7 +556,9 @@ def _read_safe_ooxml_workbook_impl(
                         formula_ref=f_ref,
                     )
                     c_elem.clear()
-            except ET.ParseError as exc:
+            except InputError:
+                raise
+            except (ET.ParseError, LookupError, ValueError) as exc:
                 raise InputError(f"Malformed XML in {label} member {tgt!r}: {exc}") from exc
 
             sheets_out[sname] = OoxmlSheet(
@@ -606,6 +671,16 @@ def _mean_mid(mids: Sequence[Sequence[float]]) -> tuple[float, ...]:
 
 def analyze_solmonson_fig2_xlsx(xlsx_path: Path) -> dict:
     """Ingest & analyze ``solmonson-source-fig2.xlsx`` (Solmonson et al. 2022, CC BY 4.0)."""
+    try:
+        return _analyze_solmonson_fig2_xlsx_impl(xlsx_path)
+    except MemoryError:
+        raise InputError(
+            "Solmonson 2022 Figure 2 workbook is too large to analyze in memory: "
+            f"{Path(xlsx_path).absolute()}"
+        ) from None
+
+
+def _analyze_solmonson_fig2_xlsx_impl(xlsx_path: Path) -> dict:
     req_sheets = ("Figure 2b", "Figure 2c", "Figure 2d", "Figure 2e", "Figure 2f")
     raw, sheets = read_safe_ooxml_workbook(
         xlsx_path,
@@ -978,6 +1053,16 @@ def _ratio_summaries(
 
 def analyze_solmonson_edfig5_xlsx(xlsx_path: Path) -> dict:
     """Ingest & analyze ``solmonson-source-edfig5.xlsx`` (Solmonson et al. 2022, CC BY 4.0)."""
+    try:
+        return _analyze_solmonson_edfig5_xlsx_impl(xlsx_path)
+    except MemoryError:
+        raise InputError(
+            "Solmonson 2022 Extended Data Figure 5 workbook is too large to analyze in memory: "
+            f"{Path(xlsx_path).absolute()}"
+        ) from None
+
+
+def _analyze_solmonson_edfig5_xlsx_impl(xlsx_path: Path) -> dict:
     req_sheets = ("Extended Data 5d", "Extended Data 5g")
     raw, sheets = read_safe_ooxml_workbook(
         xlsx_path,
@@ -1554,6 +1639,29 @@ def _build_report_markdown(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _build_input_manifest(exec_mode: str, fig2_data: dict | None, ed5_data: dict | None) -> dict:
+    """Assemble the location-independent input manifest with flat opt-in workbook provenance."""
+    manifest: dict[str, object] = {
+        "schema_version": 1,
+        "benchmark": RESULT_KIND,
+        "mode": exec_mode,
+        "tracked_inputs": {},
+    }
+    if fig2_data is not None:
+        manifest["solmonson_fig2_basename"] = fig2_data["source_xlsx_basename"]
+        manifest["solmonson_fig2_sha256"] = fig2_data["source_xlsx_sha256"]
+        manifest["solmonson_fig2_license"] = (
+            "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM5)"
+        )
+    if ed5_data is not None:
+        manifest["solmonson_edfig5_basename"] = ed5_data["source_xlsx_basename"]
+        manifest["solmonson_edfig5_sha256"] = ed5_data["source_xlsx_sha256"]
+        manifest["solmonson_edfig5_license"] = (
+            "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM10)"
+        )
+    return manifest
+
+
 def carbon_partitioning_benchmark(
     output: Path,
     *,
@@ -1585,6 +1693,10 @@ def _carbon_partitioning_benchmark_impl(
     out_path = Path(output).absolute()
     if out_path.exists() or out_path.is_symlink():
         raise InputError(f"Output already exists: {out_path}")
+
+    if repo_root is not None and Path(repo_root) == Path("."):
+        # The CLI default "." is an auto-detect sentinel, not an authoritative root.
+        repo_root = None
 
     fig2_path = Path(solmonson_fig2_xlsx) if solmonson_fig2_xlsx is not None else None
     ed5_path = Path(solmonson_edfig5_xlsx) if solmonson_edfig5_xlsx is not None else None
@@ -1907,25 +2019,15 @@ def _carbon_partitioning_benchmark_impl(
                 )
 
     # Location-independent: identical workbook bytes at any path yield identical manifest bytes.
-    opt_in_manifest: dict[str, str] = {}
-    if fig2_data is not None:
-        opt_in_manifest["solmonson_fig2_basename"] = fig2_data["source_xlsx_basename"]
-        opt_in_manifest["solmonson_fig2_sha256"] = fig2_data["source_xlsx_sha256"]
-        opt_in_manifest["solmonson_fig2_license"] = (
-            "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM5)"
-        )
-    if ed5_data is not None:
-        opt_in_manifest["solmonson_edfig5_basename"] = ed5_data["source_xlsx_basename"]
-        opt_in_manifest["solmonson_edfig5_sha256"] = ed5_data["source_xlsx_sha256"]
-        opt_in_manifest["solmonson_edfig5_license"] = (
-            "CC BY 4.0 (Solmonson et al. 2022, Nature 604:349-353, MOESM10)"
-        )
+    # The builder returns flat provenance; the published manifest keeps the established
+    # container so existing consumers and CI keep byte-identical manifests.
+    flat_manifest = _build_input_manifest(exec_mode, fig2_data, ed5_data)
     input_manifest = {
-        "schema_version": 1,
-        "benchmark": RESULT_KIND,
-        "mode": exec_mode,
-        "tracked_inputs": {},
-        "opt_in_external_inputs": opt_in_manifest,
+        key: flat_manifest[key]
+        for key in ("schema_version", "benchmark", "mode", "tracked_inputs")
+    }
+    input_manifest["opt_in_external_inputs"] = {
+        key: value for key, value in flat_manifest.items() if key.startswith("solmonson_")
     }
 
     species_scope = "mus_musculus_midgestation_13c_15n_carbon_partitioning_and_identifiability"

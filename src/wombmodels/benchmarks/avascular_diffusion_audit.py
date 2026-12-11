@@ -99,13 +99,47 @@ ANALYTIC_VERIFICATION_THRESHOLDS = {
     "refinement_ratio_tolerance": 1e-3,
 }
 
-# suite -> (error field, threshold key, requires refinement-ratio window)
+# suite -> (error field, threshold key, requires refinement-ratio window,
+#           requires an uptake/eta error, uptake/eta threshold key or None)
+# Suites whose primary error field already is the uptake/eta error re-check that
+# same present value; ``transient_crank_nicolson_sphere`` has no uptake term at
+# all, so it sets ``requires_uptake=False`` and ``uptake_key=None`` explicitly.
 ANALYTIC_VERIFICATION_SUITE_SPEC = {
-    "zeroth_order": ("max_abs_error_mM", "zeroth_order_max_abs_error_mM", False),
-    "first_order_sphere": ("uptake_or_eta_rel_error", "first_order_sphere_uptake_or_eta_rel_error", True),
-    "first_order_cylinder": ("uptake_or_eta_rel_error", "first_order_cylinder_uptake_or_eta_rel_error", True),
-    "krogh_erlang_cylinder": ("uptake_or_eta_rel_error", "krogh_uptake_or_eta_rel_error", True),
-    "transient_crank_nicolson_sphere": ("max_abs_error_mM", "transient_cn_max_abs_error_mM", True),
+    "zeroth_order": (
+        "max_abs_error_mM",
+        "zeroth_order_max_abs_error_mM",
+        False,
+        True,
+        "zeroth_order_uptake_or_eta_rel_error",
+    ),
+    "first_order_sphere": (
+        "uptake_or_eta_rel_error",
+        "first_order_sphere_uptake_or_eta_rel_error",
+        True,
+        True,
+        "first_order_sphere_uptake_or_eta_rel_error",
+    ),
+    "first_order_cylinder": (
+        "uptake_or_eta_rel_error",
+        "first_order_cylinder_uptake_or_eta_rel_error",
+        True,
+        True,
+        "first_order_cylinder_uptake_or_eta_rel_error",
+    ),
+    "krogh_erlang_cylinder": (
+        "uptake_or_eta_rel_error",
+        "krogh_uptake_or_eta_rel_error",
+        True,
+        True,
+        "krogh_uptake_or_eta_rel_error",
+    ),
+    "transient_crank_nicolson_sphere": (
+        "max_abs_error_mM",
+        "transient_cn_max_abs_error_mM",
+        True,
+        False,
+        None,
+    ),
 }
 assert set(ANALYTIC_VERIFICATION_SUITE_SPEC) == set(ANALYTIC_VERIFICATION_SUITE_KEYS)
 
@@ -116,7 +150,13 @@ def _annotate_analytic_verification(ver: dict) -> dict:
     failed_cases: list[str] = []
     for suite_name in ANALYTIC_VERIFICATION_SUITE_KEYS:
         try:
-            error_field, error_key, needs_ratio = ANALYTIC_VERIFICATION_SUITE_SPEC[suite_name]
+            (
+                error_field,
+                error_key,
+                needs_ratio,
+                requires_uptake,
+                uptake_key,
+            ) = ANALYTIC_VERIFICATION_SUITE_SPEC[suite_name]
         except KeyError:
             raise RuntimeError(f"Unknown analytic verification suite: {suite_name!r}") from None
         for row in ver[suite_name]:
@@ -126,12 +166,12 @@ def _annotate_analytic_verification(ver: dict) -> dict:
                 <= ratio
                 <= th["refinement_ratio_max"] + th["refinement_ratio_tolerance"]
             )
-            passed = row[error_field] < th[error_key] and (ratio_ok or not needs_ratio)
-            if error_field != "uptake_or_eta_rel_error":
+            error_val = row.get(error_field)
+            passed = error_val is not None and error_val < th[error_key] and (ratio_ok or not needs_ratio)
+            if requires_uptake:
+                assert uptake_key is not None
                 uptake_err = row.get("uptake_or_eta_rel_error")
-                if uptake_err is not None:
-                    uptake_key = error_key.replace("max_abs_error_mM", "uptake_or_eta_rel_error")
-                    passed = passed and uptake_err < th[uptake_key]
+                passed = passed and uptake_err is not None and uptake_err < th[uptake_key]
             row["passed"] = passed
             if not passed:
                 failed_cases.append(f"{suite_name}:{row['case']}@n_cells={row['n_cells']}")

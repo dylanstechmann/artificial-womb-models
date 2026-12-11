@@ -197,37 +197,114 @@ _GATE_REPORTS = {
         "analytic_verification",
     ),
 }
+_GATE_REPORT_NAMES = frozenset(report for report, _, _ in _GATE_REPORTS.values())
+_AVASCULAR_KIND = "dimensional_avascular_diffusion_benchmark"
 
 
-def _published_gate_errors(kind: str, metadata: dict, root: Path, files: dict) -> list[str]:
+def _suite_row_failures(suite: dict) -> tuple[list[str], int]:
+    """Return case-row labels whose recorded verdict is not ``True``, and a row count.
+
+    Row containers in published reports are lists of case objects (avascular) or
+    objects of theorem objects (carbon); scalar side fields are ignored.
+    """
+    offenders = []
+    rows = 0
+    for key, value in suite.items():
+        if key in {"all_passed", "failed_cases"}:
+            continue
+        if isinstance(value, dict):
+            candidates = [value] if "passed" in value else [
+                row for row in value.values() if isinstance(row, dict)]
+        elif isinstance(value, list):
+            candidates = value
+        else:
+            continue
+        rows += len(candidates)
+        for row in candidates:
+            if not isinstance(row, dict):
+                offenders.append(str(key))
+            elif row.get("passed") is not True:
+                offenders.append(str(row.get("case") or row.get("theorem_id") or key))
+    return offenders, rows
+
+
+def _published_gate_errors(kind: str, metadata: dict, outputs: dict, files: dict) -> list[str]:
     """Check a benchmark's receipt gate against the hash-pinned report that records it.
 
-    The receipt flag alone is metadata a forger can flip; when the report travels
-    in the bundle and its bytes match, the embedded verdict must agree.
+    The receipt flag alone is metadata a forger can flip. A gated bundle must
+    declare its report, carry matching bytes, and embed consistent verdicts in
+    the report's suite, in any avascular top-level flag, and in receipt metadata.
+    Bytes are decoded from the read performed by the output loop, never reopened.
     """
     if not isinstance(kind, str) or kind not in _GATE_REPORTS:
         return []
     report_name, flag_name, suite_name = _GATE_REPORTS[kind]
     errors = []
-    flag = metadata.get(flag_name)
-    if flag is not True:
-        errors.append(f"receipt metadata {flag_name} must be true (observed {flag!r})")
-    result = files.get(report_name, {})
+    flag_present = True
+    if flag_name not in metadata:
+        errors.append(f"receipt metadata {flag_name} must be true but the key is missing")
+        flag_present = False
+    else:
+        flag = metadata[flag_name]
+        if flag is not True:
+            errors.append(f"receipt metadata {flag_name} must be true (observed {flag!r})")
+    if report_name not in outputs:
+        errors.append(
+            f"benchmark gate report {report_name} is missing: receipt outputs do not declare it")
+        return errors
+    result = files.get(report_name)
+    if result is None:
+        errors.append(f"declared benchmark gate report {report_name} has no verification result")
+        return errors
+    if result.get("symlink"):
+        errors.append(f"benchmark gate report {report_name} is a symlink")
+        return errors
+    if not result.get("present"):
+        errors.append(f"benchmark gate report {report_name} is missing from the bundle")
+        return errors
+    if result.get("read") is False:
+        errors.append(f"benchmark gate report {report_name} exceeds the read limit")
+        return errors
+    if not result.get("hash_match"):
+        errors.append(f"benchmark gate report {report_name} bytes do not match the receipt hash")
+    if not result.get("size_match"):
+        errors.append(f"benchmark gate report {report_name} byte count does not match the receipt")
     if not (result.get("hash_match") and result.get("size_match")):
         return errors
-    try:
-        report, _ = read_json(Path(root) / report_name)
-    except (InputError, OSError):
-        errors.append(f"{report_name} is verified but not at bounded readable JSON")
+    report = result.get("_decoded")
+    if not isinstance(report, dict):
+        errors.append(f"benchmark gate report {report_name} is hash-verified but not bounded readable JSON")
         return errors
     suite = report.get(suite_name)
-    suite_passed = suite.get("all_passed") if isinstance(suite, dict) else None
+    if not isinstance(suite, dict):
+        errors.append(f"{report_name} has no object field {suite_name}")
+        return errors
+    suite_passed = suite.get("all_passed")
     if suite_passed is not True:
         errors.append(f"{report_name} {suite_name}.all_passed must be true (observed {suite_passed!r})")
-    if suite_passed != flag:
+    if flag_present and suite_passed != flag:
         errors.append(
-            f"{report_name} {suite_name}.all_passed disagrees with receipt metadata {flag_name}"
-        )
+            f"{report_name} {suite_name}.all_passed disagrees with receipt metadata {flag_name} "
+            f"({suite_passed!r} vs {flag!r})")
+    if suite.get("failed_cases"):
+        errors.append(
+            f"{report_name} {suite_name}.failed_cases must be empty "
+            f"(observed {suite['failed_cases']!r})")
+    offenders, rows = _suite_row_failures(suite)
+    if not rows:
+        errors.append(f"{report_name} {suite_name} records no case rows")
+    elif offenders:
+        shown = ", ".join(offenders[:5])
+        extra = "" if len(offenders) <= 5 else f" (+{len(offenders) - 5} more)"
+        errors.append(f"{report_name} {suite_name} has rows without passed true: {shown}{extra}")
+    if kind == _AVASCULAR_KIND:
+        top = report.get(flag_name)
+        if top is not True:
+            errors.append(f"{report_name} {flag_name} must be true (observed {top!r})")
+        if suite_passed is not None and top != suite_passed:
+            errors.append(
+                f"{report_name} {flag_name} disagrees with {suite_name}.all_passed "
+                f"({top!r} vs {suite_passed!r})")
     return errors
 
 
@@ -275,7 +352,12 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
             errors.append(f"declared output exceeds the {MAX_FILE_BYTES} byte read limit: {name}")
             files[name] = {"present": True, "bytes": size, "read": False}
             continue
-        raw = path.read_bytes()
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            errors.append(f"declared output is not readable: {name}")
+            files[name] = {"present": True, "read": False}
+            continue
         digest = sha256(raw)
         declared = entry if isinstance(entry, dict) else {}
         hash_match = digest == declared.get("sha256")
@@ -284,8 +366,17 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
             errors.append(f"output bytes do not match the receipt hash: {name}")
         if not size_match:
             errors.append(f"output byte count does not match the receipt: {name}")
-        files[name] = {"present": True, "bytes": len(raw), "sha256": digest,
-                       "hash_match": hash_match, "size_match": size_match}
+        result = {"present": True, "bytes": len(raw), "sha256": digest,
+                  "hash_match": hash_match, "size_match": size_match}
+        if name in _GATE_REPORT_NAMES and hash_match and size_match:
+            try:
+                decoded_report = decode_json(raw)
+                if not isinstance(decoded_report, dict):
+                    raise InputError("Input JSON must be an object")
+                result["_decoded"] = decoded_report
+            except InputError:
+                pass
+        files[name] = result
         if name == "reproduction_plan.json" and hash_match and size_match:
             try:
                 decoded = decode_json(raw)
@@ -310,7 +401,7 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         (errors if strict else warnings).append(message)
 
     metadata = receipt.get("metadata") if isinstance(receipt.get("metadata"), dict) else {}
-    errors.extend(_published_gate_errors(kind, metadata, root, files))
+    errors.extend(_published_gate_errors(kind, metadata, outputs, files))
     parent_file = metadata.get("parent_receipt_file")
     parent_hash = metadata.get("parent_receipt_sha256")
     ancestry = {"declared_parent_receipt": parent_file, "declared_parent_sha256": parent_hash}
