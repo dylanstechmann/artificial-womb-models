@@ -269,7 +269,7 @@ def _charge_namespace_declarations(
         attr_count = len(attrs)
         if attr_count > MAX_XLSX_ATTRIBUTES_PER_ELEMENT:
             raise InputError(
-                f"OOXML XML event budget exceeded: element carries {attr_count} attributes "
+                f"OOXML attribute limit exceeded: element carries {attr_count} attributes "
                 f"(limit {MAX_XLSX_ATTRIBUTES_PER_ELEMENT}) in {label} at member {member_name!r}"
             )
 
@@ -335,7 +335,7 @@ def _iterparse_counted(
             attr_count = len(elem.attrib)
             if attr_count > MAX_XLSX_ATTRIBUTES_PER_ELEMENT:
                 raise InputError(
-                    f"OOXML XML event budget exceeded: element carries {attr_count} attributes "
+                    f"OOXML attribute limit exceeded: element carries {attr_count} attributes "
                     f"(limit {MAX_XLSX_ATTRIBUTES_PER_ELEMENT}) in {label} at member {member_name!r}"
                 )
             event_counter[0] += 1 + attr_count
@@ -499,13 +499,14 @@ def read_safe_ooxml_workbook(
       millions of empty rows or ``<a/>`` runs) that carry no cells. Worst-case time
       stays linear (about a minute at the 7.85M element cap), while live memory stays
       bounded: every ended element is detached from its true parent and cleared, so
-      only the open ancestor chain plus one pending cell's direct-child state is
-      retained and everything closed is dropped rather than held until the member ends.
+      only the open ancestor chain plus the open cell state stack is retained and
+      everything closed is dropped rather than held until the member ends.
     * Rejects ``<!DOCTYPE`` and ``<!ENTITY`` declarations before XML parsing.
-    * Records ``has_formula = (a direct ``<f>`` child is present)`` on every cell so
-      shared-formula followers (``<f t="shared" si="..."/>`` with no text) are caught
-      fail-closed; only direct ``<f>``/``<v>``/``<is>`` children are consulted, so a
-      ``<v>`` or ``<f>`` nested deeper is ignored.
+    * Records ``has_formula`` whenever any descendant ``<f>`` sits under the cell, so
+      shared-formula followers (``<f t="shared" si="..."/>`` with no text) and nested
+      formula markers are caught fail-closed; formula text/type/si/ref and ``<v>``/``<is>``
+      capture stay direct-child only and first-wins. Nested ``<c>`` wrappers push their
+      own cell state, so an inner cell never drops its outer cell.
     """
     try:
         return _read_safe_ooxml_workbook_impl(path, label, required_sheets=required_sheets)
@@ -656,19 +657,9 @@ def _read_safe_ooxml_workbook_impl(
             sheet_root: ET.Element | None = None
             sheet_data: ET.Element | None = None
             current_row: ET.Element | None = None
-            current_cell: ET.Element | None = None
             stack: list[ET.Element] = []
-            pending_has_v = False
-            pending_v_text: str | None = None
-            pending_v_elem: ET.Element | None = None
-            pending_has_formula = False
-            pending_f_text: str | None = None
-            pending_f_type: str | None = None
-            pending_f_si: str | None = None
-            pending_f_ref: str | None = None
-            pending_f_elem: ET.Element | None = None
-            pending_has_is = False
-            pending_t_parts: list[str] = []
+            cell_stack: list[ET.Element] = []
+            cell_states: list[dict] = []
             try:
                 for event, c_elem in _iterparse_counted(
                     sh_bytes,
@@ -696,32 +687,38 @@ def _read_safe_ooxml_workbook_impl(
                         elif c_elem.tag == row_tag:
                             current_row = c_elem
                         elif c_elem.tag == c_tag:
-                            current_cell = c_elem
-                            pending_has_v = False
-                            pending_v_text = None
-                            pending_v_elem = None
-                            pending_has_formula = False
-                            pending_f_text = None
-                            pending_f_type = None
-                            pending_f_si = None
-                            pending_f_ref = None
-                            pending_f_elem = None
-                            pending_has_is = False
-                            pending_t_parts = []
-                        elif current_cell is not None and parent is current_cell:
+                            cell_stack.append(c_elem)
+                            cell_states.append(
+                                {
+                                    "has_v": False,
+                                    "v_text": None,
+                                    "v_elem": None,
+                                    "has_formula": False,
+                                    "f_text": None,
+                                    "f_type": None,
+                                    "f_si": None,
+                                    "f_ref": None,
+                                    "f_elem": None,
+                                    "has_is": False,
+                                    "t_parts": [],
+                                }
+                            )
+                        elif cell_stack:
+                            state = cell_states[-1]
                             if c_elem.tag == f_tag:
-                                if not pending_has_formula:
-                                    pending_has_formula = True
-                                    pending_f_elem = c_elem
-                                    pending_f_type = c_elem.attrib.get("t")
-                                    pending_f_si = c_elem.attrib.get("si")
-                                    pending_f_ref = c_elem.attrib.get("ref")
-                            elif c_elem.tag == v_tag:
-                                if not pending_has_v:
-                                    pending_has_v = True
-                                    pending_v_elem = c_elem
-                            elif c_elem.tag == is_tag:
-                                pending_has_is = True
+                                state["has_formula"] = True
+                                if parent is cell_stack[-1] and state["f_elem"] is None:
+                                    state["f_elem"] = c_elem
+                                    state["f_type"] = c_elem.attrib.get("t")
+                                    state["f_si"] = c_elem.attrib.get("si")
+                                    state["f_ref"] = c_elem.attrib.get("ref")
+                            elif parent is cell_stack[-1]:
+                                if c_elem.tag == v_tag:
+                                    if not state["has_v"]:
+                                        state["has_v"] = True
+                                        state["v_elem"] = c_elem
+                                elif c_elem.tag == is_tag:
+                                    state["has_is"] = True
                         continue
                     if event in ("comment", "pi"):
                         if stack:
@@ -732,8 +729,9 @@ def _read_safe_ooxml_workbook_impl(
                         c_elem.clear()
                         continue
                     parent = stack[-2] if len(stack) >= 2 else None
-                    if c_elem is current_cell:
-                        current_cell = None
+                    if cell_stack and c_elem is cell_stack[-1]:
+                        state = cell_states.pop()
+                        cell_stack.pop()
                         cell_total += 1
                         if cell_total > MAX_XLSX_CELLS:
                             raise InputError(
@@ -741,7 +739,7 @@ def _read_safe_ooxml_workbook_impl(
                             )
                         ref = c_elem.attrib.get("r")
                         if not ref:
-                            if pending_has_formula:
+                            if state["has_formula"]:
                                 raise InputError(
                                     f"Unaddressed formula cell without 'r' attribute in {sname} ({label})"
                                 )
@@ -761,9 +759,9 @@ def _read_safe_ooxml_workbook_impl(
 
                             val: float | str | bool | None = None
                             if ctype == "s":
-                                if pending_has_v and pending_v_text is not None:
+                                if state["has_v"] and state["v_text"] is not None:
                                     try:
-                                        s_idx = int(pending_v_text)
+                                        s_idx = int(state["v_text"])
                                         if s_idx < 0:
                                             raise ValueError(f"negative shared string index {s_idx}")
                                         val = shared_strings[s_idx]
@@ -771,18 +769,18 @@ def _read_safe_ooxml_workbook_impl(
                                         raise InputError(
                                             f"Invalid shared string index at {sname}!{ref} in {label}"
                                         ) from exc
-                            elif ctype == "inlineStr" or (ctype == "shared" and pending_has_is):
-                                val = "".join(pending_t_parts)
+                            elif ctype == "inlineStr" or (ctype == "shared" and state["has_is"]):
+                                val = "".join(state["t_parts"])
                             elif ctype == "b":
-                                if pending_has_v and pending_v_text is not None:
-                                    val = pending_v_text.strip() == "1"
+                                if state["has_v"] and state["v_text"] is not None:
+                                    val = state["v_text"].strip() == "1"
                             elif ctype == "str":
-                                val = pending_v_text if pending_has_v else ""
+                                val = state["v_text"] if state["has_v"] else ""
                             elif ctype == "e":
-                                val = pending_v_text if pending_has_v else "#ERR"
+                                val = state["v_text"] if state["has_v"] else "#ERR"
                             else:
-                                if pending_has_v and pending_v_text is not None:
-                                    txt = pending_v_text.strip()
+                                if state["has_v"] and state["v_text"] is not None:
+                                    txt = state["v_text"].strip()
                                     if txt != "":
                                         try:
                                             num = float(txt)
@@ -795,27 +793,31 @@ def _read_safe_ooxml_workbook_impl(
                                 col=col_i,
                                 row=row_i,
                                 value=val,
-                                has_formula=pending_has_formula,
-                                formula_text=pending_f_text,
-                                formula_type=pending_f_type,
-                                formula_si=pending_f_si,
-                                formula_ref=pending_f_ref,
+                                has_formula=state["has_formula"],
+                                formula_text=state["f_text"],
+                                formula_type=state["f_type"],
+                                formula_si=state["f_si"],
+                                formula_ref=state["f_ref"],
                             )
                     elif c_elem is current_row:
                         current_row = None
-                        current_cell = None
+                        if cell_stack or cell_states:
+                            raise InputError(
+                                f"OOXML row ends with unclosed cell state in {sname} ({label})"
+                            )
                         c_elem.clear()
                         if sheet_data is not None:
                             sheet_data.clear()
                         else:
                             sheet_root.clear()
-                    elif current_cell is not None:
-                        if c_elem is pending_f_elem:
-                            pending_f_text = c_elem.text
-                        elif c_elem is pending_v_elem:
-                            pending_v_text = c_elem.text
+                    elif cell_states:
+                        state = cell_states[-1]
+                        if c_elem is state["f_elem"]:
+                            state["f_text"] = c_elem.text
+                        elif c_elem is state["v_elem"]:
+                            state["v_text"] = c_elem.text
                         elif c_elem.tag == t_tag:
-                            pending_t_parts.append(c_elem.text or "")
+                            state["t_parts"].append(c_elem.text or "")
                     if parent is not None:
                         try:
                             parent.remove(c_elem)

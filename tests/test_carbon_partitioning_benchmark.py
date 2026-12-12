@@ -347,6 +347,56 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         self.assertEqual(cells[(1, 1)].value, 1.5)
         self.assertEqual(cells[(1, 2)].value, 2.5)
 
+    def test_nested_cell_wrapper_keeps_inner_and_outer_cells(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><v>1</v><x><c r="Z9"><v>9</v></c></x></c>'
+            '<c r="B1"><v>2</v></c></row></sheetData></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "nested_cell.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "nested cell")
+        cells = sheets["Sheet1"].cells
+        self.assertEqual(len(cells), 3)
+        self.assertEqual(cells[(1, 1)].value, 1.0)
+        self.assertEqual(cells[(26, 9)].value, 9.0)
+        self.assertEqual(cells[(2, 1)].value, 2.0)
+        for cell in cells.values():
+            self.assertFalse(cell.has_formula)
+
+    def test_processed_rows_are_detached_at_each_row_end(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c>'
+            '<c r="C1"><v>3</v></c></row></sheetData></worksheet>'
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "detached_rows.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            row_lengths: list[int] = []
+            real_iterparse = cpa.ET.iterparse
+
+            def _observe_rows(*args: object, **kwargs: object):
+                row = None
+                for event, elem in real_iterparse(*args, **kwargs):
+                    tag = elem.tag.rsplit("}", 1)[-1] if isinstance(elem.tag, str) else ""
+                    if event == "start" and tag == "row":
+                        row = elem
+                    elif event == "end" and elem is row:
+                        row_lengths.append(len(elem))
+                        row = None
+                    yield event, elem
+
+            with mock.patch.object(cpa.ET, "iterparse", _observe_rows):
+                _, sheets = cpa.read_safe_ooxml_workbook(workbook, "detached rows")
+        self.assertTrue(row_lengths)
+        for length in row_lengths:
+            self.assertEqual(length, 0)
+        self.assertEqual(len(sheets["Sheet1"].cells), 3)
+
     def test_cell_direct_child_values_are_first_wins_and_ignore_nested_values(self) -> None:
         sheet_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>'
@@ -356,6 +406,9 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             '<c r="A2"><v>7</v><v/></c>'
             '<c r="A3" t="s"><v>0</v><x><v/></x></c>'
             '<c r="A4"><f>1+1</f><x><f>9+9</f></x><v>2</v></c>'
+            '<c r="A5"><x><v>9</v></x><v>7</v></c>'
+            '<c r="A6"><x><f>9+9</f></x><f t="shared" si="0" ref="A6:B6">1+1</f><v>2</v></c>'
+            '<c r="A7"><f t="shared" si="0" ref="A7:B7">1+1</f><f t="array" ref="A7:A7"/><v>2</v></c>'
             "</row></sheetData></worksheet>"
         )
         shared_strings = (
@@ -372,12 +425,47 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         self.assertFalse(cells[(1, 1)].has_formula)
         self.assertEqual(cells[(1, 2)].value, 7.0)
         self.assertFalse(cells[(1, 2)].has_formula)
-        self.assertIsNotNone(cells[(1, 3)].value)
         self.assertEqual(cells[(1, 3)].value, "alpha")
         self.assertFalse(cells[(1, 3)].has_formula)
         self.assertTrue(cells[(1, 4)].has_formula)
         self.assertEqual(cells[(1, 4)].formula_text, "1+1")
         self.assertEqual(cells[(1, 4)].value, 2.0)
+        # A nested <v> is ignored while the direct <v> wins.
+        self.assertEqual(cells[(1, 5)].value, 7.0)
+        self.assertFalse(cells[(1, 5)].has_formula)
+        self.assertIsNone(cells[(1, 5)].formula_text)
+        # A nested <f> marks has_formula but can never supply the metadata.
+        self.assertEqual(cells[(1, 6)].value, 2.0)
+        self.assertTrue(cells[(1, 6)].has_formula)
+        self.assertEqual(cells[(1, 6)].formula_text, "1+1")
+        self.assertEqual(cells[(1, 6)].formula_type, "shared")
+        self.assertEqual(cells[(1, 6)].formula_si, "0")
+        self.assertEqual(cells[(1, 6)].formula_ref, "A6:B6")
+        # A second direct formula marker leaves the first formula metadata intact.
+        self.assertEqual(cells[(1, 7)].value, 2.0)
+        self.assertTrue(cells[(1, 7)].has_formula)
+        self.assertEqual(cells[(1, 7)].formula_text, "1+1")
+        self.assertEqual(cells[(1, 7)].formula_type, "shared")
+        self.assertEqual(cells[(1, 7)].formula_si, "0")
+        self.assertEqual(cells[(1, 7)].formula_ref, "A7:B7")
+
+    def test_empty_v_on_string_and_error_types_stays_none(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1" t="str"><v/></c><c r="B1" t="e"><v/></c></row>'
+            "</sheetData></worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "empty_string_error_v.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "empty v")
+        for col in (1, 2):
+            cell = sheets["Sheet1"].cells[(col, 1)]
+            self.assertIsNone(cell.value)
+            self.assertFalse(cell.has_formula)
+            self.assertIsNone(cell.formula_text)
+            self.assertIsNone(cell.formula_type)
 
     def test_shared_typed_inline_is_joins_runs_under_spaced_namespace_root(self) -> None:
         sheet_xml = (
@@ -446,7 +534,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
 
             # The cap accumulates across selected sheets; both sheets carrying the two value cells
             # plus the empty addressed shell make 6 cells total against this cap.
-            over_path = Path(td) / "two_plus_two.xlsx"
+            over_path = Path(td) / "three_plus_three.xlsx"
             over_path.write_bytes(
                 _build_synthetic_xlsx_bytes(
                     two_cell_xml,
@@ -455,8 +543,8 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             )
             with mock.patch.object(cpa, "MAX_XLSX_CELLS", 5):
                 with self.assertRaisesRegex(InputError, "cell limit"):
-                    cpa.read_safe_ooxml_workbook(over_path, "two plus two")
-            ok_path = Path(td) / "two_plus_one.xlsx"
+                    cpa.read_safe_ooxml_workbook(over_path, "three plus three")
+            ok_path = Path(td) / "three_plus_one.xlsx"
             ok_path.write_bytes(
                 _build_synthetic_xlsx_bytes(
                     two_cell_xml,
@@ -464,7 +552,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 )
             )
             with mock.patch.object(cpa, "MAX_XLSX_CELLS", 4):
-                _, sheets = cpa.read_safe_ooxml_workbook(ok_path, "two plus one")
+                _, sheets = cpa.read_safe_ooxml_workbook(ok_path, "three plus one")
             self.assertEqual(sum(len(sheet.cells) for sheet in sheets.values()), 4)
             raw_cell = sheets["Sheet1"].cells[(1, 2)]
             self.assertEqual(raw_cell.value, 2.0)
@@ -906,7 +994,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
 
         four_attributes = b'<a a1="x" a2="x" a3="x" a4="x"/>'
         with mock.patch.object(cpa, "MAX_XLSX_ATTRIBUTES_PER_ELEMENT", 3):
-            with self.assertRaisesRegex(InputError, "event budget"):
+            with self.assertRaisesRegex(InputError, "attribute limit"):
                 self._consume_events(four_attributes, [0])
         with mock.patch.object(cpa, "MAX_XLSX_ATTRIBUTES_PER_ELEMENT", 4):
             self.assertEqual(self._consume_events(four_attributes, [0]), 2)
@@ -917,7 +1005,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             workbook = Path(td) / "attribute_flood.xlsx"
             workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
             with mock.patch.object(cpa, "MAX_XLSX_ATTRIBUTES_PER_ELEMENT", 3):
-                with self.assertRaisesRegex(InputError, "event budget"):
+                with self.assertRaisesRegex(InputError, "attribute limit"):
                     cpa.read_safe_ooxml_workbook(workbook, "attribute flood")
             with mock.patch.object(cpa, "MAX_XLSX_ATTRIBUTES_PER_ELEMENT", 4):
                 _, sheets = cpa.read_safe_ooxml_workbook(workbook, "attribute flood ok")
@@ -1146,7 +1234,10 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         # The caps are also sized from the documented worst shapes; if that arithmetic
         # ever diverges from the measured costs, the asserted sum keeps the larger bound.
         documented_elements = 7 * cpa.MAX_XLSX_CELLS + 17 * cpa.MAX_XLSX_SHARED_STRINGS + 100_000
-        documented_events = 20 * cpa.MAX_XLSX_CELLS + 40 * cpa.MAX_XLSX_SHARED_STRINGS + 100_000
+        headroom_events = 40
+        documented_events = (
+            20 * cpa.MAX_XLSX_CELLS + headroom_events * cpa.MAX_XLSX_SHARED_STRINGS + 100_000
+        )
         self.assertGreaterEqual(
             cpa.MAX_XLSX_XML_ELEMENTS, max(measured_elements, documented_elements)
         )
@@ -1225,7 +1316,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                     with self.assertRaisesRegex(InputError, "element limit"):
                         cpa.read_safe_ooxml_workbook(element_workbook, "element preflight")
                 with mock.patch.object(cpa, "MAX_XLSX_ATTRIBUTES_PER_ELEMENT", 3):
-                    with self.assertRaisesRegex(InputError, "event budget"):
+                    with self.assertRaisesRegex(InputError, "attribute limit"):
                         cpa.read_safe_ooxml_workbook(attribute_workbook, "attribute preflight")
 
     def test_formula_shaped_element_boundary_includes_workbook_and_rels_overhead(self) -> None:
@@ -1264,6 +1355,48 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             )
             _, sheets = cpa.read_safe_ooxml_workbook(workbook, "leading markup")
         self.assertEqual(sheets["Sheet1"].cells[(1, 1)].value, 7.5)
+
+    def test_interior_comments_and_processing_instructions_preserve_cells(self) -> None:
+        markup_forms = (
+            ("comment", "<!-- {label} -->"),
+            ("pi", "<?probe {label}?>"),
+            ("mixed", "<!-- {label} --><?probe {label}?>"),
+        )
+        for kind, mark in markup_forms:
+            with self.subTest(kind=kind):
+                sheet_xml = (
+                    '<?xml version="1.0" encoding="UTF-8"?>'
+                    + mark.format(label="root")
+                    + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                    + "<sheetData>"
+                    + mark.format(label="data")
+                    + '<row r="1">'
+                    + '<c r="A1">'
+                    + mark.format(label="before f")
+                    + "<f>1+1</f>"
+                    + mark.format(label="between f and v")
+                    + "<v>2</v>"
+                    + mark.format(label="after v")
+                    + "</c>"
+                    + mark.format(label="between cells")
+                    + '<c r="B1"><f t="shared" si="1" ref="B1:B1">2+2</f><v>4</v></c>'
+                    + "</row>"
+                    + "</sheetData>"
+                    + mark.format(label="after row")
+                    + "</worksheet>"
+                )
+                with tempfile.TemporaryDirectory() as td:
+                    workbook = Path(td) / f"interior_{kind}.xlsx"
+                    workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+                    _, sheets = cpa.read_safe_ooxml_workbook(workbook, f"interior {kind}")
+                a1 = sheets["Sheet1"].cells[(1, 1)]
+                b1 = sheets["Sheet1"].cells[(2, 1)]
+                self.assertEqual(a1.value, 2.0)
+                self.assertTrue(a1.has_formula)
+                self.assertEqual(a1.formula_text, "1+1")
+                self.assertEqual(b1.value, 4.0)
+                self.assertTrue(b1.has_formula)
+                self.assertEqual(b1.formula_text, "2+2")
 
     def test_comments_and_processing_instructions_charge_events(self) -> None:
         # comment + PI + start + end = 4 charged units, so 4 is the first passing cap.
