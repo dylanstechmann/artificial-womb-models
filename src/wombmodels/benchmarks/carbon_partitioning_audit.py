@@ -516,13 +516,15 @@ def read_safe_ooxml_workbook(
       cell captures formula text/type/si/ref, and only from direct children, first-wins;
       ``<v>``/``<is>`` capture stays direct-child only and first-wins as well. Nested
       ``<c>`` wrappers push their own cell state, so an inner cell never drops its outer
-      cell. A cell may omit ``r`` only when it is a formula-free leaf: a ref-less wrapper
-      cell above any descendant formula is rejected at cell end, as is a ref-less cell that
-      carries a formula of its own, so a formula can never disappear with an address-less
-      shell. Duplicate coordinates are merged rather than overwritten: the last present
-      value wins (an empty later cell never clears an earlier value), formula presence is
-      OR-ed, and formula metadata is the first non-None value from either side, so a raw
-      outer wrapper cannot erase an inner value or formula at the same ref. A nested
+      cell. A cell may omit ``r`` only when it is a formula-free leaf: ref-less formula-free
+      cells are accepted, but any direct value they carry is dropped (and unvalidated); a
+      ref-less wrapper cell above any descendant formula is rejected at cell end, as is a
+      ref-less cell that carries a formula of its own, so a formula can never disappear with
+      an address-less shell. Duplicate coordinates are merged rather than overwritten: the
+      last present value wins, and a value-less later duplicate never clears an earlier
+      value; a typed empty (``str``/``e``) counts as value-less. Formula presence is OR-ed,
+      and formula metadata is the first non-None value from either side, so a raw outer
+      wrapper cannot erase an inner value or formula at the same ref. A nested
       ``<row>`` inside an open cell is not supported and fails at row end with the
       unclosed-cell-state error.
     """
@@ -801,9 +803,11 @@ def _read_safe_ooxml_workbook_impl(
                                 if state["has_v"] and state["v_text"] is not None:
                                     val = state["v_text"].strip() == "1"
                             elif ctype == "str":
-                                val = state["v_text"] if state["has_v"] else ""
+                                if state["has_v"]:
+                                    val = state["v_text"]
                             elif ctype == "e":
-                                val = state["v_text"] if state["has_v"] else "#ERR"
+                                if state["has_v"]:
+                                    val = state["v_text"]
                             else:
                                 if state["has_v"] and state["v_text"] is not None:
                                     txt = state["v_text"].strip()

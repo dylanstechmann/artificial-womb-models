@@ -407,6 +407,14 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 False,
                 None,
             ),
+            (
+                "formula_then_empty_sibling",
+                '<c r="B1"><f>1+1</f><v>2</v></c><c r="B1"/>',
+                (2, 1),
+                2.0,
+                True,
+                "1+1",
+            ),
         )
         for label, row_xml, key, value, has_formula, formula_text in cases:
             with self.subTest(label=label), tempfile.TemporaryDirectory() as td:
@@ -419,9 +427,9 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 _, sheets = cpa.read_safe_ooxml_workbook(workbook, f"duplicate ref {label}")
                 cells = sheets["Sheet1"].cells
                 self.assertEqual(len(cells), 1)
-                # The merge keeps last present value: a duplicate end without its own
-                # value leaves the earlier value, while formula presence and the first
-                # formula metadata always survive.
+                # The merge keeps the last present value: a duplicate end without its
+                # own value leaves the earlier value, formula presence is OR-ed so it
+                # survives an empty sibling, and the first formula metadata always wins.
                 self.assertEqual(cells[key].value, value)
                 self.assertIs(cells[key].has_formula, has_formula)
                 self.assertEqual(cells[key].formula_text, formula_text)
@@ -451,6 +459,55 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         self.assertEqual(cells[(3, 1)].formula_type, "shared")
         self.assertEqual(cells[(3, 1)].formula_si, "0")
         self.assertEqual(cells[(3, 1)].formula_ref, "C1:D1")
+
+    def test_duplicate_cell_ref_keeps_first_formula_metadata_and_last_value(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1">'
+            '<c r="C1"><f t="shared" si="0" ref="C1:D1">1+1</f><v>2</v></c>'
+            '<c r="C1"><f t="array" ref="C1:C1">9+9</f><v>3</v></c>'
+            "</row></sheetData></worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "both_metadata.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "both metadata")
+        cells = sheets["Sheet1"].cells
+        self.assertEqual(len(cells), 1)
+        # Both duplicates carry formula metadata, so the later present value wins while
+        # every earlier metadata field survives the first-non-None merge.
+        self.assertEqual(cells[(3, 1)].value, 3.0)
+        self.assertTrue(cells[(3, 1)].has_formula)
+        self.assertEqual(cells[(3, 1)].formula_text, "1+1")
+        self.assertEqual(cells[(3, 1)].formula_type, "shared")
+        self.assertEqual(cells[(3, 1)].formula_si, "0")
+        self.assertEqual(cells[(3, 1)].formula_ref, "C1:D1")
+
+    def test_typed_empty_duplicates_keep_earlier_value_and_standalone_str_is_none(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1">'
+            '<c r="A1"><v>4</v></c><c r="A1" t="str"/><c r="A1" t="e"/>'
+            '<c r="B1" t="str"/>'
+            "</row></sheetData></worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "typed_empty_duplicates.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "typed empty duplicates")
+        cells = sheets["Sheet1"].cells
+        self.assertEqual(len(cells), 2)
+        # A typed empty duplicate end must not replace the earlier value with its
+        # type default ("", "#ERR"); both leave the present 4.0 intact.
+        self.assertEqual(cells[(1, 1)].value, 4.0)
+        self.assertFalse(cells[(1, 1)].has_formula)
+        self.assertIsNone(cells[(1, 1)].formula_text)
+        # With no earlier value, a standalone typed empty str cell stays None rather
+        # than becoming an empty string.
+        self.assertIsNone(cells[(2, 1)].value)
+        self.assertFalse(cells[(2, 1)].has_formula)
 
     def test_processed_cells_are_detached_at_each_cell_end(self) -> None:
         base = (
@@ -518,8 +575,8 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 self.assertEqual(len(row_lengths), 1)
                 for length in cell_lengths:
                     self.assertEqual(length, 0)
-                # The inner and outer cells each leave their parent row empty, and the
-                # processed row leaves sheetData empty too.
+                # The inner cell empties its wrapper, direct row children are detached
+                # leaving the row empty, and the processed row empties sheetData.
                 self.assertEqual(row_lengths, [0])
                 self.assertEqual(sheet_data_lengths, [0])
                 self.assertEqual(len(sheets["Sheet1"].cells), expected_cells)
@@ -729,8 +786,8 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             workbook = Path(td) / "cell_depth.xlsx"
             workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
-            # A second sheet repeats the passing 3-chain at the exact cap, pinning the
-            # open-cell stack reset between worksheets rather than accumulating.
+            # A second sheet re-parses the same 3-chain at the exact cap, confirming
+            # the open-cell depth is per worksheet rather than accumulated.
             two_sheets = Path(td) / "cell_depth_two_sheets.xlsx"
             two_sheets.write_bytes(
                 _build_synthetic_xlsx_bytes(
@@ -739,7 +796,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 )
             )
             with mock.patch.object(cpa, "MAX_XLSX_CELL_DEPTH", 2):
-                with self.assertRaisesRegex(InputError, r"open cell nesting exceeds 2 levels"):
+                with self.assertRaisesRegex(InputError, r"exceeds 2 levels deep at Sheet1 \(cell depth under"):
                     cpa.read_safe_ooxml_workbook(workbook, "cell depth under")
             with mock.patch.object(cpa, "MAX_XLSX_CELL_DEPTH", 3):
                 _, sheets = cpa.read_safe_ooxml_workbook(two_sheets, "cell depth ok")
