@@ -516,10 +516,15 @@ def read_safe_ooxml_workbook(
       cell captures formula text/type/si/ref, and only from direct children, first-wins;
       ``<v>``/``<is>`` capture stays direct-child only and first-wins as well. Nested
       ``<c>`` wrappers push their own cell state, so an inner cell never drops its outer
-      cell. A duplicate coordinate keeps the later value but merges formula presence and
-      the first non-None formula metadata, so a raw outer wrapper cannot erase an inner
-      formula at the same ref. A nested ``<row>`` inside an open cell is not supported and
-      fails at row end with the unclosed-cell-state error.
+      cell. A cell may omit ``r`` only when it is a formula-free leaf: a ref-less wrapper
+      cell above any descendant formula is rejected at cell end, as is a ref-less cell that
+      carries a formula of its own, so a formula can never disappear with an address-less
+      shell. Duplicate coordinates are merged rather than overwritten: the last present
+      value wins (an empty later cell never clears an earlier value), formula presence is
+      OR-ed, and formula metadata is the first non-None value from either side, so a raw
+      outer wrapper cannot erase an inner value or formula at the same ref. A nested
+      ``<row>`` inside an open cell is not supported and fails at row end with the
+      unclosed-cell-state error.
     """
     try:
         return _read_safe_ooxml_workbook_impl(path, label, required_sheets=required_sheets)
@@ -709,7 +714,7 @@ def _read_safe_ooxml_workbook_impl(
                             if depth >= MAX_XLSX_CELL_DEPTH:
                                 raise InputError(
                                     f"OOXML open cell nesting exceeds {MAX_XLSX_CELL_DEPTH} "
-                                    f"levels at {sname} ({label})"
+                                    f"levels deep at {sname} ({label})"
                                 )
                             cell_stack.append(c_elem)
                             cell_states.append(
@@ -730,8 +735,9 @@ def _read_safe_ooxml_workbook_impl(
                         elif cell_stack:
                             state = cell_states[-1]
                             if c_elem.tag == f_tag:
-                                for open_state in cell_states:
-                                    open_state["has_formula"] = True
+                                if not state["has_formula"]:
+                                    for open_state in cell_states:
+                                        open_state["has_formula"] = True
                                 if parent is cell_stack[-1] and state["f_elem"] is None:
                                     state["f_elem"] = c_elem
                                     state["f_type"] = c_elem.attrib.get("t")
@@ -814,7 +820,7 @@ def _read_safe_ooxml_workbook_impl(
                                     ref=ref,
                                     col=col_i,
                                     row=row_i,
-                                    value=val,
+                                    value=previous.value if val is None else val,
                                     has_formula=previous.has_formula or state["has_formula"],
                                     formula_text=(
                                         previous.formula_text
