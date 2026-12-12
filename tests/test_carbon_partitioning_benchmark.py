@@ -515,6 +515,8 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             '<sheetData><row r="1">'
             '<c r="A1"><v>4</v></c><c r="A1" t="inlineStr"/>'
             '<c r="B1"><v>4</v></c><c r="B1" t="inlineStr"><is/></c>'
+            '<c r="C1"><v>4</v></c><c r="C1" t="shared"/>'
+            '<c r="D1" t="shared"><v>0</v></c>'
             "</row></sheetData></worksheet>"
         )
         with tempfile.TemporaryDirectory() as td:
@@ -522,7 +524,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
             _, sheets = cpa.read_safe_ooxml_workbook(workbook, "typed empty inline str")
         cells = sheets["Sheet1"].cells
-        self.assertEqual(len(cells), 2)
+        self.assertEqual(len(cells), 4)
         # A typed empty inlineStr duplicate without <is> carries no value, so the
         # earlier 4.0 stays; an empty <is/> is a present empty string and replaces it.
         self.assertEqual(cells[(1, 1)].value, 4.0)
@@ -530,6 +532,14 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         self.assertEqual(cells[(2, 1)].value, "")
         self.assertIsInstance(cells[(2, 1)].value, str)
         self.assertFalse(cells[(2, 1)].has_formula)
+        # The symmetric shared-type duplicate without <is> also carries no value and
+        # keeps the earlier 4.0, while a standalone shared cell with <v>0</v> falls
+        # through to numeric parsing and reads 0.0.
+        self.assertEqual(cells[(3, 1)].value, 4.0)
+        self.assertFalse(cells[(3, 1)].has_formula)
+        self.assertEqual(cells[(4, 1)].value, 0.0)
+        self.assertIsInstance(cells[(4, 1)].value, float)
+        self.assertFalse(cells[(4, 1)].has_formula)
 
     def test_typed_empty_duplicates_keep_earlier_value_and_standalone_typed_values_are_none(self) -> None:
         sheet_xml = (

@@ -514,11 +514,14 @@ def read_safe_ooxml_workbook(
       under a cell, so shared-formula followers (``<f t="shared" si="..."/>`` with no
       text) and nested formula markers are caught fail-closed. Only the innermost open
       cell captures formula text/type/si/ref, and only from direct children, first-wins;
-      ``<v>``/``<is>`` capture stays direct-child only and first-wins as well. Nested
-      ``<c>`` wrappers push their own cell state, so an inner cell never drops its outer
-      cell. A cell may omit ``r`` only when it is formula-free (leaf or wrapper): ref-less
-      formula-free cells are accepted, but any direct value they carry is dropped (and
-      unvalidated); a ref-less wrapper cell above any descendant formula is rejected at cell
+      ``<v>`` capture is direct-child and first-wins, the ``<is>`` flag is sticky, every
+      captured descendant ``<t>`` text is joined (a duplicate ``<is>`` concatenates its
+      runs), and ``t="shared"`` without ``<is>`` falls through to the numeric/shared-index
+      branch. Nested ``<c>`` wrappers push their own cell state, so an inner cell never
+      drops its outer cell. A cell may omit ``r`` only when it is formula-free (leaf or
+      wrapper): ref-less formula-free cells are accepted, but any direct value they carry
+      is dropped (and unvalidated); a ref-less wrapper cell above any descendant formula
+      is rejected at cell
       end, as is a ref-less cell that carries a formula of its own, so a formula can never
       disappear with an address-less shell. Duplicate coordinates are merged rather than
       overwritten: the last present value wins, and a value-less later duplicate never clears
