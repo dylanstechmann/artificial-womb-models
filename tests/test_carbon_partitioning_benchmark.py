@@ -484,13 +484,60 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
         self.assertEqual(cells[(3, 1)].formula_si, "0")
         self.assertEqual(cells[(3, 1)].formula_ref, "C1:D1")
 
-    def test_typed_empty_duplicates_keep_earlier_value_and_standalone_str_is_none(self) -> None:
+    def test_typed_string_and_error_values_and_later_present_str_override_are_preserved(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1">'
+            '<c r="D1" t="str"><v>hello</v></c>'
+            '<c r="E1" t="e"><v>#N/A</v></c>'
+            '<c r="X1"><v>1</v></c><c r="X1" t="str"><v>override</v></c>'
+            "</row></sheetData></worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "typed_values.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "typed values")
+        cells = sheets["Sheet1"].cells
+        self.assertEqual(len(cells), 3)
+        self.assertEqual(cells[(4, 1)].value, "hello")
+        self.assertFalse(cells[(4, 1)].has_formula)
+        self.assertEqual(cells[(5, 1)].value, "#N/A")
+        self.assertFalse(cells[(5, 1)].has_formula)
+        # A later duplicate carrying a present <v> replaces the earlier numeric value.
+        self.assertEqual(cells[(24, 1)].value, "override")
+        self.assertFalse(cells[(24, 1)].has_formula)
+
+    def test_inline_str_typed_empty_duplicates_keep_value_only_without_is(self) -> None:
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1">'
+            '<c r="A1"><v>4</v></c><c r="A1" t="inlineStr"/>'
+            '<c r="B1"><v>4</v></c><c r="B1" t="inlineStr"><is/></c>'
+            "</row></sheetData></worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "typed_empty_inline_str.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "typed empty inline str")
+        cells = sheets["Sheet1"].cells
+        self.assertEqual(len(cells), 2)
+        # A typed empty inlineStr duplicate without <is> carries no value, so the
+        # earlier 4.0 stays; an empty <is/> is a present empty string and replaces it.
+        self.assertEqual(cells[(1, 1)].value, 4.0)
+        self.assertFalse(cells[(1, 1)].has_formula)
+        self.assertEqual(cells[(2, 1)].value, "")
+        self.assertIsInstance(cells[(2, 1)].value, str)
+        self.assertFalse(cells[(2, 1)].has_formula)
+
+    def test_typed_empty_duplicates_keep_earlier_value_and_standalone_typed_values_are_none(self) -> None:
         sheet_xml = (
             '<?xml version="1.0" encoding="UTF-8"?>'
             '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
             '<sheetData><row r="1">'
             '<c r="A1"><v>4</v></c><c r="A1" t="str"/><c r="A1" t="e"/>'
-            '<c r="B1" t="str"/>'
+            '<c r="B1" t="str"/><c r="C1" t="e"/>'
             "</row></sheetData></worksheet>"
         )
         with tempfile.TemporaryDirectory() as td:
@@ -498,16 +545,18 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
             workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml))
             _, sheets = cpa.read_safe_ooxml_workbook(workbook, "typed empty duplicates")
         cells = sheets["Sheet1"].cells
-        self.assertEqual(len(cells), 2)
+        self.assertEqual(len(cells), 3)
         # A typed empty duplicate end must not replace the earlier value with its
         # type default ("", "#ERR"); both leave the present 4.0 intact.
         self.assertEqual(cells[(1, 1)].value, 4.0)
         self.assertFalse(cells[(1, 1)].has_formula)
         self.assertIsNone(cells[(1, 1)].formula_text)
-        # With no earlier value, a standalone typed empty str cell stays None rather
-        # than becoming an empty string.
+        # With no earlier value, standalone typed empty str and error cells stay None
+        # rather than becoming "" or "#ERR".
         self.assertIsNone(cells[(2, 1)].value)
         self.assertFalse(cells[(2, 1)].has_formula)
+        self.assertIsNone(cells[(3, 1)].value)
+        self.assertFalse(cells[(3, 1)].has_formula)
 
     def test_processed_cells_are_detached_at_each_cell_end(self) -> None:
         base = (
@@ -796,7 +845,7 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 )
             )
             with mock.patch.object(cpa, "MAX_XLSX_CELL_DEPTH", 2):
-                with self.assertRaisesRegex(InputError, r"exceeds 2 levels deep at Sheet1 \(cell depth under"):
+                with self.assertRaisesRegex(InputError, r"open cell nesting exceeds 2 levels deep at Sheet1 \(cell depth under"):
                     cpa.read_safe_ooxml_workbook(workbook, "cell depth under")
             with mock.patch.object(cpa, "MAX_XLSX_CELL_DEPTH", 3):
                 _, sheets = cpa.read_safe_ooxml_workbook(two_sheets, "cell depth ok")
@@ -1179,6 +1228,27 @@ class SafeOoxmlReaderSecurityTests(unittest.TestCase):
                 p.write_bytes(_build_synthetic_xlsx_bytes(sheet(index), shared_strings_xml=ss))
                 with self.assertRaisesRegex(InputError, "Invalid shared string index"):
                     cpa.read_safe_ooxml_workbook(p, label)
+
+    def test_ref_less_shared_string_with_bogus_index_is_dropped(self) -> None:
+        ss = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            "<si><t>alpha</t></si></sst>"
+        )
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c t="s"><v>999</v></c></row></sheetData>'
+            "</worksheet>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            workbook = Path(td) / "ref_less_bogus_shared_index.xlsx"
+            workbook.write_bytes(_build_synthetic_xlsx_bytes(sheet_xml, shared_strings_xml=ss))
+            _, sheets = cpa.read_safe_ooxml_workbook(workbook, "ref-less bogus shared index")
+        cells = sheets["Sheet1"].cells
+        self.assertEqual(len(cells), 1)
+        self.assertEqual(cells[(1, 1)].value, "alpha")
+        self.assertFalse(cells[(1, 1)].has_formula)
 
     def test_xml_event_budget_low_cap_row_flood(self) -> None:
         self.assertTrue(hasattr(cpa, "MAX_XLSX_XML_EVENTS"))
