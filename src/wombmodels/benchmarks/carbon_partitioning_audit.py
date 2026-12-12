@@ -59,8 +59,14 @@ RESULT_KIND = "dimensional_carbon_partitioning_benchmark"  # SECRETS-GUARD-IGNOR
 MAX_XLSX_BYTES = 32 * 1024 * 1024
 MAX_XLSX_MEMBERS = 256
 MAX_XLSX_UNCOMPRESSED_BYTES = 32 * 1024 * 1024
-# Selected-worksheet bound: accumulated cells across the sheets actually read.
+# Selected-worksheet bound: accumulated cells across the sheets actually read, charged
+# when each ``<c>`` start is seen so the cap bounds open nested cell states as well as
+# completed cells.
 MAX_XLSX_CELLS = 500_000
+# Bound on simultaneously open nested ``<c>`` elements. Each open cell keeps a state dict
+# and detach stack slot, so an unbounded nesting chain would otherwise grow live memory
+# even when every cell is a ref-less shell; 512 is far above real worksheet nesting.
+MAX_XLSX_CELL_DEPTH = 512
 MAX_XLSX_SHARED_STRINGS = 250_000
 # Cumulative XML event budget across every parsed XML member of one workbook. Each
 # event (start, end, comment or PI) costs one unit, plus one per attribute on a start
@@ -481,7 +487,9 @@ def read_safe_ooxml_workbook(
     * Archive member count ``<= 256``, no encrypted entries, no path traversal.
     * Per-member and cumulative decompressed XML bytes ``<= 32 MB``.
     * At most ``MAX_XLSX_CELLS`` cells across the selected worksheets (including
-      ref-less ``<c/>`` shells); worksheets stream through
+      ref-less ``<c/>`` shells), charged at each ``<c>`` start so the bound applies
+      before any cell state is allocated and also caps a deep open-cell chain; at most
+      ``MAX_XLSX_CELL_DEPTH`` cells may be open at once. Worksheets stream through
       ``iterparse`` so a large sheet never materializes as a second full DOM.
     * At most ``MAX_XLSX_ATTRIBUTES_PER_ELEMENT`` attributes on any single element
       and ``MAX_XLSX_XML_ELEMENTS`` elements across every parsed member, both evaluated
@@ -502,11 +510,16 @@ def read_safe_ooxml_workbook(
       only the open ancestor chain plus the open cell state stack is retained and
       everything closed is dropped rather than held until the member ends.
     * Rejects ``<!DOCTYPE`` and ``<!ENTITY`` declarations before XML parsing.
-    * Records ``has_formula`` whenever any descendant ``<f>`` sits under the cell, so
-      shared-formula followers (``<f t="shared" si="..."/>`` with no text) and nested
-      formula markers are caught fail-closed; formula text/type/si/ref and ``<v>``/``<is>``
-      capture stay direct-child only and first-wins. Nested ``<c>`` wrappers push their
-      own cell state, so an inner cell never drops its outer cell.
+    * Records ``has_formula`` on every open ancestor whenever a descendant ``<f>`` sits
+      under a cell, so shared-formula followers (``<f t="shared" si="..."/>`` with no
+      text) and nested formula markers are caught fail-closed. Only the innermost open
+      cell captures formula text/type/si/ref, and only from direct children, first-wins;
+      ``<v>``/``<is>`` capture stays direct-child only and first-wins as well. Nested
+      ``<c>`` wrappers push their own cell state, so an inner cell never drops its outer
+      cell. A duplicate coordinate keeps the later value but merges formula presence and
+      the first non-None formula metadata, so a raw outer wrapper cannot erase an inner
+      formula at the same ref. A nested ``<row>`` inside an open cell is not supported and
+      fails at row end with the unclosed-cell-state error.
     """
     try:
         return _read_safe_ooxml_workbook_impl(path, label, required_sheets=required_sheets)
@@ -687,6 +700,17 @@ def _read_safe_ooxml_workbook_impl(
                         elif c_elem.tag == row_tag:
                             current_row = c_elem
                         elif c_elem.tag == c_tag:
+                            cell_total += 1
+                            if cell_total > MAX_XLSX_CELLS:
+                                raise InputError(
+                                    f"OOXML selected worksheets exceed {MAX_XLSX_CELLS} cell limit in {label}"
+                                )
+                            depth = len(cell_stack)
+                            if depth >= MAX_XLSX_CELL_DEPTH:
+                                raise InputError(
+                                    f"OOXML open cell nesting exceeds {MAX_XLSX_CELL_DEPTH} "
+                                    f"levels at {sname} ({label})"
+                                )
                             cell_stack.append(c_elem)
                             cell_states.append(
                                 {
@@ -706,7 +730,8 @@ def _read_safe_ooxml_workbook_impl(
                         elif cell_stack:
                             state = cell_states[-1]
                             if c_elem.tag == f_tag:
-                                state["has_formula"] = True
+                                for open_state in cell_states:
+                                    open_state["has_formula"] = True
                                 if parent is cell_stack[-1] and state["f_elem"] is None:
                                     state["f_elem"] = c_elem
                                     state["f_type"] = c_elem.attrib.get("t")
@@ -732,11 +757,6 @@ def _read_safe_ooxml_workbook_impl(
                     if cell_stack and c_elem is cell_stack[-1]:
                         state = cell_states.pop()
                         cell_stack.pop()
-                        cell_total += 1
-                        if cell_total > MAX_XLSX_CELLS:
-                            raise InputError(
-                                f"OOXML selected worksheets exceed {MAX_XLSX_CELLS} cell limit in {label}"
-                            )
                         ref = c_elem.attrib.get("r")
                         if not ref:
                             if state["has_formula"]:
@@ -788,17 +808,47 @@ def _read_safe_ooxml_workbook_impl(
                                         except ValueError:
                                             val = txt
 
-                            cells[(col_i, row_i)] = OoxmlCell(
-                                ref=ref,
-                                col=col_i,
-                                row=row_i,
-                                value=val,
-                                has_formula=state["has_formula"],
-                                formula_text=state["f_text"],
-                                formula_type=state["f_type"],
-                                formula_si=state["f_si"],
-                                formula_ref=state["f_ref"],
-                            )
+                            previous = cells.get((col_i, row_i))
+                            if previous is not None:
+                                cells[(col_i, row_i)] = OoxmlCell(
+                                    ref=ref,
+                                    col=col_i,
+                                    row=row_i,
+                                    value=val,
+                                    has_formula=previous.has_formula or state["has_formula"],
+                                    formula_text=(
+                                        previous.formula_text
+                                        if previous.formula_text is not None
+                                        else state["f_text"]
+                                    ),
+                                    formula_type=(
+                                        previous.formula_type
+                                        if previous.formula_type is not None
+                                        else state["f_type"]
+                                    ),
+                                    formula_si=(
+                                        previous.formula_si
+                                        if previous.formula_si is not None
+                                        else state["f_si"]
+                                    ),
+                                    formula_ref=(
+                                        previous.formula_ref
+                                        if previous.formula_ref is not None
+                                        else state["f_ref"]
+                                    ),
+                                )
+                            else:
+                                cells[(col_i, row_i)] = OoxmlCell(
+                                    ref=ref,
+                                    col=col_i,
+                                    row=row_i,
+                                    value=val,
+                                    has_formula=state["has_formula"],
+                                    formula_text=state["f_text"],
+                                    formula_type=state["f_type"],
+                                    formula_si=state["f_si"],
+                                    formula_ref=state["f_ref"],
+                                )
                     elif c_elem is current_row:
                         current_row = None
                         if cell_stack or cell_states:
