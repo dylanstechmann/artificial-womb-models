@@ -160,7 +160,7 @@ class GovernanceContractTests(unittest.TestCase):
         )
         self.assertGreaterEqual(len(visualizations.SOURCE_KINDS), 17)
         self.assertGreaterEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 4)
-        self.assertGreaterEqual(len(dimensional), 8)
+        self.assertGreaterEqual(len(dimensional), 10)
         self.assertEqual(synth_dim | empirical_dim, dimensional)
         self.assertTrue(synth_dim.isdisjoint(empirical_dim))
         self.assertTrue(empirical_dim <= known)
@@ -237,7 +237,7 @@ class GovernanceContractTests(unittest.TestCase):
         live_parser = captured["parser"]
 
         known = sorted(bundle_verification.KNOWN_BUNDLE_KINDS)
-        self.assertGreaterEqual(len(known), 60)
+        self.assertGreaterEqual(len(known), 64)
         for kind in known:
             with self.subTest(bundle_kind=kind):
                 plan = artifacts.reproduction_plan(kind, {}, {})
@@ -270,8 +270,15 @@ class GovernanceContractTests(unittest.TestCase):
         for kind, meta in (
             ("dimensional_placental_transport_benchmark", {"opt_in_mathiesen_supplied": True}),
             ("dimensional_niche_relaxation_benchmark", {"opt_in_guo_profile_supplied": True}),
+            ("dimensional_avascular_diffusion_benchmark", {"opt_in_bondarenko_dims_supplied": True}),
+            ("dimensional_carbon_partitioning_benchmark", {"opt_in_solmonson_fig2_supplied": True}),
+            ("dimensional_carbon_partitioning_benchmark", {"opt_in_solmonson_edfig5_supplied": True}),
+            (
+                "dimensional_carbon_partitioning_benchmark",
+                {"opt_in_solmonson_fig2_supplied": True, "opt_in_solmonson_edfig5_supplied": True},
+            ),
         ):
-            with self.subTest(opt_in_bundle_kind=kind):
+            with self.subTest(opt_in_bundle_kind=kind, meta=meta):
                 opt_cmd = artifacts.reproduction_plan(kind, {}, meta)["command"]
                 opt_tokens = shlex.split(opt_cmd)
                 self.assertEqual(opt_tokens[0], "wombmodels")
@@ -382,6 +389,8 @@ class GovernanceContractTests(unittest.TestCase):
         live_mods = fast_tests.discover_fast_modules()
         self.assertIn("test_placental_transport_benchmark", live_mods)
         self.assertIn("test_niche_relaxation_benchmark", live_mods)
+        self.assertIn("test_avascular_diffusion_benchmark", live_mods)
+        self.assertIn("test_carbon_partitioning_benchmark", live_mods)
         self.assertNotIn("test_reproduction", live_mods)
         list_buf = io.StringIO()
         with contextlib.redirect_stdout(list_buf):

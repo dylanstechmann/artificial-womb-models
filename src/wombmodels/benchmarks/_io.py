@@ -223,15 +223,24 @@ def parse_finite_float(
 
 
 def is_under_artifacts_dir(path: Path, repo_root: Path | None = None) -> bool:
-    """Return True if ``path`` resolves inside ``<repo_root>/artifacts`` (or an ``artifacts`` dir outside repo)."""
+    """Return True if ``path`` resolves inside the repository ``artifacts`` directory.
+
+    When ``repo_root`` is supplied it is authoritative: the result is True only if ``path``
+    resolves under ``<repo_root>/artifacts``, regardless of any ``artifacts`` segments
+    elsewhere in the path. With ``repo_root=None`` the package root is derived when a
+    ``pyproject.toml`` is present; a path inside that root is judged only by containment in
+    the root's ``artifacts`` directory, while a path outside any known root falls back to a
+    case-insensitive ``artifacts`` path-segment heuristic. The literal ``.`` (the CLI
+    default) means automatic package-root detection rather than an authoritative root.
+    """
+    if repo_root is not None and Path(repo_root) == Path("."):
+        repo_root = None
     resolved = path.resolve(strict=False)
-    candidate_root = repo_root
-    if candidate_root is None:
-        pkg_root = Path(__file__).resolve().parents[3]
-        if (pkg_root / "pyproject.toml").is_file():
-            candidate_root = pkg_root
-    if candidate_root is not None:
-        resolved_root = candidate_root.resolve(strict=False)
-        if resolved.is_relative_to(resolved_root):
-            return resolved.is_relative_to((resolved_root / "artifacts").resolve(strict=False))
+    if repo_root is not None:
+        resolved_root = repo_root.resolve(strict=False)
+        return resolved.is_relative_to((resolved_root / "artifacts").resolve(strict=False))
+    pkg_root = Path(__file__).resolve().parents[3]
+    if (pkg_root / "pyproject.toml").is_file():
+        if resolved.is_relative_to(pkg_root):
+            return resolved.is_relative_to((pkg_root / "artifacts").resolve(strict=False))
     return any(part.lower() == "artifacts" for part in resolved.parent.parts)

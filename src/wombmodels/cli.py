@@ -104,6 +104,8 @@ from .phenotype_intake import phenotype_report
 from .transport_identifiability import transport_identifiability
 from .benchmarks.placental_transport import placental_transport_benchmark
 from .benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
+from .benchmarks.avascular_diffusion_audit import avascular_diffusion_benchmark
+from .benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
 
 
 def main(argv=None) -> int:
@@ -521,7 +523,7 @@ def main(argv=None) -> int:
         "--root",
         type=Path,
         default=Path("."),
-        help="Repository root containing tracked config/perfusion_observations and config/observations inputs (default: .)",
+        help="Repository root containing tracked config/perfusion_observations and config/observations inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
     )
     plac_bench.add_argument(
         "--mathiesen",
@@ -549,6 +551,56 @@ def main(argv=None) -> int:
         type=Path,
         required=True,
         help="Exclusive new output directory for the published Module 1B bundle",
+    )
+    avasc_bench = commands.add_parser(
+        "avascular-diffusion-benchmark",
+        help="Run Module 2A (D29): 1D coupled O2/Glucose/Lactate/CO2 reaction-diffusion & Krogh-radius benchmark (optional --bondarenko-dims local extension)",
+    )
+    avasc_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/observations inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    avasc_bench.add_argument(
+        "--bondarenko-dims",
+        type=Path,
+        default=None,
+        help="Optional external Bondarenko 2023 Fig. 1g embryo dimensions CSV path (never auto-read from artifacts/)",
+    )
+    avasc_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 2A bundle",
+    )
+    carbon_bench = commands.add_parser(
+        "carbon-partitioning-benchmark",
+        help="Run the Wave C Module 2B 13C carbon-partitioning and flux-identifiability benchmark (optional local Solmonson 2022 Fig 2 / ED Fig 5 workbooks; never read unless explicitly passed)",
+    )
+    carbon_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root used only to classify whether opt-in workbooks sit under artifacts/ (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    carbon_bench.add_argument(
+        "--solmonson-fig2",
+        type=Path,
+        default=None,
+        help="Optional local Solmonson et al. (2022) MOESM5 Figure 2 .xlsx workbook (never read unless explicitly passed)",
+    )
+    carbon_bench.add_argument(
+        "--solmonson-edfig5",
+        type=Path,
+        default=None,
+        help="Optional local Solmonson et al. (2022) MOESM10 Extended Data Fig 5 .xlsx workbook (never read unless explicitly passed)",
+    )
+    carbon_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 2B bundle",
     )
     interface = commands.add_parser(
         "habitat-interface",
@@ -1061,6 +1113,17 @@ def main(argv=None) -> int:
             receipt = placental_transport_benchmark(args.root, args.out, mathiesen_csv=args.mathiesen)
         elif args.command == "niche-relaxation-benchmark":
             receipt = niche_relaxation_benchmark(args.out, guo_profile_csv=args.guo_profile)
+        elif args.command == "avascular-diffusion-benchmark":
+            receipt = avascular_diffusion_benchmark(
+                args.root, args.out, bondarenko_dims_csv=args.bondarenko_dims
+            )
+        elif args.command == "carbon-partitioning-benchmark":
+            receipt = carbon_partitioning_benchmark(
+                args.out,
+                repo_root=args.root,
+                solmonson_fig2_xlsx=args.solmonson_fig2,
+                solmonson_edfig5_xlsx=args.solmonson_edfig5,
+            )
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":
@@ -1071,8 +1134,18 @@ def main(argv=None) -> int:
             receipt = habitat_occupancy_rollup(args.input, args.out)
         else:
             receipt = simulate(args.config, args.out)
+    except MemoryError:
+        parser.exit(
+            2,
+            "error: out of memory while building bundle; input may exceed the bounded "
+            "OOXML limits (clean exit, no partial traceback)\n",
+        )
     except (InputError, OSError) as exc:
         parser.exit(2, f"error: {exc}\n")
     print(json.dumps({"output": str(args.out), "bundle_kind": receipt["bundle_kind"],
                       "input_sha256": receipt["input_sha256"]}, indent=2))
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

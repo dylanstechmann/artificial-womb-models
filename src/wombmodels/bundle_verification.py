@@ -95,6 +95,8 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "dimensional_measurement_ledger",
     "dimensional_placental_transport_benchmark",
     "dimensional_niche_relaxation_benchmark",
+    "dimensional_avascular_diffusion_benchmark",
+    "dimensional_carbon_partitioning_benchmark",
     "dimensionless_measurement_ledger",
     "dimensionless_habitat_support_interface",
     "dimensionless_habitat_multichannel_stress",
@@ -183,6 +185,221 @@ def _receipt_structure_errors(receipt: dict) -> list[str]:
     return errors
 
 
+_AVASCULAR_KIND = "dimensional_avascular_diffusion_benchmark"
+_CARBON_KIND = "dimensional_carbon_partitioning_benchmark"
+_GATE_REPORTS = {
+    _CARBON_KIND: (
+        "carbon_partitioning_report.json",
+        "all_identifiability_theorems_passed",
+        "clean_checkout_identifiability_suite",
+    ),
+    _AVASCULAR_KIND: (
+        "avascular_diffusion_report.json",
+        "all_analytic_verifications_passed",
+        "analytic_verification",
+    ),
+}
+_GATE_REPORT_NAMES = frozenset(report for report, _, _ in _GATE_REPORTS.values())
+_CARBON_THEOREM_IDS = frozenset({
+    "T1_flux_scale_invariance",
+    "T2_kinetic_turnover_pool_confounding",
+    "T3_pre_vs_post_akgdh_confounding_without_glutamate",
+    "T4_spectral_conditioning_and_profile_bounds",
+    "T5_synthetic_recovery_and_nuisance_bands",
+})
+_CARBON_SUITE_KEYS = frozenset({"all_passed", "failed_cases", "n_theorems", "theorems"})
+_AVASCULAR_SUITE_ROW_COUNTS = {
+    "zeroth_order": 3,
+    "first_order_sphere": 4,
+    "first_order_cylinder": 4,
+    "krogh_erlang_cylinder": 4,
+    "transient_crank_nicolson_sphere": 3,
+}
+_AVASCULAR_SUITE_SIDE_KEYS = frozenset({"all_passed", "failed_cases", "thresholds"})
+
+
+def _suite_row_failures(suite: dict) -> tuple[list[str], int]:
+    """Return case-row labels whose recorded verdict is not ``True``, and a row count.
+
+    Row containers in published reports are lists of case objects (avascular) or
+    objects of theorem objects (carbon); scalar side fields are ignored.
+    """
+    offenders = []
+    rows = 0
+    for key, value in suite.items():
+        if key in {"all_passed", "failed_cases"}:
+            continue
+        if isinstance(value, dict):
+            candidates = [value] if "passed" in value else [
+                row for row in value.values() if isinstance(row, dict)]
+        elif isinstance(value, list):
+            candidates = value
+        else:
+            continue
+        rows += len(candidates)
+        for row in candidates:
+            if not isinstance(row, dict):
+                offenders.append(str(key))
+            elif row.get("passed") is not True:
+                offenders.append(str(row.get("case") or row.get("theorem_id") or key))
+    return offenders, rows
+
+
+def _suite_shape_errors(kind: str, report_name: str, suite_name: str, suite: dict) -> list[str]:
+    """Check the pinned evidence shape so deleted rows cannot pass as a smaller clean suite."""
+    errors = []
+    if kind == _CARBON_KIND:
+        theorems = suite.get("theorems")
+        if not isinstance(theorems, dict):
+            errors.append(
+                f"{report_name} {suite_name}.theorems must be an object keyed by theorem ids "
+                f"(observed {type(theorems).__name__})")
+        else:
+            missing = sorted(_CARBON_THEOREM_IDS - set(theorems))
+            extra = sorted(set(theorems) - _CARBON_THEOREM_IDS)
+            if missing or extra:
+                errors.append(
+                    f"{report_name} {suite_name}.theorems theorem ids must be exactly the five pinned ids "
+                    f"(missing {missing!r}, unexpected {extra!r})")
+            for theorem_id in sorted(_CARBON_THEOREM_IDS & set(theorems)):
+                value = theorems[theorem_id]
+                if not isinstance(value, dict):
+                    errors.append(
+                        f"{report_name} {suite_name}.theorems.{theorem_id} must be an object "
+                        f"with a passed verdict (observed {type(value).__name__})")
+                    continue
+                if "passed" not in value:
+                    errors.append(
+                        f"{report_name} {suite_name}.theorems.{theorem_id} must be an object "
+                        f"with a passed verdict")
+                if value.get("theorem_id") != theorem_id:
+                    errors.append(
+                        f"{report_name} {suite_name}.theorems.{theorem_id}.theorem_id must equal {theorem_id}")
+        unexpected_suite_keys = sorted(set(suite) - _CARBON_SUITE_KEYS)
+        if unexpected_suite_keys:
+            errors.append(
+                f"{report_name} {suite_name} has unexpected suite keys {unexpected_suite_keys!r}")
+        n_theorems = suite.get("n_theorems")
+        if type(n_theorems) is not int or n_theorems != 5:
+            errors.append(f"{report_name} {suite_name}.n_theorems must be 5 (observed {n_theorems!r})")
+        return errors
+    observed = [key for key in suite if key not in _AVASCULAR_SUITE_SIDE_KEYS]
+    missing = sorted(set(_AVASCULAR_SUITE_ROW_COUNTS) - set(observed))
+    extra = sorted(set(observed) - set(_AVASCULAR_SUITE_ROW_COUNTS))
+    if missing or extra:
+        errors.append(
+            f"{report_name} {suite_name} suite keys must be exactly the five analytic row containers "
+            f"(missing {missing!r}, unexpected {extra!r})")
+    for case, expected in _AVASCULAR_SUITE_ROW_COUNTS.items():
+        value = suite.get(case)
+        if not isinstance(value, list):
+            errors.append(f"{report_name} {suite_name}.{case} row container must be a list")
+        elif len(value) != expected:
+            errors.append(
+                f"{report_name} {suite_name}.{case} row counts must be {expected} (observed {len(value)})")
+    return errors
+
+
+def _published_gate_errors(
+        kind: str, metadata: dict, outputs: dict, files: dict,
+        warnings: list[str], *, strict: bool = False) -> list[str]:
+    """Check a benchmark's receipt gate against the hash-pinned report that records it.
+
+    The receipt flag alone is metadata a forger can flip. A gated bundle must
+    declare its report, carry matching bytes, agree on its kind, preserve the
+    pinned suite shape, and embed consistent verdicts in the report's suite, its
+    top-level flag, and receipt metadata. Bytes are decoded from the read
+    performed by the output loop, never reopened.
+    """
+    errors = []
+    if not isinstance(kind, str) or kind not in _GATE_REPORTS:
+        for report_name in sorted(_GATE_REPORT_NAMES & set(outputs)):
+            errors.append(
+                f"receipt bundle_kind {kind!r} is not a gated benchmark kind "
+                f"but receipt outputs declare gate report {report_name}")
+        return errors
+    report_name, flag_name, suite_name = _GATE_REPORTS[kind]
+    flag_present = True
+    if flag_name not in metadata:
+        errors.append(f"receipt metadata {flag_name} must be true but the key is missing")
+        flag_present = False
+    else:
+        flag = metadata[flag_name]
+        if flag is not True:
+            errors.append(f"receipt metadata {flag_name} must be true (observed {flag!r})")
+    if report_name not in outputs:
+        errors.append(
+            f"benchmark gate report {report_name} is missing: receipt outputs do not declare it")
+        return errors
+    result = files.get(report_name)
+    if result is None:
+        errors.append(f"declared benchmark gate report {report_name} has no verification result")
+        return errors
+    if result.get("symlink"):
+        errors.append(f"benchmark gate report {report_name} is a symlink")
+        return errors
+    if not result.get("present"):
+        errors.append(f"benchmark gate report {report_name} is missing from the bundle")
+        return errors
+    if result.get("read") is False:
+        if result.get("read_reason") == "too_large":
+            errors.append(f"benchmark gate report {report_name} exceeds the read limit")
+        else:
+            errors.append(f"benchmark gate report {report_name} is not readable from disk")
+        return errors
+    if not result.get("hash_match"):
+        errors.append(f"benchmark gate report {report_name} bytes do not match the receipt hash")
+    if not result.get("size_match"):
+        errors.append(f"benchmark gate report {report_name} byte count does not match the receipt")
+    if not (result.get("hash_match") and result.get("size_match")):
+        return errors
+    report = result.get("_decoded")
+    if not isinstance(report, dict):
+        errors.append(f"benchmark gate report {report_name} is hash-verified but not bounded readable JSON")
+        return errors
+    report_kind = report.get("bundle_kind", report.get("kind"))
+    if report_kind != kind:
+        errors.append(
+            f"benchmark gate report {report_name} kind {report_kind!r} "
+            f"does not match receipt bundle_kind {kind!r}")
+    suite = report.get(suite_name)
+    if not isinstance(suite, dict):
+        errors.append(f"{report_name} has no object field {suite_name}")
+        return errors
+    errors.extend(_suite_shape_errors(kind, report_name, suite_name, suite))
+    suite_passed = suite.get("all_passed")
+    if suite_passed is not True:
+        errors.append(f"{report_name} {suite_name}.all_passed must be true (observed {suite_passed!r})")
+    if flag_present and suite_passed != flag:
+        errors.append(
+            f"{report_name} {suite_name}.all_passed disagrees with receipt metadata {flag_name} "
+            f"({suite_passed!r} vs {flag!r})")
+    if suite.get("failed_cases"):
+        errors.append(
+            f"{report_name} {suite_name}.failed_cases must be empty "
+            f"(observed {suite['failed_cases']!r})")
+    offenders, rows = _suite_row_failures(suite)
+    if not rows:
+        errors.append(f"{report_name} {suite_name} records no case rows")
+    elif offenders:
+        shown = ", ".join(offenders[:5])
+        extra = "" if len(offenders) <= 5 else f" (+{len(offenders) - 5} more)"
+        errors.append(f"{report_name} {suite_name} has rows without passed true: {shown}{extra}")
+    if flag_name not in report:
+        message = (
+            f"{report_name} {flag_name} is missing: the report predates the flag or it was stripped")
+        (errors if strict else warnings).append(message)
+    else:
+        top = report[flag_name]
+        if top is not True:
+            errors.append(f"{report_name} {flag_name} must be true (observed {top!r})")
+        if suite_passed is not None and top != suite_passed:
+            errors.append(
+                f"{report_name} {flag_name} disagrees with {suite_name}.all_passed "
+                f"({top!r} vs {suite_passed!r})")
+    return errors
+
+
 def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
     """Return a verification report for one published bundle directory.
 
@@ -225,9 +442,14 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         size = path.stat().st_size
         if size > MAX_FILE_BYTES:
             errors.append(f"declared output exceeds the {MAX_FILE_BYTES} byte read limit: {name}")
-            files[name] = {"present": True, "bytes": size, "read": False}
+            files[name] = {"present": True, "bytes": size, "read": False, "read_reason": "too_large"}
             continue
-        raw = path.read_bytes()
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            errors.append(f"declared output is not readable: {name}")
+            files[name] = {"present": True, "read": False, "read_reason": "read_error"}
+            continue
         digest = sha256(raw)
         declared = entry if isinstance(entry, dict) else {}
         hash_match = digest == declared.get("sha256")
@@ -236,8 +458,17 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
             errors.append(f"output bytes do not match the receipt hash: {name}")
         if not size_match:
             errors.append(f"output byte count does not match the receipt: {name}")
-        files[name] = {"present": True, "bytes": len(raw), "sha256": digest,
-                       "hash_match": hash_match, "size_match": size_match}
+        result = {"present": True, "bytes": len(raw), "sha256": digest,
+                  "hash_match": hash_match, "size_match": size_match}
+        if name in _GATE_REPORT_NAMES and hash_match and size_match:
+            try:
+                decoded_report = decode_json(raw)
+                if not isinstance(decoded_report, dict):
+                    raise InputError("Input JSON must be an object")
+                result["_decoded"] = decoded_report
+            except InputError:
+                pass
+        files[name] = result
         if name == "reproduction_plan.json" and hash_match and size_match:
             try:
                 decoded = decode_json(raw)
@@ -262,6 +493,7 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         (errors if strict else warnings).append(message)
 
     metadata = receipt.get("metadata") if isinstance(receipt.get("metadata"), dict) else {}
+    errors.extend(_published_gate_errors(kind, metadata, outputs, files, warnings, strict=strict))
     parent_file = metadata.get("parent_receipt_file")
     parent_hash = metadata.get("parent_receipt_sha256")
     ancestry = {"declared_parent_receipt": parent_file, "declared_parent_sha256": parent_hash}
