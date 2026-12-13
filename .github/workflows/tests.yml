@@ -563,6 +563,51 @@ jobs:
           )
           PY
           echo "CI_WAVE_C_SMOKE_OK"
+      - name: Wave D (D29) Module 3A/3B engineering benchmarks, D29 rerun parity & compact receipts CI checks
+        run: |
+          mkdir -p artifacts/relocated
+          wombmodels ap-oxygenator-benchmark --root . --out artifacts/ap-oxy-w-d-ci
+          wombmodels verify-bundle --bundle artifacts/ap-oxy-w-d-ci --strict --receipt-out artifacts/ap-oxy-w-d-ver.json
+          wombmodels rerun-bundle --bundle artifacts/ap-oxy-w-d-ci --out artifacts/ap-oxy-w-d-repro-ci
+          wombmodels verify-bundle --bundle artifacts/ap-oxy-w-d-repro-ci --strict
+          cp -r artifacts/ap-oxy-w-d-ci artifacts/relocated/renamed-ap-oxy-w-d
+          rm -rf artifacts/ap-oxy-w-d-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-ap-oxy-w-d --out artifacts/relocated/ap-oxy-w-d-repro-ci
+          cmp artifacts/ap-oxy-w-d-repro-ci/reproduction_report.json artifacts/relocated/ap-oxy-w-d-repro-ci/reproduction_report.json
+          cmp artifacts/ap-oxy-w-d-repro-ci/receipt.json artifacts/relocated/ap-oxy-w-d-repro-ci/receipt.json
+          wombmodels causal-state-estimation-benchmark --root . --out artifacts/state-est-w-d-ci
+          wombmodels verify-bundle --bundle artifacts/state-est-w-d-ci --strict --receipt-out artifacts/state-est-w-d-ver.json
+          wombmodels rerun-bundle --bundle artifacts/state-est-w-d-ci --out artifacts/state-est-w-d-repro-ci
+          wombmodels verify-bundle --bundle artifacts/state-est-w-d-repro-ci --strict
+          cp -r artifacts/state-est-w-d-ci artifacts/relocated/renamed-state-est-w-d
+          rm -rf artifacts/state-est-w-d-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-state-est-w-d --out artifacts/relocated/state-est-w-d-repro-ci
+          cmp artifacts/state-est-w-d-repro-ci/reproduction_report.json artifacts/relocated/state-est-w-d-repro-ci/reproduction_report.json
+          cmp artifacts/state-est-w-d-repro-ci/receipt.json artifacts/relocated/state-est-w-d-repro-ci/receipt.json
+          python - <<'PY'
+          import json, pathlib
+
+          for ver_path in ("artifacts/ap-oxy-w-d-ver.json", "artifacts/state-est-w-d-ver.json"):
+              raw = pathlib.Path(ver_path).read_bytes()
+              assert len(raw) < 6000, f"verification receipt bloated ({len(raw)} B): {ver_path}"
+              assert b'"_decoded"' not in raw, f"_decoded leaked into {ver_path}"
+
+          ap_rep = json.loads(pathlib.Path("artifacts/relocated/renamed-ap-oxy-w-d/ap_oxygenator_report.json").read_bytes())
+          assert ap_rep["all_verification_gates_passed"] is True
+          assert ap_rep["verification_suite"]["failed_cases"] == []
+          assert ap_rep["guardrails"]["biological_gates_advanced"] == 0
+          assert ap_rep["artifacts_directory_consulted"] is False
+
+          se_rep = json.loads(pathlib.Path("artifacts/relocated/renamed-state-est-w-d/state_estimation_report.json").read_bytes())
+          assert se_rep["all_verification_gates_passed"] is True
+          assert se_rep["verification_suite"]["failed_cases"] == []
+          assert se_rep["oracle_ground_truth_available_in_deployment"] is False
+          assert se_rep["guardrails"]["biological_gates_advanced"] == 0
+          assert se_rep["artifacts_directory_consulted"] is False
+          regs = se_rep["ovine_fim_crlb_full"]["regimes"]
+          assert [regs[k]["rank"] for k in ("bulk_only", "bulk_plus_regional_do2", "bulk_plus_pre_remixing", "full_combined")] == [2, 3, 3, 4]
+          PY
+          echo "CI_WAVE_D_SMOKE_OK"
       - name: Comprehensive audit-inventory v5 governance CI checks
         run: |
           wombmodels audit-inventory --root . --out artifacts/inventory-audit-ci
@@ -623,14 +668,14 @@ jobs:
           assert gov["non_redistribution"]["clean"] is True and len(gov["non_redistribution"]["forbidden_extensions"]) >= 22, (
               f"non_redistribution failed: {gov['non_redistribution']}"
           )
-          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 123 and gov["markdown_links"]["checked_anchors"] >= 9, (
+          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 124 and gov["markdown_links"]["checked_anchors"] >= 9, (
               f"markdown_links failed: {gov['markdown_links']}"
           )
           parity = gov["cli_readme_parity"]
-          assert parity["clean"] is True and parity["cli_command_count"] >= 96 and parity["readme_command_count"] == parity["cli_command_count"], (
+          assert parity["clean"] is True and parity["cli_command_count"] >= 98 and parity["readme_command_count"] == parity["cli_command_count"], (
               f"cli_readme_parity failed: {parity}"
           )
-          assert len(RERUN_ENTRY_POINTS) >= 39, f"expected >= 39 rerun entry points, got {len(RERUN_ENTRY_POINTS)}"
+          assert len(RERUN_ENTRY_POINTS) >= 45, f"expected >= 45 rerun entry points, got {len(RERUN_ENTRY_POINTS)}"
           assert rep["artifacts_directory_consulted"] is False, "audit-inventory must not consult artifacts/"
           PY
           echo "CI_GOVERNANCE_AUDIT_OK"

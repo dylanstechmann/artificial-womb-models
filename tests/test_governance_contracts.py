@@ -153,14 +153,14 @@ class GovernanceContractTests(unittest.TestCase):
         viz_kinds = set(visualizations.SOURCE_KINDS)
         dim_viz_kinds = set(visualizations.DIMENSIONAL_SOURCE_KINDS)
 
-        self.assertGreaterEqual(len(reproduction.RERUN_ENTRY_POINTS), 39)
+        self.assertGreaterEqual(len(reproduction.RERUN_ENTRY_POINTS), 45)
         self.assertTrue(
             rerun_kinds <= known,
             f"RERUN_ENTRY_POINTS outside KNOWN_BUNDLE_KINDS: {sorted(rerun_kinds - known)}",
         )
         self.assertGreaterEqual(len(visualizations.SOURCE_KINDS), 17)
         self.assertGreaterEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 4)
-        self.assertGreaterEqual(len(dimensional), 10)
+        self.assertGreaterEqual(len(dimensional), 12)
         self.assertEqual(synth_dim | empirical_dim, dimensional)
         self.assertTrue(synth_dim.isdisjoint(empirical_dim))
         self.assertTrue(empirical_dim <= known)
@@ -237,7 +237,7 @@ class GovernanceContractTests(unittest.TestCase):
         live_parser = captured["parser"]
 
         known = sorted(bundle_verification.KNOWN_BUNDLE_KINDS)
-        self.assertGreaterEqual(len(known), 64)
+        self.assertGreaterEqual(len(known), 66)
         for kind in known:
             with self.subTest(bundle_kind=kind):
                 plan = artifacts.reproduction_plan(kind, {}, {})
