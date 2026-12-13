@@ -277,6 +277,17 @@ class GovernanceContractTests(unittest.TestCase):
                 "dimensional_carbon_partitioning_benchmark",
                 {"opt_in_solmonson_fig2_supplied": True, "opt_in_solmonson_edfig5_supplied": True},
             ),
+            (
+                "dimensional_ap_oxygenator_benchmark",
+                {
+                    "opt_in_hoyos_xml_supplied": True,
+                    "opt_in_blauvelt_xml_supplied": True,
+                    "opt_in_blauvelt_docx_supplied": True,
+                    "opt_in_schubert_xml_supplied": True,
+                    "opt_in_heyer2025_xml_supplied": True,
+                    "opt_in_heyer2026_xml_supplied": True,
+                },
+            ),
         ):
             with self.subTest(opt_in_bundle_kind=kind, meta=meta):
                 opt_cmd = artifacts.reproduction_plan(kind, {}, meta)["command"]

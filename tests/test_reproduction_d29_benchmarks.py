@@ -38,6 +38,11 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                 "dimensional_carbon_partitioning_benchmark",
                 "carbon-partitioning-benchmark/1",
             ),
+            (
+                "ap-oxygenator-benchmark",
+                "dimensional_ap_oxygenator_benchmark",
+                "ap-oxygenator-benchmark/1",
+            ),
         )
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)

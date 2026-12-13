@@ -97,6 +97,7 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "dimensional_niche_relaxation_benchmark",
     "dimensional_avascular_diffusion_benchmark",
     "dimensional_carbon_partitioning_benchmark",
+    "dimensional_ap_oxygenator_benchmark",
     "dimensionless_measurement_ledger",
     "dimensionless_habitat_support_interface",
     "dimensionless_habitat_multichannel_stress",
@@ -189,6 +190,7 @@ _PLACENTAL_KIND = "dimensional_placental_transport_benchmark"
 _NICHE_KIND = "dimensional_niche_relaxation_benchmark"
 _AVASCULAR_KIND = "dimensional_avascular_diffusion_benchmark"
 _CARBON_KIND = "dimensional_carbon_partitioning_benchmark"
+_AP_OXY_KIND = "dimensional_ap_oxygenator_benchmark"
 _GATE_REPORTS = {
     _PLACENTAL_KIND: (
         "placental_transport_report.json",
@@ -197,6 +199,11 @@ _GATE_REPORTS = {
     ),
     _NICHE_KIND: (
         "niche_relaxation_report.json",
+        "all_verification_gates_passed",
+        "verification_suite",
+    ),
+    _AP_OXY_KIND: (
+        "ap_oxygenator_report.json",
         "all_verification_gates_passed",
         "verification_suite",
     ),
@@ -224,6 +231,14 @@ _CHECKLIST_GATE_CASES = {
         "kww_ramp_quadrature_convergence",
         "synthetic_recovery_4of4_bic_and_rmse",
         "poroelastic_vs_window_truncation_scaling",
+    }),
+    _AP_OXY_KIND: frozenset({
+        "linear_henry_ntu_rk4_o4_convergence",
+        "coupled_gas_mass_conservation",
+        "hill_bohr_and_davenport_haldane_inversion",
+        "poiseuille_vaa_halving_and_allometric_scaling",
+        "hemolysis_subdivision_invariance_and_nih_units",
+        "pareto_frontier_dominance_invariant",
     }),
 }
 _CHECKLIST_SUITE_KEYS = frozenset({"all_passed", "failed_cases", "checks"})

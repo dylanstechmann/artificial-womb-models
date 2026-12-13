@@ -86,6 +86,7 @@ RERUN_ENTRY_POINTS = {
     "dimensional_niche_relaxation_benchmark": "niche-relaxation-benchmark/1",
     "dimensional_avascular_diffusion_benchmark": "avascular-diffusion-benchmark/1",
     "dimensional_carbon_partitioning_benchmark": "carbon-partitioning-benchmark/1",
+    "dimensional_ap_oxygenator_benchmark": "ap-oxygenator-benchmark/1",
 }
 _D29_OPT_IN_METADATA_FLAGS = {
     "dimensional_placental_transport_benchmark": ("opt_in_mathiesen_supplied",),
@@ -94,6 +95,14 @@ _D29_OPT_IN_METADATA_FLAGS = {
     "dimensional_carbon_partitioning_benchmark": (
         "opt_in_solmonson_fig2_supplied",
         "opt_in_solmonson_edfig5_supplied",
+    ),
+    "dimensional_ap_oxygenator_benchmark": (
+        "opt_in_hoyos_xml_supplied",
+        "opt_in_blauvelt_xml_supplied",
+        "opt_in_blauvelt_docx_supplied",
+        "opt_in_schubert_xml_supplied",
+        "opt_in_heyer2025_xml_supplied",
+        "opt_in_heyer2026_xml_supplied",
     ),
 }
 REPRODUCTION_BUNDLE_KIND = "synthetic_bundle_reproduction_check"  # SECRETS-GUARD-IGNORE: public schema identifier, not a credential
@@ -155,6 +164,7 @@ _DECLARED_INPUTS = {
     "dimensional_niche_relaxation_benchmark": ["input_manifest.json"],
     "dimensional_avascular_diffusion_benchmark": ["input_manifest.json"],
     "dimensional_carbon_partitioning_benchmark": ["input_manifest.json"],
+    "dimensional_ap_oxygenator_benchmark": ["input_manifest.json"],
 }
 _INPUT_MAPPINGS = {
     "synthetic_exchange_software_fixture": {"input_config.json": "config.json"},
@@ -220,6 +230,7 @@ _INPUT_MAPPINGS = {
     "dimensional_niche_relaxation_benchmark": {"input_manifest.json": "input_manifest.json"},
     "dimensional_avascular_diffusion_benchmark": {"input_manifest.json": "input_manifest.json"},
     "dimensional_carbon_partitioning_benchmark": {"input_manifest.json": "input_manifest.json"},
+    "dimensional_ap_oxygenator_benchmark": {"input_manifest.json": "input_manifest.json"},
 }
 _EXPECTED_DECLARED_OUTPUTS = {
     "synthetic_exchange_software_fixture": {
@@ -394,6 +405,15 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "identifiability_theorems.csv",
         "tca_fits_and_bounds.csv",
         "kinetic_and_g6p_summary.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_ap_oxygenator_benchmark": {
+        "input_manifest.json",
+        "ap_oxygenator_report.json",
+        "pareto_design_space.csv",
+        "species_sensitivity.csv",
+        "verification_suite.csv",
         "REPORT.md",
         "reproduction_plan.json",
     },
@@ -672,6 +692,18 @@ _METADATA_FIELDS = {
         "opt_in_solmonson_fig2_supplied", "opt_in_solmonson_edfig5_supplied",
         "all_identifiability_theorems_passed", "scientific_review",
     },
+    "dimensional_ap_oxygenator_benchmark": {
+        "decision_authorization", "species_and_material_scope", "developmental_stage",
+        "execution_mode", "biological_gates_advanced", "biological_validation_claim",
+        "clinical_setpoints", "procurement_authorized", "protocol_instruction",
+        "cross_species_pooling", "author_contacted", "artifacts_directory_consulted",
+        "opt_in_hoyos_xml_supplied", "opt_in_blauvelt_xml_supplied",
+        "opt_in_blauvelt_docx_supplied", "opt_in_schubert_xml_supplied",
+        "opt_in_heyer2025_xml_supplied", "opt_in_heyer2026_xml_supplied",
+        "all_verification_gates_passed", "scientific_review",
+        "n_pareto_candidates_24wk", "n_pareto_frontier_24wk",
+        "n_pareto_candidates_28wk", "n_pareto_frontier_28wk",
+    },
 }
 _OPTIONAL_METADATA_FIELDS = {
     "dimensionless_fault_detector_benchmark": {
@@ -828,6 +860,11 @@ _LIMITATION_FIELDS = {
         "artifacts_directory_consulted",
     ),
     "dimensional_carbon_partitioning_benchmark": (
+        "biological_validation_claim", "clinical_setpoints", "procurement_authorized",
+        "protocol_instruction", "cross_species_pooling", "author_contacted",
+        "artifacts_directory_consulted",
+    ),
+    "dimensional_ap_oxygenator_benchmark": (
         "biological_validation_claim", "clinical_setpoints", "procurement_authorized",
         "protocol_instruction", "cross_species_pooling", "author_contacted",
         "artifacts_directory_consulted",
@@ -1898,6 +1935,9 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "carbon-partitioning-benchmark/1":
             from wombmodels.benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
             carbon_partitioning_benchmark(args.out, repo_root=Path("."))
+        elif args.entry_point == "ap-oxygenator-benchmark/1":
+            from wombmodels.benchmarks.ap_oxygenator_audit import ap_oxygenator_benchmark
+            ap_oxygenator_benchmark(Path("."), args.out)
         else:
             raise InputError(f"Unsupported rerun entry point: {args.entry_point}")
     except (InputError, OSError):

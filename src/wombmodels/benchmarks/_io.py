@@ -7,6 +7,8 @@ import io
 import math
 import os
 import stat
+import xml.etree.ElementTree as ET
+from xml.parsers import expat as pyexpat
 from pathlib import Path
 
 from ..artifacts import InputError
@@ -200,6 +202,62 @@ def read_bounded_csv_rows(
     if not rows:
         raise InputError(f"{label} has no data rows")
     return raw, rows
+
+
+def parse_safe_xml_bytes(
+    raw: bytes,
+    label: str,
+    *,
+    allow_external_doctype: bool = False,
+    max_elements: int = 250_000,
+) -> ET.Element:
+    """Parse XML bytes fail-closed with an expat preflight rejecting entity/DTD attacks.
+
+    Rejects all entity declarations, unparsed entities, external entity references,
+    notations, and inline DTD internal subsets (``<!DOCTYPE ... [ ... ]>``). When
+    ``allow_external_doctype`` is True (for NCBI/PMC JATS XML headers that carry a
+    read-only public DTD identifier without an internal subset), an external-only
+    ``<!DOCTYPE`` header is permitted while parameter-entity parsing stays disabled.
+    """
+    if not raw:
+        raise InputError(f"{label} XML payload is empty")
+    elem_count = 0
+
+    def _reject_entity(*_args, **_kwargs):
+        raise InputError(f"{label} rejected: XML entity/notation declarations are forbidden")
+
+    def _reject_ext_ref(*_args, **_kwargs):
+        raise InputError(f"{label} rejected: external XML entity references are forbidden")
+
+    def _on_doctype(_name, _sysid, _pubid, has_internal_subset):
+        if has_internal_subset or not allow_external_doctype:
+            raise InputError(f"{label} rejected: forbidden XML DOCTYPE declaration")
+
+    def _on_start(_name, _attrs):
+        nonlocal elem_count
+        elem_count += 1
+        if elem_count > max_elements:
+            raise InputError(f"{label} exceeds XML element cap ({max_elements})")
+
+    parser = pyexpat.ParserCreate()
+    parser.SetParamEntityParsing(pyexpat.XML_PARAM_ENTITY_PARSING_NEVER)
+    parser.StartDoctypeDeclHandler = _on_doctype
+    parser.EntityDeclHandler = _reject_entity
+    parser.UnparsedEntityDeclHandler = _reject_entity
+    parser.NotationDeclHandler = _reject_entity
+    parser.ExternalEntityRefHandler = _reject_ext_ref
+    parser.StartElementHandler = _on_start
+    try:
+        parser.Parse(raw, True)
+    except InputError:
+        raise
+    except pyexpat.ExpatError as exc:
+        raise InputError(f"Malformed XML in {label}: {exc}") from None
+
+    try:
+        return ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise InputError(f"Malformed XML in {label}: {exc}") from None
 
 
 def parse_finite_float(

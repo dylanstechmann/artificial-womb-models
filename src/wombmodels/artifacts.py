@@ -25,6 +25,7 @@ EMPIRICAL_BENCHMARK_BUNDLE_KINDS = frozenset({
     "dimensional_niche_relaxation_benchmark",
     "dimensional_avascular_diffusion_benchmark",
     "dimensional_carbon_partitioning_benchmark",
+    "dimensional_ap_oxygenator_benchmark",
 })
 SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_partial_fetal_support",
@@ -409,6 +410,16 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                     else "wombmodels carbon-partitioning-benchmark --root <repo-root> --out <new-dir>"
                 )
             )
+        ),
+        "dimensional_ap_oxygenator_benchmark": (
+            "wombmodels ap-oxygenator-benchmark --root <repo-root>"
+            + (" --hoyos-xml <external-hoyos-2025.xml>" if metadata.get("opt_in_hoyos_xml_supplied") else "")
+            + (" --blauvelt-xml <external-blauvelt-2025.xml>" if metadata.get("opt_in_blauvelt_xml_supplied") else "")
+            + (" --blauvelt-docx <external-blauvelt-2025.docx>" if metadata.get("opt_in_blauvelt_docx_supplied") else "")
+            + (" --schubert-xml <external-schubert-2026.xml>" if metadata.get("opt_in_schubert_xml_supplied") else "")
+            + (" --heyer2025-xml <external-heyer-2025.xml>" if metadata.get("opt_in_heyer2025_xml_supplied") else "")
+            + (" --heyer2026-xml <external-heyer-2026.xml>" if metadata.get("opt_in_heyer2026_xml_supplied") else "")
+            + " --out <new-dir>"
         ),
         "dimensionless_habitat_support_interface":
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",

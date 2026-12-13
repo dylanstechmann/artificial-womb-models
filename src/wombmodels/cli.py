@@ -106,6 +106,7 @@ from .benchmarks.placental_transport import placental_transport_benchmark
 from .benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
 from .benchmarks.avascular_diffusion_audit import avascular_diffusion_benchmark
 from .benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
+from .benchmarks.ap_oxygenator_audit import ap_oxygenator_benchmark
 
 
 def main(argv=None) -> int:
@@ -607,6 +608,28 @@ def main(argv=None) -> int:
         type=Path,
         required=True,
         help="Exclusive new output directory for the published Module 2B bundle",
+    )
+    ap_oxy_bench = commands.add_parser(
+        "ap-oxygenator-benchmark",
+        help="Run Module 3A (D29): Artificial Placenta oxygenator gas-exchange (NTU-eps + 1D axial RK4 ODE), umbilical-cannulation hydraulics (VA vs VAA, term vs periviable wall), wall-shear hemolysis envelope, and Pareto frontier benchmark",
+    )
+    ap_oxy_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/observations inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    ap_oxy_bench.add_argument("--hoyos-xml", type=Path, default=None, help="Optional external Hoyos Banchon 2025 JATS XML (never auto-read from artifacts/)")
+    ap_oxy_bench.add_argument("--blauvelt-xml", type=Path, default=None, help="Optional external Blauvelt/Roy 2025 JATS XML (never auto-read from artifacts/)")
+    ap_oxy_bench.add_argument("--blauvelt-docx", type=Path, default=None, help="Optional external Blauvelt/Roy 2025 DATA S1 DOCX (never auto-read from artifacts/)")
+    ap_oxy_bench.add_argument("--schubert-xml", type=Path, default=None, help="Optional external Schubert 2026 A-Maze-Ox JATS XML (never auto-read from artifacts/)")
+    ap_oxy_bench.add_argument("--heyer2025-xml", type=Path, default=None, help="Optional external Heyer 2025 hemolysis JATS XML (never auto-read from artifacts/)")
+    ap_oxy_bench.add_argument("--heyer2026-xml", type=Path, default=None, help="Optional external Heyer 2026 umbilical hemolysis JATS XML (never auto-read from artifacts/)")
+    ap_oxy_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 3A bundle",
     )
     interface = commands.add_parser(
         "habitat-interface",
@@ -1133,6 +1156,17 @@ def main(argv=None) -> int:
                 repo_root=args.root,
                 solmonson_fig2_xlsx=args.solmonson_fig2,
                 solmonson_edfig5_xlsx=args.solmonson_edfig5,
+            )
+        elif args.command == "ap-oxygenator-benchmark":
+            receipt = ap_oxygenator_benchmark(
+                args.root,
+                args.out,
+                hoyos_xml=args.hoyos_xml,
+                blauvelt_xml=args.blauvelt_xml,
+                blauvelt_docx=args.blauvelt_docx,
+                schubert_xml=args.schubert_xml,
+                heyer2025_xml=args.heyer2025_xml,
+                heyer2026_xml=args.heyer2026_xml,
             )
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
