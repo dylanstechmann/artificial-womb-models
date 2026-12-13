@@ -110,9 +110,13 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                             self.assertIs(type(rep[key]), type(meta[key]), f"{cmd} type mismatch on {key}")
                             self.assertEqual(rep[key], meta[key], f"{cmd} mismatch on {key}")
                         self.assertIn("guardrails", rep)
+                        self.assertIn("artifacts_directory_consulted", rep["guardrails"])
+                        self.assertEqual(rep["bundle_kind"], rec["bundle_kind"])
                         self.assertIn("attribution", rep)
                         self.assertIs(rep[gate_flag], True)
                         self.assertIs(meta[gate_flag], True)
+                        man = json.loads((out_dir / "input_manifest.json").read_text(encoding="utf-8"))
+                        self.assertIn("mode", man)
 
                 # Explicit empty --root must fail closed (exit 2) rather than silently falling back.
                 for cmd in ("placental-transport-benchmark", "avascular-diffusion-benchmark"):
@@ -123,16 +127,18 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                         self.assertEqual(cm.exception.code, 2)
                         self.assertFalse(out_bad.exists())
 
-                # Non-existent explicit --root on niche-relaxation-benchmark must fail closed (exit 2).
-                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
-                    cli_main([
-                        "niche-relaxation-benchmark",
-                        "--root",
-                        str(external_cwd / "no-such-root"),
-                        "--out",
-                        str(external_cwd / "bad-niche"),
-                    ])
-                self.assertEqual(cm.exception.code, 2)
+                # Non-existent explicit --root on niche & carbon benchmarks must fail closed (exit 2).
+                for cmd in ("niche-relaxation-benchmark", "carbon-partitioning-benchmark"):
+                    with self.subTest(nonexistent_root=cmd):
+                        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
+                            cli_main([
+                                cmd,
+                                "--root",
+                                str(external_cwd / "no-such-root"),
+                                "--out",
+                                str(external_cwd / f"bad-{cmd}"),
+                            ])
+                        self.assertEqual(cm.exception.code, 2)
             finally:
                 os.chdir(old_cwd)
 
@@ -180,6 +186,27 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                         any("pinned cases" in e for e in res2["errors"]),
                         res2["errors"],
                     )
+
+                    # 3. Setting failed_cases to None, deleting failed_cases, or conflicting kind must fail.
+                    for tamper_label, mutator in (
+                        ("failed_cases_none", lambda r: r["verification_suite"].__setitem__("failed_cases", None)),
+                        ("failed_cases_deleted", lambda r: r["verification_suite"].pop("failed_cases")),
+                        ("conflicting_kind", lambda r: r.__setitem__("kind", "forged_other_kind")),
+                    ):
+                        with self.subTest(command=cmd, tamper=tamper_label):
+                            tampered_3 = json.loads(json.dumps(orig_rep))
+                            mutator(tampered_3)
+                            t3_bytes = (json.dumps(tampered_3, indent=2, sort_keys=True) + "\n").encode("utf-8")
+                            rep_path.write_bytes(t3_bytes)
+                            rehashed_3 = json.loads(json.dumps(orig_rec))
+                            rehashed_3["outputs"][report_name] = {
+                                "sha256": sha256(t3_bytes),
+                                "size_bytes": len(t3_bytes),
+                            }
+                            rec_path.write_text(json.dumps(rehashed_3, indent=2), encoding="utf-8")
+                            res3 = verify_bundle(out_dir, strict=True)
+                            self.assertFalse(res3["bytes_verified"], f"{tamper_label} unexpectedly verified")
+                            self.assertTrue(res3["errors"])
 
 
 if __name__ == "__main__":

@@ -210,18 +210,31 @@ def parse_safe_xml_bytes(
     *,
     allow_external_doctype: bool = False,
     max_elements: int = 250_000,
+    max_depth: int = 256,
+    max_attrs_per_element: int = 512,
+    max_total_attrs: int = 250_000,
+    max_namespaces: int = 10_000,
+    max_namespace_uri_len: int = 512,
+    max_comments_and_pis: int = 10_000,
 ) -> ET.Element:
-    """Parse XML bytes fail-closed with an expat preflight rejecting entity/DTD attacks.
+    """Parse XML bytes fail-closed with an expat preflight rejecting DTD/entity & structural bombs.
 
     Rejects all entity declarations, unparsed entities, external entity references,
-    notations, and inline DTD internal subsets (``<!DOCTYPE ... [ ... ]>``). When
-    ``allow_external_doctype`` is True (for NCBI/PMC JATS XML headers that carry a
-    read-only public DTD identifier without an internal subset), an external-only
-    ``<!DOCTYPE`` header is permitted while parameter-entity parsing stays disabled.
+    notations, and inline DTD internal subsets (``<!DOCTYPE ... [ ... ]>``), and
+    bounds element count, nesting depth, per-element & cumulative attributes,
+    namespace declarations/URI length, and comments/processing instructions before
+    building an ElementTree DOM. When ``allow_external_doctype`` is True (for
+    NCBI/PMC JATS XML headers that carry a read-only public DTD identifier without
+    an internal subset), an external-only ``<!DOCTYPE`` header is permitted while
+    parameter-entity parsing stays disabled.
     """
     if not raw:
         raise InputError(f"{label} XML payload is empty")
     elem_count = 0
+    depth = 0
+    total_attrs = 0
+    ns_count = 0
+    misc_count = 0
 
     def _reject_entity(*_args, **_kwargs):
         raise InputError(f"{label} rejected: XML entity/notation declarations are forbidden")
@@ -233,13 +246,41 @@ def parse_safe_xml_bytes(
         if has_internal_subset or not allow_external_doctype:
             raise InputError(f"{label} rejected: forbidden XML DOCTYPE declaration")
 
-    def _on_start(_name, _attrs):
-        nonlocal elem_count
+    def _on_start(_name, attrs):
+        nonlocal elem_count, depth, total_attrs
         elem_count += 1
         if elem_count > max_elements:
             raise InputError(f"{label} exceeds XML element cap ({max_elements})")
+        depth += 1
+        if depth > max_depth:
+            raise InputError(f"{label} exceeds XML nesting depth cap ({max_depth})")
+        n_attrs = len(attrs)
+        if n_attrs > max_attrs_per_element:
+            raise InputError(f"{label} exceeds per-element attribute cap ({max_attrs_per_element})")
+        total_attrs += n_attrs
+        if total_attrs > max_total_attrs:
+            raise InputError(f"{label} exceeds cumulative XML attribute cap ({max_total_attrs})")
 
-    parser = pyexpat.ParserCreate()
+    def _on_end(_name):
+        nonlocal depth
+        if depth > 0:
+            depth -= 1
+
+    def _on_namespace(_prefix, uri):
+        nonlocal ns_count
+        ns_count += 1
+        if ns_count > max_namespaces:
+            raise InputError(f"{label} exceeds XML namespace declaration cap ({max_namespaces})")
+        if uri is not None and len(uri) > max_namespace_uri_len:
+            raise InputError(f"{label} exceeds XML namespace URI length cap ({max_namespace_uri_len})")
+
+    def _on_misc(*_args):
+        nonlocal misc_count
+        misc_count += 1
+        if misc_count > max_comments_and_pis:
+            raise InputError(f"{label} exceeds XML comment/PI cap ({max_comments_and_pis})")
+
+    parser = pyexpat.ParserCreate(namespace_separator=" ")
     parser.SetParamEntityParsing(pyexpat.XML_PARAM_ENTITY_PARSING_NEVER)
     parser.StartDoctypeDeclHandler = _on_doctype
     parser.EntityDeclHandler = _reject_entity
@@ -247,17 +288,25 @@ def parse_safe_xml_bytes(
     parser.NotationDeclHandler = _reject_entity
     parser.ExternalEntityRefHandler = _reject_ext_ref
     parser.StartElementHandler = _on_start
+    parser.EndElementHandler = _on_end
+    parser.StartNamespaceDeclHandler = _on_namespace
+    parser.CommentHandler = _on_misc
+    parser.ProcessingInstructionHandler = _on_misc
     try:
         parser.Parse(raw, True)
     except InputError:
         raise
     except pyexpat.ExpatError as exc:
         raise InputError(f"Malformed XML in {label}: {exc}") from None
+    except MemoryError:
+        raise InputError(f"XML payload too large to parse in memory: {label}") from None
 
     try:
         return ET.fromstring(raw)
     except ET.ParseError as exc:
         raise InputError(f"Malformed XML in {label}: {exc}") from None
+    except MemoryError:
+        raise InputError(f"XML payload too large to parse in memory: {label}") from None
 
 
 def parse_finite_float(

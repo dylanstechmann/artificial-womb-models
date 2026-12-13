@@ -33,6 +33,7 @@ from ._io import (
     is_under_artifacts_dir,
     neutralize_csv_formula,
     parse_finite_float,
+    preflight_regular_file,
     read_bounded_csv_rows,
     read_bounded_file,
     resolve_repo_root,
@@ -40,6 +41,7 @@ from ._io import (
 )
 
 RESULT_KIND = "dimensional_causal_state_estimation_benchmark"  # SECRETS-GUARD-IGNORE: public bundle kind identifier, not a credential
+MAX_DOPPLER_SAMPLES = 5_000
 
 T38_FIXTURE_REL = Path("examples/ovine_observability_fixture.json")
 ELIESEN_REL = Path("config/perfusion_observations/eliesen_2024_tofacitinib_table_s3.csv")
@@ -256,7 +258,10 @@ def analyze_opt_in_mathiesen(path: Path) -> tuple[bytes, dict[str, object]]:
 
     results_by_analyte: dict[str, list[dict[str, object]]] = {"Cortisol": [], "Tryptophan": []}
     skipped_runs: list[dict[str, object]] = []
-    for (analyte, pid), info in sorted(grouped.items(), key=lambda kv: (kv[0][0], int(kv[0][1]) if kv[0][1].isdigit() else 999)):
+    for (analyte, pid), info in sorted(
+        grouped.items(),
+        key=lambda kv: (kv[0][0], 0 if kv[0][1].isdigit() else 1, int(kv[0][1]) if kv[0][1].isdigit() else 0, kv[0][1]),
+    ):
         pts_map: dict[float, dict[str, float]] = info["points"]
         paired_times = sorted(t for t, sides in pts_map.items() if "maternal" in sides and "fetal" in sides)
         if len(paired_times) < 5:
@@ -335,6 +340,10 @@ def analyze_opt_in_villanueva_s2(path: Path) -> tuple[bytes, dict[str, object]]:
         v_tokens = [tok.strip() for tok in (row.get("Velocity") or "").split(",") if tok.strip()]
         if not case_id or not d_label or not t_tokens or len(t_tokens) != len(v_tokens):
             raise InputError(f"Malformed Villanueva Dataset_S2 row {idx + 2}: length mismatch or empty fields")
+        if len(t_tokens) > MAX_DOPPLER_SAMPLES:
+            raise InputError(
+                f"Villanueva Dataset_S2 row {idx + 2} exceeds maximum sample cap ({MAX_DOPPLER_SAMPLES})"
+            )
         times_s = [parse_finite_float(tok, f"Dataset_S2 row {idx + 2} Time") for tok in t_tokens]
         vels = [parse_finite_float(tok, f"Dataset_S2 row {idx + 2} Velocity", allow_negative=True) for tok in v_tokens]
         cases_seen.add(case_id)
@@ -377,9 +386,22 @@ def run_state_estimation_benchmark(
     villanueva_s2_csv: str | Path | None = None,
 ) -> dict:
     """Run Module 3B causal state-estimation benchmark and publish a receipt-backed bundle."""
+    out_path = Path(out_dir).absolute()
+    if out_path.exists() or out_path.is_symlink():
+        raise InputError(f"Output already exists: {out_path}")
     raw_root = Path(repo_root)
     root = resolve_repo_root(raw_root)
-    out_path = Path(out_dir)
+    if root.is_symlink() or not root.is_dir():
+        raise InputError(f"Repository root must be a non-symlink directory: {repo_root}")
+
+    if mathiesen_csv is not None:
+        preflight_regular_file(Path(mathiesen_csv), "Mathiesen 2020 cell_observations.csv")
+    if villanueva_s2_csv is not None:
+        preflight_regular_file(
+            Path(villanueva_s2_csv),
+            "Villanueva-Baxarias 2025 Dataset_S2.csv",
+            max_bytes=8 * 1024 * 1024,
+        )
 
     # 1. Load clean-checkout tracked inputs
     t38_raw, t38_cfg = _load_tracked_json(root, T38_FIXTURE_REL, "T38 ovine observability fixture")
@@ -478,7 +500,7 @@ def run_state_estimation_benchmark(
     input_manifest = {
         "schema_version": 1,
         "benchmark": RESULT_KIND,
-        "execution_mode": execution_mode,
+        "mode": execution_mode,
         "tracked_inputs": tracked_manifest,
         "opt_in_external_inputs": opt_in_manifest,
     }
@@ -505,26 +527,19 @@ def run_state_estimation_benchmark(
             "Villanueva-Baxarias et al. (2025, PLOS Comput Biol, PMC12124859) fetal CoA Doppler Dataset_S2.csv (opt-in local CSV)",
             "Cross-sectional eligibility boundaries: Peers de Nieuwburgh et al. (2024), Usuda et al. (2023), Church et al. (2018), Ollivier et al. (2026)",
         ],
+        extra_guardrails={
+            "oracle_ground_truth_available_in_deployment": False,
+            "t36_t37_t38_read_only": True,
+        },
     )
 
     report = {
         "schema_version": 1,
-        "kind": RESULT_KIND,
+        "bundle_kind": RESULT_KIND,
         "benchmark_id": "module_3b_causal_state_estimation_ekf_ukf_fim_crlb",
         **top_prov,
         "all_verification_gates_passed": bool(verification_suite["all_passed"]),
         "oracle_ground_truth_available_in_deployment": False,
-        "guardrails": {
-            "biological_gates_advanced": 0,
-            "biological_validation_claim": False,
-            "clinical_setpoints": False,
-            "procurement_authorized": False,
-            "protocol_instruction": False,
-            "cross_species_pooling": False,
-            "author_contacted": False,
-            "oracle_ground_truth_available_in_deployment": False,
-            "t36_t37_t38_read_only": True,
-        },
         "verification_suite": verification_suite,
         "ovine_fim_crlb_full": fim_full,
         "ovine_fim_crlb_50pct_dropout": fim_dropout,

@@ -146,6 +146,86 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
         res = cse.validate_timeseries_dataset_eligibility(valid_ts, label="valid_4pt")
         self.assertTrue(res["eligible"])
 
+        # Cross-sectional cohort sharing only model_system.label without explicit unit IDs must fail closed
+        cohort_no_unit = {
+            "dataset_id": "synthetic-cohort-no-unit-id",
+            "observations": [
+                {"model_system": {"label": "Homo sapiens fetus"}, "developmental_interval": {"start": 20.0}},
+                {"model_system": {"label": "Homo sapiens fetus"}, "developmental_interval": {"start": 24.0}},
+                {"model_system": {"label": "Homo sapiens fetus"}, "developmental_interval": {"start": 28.0}},
+            ],
+        }
+        with self.assertRaises(InputError):
+            cse.validate_timeseries_dataset_eligibility(cohort_no_unit, label="cohort_no_unit")
+
+        # Series with only duplicate timestamps (1 distinct timepoint) must fail closed
+        dup_only_series = {
+            "dataset_id": "synthetic-duplicate-timestamps",
+            "series": [{"times": [0.0, 0.0, 0.0, 0.0]}],
+        }
+        with self.assertRaises(InputError):
+            cse.validate_timeseries_dataset_eligibility(dup_only_series, label="dup_only")
+
+    def test_ukf_boundary_zero_collapse_and_edge_case_robustness(self) -> None:
+        # Unobserved state sitting directly on lower state_bound must preserve exact prior variance (zero collapse)
+        ekf = cse.run_continuous_discrete_ekf(
+            times=[0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+            observations=[[0.0], [0.1], [0.2], [0.15], [0.1], [0.05]],
+            x0=[0.0, 0.0],
+            p0=[[1.0, 0.0], [0.0, 1.0]],
+            q_cov=[[1e-9, 0.0], [0.0, 1e-9]],
+            r_cov=[[0.1]],
+            f_step=lambda s, _dt, _k: list(s),
+            h_obs=lambda s, _k: [s[0]],
+            state_bounds=[(None, None), (0.0, 10.0)],
+        )
+        ukf = cse.run_continuous_discrete_ukf(
+            times=[0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+            observations=[[0.0], [0.1], [0.2], [0.15], [0.1], [0.05]],
+            x0=[0.0, 0.0],
+            p0=[[1.0, 0.0], [0.0, 1.0]],
+            q_cov=[[1e-9, 0.0], [0.0, 1e-9]],
+            r_cov=[[0.1]],
+            f_step=lambda s, _dt, _k: list(s),
+            h_obs=lambda s, _k: [s[0]],
+            state_bounds=[(None, None), (0.0, 10.0)],
+        )
+        self.assertAlmostEqual(ukf["covariances"][-1][1][1], ekf["covariances"][-1][1][1], places=9)
+        self.assertAlmostEqual(ukf["states"][-1][1], 0.0, places=12)
+
+        # 100% sensor dropout + multi-step dt == 0.0 burst (> 2 duplicates) stays SPD cleanly
+        burst_res = cse.run_continuous_discrete_ukf(
+            times=[0.0, 1.0, 1.0, 1.0, 1.0, 2.0],
+            observations=[None] * 6,
+            x0=[1.0, 0.0],
+            p0=[[1.0, 0.0], [0.0, 1.0]],
+            q_cov=[[0.01, 0.0], [0.0, 0.01]],
+            r_cov=[[0.1]],
+            f_step=lambda s, dt, _k: [s[0] + dt * s[1], s[1]],
+            h_obs=lambda s, _k: [s[0]],
+        )
+        self.assertEqual(burst_res["zero_dt_steps"], 3)
+        self.assertTrue(burst_res["all_cov_psd"])
+        self.assertIsNone(burst_res["mean_nis_per_dof"])
+
+        # All-None perfusion observations rejected fail-closed; large Doppler dropout_stride handled cleanly
+        with self.assertRaises(InputError):
+            cse.filter_closed_circuit_perfusion_series(
+                times_min=[0.0, 10.0, 20.0, 30.0],
+                c_maternal=[None, None, None, None],
+                c_fetal=[None, None, None, None],
+            )
+        dop_no_holdout = cse.filter_doppler_waveform(
+            times_s=[0.0, 0.1, 0.1, 0.1, 0.2, 0.3],
+            velocities=[0.0, 10.0, 10.0, 10.0, 5.0, 0.0],
+            case_id="c1",
+            doppler_label="burst",
+            dropout_stride=20,
+        )
+        self.assertEqual(dop_no_holdout["duplicate_timestamp_count"], 2)
+        self.assertIsNone(dop_no_holdout["dropout_heldout_ekf_rmse"])
+        self.assertTrue(dop_no_holdout["all_cov_psd"])
+
 
 class CausalStateEstimationBenchmarkTests(unittest.TestCase):
     def test_clean_checkout_cli_external_cwd_provenance_and_gate_tampering(self) -> None:
@@ -170,13 +250,43 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
 
             receipt = json.loads(receipt_bytes)
             report = json.loads((out_dir / "state_estimation_report.json").read_bytes())
+            manifest = json.loads((out_dir / "input_manifest.json").read_bytes())
             self.assertEqual(receipt["bundle_kind"], RESULT_KIND)
+            self.assertEqual(report["bundle_kind"], RESULT_KIND)
+            self.assertEqual(manifest["mode"], "clean_checkout_tracked_anchors")
             self.assertEqual(report["execution_mode"], "clean_checkout_tracked_anchors")
             self.assertFalse(report["artifacts_directory_consulted"])
+            self.assertFalse(report["guardrails"]["artifacts_directory_consulted"])
             self.assertFalse(report["oracle_ground_truth_available_in_deployment"])
             self.assertEqual(report["guardrails"]["biological_gates_advanced"], 0)
             self.assertTrue(report["verification_suite"]["all_passed"])
             self.assertEqual(report["verification_suite"]["failed_cases"], [])
+
+            # Verify ray-secant UKF preserves prior uncertainty on unobservable r_cer_share (no boundary collapse)
+            mc_scens = report["ovine_ekf_ukf_monte_carlo"]["scenarios"]
+            self.assertAlmostEqual(
+                mc_scens["bulk_only"]["ukf"]["final_param_posterior_std"]["r_cer_share"], 0.15, places=3
+            )
+            self.assertAlmostEqual(
+                mc_scens["bulk_plus_pre_remixing"]["ukf"]["final_param_posterior_std"]["r_cer_share"], 0.15, places=3
+            )
+            self.assertGreater(
+                mc_scens["bulk_only"]["ukf"]["final_param_posterior_std"]["f_shunt"], 0.11
+            )
+
+            # Fast fail-closed preflight on dangling symlink --out and nonexistent --root
+            dangling = tmp / "dangling_se_out"
+            dangling.symlink_to(tmp / "no_target")
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm_d:
+                cli_main(["causal-state-estimation-benchmark", "--root", ".", "--out", str(dangling)])
+            self.assertEqual(cm_d.exception.code, 2)
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm_r:
+                cli_main([
+                    "causal-state-estimation-benchmark",
+                    "--root", str(tmp / "no_such_root"),
+                    "--out", str(tmp / "bad_se_out"),
+                ])
+            self.assertEqual(cm_r.exception.code, 2)
 
             meta = receipt["metadata"]
             for key in (

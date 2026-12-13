@@ -311,6 +311,10 @@ def _suite_shape_errors(kind: str, report_name: str, suite_name: str, suite: dic
         if unexpected_suite_keys:
             errors.append(
                 f"{report_name} {suite_name} has unexpected suite keys {unexpected_suite_keys!r}")
+        if "failed_cases" not in suite or not isinstance(suite.get("failed_cases"), list):
+            errors.append(
+                f"{report_name} {suite_name}.failed_cases must be a list "
+                f"(observed {type(suite.get('failed_cases')).__name__ if 'failed_cases' in suite else 'missing'})")
         checks = suite.get("checks")
         if not isinstance(checks, list):
             errors.append(
@@ -450,11 +454,17 @@ def _published_gate_errors(
     if not isinstance(report, dict):
         errors.append(f"benchmark gate report {report_name} is hash-verified but not bounded readable JSON")
         return errors
-    report_kind = report.get("bundle_kind", report.get("kind"))
+    report_bundle_kind = report.get("bundle_kind")
+    report_alt_kind = report.get("kind")
+    report_kind = report_bundle_kind if "bundle_kind" in report else report_alt_kind
     if report_kind != kind:
         errors.append(
             f"benchmark gate report {report_name} kind {report_kind!r} "
             f"does not match receipt bundle_kind {kind!r}")
+    if "bundle_kind" in report and "kind" in report and report_bundle_kind != report_alt_kind:
+        errors.append(
+            f"benchmark gate report {report_name} has conflicting bundle_kind "
+            f"{report_bundle_kind!r} vs kind {report_alt_kind!r}")
     suite = report.get(suite_name)
     if not isinstance(suite, dict):
         errors.append(f"{report_name} has no object field {suite_name}")
@@ -467,10 +477,12 @@ def _published_gate_errors(
         errors.append(
             f"{report_name} {suite_name}.all_passed disagrees with receipt metadata {flag_name} "
             f"({suite_passed!r} vs {flag!r})")
-    if suite.get("failed_cases"):
-        errors.append(
-            f"{report_name} {suite_name}.failed_cases must be empty "
-            f"(observed {suite['failed_cases']!r})")
+    if "failed_cases" in suite:
+        failed_cases_val = suite["failed_cases"]
+        if not isinstance(failed_cases_val, list) or failed_cases_val:
+            errors.append(
+                f"{report_name} {suite_name}.failed_cases must be empty "
+                f"(observed {failed_cases_val!r})")
     offenders, rows = _suite_row_failures(suite)
     if not rows:
         errors.append(f"{report_name} {suite_name} records no case rows")

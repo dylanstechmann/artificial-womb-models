@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from local_evidence import requires_local_evidence
@@ -16,7 +17,7 @@ from wombmodels.artifacts import (
     SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
 )
-from wombmodels.benchmarks import ap_oxygenator_audit as audit
+from wombmodels.benchmarks import _io, ap_oxygenator_audit as audit
 from wombmodels.bundle_verification import (
     DIMENSIONLESS_BUNDLE_KINDS,
     KNOWN_BUNDLE_KINDS,
@@ -85,14 +86,116 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
                 blood_flow_mL_min=0.0,
                 duration_min=240.0,
             )
-        # XML entity expansion / inline DTD internal subset rejected
+        # XML entity expansion / inline DTD internal subset & structural bombs rejected
         with tempfile.TemporaryDirectory() as td:
-            bad_xml = Path(td) / "xxe.xml"
+            tmp = Path(td)
+            bad_xml = tmp / "xxe.xml"
             bad_xml.write_bytes(
                 b'<?xml version="1.0"?><!DOCTYPE root [<!ENTITY lol "boom">]><root>&lol;</root>'
             )
             with self.assertRaisesRegex(InputError, "DOCTYPE|entity"):
                 audit.analyze_opt_in_hoyos_xml(bad_xml)
+
+            attr_bomb = b"<root " + b" ".join(f'a{i}="1"'.encode() for i in range(600)) + b"/>"
+            with self.assertRaisesRegex(InputError, "attribute cap"):
+                _io.parse_safe_xml_bytes(attr_bomb, "attr_bomb")
+            depth_bomb = b"<a>" * 260 + b"</a>" * 260
+            with self.assertRaisesRegex(InputError, "depth cap"):
+                _io.parse_safe_xml_bytes(depth_bomb, "depth_bomb")
+
+            # Malformed Hoyos/Heyer2025/Heyer2026 XML and corrupt DOCX deflate fail closed as InputError
+            bad_hoyos = tmp / "bad_hoyos.xml"
+            bad_hoyos.write_bytes(
+                b"<article><table-wrap id='T1'><table><tbody>"
+                + b"<tr><td>x</td><td>y</td><td>1</td><td>2</td><td>3</td><td>4</td><td>7</td><td>VA</td></tr>" * 15
+                + b"</tbody></table></table-wrap></article>"
+            )
+            with self.assertRaises(InputError):
+                audit.analyze_opt_in_hoyos_xml(bad_hoyos)
+
+            bad_h26 = tmp / "bad_h26.xml"
+            bad_h26.write_bytes(
+                b"<article><table-wrap id='T1'><table><thead><tr><th>a</th></tr></thead>"
+                b"<tbody><tr><td>row</td><td>bad</td><td>0.1</td><td>0.2</td><td>0.3</td><td>0.4</td></tr></tbody>"
+                b"</table></table-wrap></article>"
+            )
+            with self.assertRaises(InputError):
+                audit.analyze_opt_in_heyer2026_xml(bad_h26)
+
+            fake_h25 = tmp / "fake_h25.xml"
+            fake_h25.write_bytes(
+                b"<article><table-wrap id='T1'><table><tbody><tr><td>1</td></tr></tbody></table></table-wrap>"
+                b"<disp-formula id='disp-formula1'>x</disp-formula></article>"
+            )
+            with self.assertRaises(InputError):
+                audit.analyze_opt_in_heyer2025_xml(fake_h25)
+
+            bad_docx = tmp / "corrupt.docx"
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr(
+                    "word/document.xml",
+                    b"<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'><w:body/></w:document>",
+                )
+            raw_z = bytearray(buf.getvalue())
+            idx = raw_z.find(b"word/document.xml") + len(b"word/document.xml") + 2
+            raw_z[idx] ^= 0xFF
+            bad_docx.write_bytes(bytes(raw_z))
+            with self.assertRaises(InputError):
+                audit.analyze_opt_in_blauvelt_files(None, bad_docx)
+
+            # Dangling symlink --out rejected
+            dangling = tmp / "dangling_out"
+            dangling.symlink_to(tmp / "nonexistent_target")
+            with self.assertRaises(InputError):
+                audit.ap_oxygenator_benchmark(ROOT, dangling)
+
+        # Degenerate OxygenatorGeometry & NaN Pareto objectives rejected fail-closed
+        bad_geom_zero_prime = ap.OxygenatorGeometry(
+            name="bad", membrane_kind="hollow_fiber_pmp",
+            exchange_area_m2=0.1, priming_volume_mL=0.0, hydraulic_diameter_m=300e-6,
+            blood_path_length_m=0.04, membrane_thickness_m=50e-6,
+            membrane_permeability_o2_barrer=120.0, membrane_permeability_co2_barrer=520.0,
+        )
+        with self.assertRaises(InputError):
+            ap.compute_membrane_mass_transfer(bad_geom_zero_prime, 60.0, ap.BLOOD_PROFILES["human_fetal_hbf"])
+        with self.assertRaises(InputError):
+            ap.oxygenator_hydraulics(bad_geom_zero_prime, 60.0)
+
+        bad_geom_neg_len = ap.OxygenatorGeometry(
+            name="bad2", membrane_kind="hollow_fiber_pmp",
+            exchange_area_m2=0.1, priming_volume_mL=10.0, hydraulic_diameter_m=300e-6,
+            blood_path_length_m=-0.04, membrane_thickness_m=50e-6,
+            membrane_permeability_o2_barrer=120.0, membrane_permeability_co2_barrer=520.0,
+        )
+        with self.assertRaises(InputError):
+            ap.compute_membrane_mass_transfer(bad_geom_neg_len, 60.0, ap.BLOOD_PROFILES["human_fetal_hbf"])
+
+        with self.assertRaises(InputError):
+            ap.extract_pareto_frontier(
+                [{"id": "good", "x": 1.0, "y": 10.0}, {"id": "nan", "x": float("nan"), "y": 20.0}],
+                minimize_keys=("x",),
+                maximize_keys=("y",),
+            )
+
+        # Stiff high-NTU low-flow axial ODE auto-refines cleanly with < 1e-12 mass balance
+        big_geom = ap.OxygenatorGeometry(
+            name="stiff_high_ntu", membrane_kind="microfluidic_pdms",
+            exchange_area_m2=0.50, priming_volume_mL=20.0, hydraulic_diameter_m=100e-6,
+            blood_path_length_m=0.04, membrane_thickness_m=20e-6,
+            membrane_permeability_o2_barrer=309.5, membrane_permeability_co2_barrer=1700.0,
+        )
+        stiff_sol = ap.solve_oxygenator_axial_ode(
+            big_geom,
+            ap.BLOOD_PROFILES["human_fetal_hbf"],
+            blood_flow_mL_min=5.0,
+            sweep_flow_mL_min=20.0,
+            inlet_po2_mmHg=20.0,
+            inlet_pco2_mmHg=50.0,
+            n_steps=40,
+        )
+        self.assertLess(float(stiff_sol["o2_mass_balance_rel_residual"]), 1e-12)
+        self.assertLess(float(stiff_sol["co2_mass_balance_rel_residual"]), 1e-12)
 
 
 class ApOxygenatorBenchmarkTests(unittest.TestCase):
@@ -119,7 +222,10 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
 
             rep = json.loads((out / "ap_oxygenator_report.json").read_text(encoding="utf-8"))
             rec = json.loads((out / "receipt.json").read_text(encoding="utf-8"))
+            man = json.loads((out / "input_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(rep["bundle_kind"], audit.RESULT_KIND)
+            self.assertEqual(man["mode"], "clean_checkout_tracked_anchors")
+            self.assertIn("artifacts_directory_consulted", rep["guardrails"])
             self.assertEqual(rep["execution_mode"], "clean_checkout_tracked_anchors")
             self.assertIs(rep["all_verification_gates_passed"], True)
             self.assertIs(rec["metadata"]["all_verification_gates_passed"], True)
@@ -210,8 +316,14 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
             sch = ext["schubert_2026_jats_xml"]
             self.assertEqual(sch["table1_total_cells"], 77)
             self.assertIs(sch["flow_unit_typo_45p4_at_190_mmHg_confirmed"], True)
-            # Heyer 2025 & 2026
+            # Heyer 2025 & 2026 (parsed directly from XML, not hardcoded)
             h25 = ext["heyer_2025_hemolysis"]
+            self.assertEqual(h25["parsed_neonatal_n"], 9)
+            self.assertEqual(h25["parsed_porcine_n"], 7)
+            self.assertAlmostEqual(h25["parsed_neonatal_dpfhb_mg_dL"], 54.33, places=2)
+            self.assertAlmostEqual(h25["parsed_porcine_dpfhb_mg_dL"], 33.15, places=2)
+            self.assertAlmostEqual(h25["recomputed_neonatal_nih_from_dpfhb_g_per_100L"], 0.1660, places=4)
+            self.assertAlmostEqual(h25["recomputed_porcine_nih_from_dpfhb_g_per_100L"], 0.1013, places=4)
             self.assertIs(h25["two_tailed_fails_0p05"], True)
             self.assertAlmostEqual(h25["welch_p_one_tailed"], 0.03037, places=4)
             self.assertAlmostEqual(h25["welch_p_two_tailed"], 0.06073, places=4)

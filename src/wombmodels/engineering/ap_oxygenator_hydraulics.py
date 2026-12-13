@@ -172,8 +172,46 @@ class ConduitSegment:
 
 
 # ---------------------------------------------------------------------------
-# 1. Blood gas dissociation & exact inversion (Hill + Bohr, Davenport + Haldane)
+# 1. Input validators & blood gas dissociation (Hill+Bohr, Davenport+Haldane)
 # ---------------------------------------------------------------------------
+
+
+def _validate_blood_profile(profile: BloodGasProfile) -> None:
+    if not isinstance(profile, BloodGasProfile):
+        raise InputError(f"profile must be a BloodGasProfile, got {type(profile).__name__}")
+    _validate_finite_float(profile.hemoglobin_g_per_dL, "profile.hemoglobin_g_per_dL", nonneg=True, max_abs=40.0)
+    _validate_finite_float(profile.hematocrit_pct, "profile.hematocrit_pct", nonneg=True, max_abs=95.0)
+    _validate_finite_float(profile.p50_ref_mmHg, "profile.p50_ref_mmHg", positive=True, max_abs=1e4)
+    _validate_finite_float(profile.hill_n, "profile.hill_n", positive=True, max_abs=20.0)
+    ph_ref = _validate_finite_float(profile.ph_ref, "profile.ph_ref", positive=True, max_abs=14.0)
+    if not (5.5 <= ph_ref <= 8.5):
+        raise InputError(f"profile.ph_ref must lie in [5.5, 8.5], got {ph_ref}")
+    _validate_finite_float(profile.bohr_dlog10_p50_dph, "profile.bohr_dlog10_p50_dph", max_abs=5.0)
+    _validate_finite_float(profile.buffer_beta_mM_per_pH, "profile.buffer_beta_mM_per_pH", positive=True, max_abs=1e4)
+    _validate_finite_float(profile.haldane_span_mL_per_dL, "profile.haldane_span_mL_per_dL", nonneg=True, max_abs=100.0)
+    _validate_finite_float(profile.alpha_o2_mL_dL_mmHg, "profile.alpha_o2_mL_dL_mmHg", positive=True, max_abs=10.0)
+    _validate_finite_float(profile.hb_o2_capacity_mL_per_g, "profile.hb_o2_capacity_mL_per_g", positive=True, max_abs=10.0)
+    _validate_finite_float(profile.base_excess_mEq_L, "profile.base_excess_mEq_L", max_abs=100.0)
+    _validate_finite_float(profile.viscosity_Pa_s, "profile.viscosity_Pa_s", positive=True, max_abs=1.0)
+
+
+def _validate_oxygenator_geometry(geom: OxygenatorGeometry) -> None:
+    if not isinstance(geom, OxygenatorGeometry):
+        raise InputError(f"geom must be an OxygenatorGeometry, got {type(geom).__name__}")
+    _validate_finite_float(geom.exchange_area_m2, "geom.exchange_area_m2", nonneg=True, max_abs=100.0)
+    _validate_finite_float(geom.priming_volume_mL, "geom.priming_volume_mL", positive=True, max_abs=1e5)
+    _validate_finite_float(geom.hydraulic_diameter_m, "geom.hydraulic_diameter_m", positive=True, max_abs=0.5)
+    _validate_finite_float(geom.blood_path_length_m, "geom.blood_path_length_m", positive=True, max_abs=10.0)
+    _validate_finite_float(geom.membrane_thickness_m, "geom.membrane_thickness_m", positive=True, max_abs=1.0)
+    _validate_finite_float(geom.membrane_permeability_o2_barrer, "geom.membrane_permeability_o2_barrer", positive=True, max_abs=1e8)
+    _validate_finite_float(geom.membrane_permeability_co2_barrer, "geom.membrane_permeability_co2_barrer", positive=True, max_abs=1e8)
+    _validate_finite_float(geom.minor_loss_k, "geom.minor_loss_k", nonneg=True, max_abs=1e3)
+    shunt = _validate_finite_float(geom.shunt_bypass_fraction, "geom.shunt_bypass_fraction", nonneg=True, max_abs=1.0)
+    if shunt >= 1.0:
+        raise InputError(f"shunt_bypass_fraction must be in [0, 1): {geom.shunt_bypass_fraction}")
+    _validate_finite_float(geom.o2_film_facilitation, "geom.o2_film_facilitation", positive=True, max_abs=100.0)
+    _validate_finite_float(geom.co2_film_facilitation, "geom.co2_film_facilitation", positive=True, max_abs=100.0)
+    _validate_finite_float(geom.pressure_tortuosity_factor, "geom.pressure_tortuosity_factor", positive=True, max_abs=100.0)
 
 
 def davenport_ph_for_pco2(
@@ -187,6 +225,7 @@ def davenport_ph_for_pco2(
     LHS is strictly increasing in pH and RHS is strictly decreasing in pH, so a
     unique root exists on [5.0, 9.0].
     """
+    _validate_blood_profile(profile)
     pco2 = _validate_finite_float(pco2_mmHg, "pCO2", nonneg=True, max_abs=1e5)
     hco3_ref = ALPHA_CO2_MMOL_L_MMHG * 40.0 * (10.0 ** (profile.ph_ref - CO2_PKA))
     if pco2 == 0.0:
@@ -231,6 +270,7 @@ def effective_p50_mmHg(
     profile: BloodGasProfile,
 ) -> float:
     """Bohr-shifted P50(pH, pCO2) in mmHg."""
+    _validate_blood_profile(profile)
     ph_val = _validate_finite_float(ph, "pH", positive=True, max_abs=14.0)
     pco2_val = _validate_finite_float(pco2_mmHg, "pCO2", nonneg=True, max_abs=1e5)
     co2_term = 0.06 * math.log10(max(pco2_val, 1.0) / 40.0)
@@ -402,9 +442,12 @@ def invert_coupled_blood_gases(
     profile: BloodGasProfile,
 ) -> dict[str, float]:
     """Fixed-point coupled inversion of ``(C_O2, C_CO2) -> (pO2, sO2, pCO2, pH)``."""
+    _validate_blood_profile(profile)
+    co2_c = _validate_finite_float(c_co2_mL_dL, "CO2 content", nonneg=True, max_abs=1e4)
+    o2_c = _validate_finite_float(c_o2_mL_dL, "O2 content", nonneg=True, max_abs=1e4)
     if profile.hemoglobin_g_per_dL == 0.0:
-        po2 = c_o2_mL_dL / profile.alpha_o2_mL_dL_mmHg
-        pco2 = pco2_from_co2_content_mmHg(c_co2_mL_dL, profile, so2_fraction=0.0)
+        po2 = o2_c / profile.alpha_o2_mL_dL_mmHg
+        pco2 = pco2_from_co2_content_mmHg(co2_c, profile, so2_fraction=0.0)
         ph, hco3 = davenport_ph_for_pco2(pco2, profile)
         return {"po2_mmHg": po2, "so2_fraction": 0.0, "pco2_mmHg": pco2, "ph": ph, "hco3_mM": hco3}
 
@@ -412,10 +455,11 @@ def invert_coupled_blood_gases(
     pco2 = 42.0
     ph = profile.ph_ref
     po2 = 30.0
-    for _ in range(16):
-        pco2_new = pco2_from_co2_content_mmHg(c_co2_mL_dL, profile, so2_fraction=so2)
+    converged = False
+    for _ in range(24):
+        pco2_new = pco2_from_co2_content_mmHg(co2_c, profile, so2_fraction=so2)
         ph_new, _ = davenport_ph_for_pco2(pco2_new, profile)
-        po2_new = po2_from_o2_content_mmHg(c_o2_mL_dL, profile, ph=ph_new, pco2_mmHg=pco2_new)
+        po2_new = po2_from_o2_content_mmHg(o2_c, profile, ph=ph_new, pco2_mmHg=pco2_new)
         so2_new = blood_o2_content_mL_dL(po2_new, profile, ph=ph_new, pco2_mmHg=pco2_new)["so2_fraction"]
         if (
             abs(po2_new - po2) <= 1e-11
@@ -423,8 +467,15 @@ def invert_coupled_blood_gases(
             and abs(so2_new - so2) <= 1e-12
         ):
             po2, pco2, ph, so2 = po2_new, pco2_new, ph_new, so2_new
+            converged = True
             break
         po2, pco2, ph, so2 = po2_new, pco2_new, ph_new, so2_new
+    if not converged:
+        # Check residual consistency in case slow convergence already met 1e-8 tolerance
+        chk_o2 = blood_o2_content_mL_dL(po2, profile, ph=ph, pco2_mmHg=pco2)["total_mL_dL"]
+        chk_co2 = blood_co2_content_mL_dL(pco2, profile, so2_fraction=so2)["total_mL_dL"]
+        if abs(chk_o2 - o2_c) > 1e-8 or abs(chk_co2 - co2_c) > 1e-8:
+            raise InputError("Coupled blood-gas inversion failed to converge within 24 iterations")
     _, hco3 = davenport_ph_for_pco2(pco2, profile)
     return {"po2_mmHg": po2, "so2_fraction": so2, "pco2_mmHg": pco2, "ph": ph, "hco3_mM": hco3}
 
@@ -456,9 +507,9 @@ def compute_membrane_mass_transfer(
     profile: BloodGasProfile,
 ) -> dict[str, float]:
     """Compute laminar Sherwood-Graetz blood-film + membrane series permeances."""
+    _validate_oxygenator_geometry(geom)
+    _validate_blood_profile(profile)
     q_ml_min = _validate_finite_float(blood_flow_mL_min, "blood_flow_mL_min", positive=True, max_abs=1e5)
-    if not (0.0 <= geom.shunt_bypass_fraction < 1.0):
-        raise InputError(f"shunt_bypass_fraction must be in [0, 1): {geom.shunt_bypass_fraction}")
     q_active_m3_s = (q_ml_min * (1.0 - geom.shunt_bypass_fraction)) * 1e-6 / 60.0
     v_prime_m3 = geom.priming_volume_mL * 1e-6
     cross_area_m2 = v_prime_m3 / geom.blood_path_length_m
@@ -597,8 +648,8 @@ def solve_oxygenator_axial_ode(
     def rhs(state: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
         cb_o2, cb_co2, cg_o2, cg_co2 = state
         inv = invert_coupled_blood_gases(max(0.0, cb_o2), max(0.0, cb_co2), profile)
-        pg_o2 = p_g_o2_in if constant_sweep else p_dry_atm * (cg_o2 / DRY_STPD_ML_PER_DL_AT_1ATM)
-        pg_co2 = p_g_co2_in if constant_sweep else p_dry_atm * (cg_co2 / DRY_STPD_ML_PER_DL_AT_1ATM)
+        pg_o2 = p_g_o2_in if constant_sweep else p_dry_atm * max(0.0, cg_o2 / DRY_STPD_ML_PER_DL_AT_1ATM)
+        pg_co2 = p_g_co2_in if constant_sweep else p_dry_atm * max(0.0, cg_co2 / DRY_STPD_ML_PER_DL_AT_1ATM)
         flux_o2_mL_s = ka_o2 * (pg_o2 - inv["po2_mmHg"])
         flux_co2_mL_s = ka_co2 * (pg_co2 - inv["pco2_mmHg"])
         dcb_o2 = flux_o2_mL_s / q_b_active_dL_s
@@ -612,9 +663,27 @@ def solve_oxygenator_axial_ode(
             -flux_co2_mL_s / q_g_dL_s,
         )
 
-    h = 1.0 / n_steps
+    # Stability-aware automatic refinement only when explicit RK4 at n_steps would exceed
+    # its linear stability margin (preserves exact caller n_steps on non-stiff O(h^4) checks).
+    rate_o2_b = ka_o2 / (q_b_active_dL_s * profile.alpha_o2_mL_dL_mmHg)
+    rate_co2_b = ka_co2 / (q_b_active_dL_s * ALPHA_CO2_MMOL_L_MMHG * CO2_ML_STPD_PER_DL_PER_MMOL_L)
+    if constant_sweep:
+        max_rate = max(rate_o2_b, rate_co2_b)
+    else:
+        rate_o2_g = ka_o2 * p_dry_atm / (q_g_dL_s * DRY_STPD_ML_PER_DL_AT_1ATM)
+        rate_co2_g = ka_co2 * p_dry_atm / (q_g_dL_s * DRY_STPD_ML_PER_DL_AT_1ATM)
+        max_rate = max(rate_o2_b + rate_o2_g, rate_co2_b + rate_co2_g)
+    eff_steps = n_steps
+    if max_rate / eff_steps > 1.5:
+        eff_steps = max(n_steps, math.ceil(max_rate / 1.0))
+        if eff_steps > 50_000:
+            raise InputError(
+                f"Oxygenator axial ODE stiffness (rate={max_rate:.2f}) exceeds maximum 50000-step budget"
+            )
+
+    h = 1.0 / eff_steps
     y = (c_o2_in, c_co2_in, c_g_o2_in, c_g_co2_in)
-    for _ in range(n_steps):
+    for _ in range(eff_steps):
         k1 = rhs(y)
         y2 = tuple(y[i] + 0.5 * h * k1[i] for i in range(4))
         k2 = rhs(y2)
@@ -625,6 +694,8 @@ def solve_oxygenator_axial_ode(
         y = tuple(y[i] + (h / 6.0) * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]) for i in range(4))
         if not all(math.isfinite(v) for v in y):
             raise InputError("Non-finite state encountered in oxygenator axial RK4 solver")
+        if not constant_sweep and (y[2] < -1e-9 or y[3] < -1e-9):
+            raise InputError("Sweep gas species depleted below zero in oxygenator axial RK4 solver")
 
     cb_o2_active_out, cb_co2_active_out, cg_o2_out, cg_co2_out = y
     # Remix bypassed shunt fraction with active stream by exact content conservation
@@ -746,6 +817,7 @@ def oxygenator_hydraulics(
     density_kg_m3: float = BLOOD_DENSITY_KG_M3,
 ) -> dict[str, float]:
     """Laminar Darcy/Poiseuille hydraulic pressure drop, wall shear & residence time in oxygenator."""
+    _validate_oxygenator_geometry(geom)
     q_ml_min = _validate_finite_float(blood_flow_mL_min, "blood_flow_mL_min", positive=True, max_abs=1e5)
     mu = _validate_finite_float(viscosity_Pa_s, "viscosity_Pa_s", positive=True, max_abs=1.0)
     rho = _validate_finite_float(density_kg_m3, "density_kg_m3", positive=True, max_abs=5000.0)
@@ -1037,22 +1109,36 @@ def extract_pareto_frontier(
     minimize_keys: Sequence[str],
     maximize_keys: Sequence[str],
 ) -> tuple[list[dict[str, object]], list[int]]:
-    """Extract exact non-dominated Pareto frontier from candidate dicts."""
+    """Extract exact non-dominated Pareto frontier from candidate dicts (fail-closed on non-finite values)."""
     if not candidates:
         raise InputError("candidates must be non-empty")
+    if not minimize_keys and not maximize_keys:
+        raise InputError("At least one minimize or maximize objective key is required")
 
-    def dominates(a: Mapping[str, object], b: Mapping[str, object]) -> bool:
-        strictly_better = False
+    validated_min: list[list[float]] = []
+    validated_max: list[list[float]] = []
+    for idx, cand in enumerate(candidates):
+        row_min: list[float] = []
         for k in minimize_keys:
-            va = float(a[k])
-            vb = float(b[k])
+            if k not in cand:
+                raise InputError(f"candidates[{idx}] missing minimize objective key {k!r}")
+            row_min.append(_validate_finite_float(cand[k], f"candidates[{idx}][{k!r}]"))
+        row_max: list[float] = []
+        for k in maximize_keys:
+            if k not in cand:
+                raise InputError(f"candidates[{idx}] missing maximize objective key {k!r}")
+            row_max.append(_validate_finite_float(cand[k], f"candidates[{idx}][{k!r}]"))
+        validated_min.append(row_min)
+        validated_max.append(row_max)
+
+    def dominates(ia: int, ib: int) -> bool:
+        strictly_better = False
+        for va, vb in zip(validated_min[ia], validated_min[ib]):
             if va > vb + 1e-12:
                 return False
             if va < vb - 1e-12:
                 strictly_better = True
-        for k in maximize_keys:
-            va = float(a[k])
-            vb = float(b[k])
+        for va, vb in zip(validated_max[ia], validated_max[ib]):
             if va < vb - 1e-12:
                 return False
             if va > vb + 1e-12:
@@ -1060,10 +1146,10 @@ def extract_pareto_frontier(
         return strictly_better
 
     frontier_indices: list[int] = []
-    for i, cand_i in enumerate(candidates):
+    for i in range(len(candidates)):
         dominated = any(
-            i != j and dominates(cand_j, cand_i)
-            for j, cand_j in enumerate(candidates)
+            i != j and dominates(j, i)
+            for j in range(len(candidates))
         )
         if not dominated:
             frontier_indices.append(i)
@@ -1361,18 +1447,24 @@ def run_ap_engineering_verification_suite() -> dict[str, object]:
     hi_whole = cumulative_hemolysis_index([(12.0, 4.0)], law_z)
     hi_split = cumulative_hemolysis_index([(12.0, 0.5)] * 8, law_z)
     subdiv_err = abs(hi_whole - hi_split) / max(hi_whole, 1e-30)
-    # Heyer 2025 neonatal mean inputs: dpfHb ~ 81.9 mg/dL, V = 55 mL, Hct = 40%, Q = 70 mL/min, dT = 240 min
-    # Exact NIH = 81.9 * 55 * 0.60 / (70 * 240) = 0.160875 g/100 L
+    # Heyer 2025 (PMC12417390) genuine reported neonatal means:
+    # dpfHb = 54.33 mg/dL, V = 55 mL, Hct = 30%, Q = 70 mL/min, dT = 180 min (60 -> 240 min)
+    # Exact NIH = 54.33 * 55 * 0.70 / (70 * 180) = 0.166008 g/100 L (matches printed 0.165 g/100 L)
     nih_chk = compute_astm_nih(
-        delta_pfhb_mg_dL=81.9,
+        delta_pfhb_mg_dL=54.33,
         circuit_volume_mL=55.0,
-        hematocrit_pct=40.0,
+        hematocrit_pct=30.0,
         blood_flow_mL_min=70.0,
-        duration_min=240.0,
+        duration_min=180.0,
         unreplaced_draw_total_mL=5.0,
     )
     nih_ratio_err = abs(nih_chk["nih_g_per_100L"] / nih_chk["nih_heyer_eq1_literal_erroneous_div1000"] - 1000.0)
-    passed_5 = subdiv_err < 1e-12 and nih_ratio_err < 1e-12 and abs(nih_chk["prime_depletion_pct"] - 500.0 / 55.0) < 1e-12
+    passed_5 = (
+        subdiv_err < 1e-12
+        and nih_ratio_err < 1e-12
+        and abs(nih_chk["nih_g_per_100L"] - (54.33 * 55.0 * 0.70 / (70.0 * 180.0))) < 1e-12
+        and abs(nih_chk["prime_depletion_pct"] - 500.0 / 55.0) < 1e-12
+    )
     checks.append({
         "case": "hemolysis_subdivision_invariance_and_nih_units",
         "passed": passed_5,

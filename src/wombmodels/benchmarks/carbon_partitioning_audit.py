@@ -2035,6 +2035,10 @@ def _carbon_partitioning_benchmark_impl(
     if repo_root is not None and Path(repo_root) == Path("."):
         # The CLI default "." is an auto-detect sentinel, not an authoritative root.
         repo_root = None
+    elif repo_root is not None:
+        explicit_root = Path(repo_root)
+        if explicit_root.is_symlink() or not explicit_root.is_dir():
+            raise InputError(f"Repository root must be a non-symlink directory: {repo_root}")
 
     fig2_path = Path(solmonson_fig2_xlsx) if solmonson_fig2_xlsx is not None else None
     ed5_path = Path(solmonson_edfig5_xlsx) if solmonson_edfig5_xlsx is not None else None
