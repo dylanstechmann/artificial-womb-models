@@ -26,6 +26,7 @@ EMPIRICAL_BENCHMARK_BUNDLE_KINDS = frozenset({
     "dimensional_avascular_diffusion_benchmark",
     "dimensional_carbon_partitioning_benchmark",
     "dimensional_ap_oxygenator_benchmark",
+    "dimensional_causal_state_estimation_benchmark",
 })
 SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_partial_fetal_support",
@@ -421,6 +422,12 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             + (" --heyer2026-xml <external-heyer-2026.xml>" if metadata.get("opt_in_heyer2026_xml_supplied") else "")
             + " --out <new-dir>"
         ),
+        "dimensional_causal_state_estimation_benchmark": (
+            "wombmodels causal-state-estimation-benchmark --root <repo-root>"
+            + (" --mathiesen <external-mathiesen-cell-observations.csv>" if metadata.get("opt_in_mathiesen_supplied") else "")
+            + (" --villanueva-s2 <external-villanueva-dataset-s2.csv>" if metadata.get("opt_in_villanueva_s2_supplied") else "")
+            + " --out <new-dir>"
+        ),
         "dimensionless_habitat_support_interface":
             "wombmodels habitat-interface <interface-input.json> --out <new-dir>",
         "dimensionless_habitat_multichannel_stress":
@@ -474,6 +481,19 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                                or metadata.get("opt_in_external_input_supplied")
                            )
                        )
+                       else ["input_manifest.json", "external opt-in local XML/DOCX (not bundled)"]
+                       if (
+                           kind == "dimensional_ap_oxygenator_benchmark"
+                           and (
+                               metadata.get("opt_in_hoyos_xml_supplied")
+                               or metadata.get("opt_in_blauvelt_xml_supplied")
+                               or metadata.get("opt_in_blauvelt_docx_supplied")
+                               or metadata.get("opt_in_schubert_xml_supplied")
+                               or metadata.get("opt_in_heyer2025_xml_supplied")
+                               or metadata.get("opt_in_heyer2026_xml_supplied")
+                               or metadata.get("opt_in_external_input_supplied")
+                           )
+                       )
                        else ["input_manifest.json", "external opt-in local CSV (not bundled)"]
                        if (
                            (
@@ -487,6 +507,14 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
                            or (
                                kind == "dimensional_avascular_diffusion_benchmark"
                                and (metadata.get("opt_in_bondarenko_dims_supplied") or metadata.get("opt_in_external_input_supplied"))
+                           )
+                           or (
+                               kind == "dimensional_causal_state_estimation_benchmark"
+                               and (
+                                   metadata.get("opt_in_mathiesen_supplied")
+                                   or metadata.get("opt_in_villanueva_s2_supplied")
+                                   or metadata.get("opt_in_external_input_supplied")
+                               )
                            )
                        )
                        else ["input_manifest.json"]

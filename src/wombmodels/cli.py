@@ -107,6 +107,7 @@ from .benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
 from .benchmarks.avascular_diffusion_audit import avascular_diffusion_benchmark
 from .benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
 from .benchmarks.ap_oxygenator_audit import ap_oxygenator_benchmark
+from .benchmarks.state_estimation_audit import run_state_estimation_benchmark
 
 
 def main(argv=None) -> int:
@@ -630,6 +631,34 @@ def main(argv=None) -> int:
         type=Path,
         required=True,
         help="Exclusive new output directory for the published Module 3A bundle",
+    )
+    state_est_bench = commands.add_parser(
+        "causal-state-estimation-benchmark",
+        help="Run Module 3B (D29): continuous-discrete EKF/UKF & FIM/CRLB structural observability over read-only T37/T38 ovine dynamics, fail-closed cross-sectional dataset rejection, and tracked/opt-in real time-series state estimation",
+    )
+    state_est_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked examples/ and config/ inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    state_est_bench.add_argument(
+        "--mathiesen",
+        type=Path,
+        default=None,
+        help="Optional external Mathiesen 2020 cell_observations.csv (never auto-read from artifacts/)",
+    )
+    state_est_bench.add_argument(
+        "--villanueva-s2",
+        type=Path,
+        default=None,
+        help="Optional external Villanueva-Baxarias 2025 Dataset_S2.csv fetal Doppler waveforms (never auto-read from artifacts/)",
+    )
+    state_est_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 3B bundle",
     )
     interface = commands.add_parser(
         "habitat-interface",
@@ -1167,6 +1196,13 @@ def main(argv=None) -> int:
                 schubert_xml=args.schubert_xml,
                 heyer2025_xml=args.heyer2025_xml,
                 heyer2026_xml=args.heyer2026_xml,
+            )
+        elif args.command == "causal-state-estimation-benchmark":
+            receipt = run_state_estimation_benchmark(
+                args.out,
+                repo_root=args.root,
+                mathiesen_csv=args.mathiesen,
+                villanueva_s2_csv=args.villanueva_s2,
             )
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)

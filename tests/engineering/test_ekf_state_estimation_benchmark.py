@@ -1,0 +1,268 @@
+"""Tests for Wave D Module 3B: Causal State Estimation (EKF/UKF) & FIM/CRLB Observability."""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from local_evidence import requires_local_evidence
+from wombmodels.artifacts import EMPIRICAL_BENCHMARK_BUNDLE_KINDS, InputError, sha256
+from wombmodels.benchmarks.state_estimation_audit import (
+    CROSS_SECTIONAL_CARD_RELS,
+    RESULT_KIND,
+    T38_FIXTURE_REL,
+)
+from wombmodels.bundle_verification import KNOWN_BUNDLE_KINDS, verification_receipt, verify_bundle
+from wombmodels.cli import main as cli_main
+from wombmodels.engineering import causal_state_estimation as cse
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+MATHIESEN_LOCAL = REPO_ROOT / "artifacts/mathiesen-perfusion-audit-2026-10-10-v5/cell_observations.csv"
+VILLANUEVA_S2_LOCAL = REPO_ROOT / "artifacts/villanueva-2025-fetal-coa-doppler-2026-12-08/Dataset_S2.csv"
+
+
+class CausalStateEstimationUnitTests(unittest.TestCase):
+    def test_bundle_kind_registered_as_empirical_dimensional(self) -> None:
+        self.assertIn(RESULT_KIND, EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
+        self.assertIn(RESULT_KIND, KNOWN_BUNDLE_KINDS)
+
+    def test_cholesky_and_filter_inputs_fail_closed_on_invalid_matrices(self) -> None:
+        with self.assertRaises(InputError):
+            cse.cholesky_spd([[1.0, 2.0], [2.0, 1.0]])  # indefinite (det < 0)
+        with self.assertRaises(InputError):
+            cse.cholesky_spd([[1.0, 0.0], [0.0, 0.0]])  # singular PSD, not SPD
+        with self.assertRaises(InputError):
+            cse.cholesky_spd([[1.0, float("nan")], [float("nan"), 1.0]])
+        with self.assertRaises(InputError):
+            cse.filter_doppler_waveform(
+                times_s=[0.0, 0.1, 0.2, 0.15, 0.3, 0.4],
+                velocities=[0.0, 10.0, 20.0, 15.0, 10.0, 0.0],
+                case_id="bad",
+                doppler_label="test",
+            )
+
+    def test_linear_gaussian_ekf_ukf_exact_kalman_and_zero_dt_seam(self) -> None:
+        # Include an exact dt == 0.0 seam and a full dropout step
+        a_mat = [[0.9, 0.1], [-0.05, 0.95]]
+        c_mat = [[1.0, 0.0], [0.0, 1.0]]
+        q_cov = [[0.02, 0.0], [0.0, 0.01]]
+        r_cov = [[0.05, 0.0], [0.0, 0.04]]
+        x0 = [1.0, -0.5]
+        p0 = [[0.2, 0.01], [0.01, 0.15]]
+        times = [0.0, 1.0, 2.0, 2.0, 3.0, 4.0]
+        obs = [[1.0, -0.5], [0.9, -0.4], [0.85, -0.35], [0.82, -0.37], [0.75, -0.3], [0.68, -0.25]]
+        masks = [(True, True), (True, True), (False, False), (True, False), (True, True), (True, True)]
+
+        ekf = cse.run_continuous_discrete_ekf(
+            times=times,
+            observations=obs,
+            x0=x0,
+            p0=p0,
+            q_cov=q_cov,
+            r_cov=r_cov,
+            f_step=lambda s, _dt, _k: cse.mat_vec(a_mat, s),
+            h_obs=lambda s, _k: cse.mat_vec(c_mat, s),
+            obs_masks=masks,
+        )
+        ukf = cse.run_continuous_discrete_ukf(
+            times=times,
+            observations=obs,
+            x0=x0,
+            p0=p0,
+            q_cov=q_cov,
+            r_cov=r_cov,
+            f_step=lambda s, _dt, _k: cse.mat_vec(a_mat, s),
+            h_obs=lambda s, _k: cse.mat_vec(c_mat, s),
+            obs_masks=masks,
+        )
+        self.assertEqual(ekf["zero_dt_steps"], 1)
+        self.assertEqual(ukf["zero_dt_steps"], 1)
+        self.assertTrue(ekf["all_cov_psd"])
+        self.assertTrue(ukf["all_cov_psd"])
+        max_state_diff = max(
+            abs(ekf["states"][k][i] - ukf["states"][k][i])
+            for k in range(len(times))
+            for i in range(2)
+        )
+        max_cov_diff = max(
+            abs(ekf["covariances"][k][i][j] - ukf["covariances"][k][i][j])
+            for k in range(len(times))
+            for i in range(2)
+            for j in range(2)
+        )
+        self.assertLess(max_state_diff, 1e-10)
+        self.assertLess(max_cov_diff, 1e-10)
+
+    def test_fim_rank_progression_and_dropout_crlb_inflation(self) -> None:
+        t38_cfg = json.loads((REPO_ROOT / T38_FIXTURE_REL).read_bytes())
+        fim_full = cse.compute_ovine_fim_and_crlb(t38_cfg, dropout_step_stride=None)
+        fim_drop = cse.compute_ovine_fim_and_crlb(t38_cfg, dropout_step_stride=2)
+        ranks = {k: v["rank"] for k, v in fim_full["regimes"].items()}
+        self.assertEqual(
+            ranks,
+            {
+                "bulk_only": 2,
+                "bulk_plus_regional_do2": 3,
+                "bulk_plus_pre_remixing": 3,
+                "full_combined": 4,
+            },
+        )
+        for unobs in ("bulk_only", "bulk_plus_regional_do2", "bulk_plus_pre_remixing"):
+            self.assertFalse(fim_full["regimes"][unobs]["full_rank"])
+            self.assertTrue(all(v is None for v in fim_full["regimes"][unobs]["crlb_std"].values()))
+        full_crlb = fim_full["regimes"]["full_combined"]["crlb_std"]
+        drop_crlb = fim_drop["regimes"]["full_combined"]["crlb_std"]
+        for pname in cse.LATENT_PARAM_NAMES:
+            self.assertGreater(full_crlb[pname], 0.0)
+            self.assertGreater(drop_crlb[pname], full_crlb[pname] * 1.15)
+
+    def test_dataset_eligibility_rejects_cross_sectional_cards_and_generic_endpoints(self) -> None:
+        for card_name, rel in CROSS_SECTIONAL_CARD_RELS:
+            payload = json.loads((REPO_ROOT / rel).read_bytes())
+            with self.subTest(card=card_name):
+                with self.assertRaises(InputError):
+                    cse.validate_timeseries_dataset_eligibility(payload, label=card_name)
+
+        # Generic structural check: unknown dataset ID with only 2 timestamps per unit must fail closed
+        generic_cross_sectional = {
+            "dataset_id": "synthetic-unknown-endpoint-only",
+            "observations": [
+                {"unit_id": "u1", "developmental_interval": {"start": 0.0}},
+                {"unit_id": "u1", "developmental_interval": {"start": 10.0}},
+            ],
+        }
+        with self.assertRaises(InputError):
+            cse.validate_timeseries_dataset_eligibility(generic_cross_sectional, label="generic_2pt")
+
+        # Valid longitudinal series (>= 3 distinct numeric timepoints) passes
+        valid_ts = {
+            "dataset_id": "synthetic-longitudinal-ok",
+            "series": [{"times": [0.0, 5.0, 10.0, 15.0], "values": [1.0, 0.9, 0.8, 0.7]}],
+        }
+        res = cse.validate_timeseries_dataset_eligibility(valid_ts, label="valid_4pt")
+        self.assertTrue(res["eligible"])
+
+
+class CausalStateEstimationBenchmarkTests(unittest.TestCase):
+    def test_clean_checkout_cli_external_cwd_provenance_and_gate_tampering(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            out_dir = tmp / "state-est-bundle"
+            old_cwd = Path.cwd()
+            try:
+                os.chdir(tmp)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = cli_main(["causal-state-estimation-benchmark", "--root", ".", "--out", str(out_dir)])
+            finally:
+                os.chdir(old_cwd)
+            self.assertEqual(rc, 0)
+
+            ver = verify_bundle(out_dir, strict=True)
+            self.assertTrue(ver["bytes_verified"], ver)
+            ver_rec = verification_receipt(out_dir, strict=True)
+            self.assertLess(len(json.dumps(ver_rec).encode("utf-8")), 6_000)
+            receipt_bytes = (out_dir / "receipt.json").read_bytes()
+            self.assertLess(len(receipt_bytes), 25_000)
+
+            receipt = json.loads(receipt_bytes)
+            report = json.loads((out_dir / "state_estimation_report.json").read_bytes())
+            self.assertEqual(receipt["bundle_kind"], RESULT_KIND)
+            self.assertEqual(report["execution_mode"], "clean_checkout_tracked_anchors")
+            self.assertFalse(report["artifacts_directory_consulted"])
+            self.assertFalse(report["oracle_ground_truth_available_in_deployment"])
+            self.assertEqual(report["guardrails"]["biological_gates_advanced"], 0)
+            self.assertTrue(report["verification_suite"]["all_passed"])
+            self.assertEqual(report["verification_suite"]["failed_cases"], [])
+
+            meta = receipt["metadata"]
+            for key in (
+                "decision_authorization",
+                "species_and_material_scope",
+                "developmental_stage",
+                "execution_mode",
+                "scientific_review",
+                "biological_gates_advanced",
+                "biological_validation_claim",
+                "clinical_setpoints",
+                "procurement_authorized",
+                "protocol_instruction",
+                "cross_species_pooling",
+                "author_contacted",
+                "artifacts_directory_consulted",
+                "oracle_ground_truth_available_in_deployment",
+            ):
+                self.assertEqual(type(report[key]), type(meta[key]))
+                self.assertEqual(report[key], meta[key])
+
+            # Zero host-path leak check
+            for f in sorted(out_dir.iterdir()):
+                if f.is_file():
+                    raw = f.read_bytes()
+                    self.assertNotIn(str(REPO_ROOT).encode("utf-8"), raw, f.name)
+                    self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
+
+            # Gate-tampering test: flipping one pinned gate and re-signing receipt must fail strict verification
+            tampered_report = json.loads(json.dumps(report))
+            tampered_report["verification_suite"]["checks"][1]["passed"] = False
+            tampered_bytes = json.dumps(tampered_report, indent=2, sort_keys=True).encode("utf-8") + b"\n"
+            (out_dir / "state_estimation_report.json").write_bytes(tampered_bytes)
+            receipt["outputs"]["state_estimation_report.json"]["sha256"] = sha256(tampered_bytes)
+            receipt["outputs"]["state_estimation_report.json"]["size_bytes"] = len(tampered_bytes)
+            (out_dir / "receipt.json").write_bytes(json.dumps(receipt, indent=2, sort_keys=True).encode("utf-8") + b"\n")
+            tampered = verify_bundle(out_dir, strict=True)
+            self.assertFalse(tampered["bytes_verified"])
+            self.assertTrue(tampered["errors"])
+
+    @requires_local_evidence("mathiesen-perfusion-audit-2026-10-10-v5")
+    @requires_local_evidence("villanueva-2025-fetal-coa-doppler-2026-12-08")
+    def test_opt_in_local_villanueva_s2_and_mathiesen_extensions(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            out_dir = tmp / "state-est-local"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = cli_main([
+                    "causal-state-estimation-benchmark",
+                    "--root", str(REPO_ROOT),
+                    "--mathiesen", str(MATHIESEN_LOCAL),
+                    "--villanueva-s2", str(VILLANUEVA_S2_LOCAL),
+                    "--out", str(out_dir),
+                ])
+            self.assertEqual(rc, 0)
+            self.assertTrue(verify_bundle(out_dir, strict=True)["bytes_verified"])
+
+            report = json.loads((out_dir / "state_estimation_report.json").read_bytes())
+            receipt = json.loads((out_dir / "receipt.json").read_bytes())
+            self.assertEqual(report["execution_mode"], "opt_in_local_empirical")
+            self.assertTrue(report["artifacts_directory_consulted"])
+            self.assertTrue(receipt["metadata"]["opt_in_mathiesen_supplied"])
+            self.assertTrue(receipt["metadata"]["opt_in_villanueva_s2_supplied"])
+
+            vs2 = report["opt_in_local_extensions"]["villanueva_2025_doppler_s2"]
+            self.assertEqual(vs2["n_waveforms"], 56)
+            self.assertEqual(vs2["n_cases"], 7)
+            self.assertEqual(vs2["n_doppler_labels"], 8)
+            self.assertEqual(vs2["waveforms_with_duplicate_timestamps"], 28)
+            self.assertEqual(vs2["total_duplicate_timestamps_preserved"], 28)
+            self.assertTrue(vs2["all_cov_psd"])
+            self.assertLess(vs2["max_dropout_ekf_vs_ukf_diff"], 1e-8)
+
+            m20 = report["opt_in_local_extensions"]["mathiesen_2020_perfusion"]
+            self.assertEqual(m20["cortisol"]["n_runs_filtered"], 21)
+            self.assertEqual(m20["tryptophan"]["n_runs_filtered"], 21)
+            self.assertTrue(m20["cortisol"]["all_cov_psd"])
+            self.assertTrue(m20["tryptophan"]["all_cov_psd"])
+            self.assertGreater(
+                m20["cortisol"]["median_none_k_loss_per_min"],
+                m20["cortisol"]["median_carbenoxolone_k_loss_per_min"],
+            )
+
+            plan = json.loads((out_dir / "reproduction_plan.json").read_bytes())
+            self.assertIn("external opt-in local CSV (not bundled)", plan["inputs"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -98,6 +98,7 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "dimensional_avascular_diffusion_benchmark",
     "dimensional_carbon_partitioning_benchmark",
     "dimensional_ap_oxygenator_benchmark",
+    "dimensional_causal_state_estimation_benchmark",
     "dimensionless_measurement_ledger",
     "dimensionless_habitat_support_interface",
     "dimensionless_habitat_multichannel_stress",
@@ -191,6 +192,7 @@ _NICHE_KIND = "dimensional_niche_relaxation_benchmark"
 _AVASCULAR_KIND = "dimensional_avascular_diffusion_benchmark"
 _CARBON_KIND = "dimensional_carbon_partitioning_benchmark"
 _AP_OXY_KIND = "dimensional_ap_oxygenator_benchmark"
+_STATE_EST_KIND = "dimensional_causal_state_estimation_benchmark"
 _GATE_REPORTS = {
     _PLACENTAL_KIND: (
         "placental_transport_report.json",
@@ -204,6 +206,11 @@ _GATE_REPORTS = {
     ),
     _AP_OXY_KIND: (
         "ap_oxygenator_report.json",
+        "all_verification_gates_passed",
+        "verification_suite",
+    ),
+    _STATE_EST_KIND: (
+        "state_estimation_report.json",
         "all_verification_gates_passed",
         "verification_suite",
     ),
@@ -239,6 +246,14 @@ _CHECKLIST_GATE_CASES = {
         "poiseuille_vaa_halving_and_allometric_scaling",
         "hemolysis_subdivision_invariance_and_nih_units",
         "pareto_frontier_dominance_invariant",
+    }),
+    _STATE_EST_KIND: frozenset({
+        "linear_gaussian_ekf_ukf_exact_kalman_equivalence",
+        "fim_rank_progression_2_3_3_4_and_crlb",
+        "ekf_ukf_covariance_psd_and_calibration",
+        "sensor_dropout_crlb_and_rmse_degradation",
+        "cross_sectional_dataset_eligibility_rejection",
+        "real_tracked_perfusion_ekf_ukf_convergence",
     }),
 }
 _CHECKLIST_SUITE_KEYS = frozenset({"all_passed", "failed_cases", "checks"})

@@ -43,6 +43,11 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                 "dimensional_ap_oxygenator_benchmark",
                 "ap-oxygenator-benchmark/1",
             ),
+            (
+                "causal-state-estimation-benchmark",
+                "dimensional_causal_state_estimation_benchmark",
+                "causal-state-estimation-benchmark/1",
+            ),
         )
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
@@ -108,6 +113,29 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
 
             with self.assertRaisesRegex(InputError, "external opt-in inputs cannot be rerun standalone"):
                 rerun_bundle(opt_bundle, tmp / "rerun-opt-in")
+
+            # Also verify opt-in external Villanueva CSV bundle for causal-state-estimation-benchmark is rejected pre-plan.
+            mini_s2 = tmp / "mini_s2.csv"
+            mini_s2.write_text(
+                'Case,Doppler Label,Time,Velocity\n'
+                'c1,Aortic Valve,"0.0, 0.05, 0.10, 0.10, 0.15, 0.20, 0.25, 0.30","0.0, 20.0, 40.0, 40.0, 30.0, 15.0, 5.0, 0.0"\n',
+                encoding="utf-8",
+            )
+            opt_se = tmp / "state-est-opt-in"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_se = cli_main([
+                    "causal-state-estimation-benchmark",
+                    "--root",
+                    ".",
+                    "--villanueva-s2",
+                    str(mini_s2),
+                    "--out",
+                    str(opt_se),
+                ])
+            self.assertEqual(rc_se, 0)
+            self.assertTrue(verify_bundle(opt_se, strict=True)["bytes_verified"])
+            with self.assertRaisesRegex(InputError, "external opt-in inputs cannot be rerun standalone"):
+                rerun_bundle(opt_se, tmp / "rerun-se-opt-in")
 
 
 if __name__ == "__main__":

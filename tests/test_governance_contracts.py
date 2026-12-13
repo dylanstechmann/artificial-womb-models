@@ -288,6 +288,13 @@ class GovernanceContractTests(unittest.TestCase):
                     "opt_in_heyer2026_xml_supplied": True,
                 },
             ),
+            (
+                "dimensional_causal_state_estimation_benchmark",
+                {
+                    "opt_in_mathiesen_supplied": True,
+                    "opt_in_villanueva_s2_supplied": True,
+                },
+            ),
         ):
             with self.subTest(opt_in_bundle_kind=kind, meta=meta):
                 opt_cmd = artifacts.reproduction_plan(kind, {}, meta)["command"]
