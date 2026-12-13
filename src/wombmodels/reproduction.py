@@ -28,6 +28,7 @@ if __package__ in {None, ""}:
 
 from wombmodels import __version__
 from wombmodels.artifacts import (
+    EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
     SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
     decode_json,
@@ -81,6 +82,19 @@ RERUN_ENTRY_POINTS = {
     "machine_schematic": "schematics/1",
     "dimensionless_settlement_perfusion_bridge": "settlement-contribution/1",
     "dimensionless_habitat_occupancy_rollup": "habitat-occupancy-rollup/1",
+    "dimensional_placental_transport_benchmark": "placental-transport-benchmark/1",
+    "dimensional_niche_relaxation_benchmark": "niche-relaxation-benchmark/1",
+    "dimensional_avascular_diffusion_benchmark": "avascular-diffusion-benchmark/1",
+    "dimensional_carbon_partitioning_benchmark": "carbon-partitioning-benchmark/1",
+}
+_D29_OPT_IN_METADATA_FLAGS = {
+    "dimensional_placental_transport_benchmark": ("opt_in_mathiesen_supplied",),
+    "dimensional_niche_relaxation_benchmark": ("opt_in_guo_profile_supplied",),
+    "dimensional_avascular_diffusion_benchmark": ("opt_in_bondarenko_dims_supplied",),
+    "dimensional_carbon_partitioning_benchmark": (
+        "opt_in_solmonson_fig2_supplied",
+        "opt_in_solmonson_edfig5_supplied",
+    ),
 }
 REPRODUCTION_BUNDLE_KIND = "synthetic_bundle_reproduction_check"  # SECRETS-GUARD-IGNORE: public schema identifier, not a credential
 RERUN_TIMEOUT_SECONDS = 120
@@ -137,6 +151,10 @@ _DECLARED_INPUTS = {
         "input_farm_water_fixture.json",
     ],
     "dimensionless_habitat_occupancy_rollup": ["input_interface.json"],
+    "dimensional_placental_transport_benchmark": ["input_manifest.json"],
+    "dimensional_niche_relaxation_benchmark": ["input_manifest.json"],
+    "dimensional_avascular_diffusion_benchmark": ["input_manifest.json"],
+    "dimensional_carbon_partitioning_benchmark": ["input_manifest.json"],
 }
 _INPUT_MAPPINGS = {
     "synthetic_exchange_software_fixture": {"input_config.json": "config.json"},
@@ -198,6 +216,10 @@ _INPUT_MAPPINGS = {
         "input_farm_water_fixture.json": "habitat_farm_water_fixture.json",
     },
     "dimensionless_habitat_occupancy_rollup": {"input_interface.json": "interface.json"},
+    "dimensional_placental_transport_benchmark": {"input_manifest.json": "input_manifest.json"},
+    "dimensional_niche_relaxation_benchmark": {"input_manifest.json": "input_manifest.json"},
+    "dimensional_avascular_diffusion_benchmark": {"input_manifest.json": "input_manifest.json"},
+    "dimensional_carbon_partitioning_benchmark": {"input_manifest.json": "input_manifest.json"},
 }
 _EXPECTED_DECLARED_OUTPUTS = {
     "synthetic_exchange_software_fixture": {
@@ -336,6 +358,42 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "pairwise_handoff_separation.csv",
         "unpriced_handoff_channels.csv",
         "ovine_handoff_compatibility_report.json",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_placental_transport_benchmark": {
+        "input_manifest.json",
+        "placental_transport_report.json",
+        "open_circuit_fits.csv",
+        "closed_circuit_fits.csv",
+        "profile_likelihood_ridges.csv",
+        "ashley_mass_balance.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_niche_relaxation_benchmark": {
+        "input_manifest.json",
+        "niche_relaxation_report.json",
+        "hold_window_comparison.csv",
+        "ramp_convolution_convergence.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_avascular_diffusion_benchmark": {
+        "input_manifest.json",
+        "avascular_diffusion_report.json",
+        "analytic_verification.csv",
+        "critical_radii_envelope.csv",
+        "morphometry_comparison.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_carbon_partitioning_benchmark": {
+        "input_manifest.json",
+        "carbon_partitioning_report.json",
+        "identifiability_theorems.csv",
+        "tca_fits_and_bounds.csv",
+        "kinetic_and_g6p_summary.csv",
         "REPORT.md",
         "reproduction_plan.json",
     },
@@ -584,6 +642,36 @@ _METADATA_FIELDS = {
         "readiness_or_safety_score_emitted", "undeclared_marker_policy",
         "n_sites", "n_autonomy_cases", "n_occupancy_cases", "source_schema",
     },
+    "dimensional_placental_transport_benchmark": {
+        "decision_authorization", "species", "species_and_material_scope", "developmental_stage",
+        "execution_mode", "biological_gates_advanced", "biological_validation_claim",
+        "clinical_setpoints", "procurement_authorized", "protocol_instruction",
+        "cross_species_pooling", "cross_lab_parameter_borrowing", "author_contacted",
+        "artifacts_directory_consulted", "opt_in_mathiesen_supplied",
+        "all_verification_gates_passed", "scientific_review",
+    },
+    "dimensional_niche_relaxation_benchmark": {
+        "decision_authorization", "species_and_material_scope", "developmental_stage",
+        "execution_mode", "biological_gates_advanced", "biological_validation_claim",
+        "clinical_setpoints", "procurement_authorized", "protocol_instruction",
+        "cross_species_pooling", "author_contacted", "artifacts_directory_consulted",
+        "opt_in_guo_profile_supplied", "all_verification_gates_passed", "scientific_review",
+    },
+    "dimensional_avascular_diffusion_benchmark": {
+        "decision_authorization", "species_and_material_scope", "developmental_stage",
+        "execution_mode", "biological_gates_advanced", "biological_validation_claim",
+        "clinical_setpoints", "procurement_authorized", "protocol_instruction",
+        "cross_species_pooling", "author_contacted", "artifacts_directory_consulted",
+        "opt_in_bondarenko_dims_supplied", "all_analytic_verifications_passed", "scientific_review",
+    },
+    "dimensional_carbon_partitioning_benchmark": {
+        "decision_authorization", "species_and_material_scope", "developmental_stage",
+        "execution_mode", "biological_gates_advanced", "biological_validation_claim",
+        "clinical_setpoints", "procurement_authorized", "protocol_instruction",
+        "cross_species_pooling", "author_contacted", "artifacts_directory_consulted",
+        "opt_in_solmonson_fig2_supplied", "opt_in_solmonson_edfig5_supplied",
+        "all_identifiability_theorems_passed", "scientific_review",
+    },
 }
 _OPTIONAL_METADATA_FIELDS = {
     "dimensionless_fault_detector_benchmark": {
@@ -723,6 +811,26 @@ _LIMITATION_FIELDS = {
         "biological_measurements", "physiologically_calibrated", "human_gestation_prediction",
         "life_support_validation", "culture_chamber_specification", "real_habitat_coupling",
         "readiness_or_safety_score_emitted",
+    ),
+    "dimensional_placental_transport_benchmark": (
+        "biological_validation_claim", "clinical_setpoints", "procurement_authorized",
+        "protocol_instruction", "cross_species_pooling", "cross_lab_parameter_borrowing",
+        "author_contacted", "artifacts_directory_consulted",
+    ),
+    "dimensional_niche_relaxation_benchmark": (
+        "biological_validation_claim", "clinical_setpoints", "procurement_authorized",
+        "protocol_instruction", "cross_species_pooling", "author_contacted",
+        "artifacts_directory_consulted",
+    ),
+    "dimensional_avascular_diffusion_benchmark": (
+        "biological_validation_claim", "clinical_setpoints", "procurement_authorized",
+        "protocol_instruction", "cross_species_pooling", "author_contacted",
+        "artifacts_directory_consulted",
+    ),
+    "dimensional_carbon_partitioning_benchmark": (
+        "biological_validation_claim", "clinical_setpoints", "procurement_authorized",
+        "protocol_instruction", "cross_species_pooling", "author_contacted",
+        "artifacts_directory_consulted",
     ),
 }
 _PUBLICATION_CONTRACT = "Exclusive directory; atomic files; receipt published last."
@@ -1145,6 +1253,16 @@ def _load_rerun_source(bundle: Path) -> dict:
     if (not (required_meta <= set(metadata) <= (required_meta | optional_meta))
             or receipt.get("publication_contract") != _PUBLICATION_CONTRACT):
         raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
+    if kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS:
+        opt_flags = _D29_OPT_IN_METADATA_FLAGS.get(kind, ())
+        if any(metadata.get(flag) is not False for flag in opt_flags):
+            raise InputError(
+                f"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: {kind}"
+            )
+        if metadata.get("artifacts_directory_consulted") is not False:
+            raise InputError(
+                f"D29 benchmark bundles that consulted artifacts/ cannot be rerun standalone: {kind}"
+            )
     implementation, implementation_match = _implementation_comparison(receipt)
     if kind in _EXPECTED_DECLARED_OUTPUTS:
         allowed_output_sets = [_EXPECTED_DECLARED_OUTPUTS[kind]]
@@ -1250,6 +1368,21 @@ def _load_rerun_source(bundle: Path) -> dict:
     elif kind == "dimensionless_habitat_occupancy_rollup":
         if metadata.get("undeclared_marker_policy") != "explicit":
             raise InputError("Habitat occupancy rollup receipt must keep undeclared_marker_policy as explicit")
+    elif kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS:
+        if (
+            metadata.get("decision_authorization") != "D29"
+            or type(metadata.get("biological_gates_advanced")) is not int
+            or metadata.get("biological_gates_advanced") != 0
+            or metadata.get("scientific_review") != "not_established_by_this_tool"
+        ):
+            raise InputError(f"D29 benchmark receipt metadata violates D29 guardrails: {kind}")
+        manifest_obj, _ = read_json_from_bytes(inputs["input_manifest.json"])
+        if manifest_obj.get("benchmark") != kind:
+            raise InputError(f"D29 benchmark input_manifest.json benchmark disagrees with {kind}")
+        if manifest_obj.get("opt_in_external_inputs") != {}:
+            raise InputError(
+                f"D29 benchmark bundles with opt_in_external_inputs cannot be rerun standalone: {kind}"
+            )
     return {
         "root": root,
         "kind": kind,
@@ -1753,6 +1886,18 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "habitat-occupancy-rollup/1":
             from wombmodels.habitat_occupancy import habitat_occupancy_rollup
             habitat_occupancy_rollup(args.staged / "interface.json", args.out)
+        elif args.entry_point == "placental-transport-benchmark/1":
+            from wombmodels.benchmarks.placental_transport import placental_transport_benchmark
+            placental_transport_benchmark(Path("."), args.out)
+        elif args.entry_point == "niche-relaxation-benchmark/1":
+            from wombmodels.benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
+            niche_relaxation_benchmark(args.out, repo_root=Path("."))
+        elif args.entry_point == "avascular-diffusion-benchmark/1":
+            from wombmodels.benchmarks.avascular_diffusion_audit import avascular_diffusion_benchmark
+            avascular_diffusion_benchmark(Path("."), args.out)
+        elif args.entry_point == "carbon-partitioning-benchmark/1":
+            from wombmodels.benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
+            carbon_partitioning_benchmark(args.out, repo_root=Path("."))
         else:
             raise InputError(f"Unsupported rerun entry point: {args.entry_point}")
     except (InputError, OSError):

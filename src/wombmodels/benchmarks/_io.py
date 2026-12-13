@@ -222,6 +222,76 @@ def parse_finite_float(
     return val
 
 
+def resolve_repo_root(repo_root: Path | None) -> Path:
+    """Resolve the repository root for tracked D29 benchmark inputs.
+
+    An explicit ``repo_root`` (anything other than ``None`` or literal ``Path(".")``)
+    is authoritative and returned unchanged so callers and tests can pin a specific
+    checkout or probe missing-file errors. The literal ``.`` sentinel (the CLI
+    default) auto-detects the package root containing ``pyproject.toml`` and
+    ``config/`` (preferring ``Path(".")`` when CWD is already a checkout, and
+    falling back to the package root otherwise).
+    """
+    if repo_root is not None and Path(repo_root) != Path("."):
+        return Path(repo_root)
+    cwd = Path(".")
+    if (cwd / "pyproject.toml").is_file() and (cwd / "config").is_dir():
+        return cwd
+    pkg_root = Path(__file__).resolve().parents[3]
+    if (pkg_root / "pyproject.toml").is_file() and (pkg_root / "config").is_dir():
+        return pkg_root
+    return cwd
+
+
+def build_d29_provenance(
+    *,
+    species_and_material_scope: str,
+    developmental_stage: str,
+    execution_mode: str,
+    artifacts_directory_consulted: bool,
+    credits: list[str],
+    extra_guardrails: dict[str, object] | None = None,
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Return canonical aligned ``(report_fields, metadata_fields)`` for D29 benchmarks."""
+    scientific_review = "not_established_by_this_tool"
+    guardrails: dict[str, object] = {
+        "biological_gates_advanced": 0,
+        "biological_validation_claim": False,
+        "clinical_setpoints": False,
+        "procurement_authorized": False,
+        "protocol_instruction": False,
+        "cross_species_pooling": False,
+        "author_contacted": False,
+        "artifacts_directory_consulted": bool(artifacts_directory_consulted),
+    }
+    if extra_guardrails:
+        guardrails.update(extra_guardrails)
+    common_scalars: dict[str, object] = {
+        "decision_authorization": "D29",
+        "species_and_material_scope": species_and_material_scope,
+        "developmental_stage": developmental_stage,
+        "execution_mode": execution_mode,
+        "biological_gates_advanced": 0,
+        "biological_validation_claim": False,
+        "clinical_setpoints": False,
+        "procurement_authorized": False,
+        "protocol_instruction": False,
+        "cross_species_pooling": False,
+        "author_contacted": False,
+        "artifacts_directory_consulted": bool(artifacts_directory_consulted),
+        "scientific_review": scientific_review,
+    }
+    report_fields: dict[str, object] = {
+        **common_scalars,
+        "attribution": {
+            "project_framing": "Personal hobby and learning project with visible AI-assisted software development.",
+            "credits": list(credits),
+        },
+        "guardrails": guardrails,
+    }
+    return report_fields, dict(common_scalars)
+
+
 def is_under_artifacts_dir(path: Path, repo_root: Path | None = None) -> bool:
     """Return True if ``path`` resolves inside the repository ``artifacts`` directory.
 

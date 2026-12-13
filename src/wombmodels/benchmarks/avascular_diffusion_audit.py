@@ -48,6 +48,7 @@ from ..artifacts import InputError, csv_bytes, decode_json, json_bytes, publish_
 from ..physics import reaction_diffusion as rd
 from ._io import (
     MAX_CSV_ROWS,
+    build_d29_provenance,
     fmt_opt,
     is_under_artifacts_dir,
     neutralize_csv_formula,
@@ -55,6 +56,7 @@ from ._io import (
     preflight_regular_file,
     read_bounded_csv_rows,
     read_bounded_file,
+    resolve_repo_root,
     sanitize_md_inline,
 )
 
@@ -826,9 +828,10 @@ def avascular_diffusion_benchmark(
     if out_path.exists() or out_path.is_symlink():
         raise InputError(f"Output already exists: {out_path}")
 
-    root = Path(repo_root)
-    if not root.is_dir():
-        raise InputError(f"Repository root directory does not exist: {root.name}")
+    raw_root = Path(repo_root)
+    root = resolve_repo_root(raw_root)
+    if root.is_symlink() or not root.is_dir():
+        raise InputError(f"Repository root directory does not exist: {repo_root}")
 
     # Preflight all inputs immediately after validating --out
     aguilera_path = root / AGUILERA_REL_PATH
@@ -842,7 +845,7 @@ def avascular_diffusion_benchmark(
     if bond_path is not None:
         preflight_regular_file(bond_path, "Bondarenko 2023 embryo dimensions CSV")
 
-    artifacts_consulted = bool(bond_path is not None and is_under_artifacts_dir(bond_path, repo_root=root))
+    artifacts_consulted = bool(bond_path is not None and is_under_artifacts_dir(bond_path, repo_root=raw_root))
 
     # 1. Read tracked & optional inputs
     _, aguilera_data = _load_aguilera_lengths(root)
@@ -1048,14 +1051,15 @@ def avascular_diffusion_benchmark(
         })
 
     # 5. Build manifests, CSVs, report JSON & Markdown
+    exec_mode = (
+        "tracked_aguilera_plus_opt_in_bondarenko_csv"
+        if bondarenko_opt is not None
+        else "clean_checkout_tracked_aguilera_and_published_summaries"
+    )
     input_manifest = {
         "schema_version": 1,
         "benchmark": RESULT_KIND,
-        "mode": (
-            "tracked_aguilera_plus_opt_in_bondarenko_csv"
-            if bondarenko_opt is not None
-            else "clean_checkout_tracked_aguilera_and_published_summaries"
-        ),
+        "mode": exec_mode,
         "tracked_inputs": {
             AGUILERA_REL_PATH.as_posix(): aguilera_data["source_sha256"],
         },
@@ -1070,21 +1074,24 @@ def avascular_diffusion_benchmark(
     }
     input_raw = json_bytes(input_manifest)
 
+    prov_report, prov_meta = build_d29_provenance(
+        species_and_material_scope="species_separated_mus_musculus_and_homo_sapiens_avascular_diffusion_comparators",
+        developmental_stage=_DEVELOPMENTAL_STAGE,
+        execution_mode=exec_mode,
+        artifacts_directory_consulted=artifacts_consulted,
+        credits=[
+            "Aguilera-Castrejon et al. (2021, Nature) — mouse E8.5-E11 post-implantation length dataset.",
+            "Bondarenko et al. (2023, PMC10476174) — mouse peri-implantation embryo dimensions.",
+            "Lokshtanov et al. (2026, bioRxiv unreviewed preprint) — strictly separated hyperoxia comparator.",
+            "O'Rahilly & Muller (2010) and Jauniaux et al. (2000, PMID 11106583) — human CS5-CS14 GL and intervillous pO2.",
+        ],
+    )
+
     report = {
         "schema_version": 1,
         "bundle_kind": RESULT_KIND,
-        "decision_authorization": "D29",
-        "species_and_material_scope": "species_separated_mus_musculus_and_homo_sapiens_avascular_diffusion_comparators",
-        "developmental_stage": _DEVELOPMENTAL_STAGE,
-        "biological_validation_claim": False,
-        "clinical_setpoints": False,
-        "procurement_authorized": False,
-        "protocol_instruction": False,
-        "cross_species_pooling": False,
-        "author_contacted": False,
-        "artifacts_directory_consulted": artifacts_consulted,
+        **prov_report,
         "opt_in_bondarenko_dims_supplied": bondarenko_opt is not None,
-        "scientific_review": "not_established_by_this_tool",
         "acid_base_closure_disclosure": (
             "Quasi-equilibrium algebraic Davenport bicarbonate + non-bicarbonate closure "
             "(beta_NB = 15.0 mM/pH, pK1' = 6.10, HCO3_bath = 24.0 mM); sensitivity swept over beta_buf in {0.0, 0.5}."
@@ -1194,18 +1201,8 @@ def avascular_diffusion_benchmark(
     }
 
     metadata = {
-        "decision_authorization": "D29",
-        "species_and_material_scope": "species_separated_mus_musculus_and_homo_sapiens_avascular_diffusion_comparators",
-        "developmental_stage": _DEVELOPMENTAL_STAGE,
-        "biological_validation_claim": False,
-        "clinical_setpoints": False,
-        "procurement_authorized": False,
-        "protocol_instruction": False,
-        "cross_species_pooling": False,
-        "author_contacted": False,
-        "artifacts_directory_consulted": artifacts_consulted,
+        **prov_meta,
         "opt_in_bondarenko_dims_supplied": bondarenko_opt is not None,
-        "scientific_review": "not_established_by_this_tool",
         "all_analytic_verifications_passed": analytic_ver["all_passed"],
     }
     receipt = publish_bundle(out_path, kind=RESULT_KIND, input_raw=input_raw, files=files, metadata=metadata)

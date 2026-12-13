@@ -185,9 +185,21 @@ def _receipt_structure_errors(receipt: dict) -> list[str]:
     return errors
 
 
+_PLACENTAL_KIND = "dimensional_placental_transport_benchmark"
+_NICHE_KIND = "dimensional_niche_relaxation_benchmark"
 _AVASCULAR_KIND = "dimensional_avascular_diffusion_benchmark"
 _CARBON_KIND = "dimensional_carbon_partitioning_benchmark"
 _GATE_REPORTS = {
+    _PLACENTAL_KIND: (
+        "placental_transport_report.json",
+        "all_verification_gates_passed",
+        "verification_suite",
+    ),
+    _NICHE_KIND: (
+        "niche_relaxation_report.json",
+        "all_verification_gates_passed",
+        "verification_suite",
+    ),
     _CARBON_KIND: (
         "carbon_partitioning_report.json",
         "all_identifiability_theorems_passed",
@@ -200,6 +212,21 @@ _GATE_REPORTS = {
     ),
 }
 _GATE_REPORT_NAMES = frozenset(report for report, _, _ in _GATE_REPORTS.values())
+_CHECKLIST_GATE_CASES = {
+    _PLACENTAL_KIND: frozenset({
+        "faure_bardon_ftr_identity",
+        "eliesen_closed_circuit_conservation",
+        "mandelbrot_closed_circuit_conservation",
+        "ashley_4part_mass_conservation",
+    }),
+    _NICHE_KIND: frozenset({
+        "prony2_ramp_analytic_accuracy",
+        "kww_ramp_quadrature_convergence",
+        "synthetic_recovery_4of4_bic_and_rmse",
+        "poroelastic_vs_window_truncation_scaling",
+    }),
+}
+_CHECKLIST_SUITE_KEYS = frozenset({"all_passed", "failed_cases", "checks"})
 _CARBON_THEOREM_IDS = frozenset({
     "T1_flux_scale_invariance",
     "T2_kinetic_turnover_pool_confounding",
@@ -248,6 +275,41 @@ def _suite_row_failures(suite: dict) -> tuple[list[str], int]:
 def _suite_shape_errors(kind: str, report_name: str, suite_name: str, suite: dict) -> list[str]:
     """Check the pinned evidence shape so deleted rows cannot pass as a smaller clean suite."""
     errors = []
+    if kind in _CHECKLIST_GATE_CASES:
+        expected_cases = _CHECKLIST_GATE_CASES[kind]
+        unexpected_suite_keys = sorted(set(suite) - _CHECKLIST_SUITE_KEYS)
+        if unexpected_suite_keys:
+            errors.append(
+                f"{report_name} {suite_name} has unexpected suite keys {unexpected_suite_keys!r}")
+        checks = suite.get("checks")
+        if not isinstance(checks, list):
+            errors.append(
+                f"{report_name} {suite_name}.checks must be a list of check objects "
+                f"(observed {type(checks).__name__})")
+            return errors
+        seen_cases: list[str] = []
+        for idx, item in enumerate(checks):
+            if not isinstance(item, dict):
+                errors.append(
+                    f"{report_name} {suite_name}.checks[{idx}] must be an object "
+                    f"(observed {type(item).__name__})")
+                continue
+            cid = item.get("case")
+            if not isinstance(cid, str) or not cid:
+                errors.append(f"{report_name} {suite_name}.checks[{idx}] must declare string case")
+                continue
+            if "passed" not in item:
+                errors.append(f"{report_name} {suite_name}.checks.{cid} must declare a passed verdict")
+            seen_cases.append(cid)
+        if len(seen_cases) != len(set(seen_cases)):
+            errors.append(f"{report_name} {suite_name}.checks contains duplicate case ids")
+        missing = sorted(expected_cases - set(seen_cases))
+        extra = sorted(set(seen_cases) - expected_cases)
+        if missing or extra:
+            errors.append(
+                f"{report_name} {suite_name}.checks case ids must match pinned cases "
+                f"(missing {missing!r}, unexpected {extra!r})")
+        return errors
     if kind == _CARBON_KIND:
         theorems = suite.get("theorems")
         if not isinstance(theorems, dict):
@@ -302,7 +364,8 @@ def _suite_shape_errors(kind: str, report_name: str, suite_name: str, suite: dic
 
 def _published_gate_errors(
         kind: str, metadata: dict, outputs: dict, files: dict,
-        warnings: list[str], *, strict: bool = False) -> list[str]:
+        warnings: list[str], *, strict: bool = False,
+        decoded_reports: dict[str, dict] | None = None) -> list[str]:
     """Check a benchmark's receipt gate against the hash-pinned report that records it.
 
     The receipt flag alone is metadata a forger can flip. A gated bundle must
@@ -353,7 +416,7 @@ def _published_gate_errors(
         errors.append(f"benchmark gate report {report_name} byte count does not match the receipt")
     if not (result.get("hash_match") and result.get("size_match")):
         return errors
-    report = result.get("_decoded")
+    report = (decoded_reports or {}).get(report_name)
     if not isinstance(report, dict):
         errors.append(f"benchmark gate report {report_name} is hash-verified but not bounded readable JSON")
         return errors
@@ -426,6 +489,7 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
 
     outputs = receipt.get("outputs") if isinstance(receipt.get("outputs"), dict) else {}
     files: dict[str, dict] = {}
+    decoded_reports: dict[str, dict] = {}
     plan = {}
     for name, entry in sorted(outputs.items()):
         if Path(name).name != name or name in {".", "..", "receipt.json"}:
@@ -465,7 +529,7 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
                 decoded_report = decode_json(raw)
                 if not isinstance(decoded_report, dict):
                     raise InputError("Input JSON must be an object")
-                result["_decoded"] = decoded_report
+                decoded_reports[name] = decoded_report
             except InputError:
                 pass
         files[name] = result
@@ -493,7 +557,17 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
         (errors if strict else warnings).append(message)
 
     metadata = receipt.get("metadata") if isinstance(receipt.get("metadata"), dict) else {}
-    errors.extend(_published_gate_errors(kind, metadata, outputs, files, warnings, strict=strict))
+    errors.extend(
+        _published_gate_errors(
+            kind,
+            metadata,
+            outputs,
+            files,
+            warnings,
+            strict=strict,
+            decoded_reports=decoded_reports,
+        )
+    )
     parent_file = metadata.get("parent_receipt_file")
     parent_hash = metadata.get("parent_receipt_sha256")
     ancestry = {"declared_parent_receipt": parent_file, "declared_parent_sha256": parent_hash}

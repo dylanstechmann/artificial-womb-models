@@ -39,6 +39,7 @@ from ..physics import niche_mechanics as nm
 from ._io import (
     MAX_SERIES,
     MAX_TIMEPOINTS_PER_SERIES,
+    build_d29_provenance,
     fmt_opt,
     is_under_artifacts_dir,
     neutralize_csv_formula,
@@ -543,11 +544,17 @@ def niche_relaxation_benchmark(
     output: Path,
     *,
     guo_profile_csv: Path | None = None,
+    repo_root: Path | None = None,
 ) -> dict:
     """Run Module 1B niche relaxation benchmark and publish an exclusive receipt-backed bundle."""
     out_path = Path(output).absolute()
     if out_path.exists() or out_path.is_symlink():
         raise InputError(f"Output already exists: {out_path}")
+
+    raw_root = Path(repo_root) if repo_root is not None else None
+    if raw_root is not None and raw_root != Path("."):
+        if raw_root.is_symlink() or not raw_root.is_dir():
+            raise InputError(f"Repository root must be a non-symlink directory: {repo_root}")
 
     guo_path = Path(guo_profile_csv) if guo_profile_csv is not None else None
     if guo_path is not None:
@@ -555,12 +562,63 @@ def niche_relaxation_benchmark(
 
     syn_res = run_synthetic_verification_and_mechanism_comparison()
     guo_res = analyze_guo_profile_csv(guo_path) if guo_path is not None else None
-    artifacts_consulted = bool(guo_path is not None and is_under_artifacts_dir(guo_path))
+    artifacts_consulted = bool(
+        guo_path is not None and is_under_artifacts_dir(guo_path, repo_root=raw_root)
+    )
+    exec_mode = (
+        "opt_in_guo_profile_plus_synthetic"
+        if guo_res is not None
+        else "clean_checkout_synthetic_and_scaling"
+    )
+
+    prony_err = syn_res["ramp_convolution_verification"]["prony2_vs_analytic"]["finest_max_abs_error"]
+    kww_err = syn_res["ramp_convolution_verification"]["kww_vs_fine_quadrature"]["finest_max_abs_error"]
+    synth_cases = syn_res["synthetic_recovery"]
+    synth_ok = (
+        len(synth_cases) == 4
+        and all(
+            c["best_by_bic"] == c["expected_model"] and c["expected_model_rmse"] < 1e-5
+            for c in synth_cases
+        )
+    )
+    mech_b = syn_res["mechanism_b_poroelastic_scaling"]
+    scaling_ok = (
+        math.isfinite(mech_b["observed_40mg_rheo_over_nano_shift_ratio"])
+        and mech_b["predicted_poroelastic_ratio_gap_vs_indent"]["min_gap300um_over_L15um"] > 100.0
+    )
+    verification_checks = [
+        {
+            "case": "prony2_ramp_analytic_accuracy",
+            "finest_max_abs_error": prony_err,
+            "passed": math.isfinite(prony_err) and prony_err < 1e-12,
+        },
+        {
+            "case": "kww_ramp_quadrature_convergence",
+            "finest_max_abs_error": kww_err,
+            "passed": math.isfinite(kww_err) and kww_err < 1e-6,
+        },
+        {
+            "case": "synthetic_recovery_4of4_bic_and_rmse",
+            "n_cases": len(synth_cases),
+            "passed": synth_ok,
+        },
+        {
+            "case": "poroelastic_vs_window_truncation_scaling",
+            "min_gap_poroelastic_ratio": mech_b["predicted_poroelastic_ratio_gap_vs_indent"]["min_gap300um_over_L15um"],
+            "passed": scaling_ok,
+        },
+    ]
+    verification_failed = [row["case"] for row in verification_checks if not row["passed"]]
+    verification_suite = {
+        "all_passed": not verification_failed,
+        "failed_cases": verification_failed,
+        "checks": verification_checks,
+    }
 
     input_manifest = {
         "schema_version": 1,
         "benchmark": RESULT_KIND,
-        "mode": "opt_in_guo_profile_plus_synthetic" if guo_res is not None else "clean_checkout_synthetic_and_scaling",
+        "mode": exec_mode,
         "guo_methods_geometry_constants": GUO_METHODS_GEOMETRY,
         "opt_in_external_inputs": (
             {
@@ -573,21 +631,24 @@ def niche_relaxation_benchmark(
     }
     input_raw = json_bytes(input_manifest)
 
+    prov_report, prov_meta = build_d29_provenance(
+        species_and_material_scope="synthetic_viscoelastic_poroelastic_hydrogel_and_mouse_decidual_niche_comparator",
+        developmental_stage=_DEVELOPMENTAL_STAGE,
+        execution_mode=exec_mode,
+        artifacts_directory_consulted=artifacts_consulted,
+        credits=[
+            "Guo et al. (2026, Nat Commun, doi:10.1038/s41467-025-68039-y, CC BY-NC-ND 4.0) — hydrogel nanoindentation & rheometry summary constants and optional local Sup 10 I profiles (no raw data redistributed).",
+        ],
+    )
+
     report = {
         "schema_version": 1,
         "bundle_kind": RESULT_KIND,
-        "decision_authorization": "D29",
-        "species_and_material_scope": "synthetic_viscoelastic_poroelastic_hydrogel_and_mouse_decidual_niche_comparator",
-        "developmental_stage": _DEVELOPMENTAL_STAGE,
+        **prov_report,
         "time_is": "elapsed mechanical relaxation assay time in seconds; not gestational age or developmental time",
-        "biological_validation_claim": False,
-        "clinical_setpoints": False,
-        "procurement_authorized": False,
-        "protocol_instruction": False,
-        "author_contacted": False,
-        "artifacts_directory_consulted": artifacts_consulted,
         "opt_in_guo_profile_supplied": guo_res is not None,
-        "scientific_review": "not_established_by_this_tool",
+        "verification_suite": verification_suite,
+        "all_verification_gates_passed": verification_suite["all_passed"],
         "clean_checkout_benchmark": syn_res,
         "opt_in_guo_2026_profile_fit": guo_res,
     }
@@ -644,16 +705,15 @@ def niche_relaxation_benchmark(
         files["guo_2026_constitutive_fits.csv"] = csv_bytes(list(GUO_FITS_COLUMNS), guo_rows)
 
     metadata = {
-        "decision_authorization": "D29",
-        "species_and_material_scope": "synthetic_viscoelastic_poroelastic_hydrogel_and_mouse_decidual_niche_comparator",
-        "developmental_stage": _DEVELOPMENTAL_STAGE,
-        "biological_validation_claim": False,
-        "clinical_setpoints": False,
-        "procurement_authorized": False,
-        "protocol_instruction": False,
-        "author_contacted": False,
-        "artifacts_directory_consulted": artifacts_consulted,
+        **prov_meta,
         "opt_in_guo_profile_supplied": guo_res is not None,
-        "scientific_review": "not_established_by_this_tool",
+        "all_verification_gates_passed": verification_suite["all_passed"],
     }
-    return publish_bundle(out_path, kind=RESULT_KIND, input_raw=input_raw, files=files, metadata=metadata)
+    receipt = publish_bundle(out_path, kind=RESULT_KIND, input_raw=input_raw, files=files, metadata=metadata)
+    if not verification_suite["all_passed"]:
+        raise InputError(
+            "Niche relaxation verification gates failed: "
+            + ", ".join(verification_suite["failed_cases"])
+            + f" (bundle remains published for diagnosis at {out_path})"
+        )
+    return receipt

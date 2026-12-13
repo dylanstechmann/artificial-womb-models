@@ -379,9 +379,10 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             else "wombmodels placental-transport-benchmark --root <repo-root> --out <new-dir>"
         ),
         "dimensional_niche_relaxation_benchmark": (
-            "wombmodels niche-relaxation-benchmark --guo-profile <external-guo-profile-cells.csv> --out <new-dir>"
+            "wombmodels niche-relaxation-benchmark --root <repo-root> "
+            "--guo-profile <external-guo-profile-cells.csv> --out <new-dir>"
             if (metadata.get("opt_in_guo_profile_supplied") or metadata.get("opt_in_external_input_supplied"))
-            else "wombmodels niche-relaxation-benchmark --out <new-dir>"
+            else "wombmodels niche-relaxation-benchmark --root <repo-root> --out <new-dir>"
         ),
         "dimensional_avascular_diffusion_benchmark": (
             "wombmodels avascular-diffusion-benchmark --root <repo-root> "

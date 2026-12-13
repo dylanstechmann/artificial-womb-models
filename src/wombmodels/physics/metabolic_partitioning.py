@@ -50,7 +50,7 @@ import sys
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
-from wombmodels.numerics import InputError
+from ..artifacts import InputError
 from wombmodels.physics._fitting import (
     _multistart_optimize,
     solve_dense_linear,

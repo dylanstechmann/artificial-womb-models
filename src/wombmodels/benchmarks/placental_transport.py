@@ -60,6 +60,7 @@ from ..physics._fitting import (
 from ._io import (
     MAX_SERIES,
     MAX_TIMEPOINTS_PER_SERIES,
+    build_d29_provenance,
     fmt_opt,
     is_under_artifacts_dir,
     neutralize_csv_formula,
@@ -67,6 +68,7 @@ from ._io import (
     preflight_regular_file,
     read_bounded_csv_rows,
     read_bounded_file,
+    resolve_repo_root,
     sanitize_md_inline,
 )
 
@@ -2718,7 +2720,8 @@ def placental_transport_benchmark(
     mathiesen_csv: Path | None = None,
 ) -> dict:
     """Run Benchmark 2A and publish an exclusive receipt-backed bundle."""
-    repo_root = Path(root)
+    raw_root = Path(root)
+    repo_root = resolve_repo_root(raw_root)
     if repo_root.is_symlink() or not repo_root.is_dir():
         raise InputError(f"Repository root must be a non-symlink directory: {root}")
     out_path = Path(output).absolute()
@@ -2747,12 +2750,65 @@ def placental_transport_benchmark(
     ash_res = analyze_ashley_mass_balance(ash_path, repo_root=repo_root)
     math_res = analyze_mathiesen_optional(math_path) if math_path is not None else None
     artifacts_consulted = bool(
-        math_path is not None and is_under_artifacts_dir(math_path, repo_root=repo_root)
+        math_path is not None and is_under_artifacts_dir(math_path, repo_root=raw_root)
     )
+    exec_mode = (
+        "tracked_perfusion_plus_opt_in_mathiesen"
+        if math_res is not None
+        else "clean_checkout_tracked_perfusion"
+    )
+
+    el_cons_max = max(
+        pf["models"]["M1_reversible_tissue"]["mass_conservation_max_residual"]
+        for pf in el_res["per_placenta_fits"]
+    )
+    mb_cons_max = max(
+        pf["models"]["M1_reversible_tissue"]["mass_conservation_max_residual"]
+        for pf in mb_res["per_placenta_fits"]
+    )
+    verification_checks = [
+        {
+            "case": "faure_bardon_ftr_identity",
+            "max_abs_error": fb_res["max_fc_over_mc_vs_cached_ftr_abs_error"],
+            "total_csv_rows": fb_res["total_csv_rows"],
+            "passed": (
+                fb_res["total_csv_rows"] == 912
+                and fb_res["max_fc_over_mc_vs_cached_ftr_abs_error"] <= 1e-12
+            ),
+        },
+        {
+            "case": "eliesen_closed_circuit_conservation",
+            "max_conservation_residual": el_cons_max,
+            "n_placentas": len(el_res["per_placenta_fits"]),
+            "passed": len(el_res["per_placenta_fits"]) == 3 and el_cons_max <= 1e-12,
+        },
+        {
+            "case": "mandelbrot_closed_circuit_conservation",
+            "max_conservation_residual": mb_cons_max,
+            "n_placentas": len(mb_res["per_placenta_fits"]),
+            "passed": len(mb_res["per_placenta_fits"]) == 5 and mb_cons_max <= 1e-12,
+        },
+        {
+            "case": "ashley_4part_mass_conservation",
+            "max_conservation_abs_residual_pmol_min_g": ash_res["max_conservation_abs_residual_pmol_min_g"],
+            "n_placentas": ash_res["n_placentas"],
+            "passed": (
+                ash_res["conservation_closed_within_1e12"] is True
+                and ash_res["n_placentas"] == 5
+            ),
+        },
+    ]
+    verification_failed = [row["case"] for row in verification_checks if not row["passed"]]
+    verification_suite = {
+        "all_passed": not verification_failed,
+        "failed_cases": verification_failed,
+        "checks": verification_checks,
+    }
 
     input_manifest = {
         "schema_version": 1,
         "benchmark": RESULT_KIND,
+        "mode": exec_mode,
         "tracked_inputs": {
             FAURE_BARDON_REL.as_posix(): fb_res["source_csv_sha256"],
             MANDELBROT_REL.as_posix(): mb_res["source_csv_sha256"],
@@ -2770,22 +2826,31 @@ def placental_transport_benchmark(
     }
     input_raw = json_bytes(input_manifest)
 
+    prov_report, prov_meta = build_d29_provenance(
+        species_and_material_scope="homo_sapiens_ex_vivo_term_placental_cotyledon_perfusion_transport",
+        developmental_stage="ex_vivo_term_placental_cotyledon_at_delivery",
+        execution_mode=exec_mode,
+        artifacts_directory_consulted=artifacts_consulted,
+        credits=[
+            "Faure Bardon et al. (2020, PLoS ONE 15(4):e0232140) — open-circuit letermovir/maribavir + antipyrine perfusion.",
+            "Mandelbrot et al. (2019, Antimicrob Agents Chemother) — closed-circuit dolutegravir + antipyrine perfusion.",
+            "Eliesen et al. (2024) — closed-circuit tofacitinib + no-placenta system control perfusion.",
+            "Ashley et al. (2022, eLife 11:e71094) — 4-part 13C-25(OH)D3 placental mass balance.",
+            "Mathiesen et al. (2020) — optional local cortisol/tryptophan + carbenoxolone perfusion extension.",
+        ],
+        extra_guardrails={"cross_lab_parameter_borrowing": False},
+    )
+
     report = {
         "schema_version": 1,
         "bundle_kind": RESULT_KIND,
-        "decision_authorization": "D29",
+        **prov_report,
         "species": "Homo sapiens",
-        "developmental_stage": "ex_vivo_term_placental_cotyledon_at_delivery",
         "time_is": "elapsed ex vivo perfusion assay time in minutes; not gestational age or developmental time",
-        "biological_validation_claim": False,
-        "clinical_setpoints": False,
-        "procurement_authorized": False,
-        "protocol_instruction": False,
         "cross_lab_parameter_borrowing": False,
-        "author_contacted": False,
-        "artifacts_directory_consulted": artifacts_consulted,
         "opt_in_mathiesen_supplied": math_res is not None,
-        "scientific_review": "not_established_by_this_tool",
+        "verification_suite": verification_suite,
+        "all_verification_gates_passed": verification_suite["all_passed"],
         "sub_benchmarks": {
             "2A_i_open_circuit_faure_bardon": fb_res,
             "2A_ii_closed_circuit": {
@@ -2899,17 +2964,17 @@ def placental_transport_benchmark(
         "REPORT.md": _render_report_markdown(report).encode("utf-8"),
     }
     metadata = {
-        "decision_authorization": "D29",
+        **prov_meta,
         "species": "Homo sapiens",
-        "developmental_stage": "ex_vivo_term_placental_cotyledon_at_delivery",
-        "biological_validation_claim": False,
-        "clinical_setpoints": False,
-        "procurement_authorized": False,
-        "protocol_instruction": False,
         "cross_lab_parameter_borrowing": False,
-        "author_contacted": False,
-        "artifacts_directory_consulted": artifacts_consulted,
         "opt_in_mathiesen_supplied": math_res is not None,
-        "scientific_review": "not_established_by_this_tool",
+        "all_verification_gates_passed": verification_suite["all_passed"],
     }
-    return publish_bundle(out_path, kind=RESULT_KIND, input_raw=input_raw, files=files, metadata=metadata)
+    receipt = publish_bundle(out_path, kind=RESULT_KIND, input_raw=input_raw, files=files, metadata=metadata)
+    if not verification_suite["all_passed"]:
+        raise InputError(
+            "Placental transport verification gates failed: "
+            + ", ".join(verification_suite["failed_cases"])
+            + f" (bundle remains published for diagnosis at {out_path})"
+        )
+    return receipt

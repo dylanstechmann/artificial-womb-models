@@ -148,6 +148,10 @@ class ReproductionTests(unittest.TestCase):
             "machine_schematic": "schematics/1",
             "dimensionless_settlement_perfusion_bridge": "settlement-contribution/1",
             "dimensionless_habitat_occupancy_rollup": "habitat-occupancy-rollup/1",
+            "dimensional_placental_transport_benchmark": "placental-transport-benchmark/1",
+            "dimensional_niche_relaxation_benchmark": "niche-relaxation-benchmark/1",
+            "dimensional_avascular_diffusion_benchmark": "avascular-diffusion-benchmark/1",
+            "dimensional_carbon_partitioning_benchmark": "carbon-partitioning-benchmark/1",
         })
         self.assertEqual(REPRODUCTION_BUNDLE_KIND, "synthetic_bundle_reproduction_check")
         self.assertEqual(RERUN_TIMEOUT_SECONDS, 120)

@@ -541,6 +541,12 @@ def main(argv=None) -> int:
         "niche-relaxation-benchmark",
         help="Run Module 1B (D29): viscoelastic/poroelastic niche mechanics & Guo (2026) hold-window truncation vs L^2/D benchmark (optional --guo-profile local extension)")
     niche_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root used only to classify whether opt-in files sit under artifacts/ (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    niche_bench.add_argument(
         "--guo-profile",
         type=Path,
         default=None,
@@ -1112,7 +1118,11 @@ def main(argv=None) -> int:
         elif args.command == "placental-transport-benchmark":
             receipt = placental_transport_benchmark(args.root, args.out, mathiesen_csv=args.mathiesen)
         elif args.command == "niche-relaxation-benchmark":
-            receipt = niche_relaxation_benchmark(args.out, guo_profile_csv=args.guo_profile)
+            receipt = niche_relaxation_benchmark(
+                args.out,
+                guo_profile_csv=args.guo_profile,
+                repo_root=args.root,
+            )
         elif args.command == "avascular-diffusion-benchmark":
             receipt = avascular_diffusion_benchmark(
                 args.root, args.out, bondarenko_dims_csv=args.bondarenko_dims
