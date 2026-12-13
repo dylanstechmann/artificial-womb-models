@@ -516,8 +516,9 @@ def read_safe_ooxml_workbook(
       cell captures formula text/type/si/ref, and only from direct children, first-wins;
       ``<v>`` capture is direct-child and first-wins, the ``<is>`` flag is sticky, every
       captured descendant ``<t>`` text is joined (a duplicate ``<is>`` concatenates its
-      runs), and ``t="shared"`` without ``<is>`` falls through to the numeric/shared-index
-      branch. Nested ``<c>`` wrappers push their own cell state, so an inner cell never
+      runs), and ``t="shared"`` without ``<is>`` falls through to the plain numeric branch
+      (the ``<v>`` is parsed literally, not resolved through the shared-string table).
+      Nested ``<c>`` wrappers push their own cell state, so an inner cell never
       drops its outer cell. A cell may omit ``r`` only when it is formula-free (leaf or
       wrapper): ref-less formula-free cells are accepted, but any direct value they carry
       is dropped (and unvalidated); a ref-less wrapper cell above any descendant formula
