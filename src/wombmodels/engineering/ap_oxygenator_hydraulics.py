@@ -1021,8 +1021,15 @@ def hemolysis_sensitivity_envelope(
     blood_flow_mL_min: float = 66.6,
     circuit_volume_mL: float = 20.0,
     duration_min: float = 240.0,
-) -> dict[str, dict[str, float]]:
-    """Compute single-pass HI and cumulative loop ASTM NIH across all 3 literature laws."""
+) -> dict[str, dict[str, object]]:
+    """Compute single-pass HI and cumulative loop ASTM NIH across all 3 literature laws.
+
+    Physically, the cumulative loop lysed-hemoglobin fraction cannot exceed ``1.0``
+    (100% RBC lysis). When an extreme non-physiological shear/duration exposure
+    drives the raw power-law extrapolation ``loop_hi_unclamped > 1.0``, ``loop_hi``
+    saturates at ``1.0`` and ``loop_hi_saturated`` is set to ``True`` while preserving
+    all non-saturated physiological values unchanged.
+    """
     hb = _validate_finite_float(hemoglobin_g_per_dL, "hemoglobin_g_per_dL", positive=True, max_abs=30.0)
     hct = _validate_finite_float(hematocrit_pct, "hematocrit_pct", nonneg=True, max_abs=85.0)
     q_ml_min = _validate_finite_float(blood_flow_mL_min, "blood_flow_mL_min", positive=True, max_abs=1e5)
@@ -1030,13 +1037,19 @@ def hemolysis_sensitivity_envelope(
     dt_min = _validate_finite_float(duration_min, "duration_min", positive=True, max_abs=1e6)
 
     n_passes = (q_ml_min * dt_min) / v_ml
-    envelope: dict[str, dict[str, float]] = {}
+    if not math.isfinite(n_passes) or n_passes <= 0.0:
+        raise InputError("Loop pass count overflowed or underflowed finite positive float bounds")
+    plasma_frac = (100.0 - hct) / 100.0
+    envelope: dict[str, dict[str, object]] = {}
     for law_id, law in HEMOLYSIS_LAWS.items():
         hi_single = cumulative_hemolysis_index(exposures, law)
         # Linearized multi-pass damage scaling: D_total = n_passes * D_single -> HI_total = HI_single * n_passes^beta
-        hi_loop = hi_single * (n_passes ** law.beta_time)
+        hi_loop_raw = hi_single * (n_passes ** law.beta_time)
+        if not math.isfinite(hi_loop_raw):
+            raise InputError(f"Unclamped loop hemolysis index overflowed finite float bounds for {law_id}")
+        loop_hi_saturated = hi_loop_raw > 1.0
+        hi_loop = 1.0 if loop_hi_saturated else hi_loop_raw
         # delta_pfHb [mg/dL] = HI * Hb [g/dL] * 1000 [mg/g] / ((100 - Hct)/100)
-        plasma_frac = (100.0 - hct) / 100.0
         delta_pfhb_mg_dL = (hi_loop * hb * 1000.0) / plasma_frac
         nih_g_per_100L = compute_astm_nih(
             delta_pfhb_mg_dL=delta_pfhb_mg_dL,
@@ -1048,7 +1061,9 @@ def hemolysis_sensitivity_envelope(
         envelope[law_id] = {
             "single_pass_hi": hi_single,
             "loop_passes": n_passes,
+            "loop_hi_unclamped": hi_loop_raw,
             "loop_hi": hi_loop,
+            "loop_hi_saturated": loop_hi_saturated,
             "predicted_delta_pfhb_mg_dL": delta_pfhb_mg_dL,
             "predicted_nih_g_per_100L": nih_g_per_100L,
         }

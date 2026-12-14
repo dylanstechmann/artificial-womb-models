@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from wombmodels.artifacts import InputError, sha256
+from wombmodels.artifacts import EMPIRICAL_BENCHMARK_BUNDLE_KINDS, InputError, sha256
 from wombmodels.benchmarks import _io
 from wombmodels.bundle_verification import verification_receipt, verification_receipt_bytes, verify_bundle
 from wombmodels.cli import main as cli_main
@@ -62,7 +62,7 @@ class D29ParityAndHygieneTests(unittest.TestCase):
             finally:
                 os.chdir(old_cwd)
 
-    def test_all_four_d29_benchmarks_run_from_external_cwd_with_default_root_and_compact_receipts(self) -> None:
+    def test_all_six_d29_benchmarks_run_from_external_cwd_with_default_root_and_compact_receipts(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             external_cwd = Path(td) / "external_workdir"
             external_cwd.mkdir()
@@ -70,16 +70,49 @@ class D29ParityAndHygieneTests(unittest.TestCase):
             empty_root.mkdir()
 
             specs = (
-                ("placental-transport-benchmark", "placental_transport_report.json", "all_verification_gates_passed"),
-                ("niche-relaxation-benchmark", "niche_relaxation_report.json", "all_verification_gates_passed"),
-                ("avascular-diffusion-benchmark", "avascular_diffusion_report.json", "all_analytic_verifications_passed"),
-                ("carbon-partitioning-benchmark", "carbon_partitioning_report.json", "all_identifiability_theorems_passed"),
+                (
+                    "placental-transport-benchmark",
+                    "dimensional_placental_transport_benchmark",
+                    "placental_transport_report.json",
+                    "all_verification_gates_passed",
+                ),
+                (
+                    "niche-relaxation-benchmark",
+                    "dimensional_niche_relaxation_benchmark",
+                    "niche_relaxation_report.json",
+                    "all_verification_gates_passed",
+                ),
+                (
+                    "avascular-diffusion-benchmark",
+                    "dimensional_avascular_diffusion_benchmark",
+                    "avascular_diffusion_report.json",
+                    "all_analytic_verifications_passed",
+                ),
+                (
+                    "carbon-partitioning-benchmark",
+                    "dimensional_carbon_partitioning_benchmark",
+                    "carbon_partitioning_report.json",
+                    "all_identifiability_theorems_passed",
+                ),
+                (
+                    "ap-oxygenator-benchmark",
+                    "dimensional_ap_oxygenator_benchmark",
+                    "ap_oxygenator_report.json",
+                    "all_verification_gates_passed",
+                ),
+                (
+                    "causal-state-estimation-benchmark",
+                    "dimensional_causal_state_estimation_benchmark",
+                    "state_estimation_report.json",
+                    "all_verification_gates_passed",
+                ),
             )
+            self.assertEqual({kind for _, kind, _, _ in specs}, EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
 
             old_cwd = Path.cwd()
             try:
                 os.chdir(external_cwd)
-                for cmd, report_name, gate_flag in specs:
+                for cmd, expected_kind, report_name, gate_flag in specs:
                     with self.subTest(command=cmd):
                         out_dir = external_cwd / f"out-{cmd}"
                         with contextlib.redirect_stdout(io.StringIO()):
@@ -96,7 +129,7 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                         vrec_bytes = verification_receipt_bytes(verification_receipt(out_dir, strict=True))
                         self.assertLess(
                             len(vrec_bytes),
-                            10_000,
+                            6_000,
                             f"Verification receipt for {cmd} bloated to {len(vrec_bytes)} bytes",
                         )
 
@@ -111,34 +144,44 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                             self.assertEqual(rep[key], meta[key], f"{cmd} mismatch on {key}")
                         self.assertIn("guardrails", rep)
                         self.assertIn("artifacts_directory_consulted", rep["guardrails"])
+                        self.assertIs(rep["guardrails"]["artifacts_directory_consulted"], False)
+                        self.assertEqual(rep["bundle_kind"], expected_kind)
                         self.assertEqual(rep["bundle_kind"], rec["bundle_kind"])
                         self.assertIn("attribution", rep)
                         self.assertIs(rep[gate_flag], True)
                         self.assertIs(meta[gate_flag], True)
                         man = json.loads((out_dir / "input_manifest.json").read_text(encoding="utf-8"))
                         self.assertIn("mode", man)
+                        self.assertEqual(man["mode"], rep["execution_mode"])
 
-                # Explicit empty --root must fail closed (exit 2) rather than silently falling back.
-                for cmd in ("placental-transport-benchmark", "avascular-diffusion-benchmark"):
-                    with self.subTest(fail_closed_root=cmd):
-                        out_bad = external_cwd / f"bad-{cmd}"
+                # Explicit empty --root must fail closed (exit 2) for benchmarks loading tracked files.
+                for cmd in (
+                    "placental-transport-benchmark",
+                    "avascular-diffusion-benchmark",
+                    "ap-oxygenator-benchmark",
+                    "causal-state-estimation-benchmark",
+                ):
+                    with self.subTest(fail_closed_empty_root=cmd):
+                        out_bad = external_cwd / f"bad-empty-{cmd}"
                         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
                             cli_main([cmd, "--root", str(empty_root), "--out", str(out_bad)])
                         self.assertEqual(cm.exception.code, 2)
                         self.assertFalse(out_bad.exists())
 
-                # Non-existent explicit --root on niche & carbon benchmarks must fail closed (exit 2).
-                for cmd in ("niche-relaxation-benchmark", "carbon-partitioning-benchmark"):
+                # Non-existent explicit --root must fail closed (exit 2) across all 6 benchmarks.
+                for cmd, _, _, _ in specs:
                     with self.subTest(nonexistent_root=cmd):
+                        out_bad = external_cwd / f"bad-missing-{cmd}"
                         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
                             cli_main([
                                 cmd,
                                 "--root",
                                 str(external_cwd / "no-such-root"),
                                 "--out",
-                                str(external_cwd / f"bad-{cmd}"),
+                                str(out_bad),
                             ])
                         self.assertEqual(cm.exception.code, 2)
+                        self.assertFalse(out_bad.exists())
             finally:
                 os.chdir(old_cwd)
 

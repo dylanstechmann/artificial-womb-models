@@ -197,6 +197,57 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
         self.assertLess(float(stiff_sol["o2_mass_balance_rel_residual"]), 1e-12)
         self.assertLess(float(stiff_sol["co2_mass_balance_rel_residual"]), 1e-12)
 
+    def test_hemolysis_sensitivity_envelope_saturates_extreme_shear_cleanly(self) -> None:
+        # 1. Physiological shear: non-saturated, values preserved verbatim
+        phys = ap.hemolysis_sensitivity_envelope([(12.0, 0.5)])
+        for law_id, law in ap.HEMOLYSIS_LAWS.items():
+            row = phys[law_id]
+            self.assertIs(row["loop_hi_saturated"], False)
+            self.assertEqual(row["loop_hi"], row["loop_hi_unclamped"])
+            self.assertLess(float(row["loop_hi"]), 1.0)
+            expected_hi_single = ap.cumulative_hemolysis_index([(12.0, 0.5)], law)
+            expected_hi_loop = expected_hi_single * (float(row["loop_passes"]) ** law.beta_time)
+            self.assertAlmostEqual(float(row["loop_hi"]), expected_hi_loop, places=15)
+
+        # 2. Zero shear: exact zero without saturation
+        zero_env = ap.hemolysis_sensitivity_envelope([(0.0, 1.0)])
+        for row in zero_env.values():
+            self.assertIs(row["loop_hi_saturated"], False)
+            self.assertEqual(row["loop_hi"], 0.0)
+            self.assertEqual(row["loop_hi_unclamped"], 0.0)
+            self.assertEqual(row["predicted_nih_g_per_100L"], 0.0)
+
+        # 3. Mixed saturation regime: high-exponent Giersiepen saturates while lower-envelope Zhang stays < 1.0
+        mixed = ap.hemolysis_sensitivity_envelope([(200.0, 1.0)])
+        self.assertIs(mixed["giersiepen_1990"]["loop_hi_saturated"], True)
+        self.assertEqual(mixed["giersiepen_1990"]["loop_hi"], 1.0)
+        self.assertGreater(float(mixed["giersiepen_1990"]["loop_hi_unclamped"]), 1.0)
+        self.assertIs(mixed["zhang_2011"]["loop_hi_saturated"], False)
+        self.assertEqual(mixed["zhang_2011"]["loop_hi"], mixed["zhang_2011"]["loop_hi_unclamped"])
+        self.assertLess(float(mixed["zhang_2011"]["loop_hi"]), 1.0)
+
+        # 4. Extreme non-physiological shear (previously triggered compute_astm_nih 1e6 mg/dL cap)
+        for exposures in ([(500.0, 1.0)], [(1000.0, 10.0)], [(1e5, 1e6)]):
+            with self.subTest(exposures=exposures):
+                ext = ap.hemolysis_sensitivity_envelope(
+                    exposures,
+                    hemoglobin_g_per_dL=30.0,
+                    hematocrit_pct=85.0,
+                    blood_flow_mL_min=66.6,
+                    circuit_volume_mL=20.0,
+                    duration_min=240.0,
+                )
+                expected_dpfhb = (1.0 * 30.0 * 1000.0) / 0.15  # 200,000 mg/dL <= 1e6
+                expected_n_passes = (66.6 * 240.0) / 20.0
+                expected_nih = (30.0 * 1000.0) / expected_n_passes
+                for row in ext.values():
+                    self.assertIs(row["loop_hi_saturated"], True)
+                    self.assertEqual(row["loop_hi"], 1.0)
+                    self.assertGreater(float(row["loop_hi_unclamped"]), 1.0)
+                    self.assertAlmostEqual(float(row["predicted_delta_pfhb_mg_dL"]), expected_dpfhb, places=9)
+                    self.assertAlmostEqual(float(row["predicted_nih_g_per_100L"]), expected_nih, places=12)
+                json.dumps(ext, allow_nan=False)
+
 
 class ApOxygenatorBenchmarkTests(unittest.TestCase):
     def test_clean_checkout_cli_external_cwd_provenance_and_gate_tampering(self) -> None:

@@ -9,10 +9,8 @@ security sandbox for untrusted code.
 from __future__ import annotations
 
 import argparse
-import re
-import json
-import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -39,7 +37,7 @@ from wombmodels.artifacts import (
     reproduction_plan,
     sha256,
 )
-from wombmodels.bundle_verification import DIMENSIONAL_BUNDLE_KINDS, verify_bundle
+from wombmodels.bundle_verification import verify_bundle
 
 
 RERUN_ENTRY_POINTS = {

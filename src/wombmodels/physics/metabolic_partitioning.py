@@ -48,7 +48,7 @@ from __future__ import annotations
 import math
 import sys
 from dataclasses import dataclass
-from typing import Iterable, Sequence
+from typing import Sequence
 
 from ..artifacts import InputError
 from wombmodels.physics._fitting import (

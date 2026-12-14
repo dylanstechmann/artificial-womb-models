@@ -13,7 +13,6 @@ exist only in synthetic validation and are never available in deployment.
 """
 from __future__ import annotations
 
-import math
 import statistics
 from pathlib import Path
 
@@ -639,7 +638,7 @@ def run_state_estimation_benchmark(
     md_lines = [
         "# Module 3B: Causal State Estimation (Continuous-Discrete EKF/UKF) & Structural Observability (FIM/CRLB) Benchmark",
         "",
-        f"- **Execution mode:** `{execution_mode}` (`artifacts_directory_consulted={artifacts_consulted}`)",
+        f"- **Execution mode:** `{sanitize_md_inline(execution_mode)}` (`artifacts_directory_consulted={artifacts_consulted}`)",
         "- **Guardrails:** `decision_authorization=D29`, `biological_gates_advanced=0`, `biological_validation_claim=False`, `clinical_setpoints=False`, `procurement_authorized=False`, `cross_species_pooling=False`, `oracle_ground_truth_available_in_deployment=False`",
         f"- **Pinned 6-check verification suite:** `all_passed={verification_suite['all_passed']}` (`{len(cse.STATE_ESTIMATION_CHECK_IDS) - len(verification_suite['failed_cases'])}/{len(cse.STATE_ESTIMATION_CHECK_IDS)}`)",
         "",
@@ -652,7 +651,7 @@ def run_state_estimation_benchmark(
         reg = fim_full["regimes"][reg_name]
         c = reg["crlb_std"]
         md_lines.append(
-            f"| `{reg_name}` | `{reg['n_channels']}` | `{reg['rank']}` | `{reg['expected_rank']}` | "
+            f"| `{sanitize_md_inline(reg_name)}` | `{reg['n_channels']}` | `{reg['rank']}` | `{reg['expected_rank']}` | "
             f"`{reg['full_rank']}` | `{fmt_opt(reg['condition_number'], '.2f')}` | "
             f"`{fmt_opt(c['f_shunt'], '.5f')}` | `{fmt_opt(c['fouling_scale'], '.5f')}` | "
             f"`{fmt_opt(c['r_cer_share'], '.5f')}` | `{fmt_opt(c['delta_r_u_mmHg_s_per_mL'], '.5f')}` |"
@@ -667,7 +666,7 @@ def run_state_estimation_benchmark(
     for scen_name, scen in ovine_bench["scenarios"].items():
         e, u = scen["ekf"], scen["ukf"]
         md_lines.append(
-            f"| `{scen_name}` | `{e['normalized_latent_rmse']:.4f}` | `{u['normalized_latent_rmse']:.4f}` | "
+            f"| `{sanitize_md_inline(scen_name)}` | `{e['normalized_latent_rmse']:.4f}` | `{u['normalized_latent_rmse']:.4f}` | "
             f"`{e['mean_nis_per_dof']:.3f}` | `{u['mean_nis_per_dof']:.3f}` | "
             f"`{e['mean_nees_per_dof']:.3f}` | `{u['mean_nees_per_dof']:.3f}` | "
             f"`{bool(e['all_cov_psd'] and u['all_cov_psd'])}` |"
@@ -680,7 +679,7 @@ def run_state_estimation_benchmark(
         "",
         f"- **Cross-sectional cards rejected fail-closed:** `{checks_by_id['cross_sectional_dataset_eligibility_rejection']['cards_rejected']}/{checks_by_id['cross_sectional_dataset_eligibility_rejection']['cards_checked']}` (`Peers 2024` ×2, `Usuda 2023` ×2, `Church 2018`, `Ollivier 2026`)",
         f"- **Tracked closed-circuit ex-vivo human perfusion series filtered:** `{len(tracked_perf_results)}` (`Eliesen 2024` `n = 3` + `Mandelbrot 2019` `n = 5`; `all_cov_psd = {checks_by_id['real_tracked_perfusion_ekf_ukf_convergence']['all_cov_psd']}`)",
-        f"- **Opt-in local extensions active:** `{', '.join(sorted(opt_in_extensions)) or 'none'}`",
+        f"- **Opt-in local extensions active:** `{sanitize_md_inline(', '.join(sorted(opt_in_extensions)) or 'none')}`",
     ])
     if "villanueva_2025_doppler_s2" in opt_in_extensions:
         vs2 = opt_in_extensions["villanueva_2025_doppler_s2"]
