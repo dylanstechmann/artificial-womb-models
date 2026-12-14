@@ -832,10 +832,16 @@ def run_continuous_discrete_ukf(
         if active_idx:
             m_act = len(active_idx)
             sigmas_u = _sigma_points_raw(x, p)
+            def _h_active(pt: list[float]) -> list[float]:
+                y_full = h_obs(pt, k)
+                if len(y_full) != m_full:
+                    raise InputError(f"h_obs returned length {len(y_full)} != {m_full}")
+                return [y_full[idx] for idx in active_idx]
+
             z_pts = _eval_sigma_points_boundary_safe(
                 x,
                 sigmas_u,
-                lambda pt: [h_obs(pt, k)[idx] for idx in active_idx],
+                _h_active,
                 m_act,
                 state_bounds,
                 "h_obs",

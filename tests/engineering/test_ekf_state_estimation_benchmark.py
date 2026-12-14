@@ -226,6 +226,42 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
         self.assertIsNone(dop_no_holdout["dropout_heldout_ekf_rmse"])
         self.assertTrue(dop_no_holdout["all_cov_psd"])
 
+    def test_ukf_evaluates_h_obs_once_per_sigma_point_and_validates_length(self) -> None:
+        # 2 states -> 5 sigma points per update step; 4 active channels must still invoke h_obs 5 times (not 20).
+        call_count = 0
+
+        def counting_h_obs(s: list[float], _k: int) -> list[float]:
+            nonlocal call_count
+            call_count += 1
+            return [s[0], s[1], s[0] + s[1], s[0] - s[1]]
+
+        res = cse.run_continuous_discrete_ukf(
+            times=[0.0, 1.0, 2.0],
+            observations=[[0.0, 0.0, 0.0, 0.0], [1.0, 2.0, 3.0, -1.0], [1.1, 1.9, 3.0, -0.8]],
+            x0=[0.5, 0.5],
+            p0=[[1.0, 0.0], [0.0, 1.0]],
+            q_cov=[[0.01, 0.0], [0.0, 0.01]],
+            r_cov=cse.diag([0.1, 0.1, 0.1, 0.1]),
+            f_step=lambda s, _dt, _k: list(s),
+            h_obs=counting_h_obs,
+        )
+        self.assertTrue(res["all_cov_psd"])
+        # 2 update steps (k=1, k=2) * (2*2 + 1) sigma points = 10 total h_obs calls
+        self.assertEqual(call_count, 10)
+
+        # Short h_obs return vector must fail closed with InputError
+        with self.assertRaises(InputError):
+            cse.run_continuous_discrete_ukf(
+                times=[0.0, 1.0],
+                observations=[[0.0, 0.0], [1.0, 2.0]],
+                x0=[0.5],
+                p0=[[1.0]],
+                q_cov=[[0.01]],
+                r_cov=cse.diag([0.1, 0.1]),
+                f_step=lambda s, _dt, _k: list(s),
+                h_obs=lambda s, _k: [s[0]],
+            )
+
 
 class CausalStateEstimationBenchmarkTests(unittest.TestCase):
     def test_clean_checkout_cli_external_cwd_provenance_and_gate_tampering(self) -> None:

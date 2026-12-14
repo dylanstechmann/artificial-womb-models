@@ -376,9 +376,14 @@ def analyze_tracked_assali_anchor(dataset: dict) -> dict[str, object]:
 
 def analyze_tracked_bonds_and_weiner_guards(bonds_ds: dict, weiner_ds: dict) -> dict[str, object]:
     """Preserve Bonds 1986 unresolved mass-denominator guard and Weiner 1992 qualitative-only exclusion."""
-    b_obs = bonds_ds["observations"][0]
-    b_val = float(b_obs["observation"]["value"])
-    b_sem = float(b_obs["observation"]["summary_statistic"]["plus_minus"])
+    b_obs_list = bonds_ds.get("observations")
+    if not isinstance(b_obs_list, list) or not b_obs_list or not isinstance(b_obs_list[0], dict):
+        raise InputError("Tracked Bonds 1986 candidate missing expected observations[0] object")
+    b_inner = b_obs_list[0].get("observation")
+    if not isinstance(b_inner, dict) or not isinstance(b_inner.get("summary_statistic"), dict):
+        raise InputError("Tracked Bonds 1986 candidate missing observation summary_statistic")
+    b_val = _parse_float_cell(b_inner.get("value"), "bonds_1986 value")
+    b_sem = _parse_float_cell(b_inner["summary_statistic"].get("plus_minus"), "bonds_1986 sem")
 
     w_obs = weiner_ds.get("observations", [])
     numeric_w = [
@@ -860,8 +865,15 @@ def ap_oxygenator_benchmark(
         if p is not None:
             preflight_regular_file(Path(p), f"opt-in {name}", max_bytes=cap)
 
-    # 1. Verification suite (fails closed if any pinned gate fails)
-    verification_suite = ap.run_ap_engineering_verification_suite()
+    # 1. Compute 24-wk Pareto sweep once and pass into pinned 6-check verification suite (fails closed)
+    pareto_24wk = ap.run_ap_design_pareto_sweep(
+        blood_flow_mL_min=66.6,
+        cannulation_mode="VAA",
+        arterial_cannula_id_mm=1.0,
+        venous_cannula_id_mm=1.4,
+        cannula_length_mm=35.0,
+    )
+    verification_suite = ap.run_ap_engineering_verification_suite(pareto_24wk_sweep=pareto_24wk)
     if not verification_suite["all_passed"]:
         raise InputError(
             f"Module 3A AP engineering verification gate failed: {verification_suite['failed_cases']}"
@@ -890,13 +902,6 @@ def ap_oxygenator_benchmark(
         arterial_cannula_length_mm=35.0,
         venous_cannula_id_mm=1.4,
         venous_cannula_length_mm=35.0,
-    )
-    pareto_24wk = ap.run_ap_design_pareto_sweep(
-        blood_flow_mL_min=66.6,
-        cannulation_mode="VAA",
-        arterial_cannula_id_mm=1.0,
-        venous_cannula_id_mm=1.4,
-        cannula_length_mm=35.0,
     )
     pareto_28wk = ap.run_ap_design_pareto_sweep(
         blood_flow_mL_min=110.4,
@@ -1077,7 +1082,7 @@ def ap_oxygenator_benchmark(
     md_lines = [
         "# Module 3A: Artificial Placenta Oxygenator, Cannulation Hydraulics & Hemolysis Pareto Benchmark",
         "",
-        f"- **Bundle kind:** `{RESULT_KIND}` (`Decision D29`, `execution_mode`: `{execution_mode}`)",
+        f"- **Bundle kind:** `{RESULT_KIND}` (`Decision D29`, `execution_mode`: `{sanitize_md_inline(execution_mode)}`)",
         f"- **Verification suite:** `all_verification_gates_passed = {verification_suite['all_passed']}` (`{len(verification_suite['checks'])}/6` pinned checks passed)",
         f"- **Guardrails:** `biological_gates_advanced: 0`, `biological_validation_claim: false`, `clinical_setpoints: false`, `procurement_authorized: false`, `cross_species_pooling: false`, `artifacts_directory_consulted: {str(artifacts_consulted).lower()}`",
         "",
@@ -1109,7 +1114,7 @@ def ap_oxygenator_benchmark(
         f"- **Omecinski 2023 Preemie-Ox (tracked):** `vCO2 = {tracked_anchors['omecinski_2023_preemieox']['reported_vco2_mL_min']} mL/min` at `{tracked_anchors['omecinski_2023_preemieox']['reported_blood_flow_mL_min']} mL/min`, `R = {tracked_anchors['omecinski_2023_preemieox']['reported_resistance_mmHg_per_L_min']} mmHg/(L/min)`, `V_prime = {tracked_anchors['omecinski_2023_preemieox']['reported_priming_volume_mL']} mL`",
         f"- **Assali 1960 (tracked):** `{tracked_anchors['assali_1960_early_human_fick']['n_subjects']}` early-human subjects, max Fick rounding diff `{fmt_opt(tracked_anchors['assali_1960_early_human_fick']['max_fick_rounding_diff_mL_min'])} mL/min`",
         f"- **Bonds 1986 & Weiner 1992 guards:** Bonds unresolved mass denominator preserved (`9.2 +/- 1.2 mL/min/kg` FPU); Weiner explicitly excluded (`qualitative_only`, `0` numeric records)",
-        f"- **Opt-in local extensions active:** `{', '.join(sorted(opt_in_extensions)) or 'none'}`",
+        f"- **Opt-in local extensions active:** `{sanitize_md_inline(', '.join(sorted(opt_in_extensions)) or 'none')}`",
         "",
         "> Personal hobby and learning project with visible AI-assisted software development. Outputs are engineering sensitivity benchmarks only; no clinical setpoints, biological validation, or gate advancement.",
         "",

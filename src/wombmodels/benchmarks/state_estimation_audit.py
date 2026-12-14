@@ -684,7 +684,7 @@ def run_state_estimation_benchmark(
     if "villanueva_2025_doppler_s2" in opt_in_extensions:
         vs2 = opt_in_extensions["villanueva_2025_doppler_s2"]
         md_lines.append(
-            f"- **Villanueva-Baxarias 2025 `Dataset_S2.csv`:** `{vs2['n_waveforms']}` waveforms (`{vs2['n_cases']}` cases × `{vs2['n_doppler_labels']}` Doppler sites), `{vs2['total_duplicate_timestamps_preserved']}` exact `dt == 0.0` duplicate timestamps preserved across `{vs2['waveforms_with_duplicate_timestamps']}` valve traces, `all_cov_psd = {vs2['all_cov_psd']}`, median 30%-dropout held-out EKF RMSE `{vs2['median_dropout_heldout_ekf_rmse']:.3f}`."
+            f"- **Villanueva-Baxarias 2025 `Dataset_S2.csv`:** `{vs2['n_waveforms']}` waveforms (`{vs2['n_cases']}` cases × `{vs2['n_doppler_labels']}` Doppler sites), `{vs2['total_duplicate_timestamps_preserved']}` exact `dt == 0.0` duplicate timestamps preserved across `{vs2['waveforms_with_duplicate_timestamps']}` valve traces, `all_cov_psd = {vs2['all_cov_psd']}`, median 30%-dropout held-out EKF RMSE `{fmt_opt(vs2['median_dropout_heldout_ekf_rmse'], '.3f')}`."
         )
     if "mathiesen_2020_perfusion" in opt_in_extensions:
         m20 = opt_in_extensions["mathiesen_2020_perfusion"]

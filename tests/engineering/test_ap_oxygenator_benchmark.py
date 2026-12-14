@@ -248,6 +248,63 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
                     self.assertAlmostEqual(float(row["predicted_nih_g_per_100L"]), expected_nih, places=12)
                 json.dumps(ext, allow_nan=False)
 
+    def test_extreme_float_underflow_overflow_and_malformed_inputs_fail_closed(self) -> None:
+        # Direct compute_astm_nih underflow (Q*dT -> 0) and overflow (NIH -> inf) fail closed as InputError
+        with self.assertRaises(InputError):
+            ap.compute_astm_nih(
+                delta_pfhb_mg_dL=10.0,
+                circuit_volume_mL=50.0,
+                hematocrit_pct=30.0,
+                blood_flow_mL_min=1e-200,
+                duration_min=1e-200,
+            )
+        with self.assertRaises(InputError):
+            ap.compute_astm_nih(
+                delta_pfhb_mg_dL=1e6,
+                circuit_volume_mL=1e6,
+                hematocrit_pct=0.0,
+                blood_flow_mL_min=1e-300,
+                duration_min=1.0,
+            )
+        # hemolysis_sensitivity_envelope loop-pass overflow / underflow
+        with self.assertRaises(InputError):
+            ap.hemolysis_sensitivity_envelope([(12.0, 0.5)], circuit_volume_mL=1e-305)
+        with self.assertRaises(InputError):
+            ap.hemolysis_sensitivity_envelope([(12.0, 0.5)], blood_flow_mL_min=1e-200, duration_min=1e-200)
+        # Malformed exposures elements & invalid HemolysisLaw fail closed
+        with self.assertRaises(InputError):
+            ap.cumulative_hemolysis_index([123], ap.HEMOLYSIS_LAWS["zhang_2011"])  # type: ignore[list-item]
+        with self.assertRaises(InputError):
+            ap.cumulative_hemolysis_index([(10.0, 1.0)], "not_a_law")  # type: ignore[arg-type]
+        with self.assertRaises(InputError):
+            ap.cumulative_hemolysis_index([(10.0, 1.0)], ap.HemolysisLaw("bad", "bad", 1e-6, 2.0, 0.0))
+        # Subnormal/extreme hydraulic, permeance, linear-Henry, and allometric scaling boundaries
+        with self.assertRaises(InputError):
+            ap.segment_hydraulics(ap.ConduitSegment("tiny", 1e-100, 0.04), 66.6)
+        with self.assertRaises(InputError):
+            ap.segment_hydraulics(ap.ConduitSegment("tiny_ovf", 1e-80, 10.0), 1e5)
+        with self.assertRaises(InputError):
+            ap.oxygenator_hydraulics(
+                ap.OxygenatorGeometry("g", "hollow_fiber_pmp", 0.1, 10.0, 1e-200, 0.04, 50e-6, 120.0, 520.0),
+                60.0,
+            )
+        with self.assertRaises(InputError):
+            ap.oxygenator_hydraulics(
+                ap.OxygenatorGeometry("g", "hollow_fiber_pmp", 0.1, 1e-310, 300e-6, 10.0, 50e-6, 120.0, 520.0),
+                1e5,
+            )
+        with self.assertRaises(InputError):
+            ap.barrer_to_permeance_mL_m2_s_mmHg(1e8, 1e-310)
+        with self.assertRaises(InputError):
+            ap.po2_from_o2_content_mmHg(
+                100.0,
+                ap.BloodGasProfile("p", "p", 0.0, 0.0, 20.0, 2.7, 7.4, -0.48, 25.0, 5.0, alpha_o2_mL_dL_mmHg=1e-310),
+            )
+        with self.assertRaises(InputError):
+            ap.term_vs_periviable_scaling_wall(term_mass_g=1e5, periviable_mass_g=1e-250)
+        with self.assertRaises(InputError):
+            audit.analyze_tracked_bonds_and_weiner_guards({"observations": []}, {"observations": []})
+
 
 class ApOxygenatorBenchmarkTests(unittest.TestCase):
     def test_clean_checkout_cli_external_cwd_provenance_and_gate_tampering(self) -> None:
