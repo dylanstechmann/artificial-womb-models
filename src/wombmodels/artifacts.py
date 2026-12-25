@@ -28,6 +28,35 @@ EMPIRICAL_BENCHMARK_BUNDLE_KINDS = frozenset({
     "dimensional_ap_oxygenator_benchmark",
     "dimensional_causal_state_estimation_benchmark",
 })
+D29_RERUN_ENTRY_POINTS = {
+    "dimensional_placental_transport_benchmark": "placental-transport-benchmark/1",
+    "dimensional_niche_relaxation_benchmark": "niche-relaxation-benchmark/1",
+    "dimensional_avascular_diffusion_benchmark": "avascular-diffusion-benchmark/1",
+    "dimensional_carbon_partitioning_benchmark": "carbon-partitioning-benchmark/1",
+    "dimensional_ap_oxygenator_benchmark": "ap-oxygenator-benchmark/1",
+    "dimensional_causal_state_estimation_benchmark": "causal-state-estimation-benchmark/1",
+}
+D29_OPT_IN_METADATA_FLAGS = {
+    "dimensional_placental_transport_benchmark": ("opt_in_mathiesen_supplied",),
+    "dimensional_niche_relaxation_benchmark": ("opt_in_guo_profile_supplied",),
+    "dimensional_avascular_diffusion_benchmark": ("opt_in_bondarenko_dims_supplied",),
+    "dimensional_carbon_partitioning_benchmark": (
+        "opt_in_solmonson_fig2_supplied",
+        "opt_in_solmonson_edfig5_supplied",
+    ),
+    "dimensional_ap_oxygenator_benchmark": (
+        "opt_in_hoyos_xml_supplied",
+        "opt_in_blauvelt_xml_supplied",
+        "opt_in_blauvelt_docx_supplied",
+        "opt_in_schubert_xml_supplied",
+        "opt_in_heyer2025_xml_supplied",
+        "opt_in_heyer2026_xml_supplied",
+    ),
+    "dimensional_causal_state_estimation_benchmark": (
+        "opt_in_mathiesen_supplied",
+        "opt_in_villanueva_s2_supplied",
+    ),
+}
 SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS = frozenset({
     "dimensional_ovine_partial_fetal_support",
     "dimensional_ovine_support_extensions",
@@ -272,6 +301,14 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
     Verifying bytes and rerunning the model are separate statuses; neither
     establishes that a model is biologically valid.
     """
+    _ap_any_specific = any(
+        metadata.get(flag) for flag in D29_OPT_IN_METADATA_FLAGS["dimensional_ap_oxygenator_benchmark"]
+    )
+    _ap_generic = bool(metadata.get("opt_in_external_input_supplied")) and not _ap_any_specific
+    _se_any_specific = any(
+        metadata.get(flag) for flag in D29_OPT_IN_METADATA_FLAGS["dimensional_causal_state_estimation_benchmark"]
+    )
+    _se_generic = bool(metadata.get("opt_in_external_input_supplied")) and not _se_any_specific
     command = {
         "synthetic_exchange_software_fixture":
             "python -I -B <trusted-wombmodels-reproduction-runner> --entry-point simulate/1 --staged <staged-input-directory> --out <new-output-directory>",
@@ -414,18 +451,18 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
         ),
         "dimensional_ap_oxygenator_benchmark": (
             "wombmodels ap-oxygenator-benchmark --root <repo-root>"
-            + (" --hoyos-xml <external-hoyos-2025.xml>" if metadata.get("opt_in_hoyos_xml_supplied") else "")
-            + (" --blauvelt-xml <external-blauvelt-2025.xml>" if metadata.get("opt_in_blauvelt_xml_supplied") else "")
-            + (" --blauvelt-docx <external-blauvelt-2025.docx>" if metadata.get("opt_in_blauvelt_docx_supplied") else "")
-            + (" --schubert-xml <external-schubert-2026.xml>" if metadata.get("opt_in_schubert_xml_supplied") else "")
-            + (" --heyer2025-xml <external-heyer-2025.xml>" if metadata.get("opt_in_heyer2025_xml_supplied") else "")
-            + (" --heyer2026-xml <external-heyer-2026.xml>" if metadata.get("opt_in_heyer2026_xml_supplied") else "")
+            + (" --hoyos-xml <external-hoyos-2025.xml>" if (metadata.get("opt_in_hoyos_xml_supplied") or _ap_generic) else "")
+            + (" --blauvelt-xml <external-blauvelt-2025.xml>" if (metadata.get("opt_in_blauvelt_xml_supplied") or _ap_generic) else "")
+            + (" --blauvelt-docx <external-blauvelt-2025.docx>" if (metadata.get("opt_in_blauvelt_docx_supplied") or _ap_generic) else "")
+            + (" --schubert-xml <external-schubert-2026.xml>" if (metadata.get("opt_in_schubert_xml_supplied") or _ap_generic) else "")
+            + (" --heyer2025-xml <external-heyer-2025.xml>" if (metadata.get("opt_in_heyer2025_xml_supplied") or _ap_generic) else "")
+            + (" --heyer2026-xml <external-heyer-2026.xml>" if (metadata.get("opt_in_heyer2026_xml_supplied") or _ap_generic) else "")
             + " --out <new-dir>"
         ),
         "dimensional_causal_state_estimation_benchmark": (
             "wombmodels causal-state-estimation-benchmark --root <repo-root>"
-            + (" --mathiesen <external-mathiesen-cell-observations.csv>" if metadata.get("opt_in_mathiesen_supplied") else "")
-            + (" --villanueva-s2 <external-villanueva-dataset-s2.csv>" if metadata.get("opt_in_villanueva_s2_supplied") else "")
+            + (" --mathiesen <external-mathiesen-cell-observations.csv>" if (metadata.get("opt_in_mathiesen_supplied") or _se_generic) else "")
+            + (" --villanueva-s2 <external-villanueva-dataset-s2.csv>" if (metadata.get("opt_in_villanueva_s2_supplied") or _se_generic) else "")
             + " --out <new-dir>"
         ),
         "dimensionless_habitat_support_interface":
@@ -650,6 +687,14 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             ["input_dataset.json"],
             {"input_dataset.json": "dataset.json"},
         )
+    if metadata.get("artifacts_directory_consulted") is not True and not metadata.get("opt_in_external_input_supplied"):
+        for d29_kind, d29_entry_point in D29_RERUN_ENTRY_POINTS.items():
+            if not any(metadata.get(flag) for flag in D29_OPT_IN_METADATA_FLAGS[d29_kind]):
+                rerun_contracts[d29_kind] = (
+                    d29_entry_point,
+                    ["input_manifest.json"],
+                    {"input_manifest.json": "input_manifest.json"},
+                )
     if kind in rerun_contracts:
         entry_point, inputs, input_mapping = rerun_contracts[kind]
         plan.update(entry_point=entry_point, inputs=inputs, input_mapping=input_mapping,

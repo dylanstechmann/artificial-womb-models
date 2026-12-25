@@ -182,14 +182,100 @@ class ArtifactTests(unittest.TestCase):
         self.assertNotIn("--guo-profile", plan_niche_cross["command"])
         self.assertEqual(plan_niche_cross["inputs"], ["input_manifest.json"])
 
-        # Standardized opt_in_external_input_supplied works for both empirical benchmark kinds
+        # Standardized opt_in_external_input_supplied works for all six empirical benchmark kinds
+        for kind, flag in (
+            ("dimensional_placental_transport_benchmark", "--mathiesen"),
+            ("dimensional_niche_relaxation_benchmark", "--guo-profile"),
+            ("dimensional_avascular_diffusion_benchmark", "--bondarenko-dims"),
+            ("dimensional_carbon_partitioning_benchmark", "--solmonson-fig2"),
+            ("dimensional_ap_oxygenator_benchmark", "--hoyos-xml"),
+            ("dimensional_causal_state_estimation_benchmark", "--villanueva-s2"),
+        ):
+            plan_std = reproduction_plan(kind, {}, {"opt_in_external_input_supplied": True})
+            self.assertIn(flag, plan_std["command"])
+            self.assertNotIn("entry_point", plan_std)
+            self.assertNotIn("input_mapping", plan_std)
+            self.assertNotIn("report_kind", plan_std)
+
         for kind, flag in (
             ("dimensional_placental_transport_benchmark", "--mathiesen"),
             ("dimensional_niche_relaxation_benchmark", "--guo-profile"),
         ):
             plan_std = reproduction_plan(kind, {}, {"opt_in_external_input_supplied": True})
-            self.assertIn(flag, plan_std["command"])
             self.assertIn("external opt-in local CSV (not bundled)", plan_std["inputs"])
+
+        # Module 3A/3B opt_in_external_input_supplied commands parse cleanly through live CLI parser
+        import argparse, shlex
+        from wombmodels import cli
+        captured = {}
+
+        def _capture_parser(parser_self, args=None, namespace=None):
+            captured["parser"] = parser_self
+            raise RuntimeError("stop-before-dispatch")
+
+        with patch.object(argparse.ArgumentParser, "parse_args", _capture_parser):
+            try:
+                cli.main(["--help"])
+            except RuntimeError:
+                pass
+        live_parser = captured["parser"]
+        for kind, expected_flags in (
+            (
+                "dimensional_ap_oxygenator_benchmark",
+                (
+                    "--hoyos-xml", "--blauvelt-xml", "--blauvelt-docx",
+                    "--schubert-xml", "--heyer2025-xml", "--heyer2026-xml",
+                ),
+            ),
+            (
+                "dimensional_causal_state_estimation_benchmark",
+                ("--mathiesen", "--villanueva-s2"),
+            ),
+        ):
+            plan_ext = reproduction_plan(kind, {}, {"opt_in_external_input_supplied": True})
+            tokens = shlex.split(plan_ext["command"])
+            self.assertEqual(tokens[0], "wombmodels")
+            parsed = live_parser.parse_args(tokens[1:])
+            self.assertTrue(getattr(parsed, "command", None))
+            for flag in expected_flags:
+                self.assertIn(flag, tokens)
+
+        # Specific Module 3A flag paired with opt_in_external_input_supplied avoids spurious flags
+        plan_ap_specific = reproduction_plan(
+            "dimensional_ap_oxygenator_benchmark",
+            {},
+            {"opt_in_hoyos_xml_supplied": True, "opt_in_external_input_supplied": True},
+        )
+        self.assertIn("--hoyos-xml", plan_ap_specific["command"])
+        self.assertNotIn("--schubert-xml", plan_ap_specific["command"])
+        self.assertNotIn("entry_point", plan_ap_specific)
+
+        # Clean-checkout D29 plans carry full rerun_contracts; opt-in or artifacts/ omit them
+        d29_contracts = (
+            ("dimensional_placental_transport_benchmark", "placental-transport-benchmark/1", "opt_in_mathiesen_supplied"),
+            ("dimensional_niche_relaxation_benchmark", "niche-relaxation-benchmark/1", "opt_in_guo_profile_supplied"),
+            ("dimensional_avascular_diffusion_benchmark", "avascular-diffusion-benchmark/1", "opt_in_bondarenko_dims_supplied"),
+            ("dimensional_carbon_partitioning_benchmark", "carbon-partitioning-benchmark/1", "opt_in_solmonson_fig2_supplied"),
+            ("dimensional_ap_oxygenator_benchmark", "ap-oxygenator-benchmark/1", "opt_in_hoyos_xml_supplied"),
+            ("dimensional_causal_state_estimation_benchmark", "causal-state-estimation-benchmark/1", "opt_in_mathiesen_supplied"),
+        )
+        for kind, entry_point, opt_flag in d29_contracts:
+            with self.subTest(d29_kind=kind):
+                clean = reproduction_plan(kind, {}, {})
+                self.assertEqual(clean["entry_point"], entry_point)
+                self.assertEqual(clean["inputs"], ["input_manifest.json"])
+                self.assertEqual(clean["input_mapping"], {"input_manifest.json": "input_manifest.json"})
+                self.assertEqual(clean["report_kind"], "synthetic_bundle_reproduction_check")
+
+                opt_specific = reproduction_plan(kind, {}, {opt_flag: True})
+                self.assertNotIn("entry_point", opt_specific)
+                self.assertNotIn("input_mapping", opt_specific)
+                self.assertNotIn("report_kind", opt_specific)
+
+                artifacts_plan = reproduction_plan(kind, {}, {"artifacts_directory_consulted": True})
+                self.assertNotIn("entry_point", artifacts_plan)
+                self.assertNotIn("input_mapping", artifacts_plan)
+                self.assertNotIn("report_kind", artifacts_plan)
 
     def test_sha256_stat_cache_population_hit_invalidation_and_eviction(self):
         if os.name == "nt":

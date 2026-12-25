@@ -26,6 +26,8 @@ if __package__ in {None, ""}:
 
 from wombmodels import __version__
 from wombmodels.artifacts import (
+    D29_OPT_IN_METADATA_FLAGS,
+    D29_RERUN_ENTRY_POINTS,
     EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
     SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
@@ -37,7 +39,12 @@ from wombmodels.artifacts import (
     reproduction_plan,
     sha256,
 )
-from wombmodels.bundle_verification import verify_bundle
+from wombmodels.bundle_verification import (
+    _GATE_REPORTS,
+    _is_pre_wave_d_implementation,
+    _legacy_pre_wave_d_gate_message,
+    verify_bundle,
+)
 
 
 RERUN_ENTRY_POINTS = {
@@ -80,34 +87,15 @@ RERUN_ENTRY_POINTS = {
     "machine_schematic": "schematics/1",
     "dimensionless_settlement_perfusion_bridge": "settlement-contribution/1",
     "dimensionless_habitat_occupancy_rollup": "habitat-occupancy-rollup/1",
-    "dimensional_placental_transport_benchmark": "placental-transport-benchmark/1",
-    "dimensional_niche_relaxation_benchmark": "niche-relaxation-benchmark/1",
-    "dimensional_avascular_diffusion_benchmark": "avascular-diffusion-benchmark/1",
-    "dimensional_carbon_partitioning_benchmark": "carbon-partitioning-benchmark/1",
-    "dimensional_ap_oxygenator_benchmark": "ap-oxygenator-benchmark/1",
-    "dimensional_causal_state_estimation_benchmark": "causal-state-estimation-benchmark/1",
+    **D29_RERUN_ENTRY_POINTS,
 }
-_D29_OPT_IN_METADATA_FLAGS = {
-    "dimensional_placental_transport_benchmark": ("opt_in_mathiesen_supplied",),
-    "dimensional_niche_relaxation_benchmark": ("opt_in_guo_profile_supplied",),
-    "dimensional_avascular_diffusion_benchmark": ("opt_in_bondarenko_dims_supplied",),
-    "dimensional_carbon_partitioning_benchmark": (
-        "opt_in_solmonson_fig2_supplied",
-        "opt_in_solmonson_edfig5_supplied",
-    ),
-    "dimensional_ap_oxygenator_benchmark": (
-        "opt_in_hoyos_xml_supplied",
-        "opt_in_blauvelt_xml_supplied",
-        "opt_in_blauvelt_docx_supplied",
-        "opt_in_schubert_xml_supplied",
-        "opt_in_heyer2025_xml_supplied",
-        "opt_in_heyer2026_xml_supplied",
-    ),
-    "dimensional_causal_state_estimation_benchmark": (
-        "opt_in_mathiesen_supplied",
-        "opt_in_villanueva_s2_supplied",
-    ),
+_EXIT_CODE_FAILURE_CATEGORIES = {
+    2: "input_or_staging_error",
+    3: "tracked_repo_input_missing",
+    4: "benchmark_verification_gate_failed",
+    5: "os_error",
 }
+_D29_ENTRY_POINT_VALUES = frozenset(D29_RERUN_ENTRY_POINTS.values())
 REPRODUCTION_BUNDLE_KIND = "synthetic_bundle_reproduction_check"  # SECRETS-GUARD-IGNORE: public schema identifier, not a credential
 RERUN_TIMEOUT_SECONDS = 120
 MAX_CAPTURED_STREAM_BYTES = 65_536
@@ -163,12 +151,7 @@ _DECLARED_INPUTS = {
         "input_farm_water_fixture.json",
     ],
     "dimensionless_habitat_occupancy_rollup": ["input_interface.json"],
-    "dimensional_placental_transport_benchmark": ["input_manifest.json"],
-    "dimensional_niche_relaxation_benchmark": ["input_manifest.json"],
-    "dimensional_avascular_diffusion_benchmark": ["input_manifest.json"],
-    "dimensional_carbon_partitioning_benchmark": ["input_manifest.json"],
-    "dimensional_ap_oxygenator_benchmark": ["input_manifest.json"],
-    "dimensional_causal_state_estimation_benchmark": ["input_manifest.json"],
+    **{kind: ["input_manifest.json"] for kind in D29_RERUN_ENTRY_POINTS},
 }
 _INPUT_MAPPINGS = {
     "synthetic_exchange_software_fixture": {"input_config.json": "config.json"},
@@ -230,12 +213,7 @@ _INPUT_MAPPINGS = {
         "input_farm_water_fixture.json": "habitat_farm_water_fixture.json",
     },
     "dimensionless_habitat_occupancy_rollup": {"input_interface.json": "interface.json"},
-    "dimensional_placental_transport_benchmark": {"input_manifest.json": "input_manifest.json"},
-    "dimensional_niche_relaxation_benchmark": {"input_manifest.json": "input_manifest.json"},
-    "dimensional_avascular_diffusion_benchmark": {"input_manifest.json": "input_manifest.json"},
-    "dimensional_carbon_partitioning_benchmark": {"input_manifest.json": "input_manifest.json"},
-    "dimensional_ap_oxygenator_benchmark": {"input_manifest.json": "input_manifest.json"},
-    "dimensional_causal_state_estimation_benchmark": {"input_manifest.json": "input_manifest.json"},
+    **{kind: {"input_manifest.json": "input_manifest.json"} for kind in D29_RERUN_ENTRY_POINTS},
 }
 _EXPECTED_DECLARED_OUTPUTS = {
     "synthetic_exchange_software_fixture": {
@@ -505,6 +483,30 @@ _VARIANT_WORLD_OUTPUT_SPECS = {
         ("balanced_perfusion", "shunt_redistribution", "edema_masked_hypoperfusion"),
     ),
 }
+_D29_COMMON_METADATA_FIELDS = frozenset({
+    "decision_authorization",
+    "species_and_material_scope",
+    "developmental_stage",
+    "execution_mode",
+    "biological_gates_advanced",
+    "biological_validation_claim",
+    "clinical_setpoints",
+    "procurement_authorized",
+    "protocol_instruction",
+    "cross_species_pooling",
+    "author_contacted",
+    "artifacts_directory_consulted",
+    "scientific_review",
+})
+_D29_COMMON_LIMITATION_FIELDS = (
+    "biological_validation_claim",
+    "clinical_setpoints",
+    "procurement_authorized",
+    "protocol_instruction",
+    "cross_species_pooling",
+    "author_contacted",
+    "artifacts_directory_consulted",
+)
 _RECEIPT_FIELDS = {
     "schema_version", "bundle_kind", "package_version", "python_version", "input_sha256",
     "implementation_sha256", "outputs", "metadata", "publication_contract",
@@ -676,59 +678,112 @@ _METADATA_FIELDS = {
         "readiness_or_safety_score_emitted", "undeclared_marker_policy",
         "n_sites", "n_autonomy_cases", "n_occupancy_cases", "source_schema",
     },
-    "dimensional_placental_transport_benchmark": {
-        "decision_authorization", "species", "species_and_material_scope", "developmental_stage",
-        "execution_mode", "biological_gates_advanced", "biological_validation_claim",
-        "clinical_setpoints", "procurement_authorized", "protocol_instruction",
-        "cross_species_pooling", "cross_lab_parameter_borrowing", "author_contacted",
-        "artifacts_directory_consulted", "opt_in_mathiesen_supplied",
-        "all_verification_gates_passed", "scientific_review",
-    },
-    "dimensional_niche_relaxation_benchmark": {
-        "decision_authorization", "species_and_material_scope", "developmental_stage",
-        "execution_mode", "biological_gates_advanced", "biological_validation_claim",
-        "clinical_setpoints", "procurement_authorized", "protocol_instruction",
-        "cross_species_pooling", "author_contacted", "artifacts_directory_consulted",
-        "opt_in_guo_profile_supplied", "all_verification_gates_passed", "scientific_review",
-    },
-    "dimensional_avascular_diffusion_benchmark": {
-        "decision_authorization", "species_and_material_scope", "developmental_stage",
-        "execution_mode", "biological_gates_advanced", "biological_validation_claim",
-        "clinical_setpoints", "procurement_authorized", "protocol_instruction",
-        "cross_species_pooling", "author_contacted", "artifacts_directory_consulted",
-        "opt_in_bondarenko_dims_supplied", "all_analytic_verifications_passed", "scientific_review",
-    },
-    "dimensional_carbon_partitioning_benchmark": {
-        "decision_authorization", "species_and_material_scope", "developmental_stage",
-        "execution_mode", "biological_gates_advanced", "biological_validation_claim",
-        "clinical_setpoints", "procurement_authorized", "protocol_instruction",
-        "cross_species_pooling", "author_contacted", "artifacts_directory_consulted",
-        "opt_in_solmonson_fig2_supplied", "opt_in_solmonson_edfig5_supplied",
-        "all_identifiability_theorems_passed", "scientific_review",
-    },
-    "dimensional_ap_oxygenator_benchmark": {
-        "decision_authorization", "species_and_material_scope", "developmental_stage",
-        "execution_mode", "biological_gates_advanced", "biological_validation_claim",
-        "clinical_setpoints", "procurement_authorized", "protocol_instruction",
-        "cross_species_pooling", "author_contacted", "artifacts_directory_consulted",
-        "opt_in_hoyos_xml_supplied", "opt_in_blauvelt_xml_supplied",
-        "opt_in_blauvelt_docx_supplied", "opt_in_schubert_xml_supplied",
-        "opt_in_heyer2025_xml_supplied", "opt_in_heyer2026_xml_supplied",
-        "all_verification_gates_passed", "scientific_review",
-        "n_pareto_candidates_24wk", "n_pareto_frontier_24wk",
-        "n_pareto_candidates_28wk", "n_pareto_frontier_28wk",
-    },
-    "dimensional_causal_state_estimation_benchmark": {
-        "decision_authorization", "species_and_material_scope", "developmental_stage",
-        "execution_mode", "biological_gates_advanced", "biological_validation_claim",
-        "clinical_setpoints", "procurement_authorized", "protocol_instruction",
-        "cross_species_pooling", "author_contacted", "artifacts_directory_consulted",
-        "opt_in_mathiesen_supplied", "opt_in_villanueva_s2_supplied",
-        "oracle_ground_truth_available_in_deployment",
-        "all_verification_gates_passed", "scientific_review",
-        "fim_rank_bulk_only", "fim_rank_full_combined",
-        "n_tracked_perfusion_series", "n_cross_sectional_cards_rejected",
-    },
+    "dimensional_placental_transport_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "species",
+            "cross_lab_parameter_borrowing",
+            "opt_in_mathiesen_supplied",
+            "all_verification_gates_passed",
+        }
+    ),
+    "dimensional_niche_relaxation_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "opt_in_guo_profile_supplied",
+            "all_verification_gates_passed",
+        }
+    ),
+    "dimensional_avascular_diffusion_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "opt_in_bondarenko_dims_supplied",
+            "all_analytic_verifications_passed",
+        }
+    ),
+    "dimensional_carbon_partitioning_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "opt_in_solmonson_fig2_supplied",
+            "opt_in_solmonson_edfig5_supplied",
+            "all_identifiability_theorems_passed",
+        }
+    ),
+    "dimensional_ap_oxygenator_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | set(D29_OPT_IN_METADATA_FLAGS["dimensional_ap_oxygenator_benchmark"])
+        | {
+            "all_verification_gates_passed",
+            "n_pareto_candidates_24wk",
+            "n_pareto_frontier_24wk",
+            "n_pareto_candidates_28wk",
+            "n_pareto_frontier_28wk",
+        }
+    ),
+    "dimensional_causal_state_estimation_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | set(D29_OPT_IN_METADATA_FLAGS["dimensional_causal_state_estimation_benchmark"])
+        | {
+            "oracle_ground_truth_available_in_deployment",
+            "all_verification_gates_passed",
+            "fim_rank_bulk_only",
+            "fim_rank_full_combined",
+            "n_tracked_perfusion_series",
+            "n_cross_sectional_cards_rejected",
+        }
+    ),
+}
+_LEGACY_WAVE_BC_METADATA_FIELDS = {
+    "dimensional_placental_transport_benchmark": frozenset({
+        "decision_authorization",
+        "species",
+        "developmental_stage",
+        "biological_validation_claim",
+        "clinical_setpoints",
+        "procurement_authorized",
+        "protocol_instruction",
+        "cross_lab_parameter_borrowing",
+        "author_contacted",
+        "artifacts_directory_consulted",
+        "opt_in_mathiesen_supplied",
+        "scientific_review",
+    }),
+    "dimensional_niche_relaxation_benchmark": frozenset({
+        "decision_authorization",
+        "species_and_material_scope",
+        "developmental_stage",
+        "biological_validation_claim",
+        "clinical_setpoints",
+        "procurement_authorized",
+        "protocol_instruction",
+        "author_contacted",
+        "artifacts_directory_consulted",
+        "opt_in_guo_profile_supplied",
+        "scientific_review",
+    }),
+    "dimensional_avascular_diffusion_benchmark": frozenset({
+        "decision_authorization",
+        "species_and_material_scope",
+        "developmental_stage",
+        "biological_validation_claim",
+        "clinical_setpoints",
+        "procurement_authorized",
+        "protocol_instruction",
+        "cross_species_pooling",
+        "author_contacted",
+        "artifacts_directory_consulted",
+        "opt_in_bondarenko_dims_supplied",
+        "scientific_review",
+        "all_analytic_verifications_passed",
+    }),
+    "dimensional_carbon_partitioning_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "opt_in_solmonson_fig2_supplied",
+            "opt_in_solmonson_edfig5_supplied",
+            "all_identifiability_theorems_passed",
+        }
+    ),
 }
 _OPTIONAL_METADATA_FIELDS = {
     "dimensionless_fault_detector_benchmark": {
@@ -870,34 +925,16 @@ _LIMITATION_FIELDS = {
         "readiness_or_safety_score_emitted",
     ),
     "dimensional_placental_transport_benchmark": (
-        "biological_validation_claim", "clinical_setpoints", "procurement_authorized",
-        "protocol_instruction", "cross_species_pooling", "cross_lab_parameter_borrowing",
-        "author_contacted", "artifacts_directory_consulted",
+        *_D29_COMMON_LIMITATION_FIELDS,
+        "cross_lab_parameter_borrowing",
     ),
-    "dimensional_niche_relaxation_benchmark": (
-        "biological_validation_claim", "clinical_setpoints", "procurement_authorized",
-        "protocol_instruction", "cross_species_pooling", "author_contacted",
-        "artifacts_directory_consulted",
-    ),
-    "dimensional_avascular_diffusion_benchmark": (
-        "biological_validation_claim", "clinical_setpoints", "procurement_authorized",
-        "protocol_instruction", "cross_species_pooling", "author_contacted",
-        "artifacts_directory_consulted",
-    ),
-    "dimensional_carbon_partitioning_benchmark": (
-        "biological_validation_claim", "clinical_setpoints", "procurement_authorized",
-        "protocol_instruction", "cross_species_pooling", "author_contacted",
-        "artifacts_directory_consulted",
-    ),
-    "dimensional_ap_oxygenator_benchmark": (
-        "biological_validation_claim", "clinical_setpoints", "procurement_authorized",
-        "protocol_instruction", "cross_species_pooling", "author_contacted",
-        "artifacts_directory_consulted",
-    ),
+    "dimensional_niche_relaxation_benchmark": _D29_COMMON_LIMITATION_FIELDS,
+    "dimensional_avascular_diffusion_benchmark": _D29_COMMON_LIMITATION_FIELDS,
+    "dimensional_carbon_partitioning_benchmark": _D29_COMMON_LIMITATION_FIELDS,
+    "dimensional_ap_oxygenator_benchmark": _D29_COMMON_LIMITATION_FIELDS,
     "dimensional_causal_state_estimation_benchmark": (
-        "biological_validation_claim", "clinical_setpoints", "procurement_authorized",
-        "protocol_instruction", "cross_species_pooling", "author_contacted",
-        "artifacts_directory_consulted", "oracle_ground_truth_available_in_deployment",
+        *_D29_COMMON_LIMITATION_FIELDS,
+        "oracle_ground_truth_available_in_deployment",
     ),
 }
 _PUBLICATION_CONTRACT = "Exclusive directory; atomic files; receipt published last."
@@ -1300,10 +1337,111 @@ def _expected_outputs_for_bundle(kind: str, inputs: dict[str, bytes], metadata: 
     raise InputError(f"Bundle kind has no output specification: {kind}")
 
 
+def _collect_tracked_input_entries(tracked: object) -> list[tuple[str, str, int | None]]:
+    """Extract (rel_path, expected_sha256, expected_size_bytes) across all D29 manifest shapes."""
+    if tracked is None:
+        return []
+    if not isinstance(tracked, dict):
+        raise InputError("D29 benchmark input_manifest.json tracked_inputs must be an object")
+    entries: list[tuple[str, str, int | None]] = []
+    for key, value in sorted(tracked.items()):
+        if not isinstance(key, str) or not key:
+            raise InputError("D29 benchmark tracked_inputs key must be a non-empty string")
+        if isinstance(value, str):
+            if not _is_digest(value):
+                raise InputError(f"D29 benchmark tracked_inputs digest is invalid for {key!r}")
+            entries.append((key, value, None))
+        elif isinstance(value, dict):
+            if "path" in value and "sha256" in value:
+                rel = value.get("path")
+                digest = value.get("sha256")
+                size = value.get("size_bytes")
+                if not isinstance(rel, str) or not _is_digest(digest):
+                    raise InputError(f"D29 benchmark tracked_inputs entry is invalid for {key!r}")
+                if size is not None and (type(size) is not int or size < 0):
+                    raise InputError(f"D29 benchmark tracked_inputs size_bytes is invalid for {key!r}")
+                entries.append((rel, digest, size))
+            else:
+                for sub_key, sub_val in sorted(value.items()):
+                    if (
+                        not isinstance(sub_val, dict)
+                        or not isinstance(sub_val.get("path"), str)
+                        or not _is_digest(sub_val.get("sha256"))
+                    ):
+                        raise InputError(
+                            f"D29 benchmark nested tracked_inputs entry is invalid for {key}.{sub_key}"
+                        )
+                    sub_size = sub_val.get("size_bytes")
+                    if sub_size is not None and (type(sub_size) is not int or sub_size < 0):
+                        raise InputError(
+                            f"D29 benchmark nested tracked_inputs size_bytes is invalid for {key}.{sub_key}"
+                        )
+                    entries.append((sub_val["path"], sub_val["sha256"], sub_size))
+        else:
+            raise InputError(f"D29 benchmark tracked_inputs entry has invalid type for {key!r}")
+    return entries
+
+
+def _verify_tracked_inputs(tracked: object, repo_root: Path, kind: str) -> None:
+    entries = _collect_tracked_input_entries(tracked)
+    if not entries:
+        return
+    if repo_root.is_symlink() or not repo_root.is_dir():
+        raise InputError(f"D29 benchmark repository root is unavailable for tracked-input check: {kind}")
+    from wombmodels.benchmarks._io import MAX_CSV_BYTES, read_bounded_file
+
+    for rel, expected_digest, expected_size in entries:
+        if not _is_safe_implementation_key(rel):
+            raise InputError(f"D29 benchmark tracked_inputs contains an unsafe relative path: {rel!r}")
+        target = repo_root.joinpath(*rel.split("/"))
+        try:
+            raw = read_bounded_file(
+                target,
+                f"tracked input {rel}",
+                max_bytes=MAX_CSV_BYTES,
+                repo_root=repo_root,
+                root_hint=True,
+            )
+        except InputError as exc:
+            raise InputError(
+                f"D29 benchmark tracked input verification failed for {kind} ({rel}): {exc}"
+            ) from None
+        if sha256(raw) != expected_digest or (expected_size is not None and len(raw) != expected_size):
+            raise InputError(
+                f"D29 benchmark tracked input SHA-256 mismatch for {kind} ({rel}); "
+                "ambient checkout drifted from recorded input_manifest.json"
+            )
+
+
+def _is_legacy_wave_b_gate_only_failure(root: Path, verification: dict) -> bool:
+    """Return True only for genuine pre-Wave-D placental/niche bundles missing Wave D gate fields."""
+    receipt_path = root / "receipt.json"
+    if receipt_path.is_symlink() or not receipt_path.is_file():
+        return False
+    try:
+        receipt, _ = read_json(receipt_path)
+    except InputError:
+        return False
+    kind = receipt.get("bundle_kind")
+    if kind not in {
+        "dimensional_placental_transport_benchmark",
+        "dimensional_niche_relaxation_benchmark",
+    }:
+        return False
+    if not _is_pre_wave_d_implementation(receipt.get("implementation_sha256")):
+        return False
+    if _implementation_comparison(receipt)[1]:
+        return False
+    report_name, flag_name, suite_name = _GATE_REPORTS[kind]
+    if verification.get("errors") != [_legacy_pre_wave_d_gate_message(report_name, flag_name, suite_name)]:
+        return False
+    return bool(verify_bundle(root, strict=False)["bytes_verified"])
+
+
 def _load_rerun_source(bundle: Path) -> dict:
     root = Path(bundle)
     verification = verify_bundle(root, strict=True)
-    if not verification["bytes_verified"]:
+    if not verification["bytes_verified"] and not _is_legacy_wave_b_gate_only_failure(root, verification):
         raise InputError("Source bundle failed strict verification")
     receipt, receipt_raw = read_json(root / "receipt.json")
     kind = receipt.get("bundle_kind")
@@ -1315,22 +1453,32 @@ def _load_rerun_source(bundle: Path) -> dict:
     metadata = receipt.get("metadata")
     if not isinstance(metadata, dict):
         raise InputError("Source receipt metadata must be an object")
+    if receipt.get("publication_contract") != _PUBLICATION_CONTRACT:
+        raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
+    implementation, implementation_match = _implementation_comparison(receipt)
     required_meta = _METADATA_FIELDS[kind]
     optional_meta = _OPTIONAL_METADATA_FIELDS.get(kind, set())
-    if (not (required_meta <= set(metadata) <= (required_meta | optional_meta))
-            or receipt.get("publication_contract") != _PUBLICATION_CONTRACT):
+    legacy_meta = _LEGACY_WAVE_BC_METADATA_FIELDS.get(kind)
+    legacy_metadata_used = False
+    if required_meta <= set(metadata) <= (required_meta | optional_meta):
+        pass
+    elif not implementation_match and legacy_meta is not None and set(metadata) == legacy_meta:
+        legacy_metadata_used = True
+    else:
         raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
     if kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS:
-        opt_flags = _D29_OPT_IN_METADATA_FLAGS.get(kind, ())
-        if any(metadata.get(flag) is not False for flag in opt_flags):
+        opt_flags = D29_OPT_IN_METADATA_FLAGS.get(kind, ())
+        active_flags = [flag for flag in opt_flags if metadata.get(flag) is not False]
+        if active_flags:
             raise InputError(
-                f"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: {kind}"
+                f"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: {kind} "
+                f"(active flags: {', '.join(active_flags)}); "
+                "re-run the command in reproduction_plan.json with the required external input flags"
             )
         if metadata.get("artifacts_directory_consulted") is not False:
             raise InputError(
                 f"D29 benchmark bundles that consulted artifacts/ cannot be rerun standalone: {kind}"
             )
-    implementation, implementation_match = _implementation_comparison(receipt)
     if kind in _EXPECTED_DECLARED_OUTPUTS:
         allowed_output_sets = [_EXPECTED_DECLARED_OUTPUTS[kind]]
         if kind == "reviewed_evidence_map" and not implementation_match:
@@ -1338,7 +1486,12 @@ def _load_rerun_source(bundle: Path) -> dict:
         if set(outputs) not in allowed_output_sets:
             raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
     _validate_version_metadata(receipt, "Source receipt")
-    _validate_limitations(metadata, kind, "Source receipt metadata")
+    if legacy_metadata_used:
+        for field in _LIMITATION_FIELDS[kind]:
+            if field in metadata and metadata.get(field) is not False:
+                raise InputError(f"Source receipt metadata {field} must be the literal boolean false")
+    else:
+        _validate_limitations(metadata, kind, "Source receipt metadata")
     required_ancestry = ("resolved" if kind == "synthetic_exchange_observability_diagnostic"
                          else "no_parent_declared")
     if verification["ancestry_resolved"] != required_ancestry:
@@ -1360,7 +1513,27 @@ def _load_rerun_source(bundle: Path) -> dict:
     # reportable package/implementation compatibility result.
     expected_plan["package_version"] = receipt["package_version"]
     expected_plan["python_version"] = receipt["python_version"]
-    if plan != expected_plan:
+    if implementation_match:
+        if plan != expected_plan:
+            raise InputError("Source reproduction plan does not match the fixed rerun contract")
+        if plan.get("entry_point") != RERUN_ENTRY_POINTS[kind]:
+            raise InputError("Source reproduction plan entry_point does not match the fixed rerun contract")
+    elif kind in _LEGACY_WAVE_BC_METADATA_FIELDS:
+        legacy_plan = {
+            k: v for k, v in expected_plan.items()
+            if k not in {"entry_point", "input_mapping", "report_kind"}
+        }
+        allowed_plans = [expected_plan, legacy_plan]
+        if kind == "dimensional_niche_relaxation_benchmark":
+            legacy_niche_cmd = legacy_plan["command"].replace(
+                "niche-relaxation-benchmark --root <repo-root> ",
+                "niche-relaxation-benchmark ",
+                1,
+            )
+            allowed_plans.append({**legacy_plan, "command": legacy_niche_cmd})
+        if plan not in allowed_plans:
+            raise InputError("Source reproduction plan does not match the fixed rerun contract")
+    elif plan != expected_plan:
         raise InputError("Source reproduction plan does not match the fixed rerun contract")
     inputs = {name: _read_declared_input(root, receipt, name) for name in _DECLARED_INPUTS[kind]}
     expected_outputs = _expected_outputs_for_bundle(kind, inputs, metadata)
@@ -1435,11 +1608,14 @@ def _load_rerun_source(bundle: Path) -> dict:
     elif kind == "dimensionless_habitat_occupancy_rollup":
         if metadata.get("undeclared_marker_policy") != "explicit":
             raise InputError("Habitat occupancy rollup receipt must keep undeclared_marker_policy as explicit")
-    elif kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS:
+    repo_root: Path | None = None
+    if kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS:
         if (
             metadata.get("decision_authorization") != "D29"
-            or type(metadata.get("biological_gates_advanced")) is not int
-            or metadata.get("biological_gates_advanced") != 0
+            or (not legacy_metadata_used and (
+                type(metadata.get("biological_gates_advanced")) is not int
+                or metadata.get("biological_gates_advanced") != 0
+            ))
             or metadata.get("scientific_review") != "not_established_by_this_tool"
         ):
             raise InputError(f"D29 benchmark receipt metadata violates D29 guardrails: {kind}")
@@ -1450,6 +1626,10 @@ def _load_rerun_source(bundle: Path) -> dict:
             raise InputError(
                 f"D29 benchmark bundles with opt_in_external_inputs cannot be rerun standalone: {kind}"
             )
+        if implementation_match:
+            from wombmodels.benchmarks._io import resolve_repo_root
+            repo_root = resolve_repo_root(Path(".")).resolve()
+            _verify_tracked_inputs(manifest_obj.get("tracked_inputs"), repo_root, kind)
     return {
         "root": root,
         "kind": kind,
@@ -1461,6 +1641,7 @@ def _load_rerun_source(bundle: Path) -> dict:
         "verification": verification,
         "implementation": implementation,
         "implementation_match": implementation_match,
+        "repo_root": repo_root,
     }
 
 
@@ -1493,13 +1674,22 @@ def _empty_stream_summary() -> dict:
             "total_bytes_observed": 0, "truncated": False}
 
 
-def _execute_entry_point(entry_point: str, staging: Path, output: Path, *, timeout: float) -> dict:
+def _execute_entry_point(
+    entry_point: str,
+    staging: Path,
+    output: Path,
+    *,
+    timeout: float,
+    repo_root: Path | None = None,
+) -> dict:
     """Execute only the current trusted runner with bounded captured output."""
     if entry_point not in set(RERUN_ENTRY_POINTS.values()):
         return {"outcome": "start_error", "returncode": None,
                 "stdout": _empty_stream_summary(), "stderr": _empty_stream_summary()}
     command = [sys.executable, "-I", "-B", str(Path(__file__).resolve()),
                "--entry-point", entry_point, "--staged", str(staging), "--out", str(output)]
+    if entry_point in _D29_ENTRY_POINT_VALUES and repo_root is not None:
+        command.extend(["--repo-root", str(Path(repo_root).resolve())])
     environment = {"LC_ALL": "C", "LANG": "C", "TZ": "UTC"}
     try:
         process = subprocess.Popen(
@@ -1570,7 +1760,12 @@ def _execute_entry_point(entry_point: str, staging: Path, output: Path, *, timeo
         outcome = "output_limit"
     if outcome is None:
         outcome = "completed" if returncode == 0 else "nonzero_exit"
-    return {"outcome": outcome, "returncode": returncode, **states}
+    result = {"outcome": outcome, "returncode": returncode, **states}
+    if outcome == "nonzero_exit":
+        result["failure_category"] = _EXIT_CODE_FAILURE_CATEGORIES.get(
+            returncode, "child_execution_failed"
+        )
+    return result
 
 
 def _inventory(files: dict[str, bytes]) -> dict:
@@ -1732,8 +1927,21 @@ def rerun_bundle(bundle: Path, output: Path) -> dict:
         generated_bundle_bytes_verified = False
         if source["implementation_match"]:
             try:
-                execution = _execute_entry_point(source["entry_point"], staging, actual,
-                                                 timeout=RERUN_TIMEOUT_SECONDS)
+                if source["kind"] in EMPIRICAL_BENCHMARK_BUNDLE_KINDS:
+                    execution = _execute_entry_point(
+                        source["entry_point"],
+                        staging,
+                        actual,
+                        timeout=RERUN_TIMEOUT_SECONDS,
+                        repo_root=source.get("repo_root"),
+                    )
+                else:
+                    execution = _execute_entry_point(
+                        source["entry_point"],
+                        staging,
+                        actual,
+                        timeout=RERUN_TIMEOUT_SECONDS,
+                    )
             except OSError:
                 execution = {"outcome": "start_error", "returncode": None,
                              "stdout": _empty_stream_summary(), "stderr": _empty_stream_summary()}
@@ -1790,12 +1998,30 @@ def rerun_bundle(bundle: Path, output: Path) -> dict:
         return _publish_reproduction_report(source, destination, manifest, report)
 
 
+def _classify_input_error(exc: InputError) -> int:
+    msg = str(exc).lower()
+    if (
+        "verification gate" in msg
+        or "verification thresholds failed" in msg
+        or "identifiability theorem(s) failed" in msg
+    ):
+        return 4
+    if (
+        "repository root" in msg
+        or "missing tracked" in msg
+        or "(verify --root points to a repository checkout)" in msg
+    ):
+        return 3
+    return 2
+
+
 def _runner_main(argv=None) -> int:
     """Trusted process target; arguments are supplied only by _execute_entry_point."""
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--entry-point", required=True, choices=set(RERUN_ENTRY_POINTS.values()))
     parser.add_argument("--staged", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--repo-root", type=Path, default=None)
     args = parser.parse_args(argv)
     try:
         if args.entry_point == "simulate/1":
@@ -1953,29 +2179,43 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "habitat-occupancy-rollup/1":
             from wombmodels.habitat_occupancy import habitat_occupancy_rollup
             habitat_occupancy_rollup(args.staged / "interface.json", args.out)
-        elif args.entry_point == "placental-transport-benchmark/1":
-            from wombmodels.benchmarks.placental_transport import placental_transport_benchmark
-            placental_transport_benchmark(Path("."), args.out)
-        elif args.entry_point == "niche-relaxation-benchmark/1":
-            from wombmodels.benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
-            niche_relaxation_benchmark(args.out, repo_root=Path("."))
-        elif args.entry_point == "avascular-diffusion-benchmark/1":
-            from wombmodels.benchmarks.avascular_diffusion_audit import avascular_diffusion_benchmark
-            avascular_diffusion_benchmark(Path("."), args.out)
-        elif args.entry_point == "carbon-partitioning-benchmark/1":
-            from wombmodels.benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
-            carbon_partitioning_benchmark(args.out, repo_root=Path("."))
-        elif args.entry_point == "ap-oxygenator-benchmark/1":
-            from wombmodels.benchmarks.ap_oxygenator_audit import ap_oxygenator_benchmark
-            ap_oxygenator_benchmark(Path("."), args.out)
-        elif args.entry_point == "causal-state-estimation-benchmark/1":
-            from wombmodels.benchmarks.state_estimation_audit import run_state_estimation_benchmark
-            run_state_estimation_benchmark(args.out, repo_root=Path("."))
+        elif args.entry_point in _D29_ENTRY_POINT_VALUES:
+            from wombmodels.benchmarks._io import resolve_repo_root
+            repo_root = args.repo_root if args.repo_root is not None else resolve_repo_root(Path("."))
+            if args.entry_point == "placental-transport-benchmark/1":
+                from wombmodels.benchmarks.placental_transport import placental_transport_benchmark
+                placental_transport_benchmark(repo_root, args.out)
+            elif args.entry_point == "niche-relaxation-benchmark/1":
+                from wombmodels.benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
+                niche_relaxation_benchmark(args.out, repo_root=repo_root)
+            elif args.entry_point == "avascular-diffusion-benchmark/1":
+                from wombmodels.benchmarks.avascular_diffusion_audit import avascular_diffusion_benchmark
+                avascular_diffusion_benchmark(repo_root, args.out)
+            elif args.entry_point == "carbon-partitioning-benchmark/1":
+                from wombmodels.benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
+                carbon_partitioning_benchmark(args.out, repo_root=repo_root)
+            elif args.entry_point == "ap-oxygenator-benchmark/1":
+                from wombmodels.benchmarks.ap_oxygenator_audit import ap_oxygenator_benchmark
+                ap_oxygenator_benchmark(repo_root, args.out)
+            elif args.entry_point == "causal-state-estimation-benchmark/1":
+                from wombmodels.benchmarks.state_estimation_audit import causal_state_estimation_benchmark
+                causal_state_estimation_benchmark(repo_root, args.out)
+            else:
+                raise InputError(f"Unsupported rerun entry point: {args.entry_point}")
         else:
             raise InputError(f"Unsupported rerun entry point: {args.entry_point}")
-    except (InputError, OSError):
-        print("trusted rerun rejected its staged inputs or destination", file=sys.stderr)
-        return 2
+    except InputError as exc:
+        code = _classify_input_error(exc)
+        if code == 4:
+            print("trusted rerun benchmark verification gate failed", file=sys.stderr)
+        elif code == 3:
+            print("trusted rerun tracked repository root or input file is missing", file=sys.stderr)
+        else:
+            print("trusted rerun rejected its staged inputs or destination", file=sys.stderr)
+        return code
+    except OSError:
+        print("trusted rerun encountered an operating system error", file=sys.stderr)
+        return 5
     return 0
 
 

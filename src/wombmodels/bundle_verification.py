@@ -87,25 +87,13 @@ KNOWN_BUNDLE_KINDS = frozenset({
     "dimensionless_cue_divergence",
     "dimensionless_mechanical_cue",
     "dimensionless_shunt_redistribution",
-    "dimensional_ovine_partial_fetal_support",
-    "dimensional_ovine_support_extensions",
-    "dimensional_ovine_observability",
-    "dimensional_ovine_handoff_compatibility",
-    "dimensional_twin_3d_visualization",
-    "dimensional_measurement_ledger",
-    "dimensional_placental_transport_benchmark",
-    "dimensional_niche_relaxation_benchmark",
-    "dimensional_avascular_diffusion_benchmark",
-    "dimensional_carbon_partitioning_benchmark",
-    "dimensional_ap_oxygenator_benchmark",
-    "dimensional_causal_state_estimation_benchmark",
     "dimensionless_measurement_ledger",
     "dimensionless_habitat_support_interface",
     "dimensionless_habitat_multichannel_stress",
     "dimensionless_habitat_duty_cycle_sweep",
     "dimensionless_habitat_occupancy_rollup",
     "dimensionless_settlement_perfusion_bridge",
-})
+}) | DIMENSIONAL_BUNDLE_KINDS
 DIMENSIONLESS_BUNDLE_KINDS = frozenset({
     "synthetic_exchange_software_fixture",
     "synthetic_exchange_observability_diagnostic",
@@ -396,10 +384,41 @@ def _suite_shape_errors(kind: str, report_name: str, suite_name: str, suite: dic
     return errors
 
 
+def _is_pre_wave_d_implementation(implementation_sha256: object) -> bool:
+    """Return True when a non-empty implementation hash map predates Wave D (no engineering/ keys)."""
+    return (
+        isinstance(implementation_sha256, dict)
+        and bool(implementation_sha256)
+        and not any(
+            isinstance(key, str) and key.startswith("src/wombmodels/engineering/")
+            for key in implementation_sha256
+        )
+    )
+
+
+def _legacy_pre_wave_d_gate_message(report_name: str, flag_name: str, suite_name: str) -> str:
+    return (
+        f"{report_name} predates Wave D verification gate fields "
+        f"({flag_name}, {suite_name}); legacy compatibility warning only"
+    )
+
+
+def _format_failed_cases_preview(failed_cases: list, *, max_items: int = 5, max_chars: int = 80) -> str:
+    parts = []
+    for item in failed_cases[:max_items]:
+        rendered = repr(item)
+        if len(rendered) > max_chars:
+            rendered = rendered[: max_chars - 3] + "..."
+        parts.append(rendered)
+    extra = "" if len(failed_cases) <= max_items else f" (+{len(failed_cases) - max_items} more)"
+    return f"[{', '.join(parts)}]{extra}"
+
+
 def _published_gate_errors(
         kind: str, metadata: dict, outputs: dict, files: dict,
         warnings: list[str], *, strict: bool = False,
-        decoded_reports: dict[str, dict] | None = None) -> list[str]:
+        decoded_reports: dict[str, dict] | None = None,
+        implementation_sha256: object = None) -> list[str]:
     """Check a benchmark's receipt gate against the hash-pinned report that records it.
 
     The receipt flag alone is metadata a forger can flip. A gated bundle must
@@ -416,44 +435,56 @@ def _published_gate_errors(
                 f"but receipt outputs declare gate report {report_name}")
         return errors
     report_name, flag_name, suite_name = _GATE_REPORTS[kind]
-    flag_present = True
-    if flag_name not in metadata:
-        errors.append(f"receipt metadata {flag_name} must be true but the key is missing")
-        flag_present = False
+    predates_wave_d = (
+        kind in {_PLACENTAL_KIND, _NICHE_KIND}
+        and _is_pre_wave_d_implementation(implementation_sha256)
+    )
+    meta_flag_missing = flag_name not in metadata
+    flag_present = not meta_flag_missing
+    flag = None
+    if meta_flag_missing:
+        if not predates_wave_d:
+            errors.append(f"receipt metadata {flag_name} must be true but the key is missing")
     else:
         flag = metadata[flag_name]
         if flag is not True:
             errors.append(f"receipt metadata {flag_name} must be true (observed {flag!r})")
+
+    def _fail_with_missing_meta_if_pending() -> list[str]:
+        if meta_flag_missing and predates_wave_d:
+            errors.append(f"receipt metadata {flag_name} must be true but the key is missing")
+        return errors
+
     if report_name not in outputs:
         errors.append(
             f"benchmark gate report {report_name} is missing: receipt outputs do not declare it")
-        return errors
+        return _fail_with_missing_meta_if_pending()
     result = files.get(report_name)
     if result is None:
         errors.append(f"declared benchmark gate report {report_name} has no verification result")
-        return errors
+        return _fail_with_missing_meta_if_pending()
     if result.get("symlink"):
         errors.append(f"benchmark gate report {report_name} is a symlink")
-        return errors
+        return _fail_with_missing_meta_if_pending()
     if not result.get("present"):
         errors.append(f"benchmark gate report {report_name} is missing from the bundle")
-        return errors
+        return _fail_with_missing_meta_if_pending()
     if result.get("read") is False:
         if result.get("read_reason") == "too_large":
             errors.append(f"benchmark gate report {report_name} exceeds the read limit")
         else:
             errors.append(f"benchmark gate report {report_name} is not readable from disk")
-        return errors
+        return _fail_with_missing_meta_if_pending()
     if not result.get("hash_match"):
         errors.append(f"benchmark gate report {report_name} bytes do not match the receipt hash")
     if not result.get("size_match"):
         errors.append(f"benchmark gate report {report_name} byte count does not match the receipt")
     if not (result.get("hash_match") and result.get("size_match")):
-        return errors
+        return _fail_with_missing_meta_if_pending()
     report = (decoded_reports or {}).get(report_name)
     if not isinstance(report, dict):
         errors.append(f"benchmark gate report {report_name} is hash-verified but not bounded readable JSON")
-        return errors
+        return _fail_with_missing_meta_if_pending()
     report_bundle_kind = report.get("bundle_kind")
     report_alt_kind = report.get("kind")
     report_kind = report_bundle_kind if "bundle_kind" in report else report_alt_kind
@@ -465,6 +496,17 @@ def _published_gate_errors(
         errors.append(
             f"benchmark gate report {report_name} has conflicting bundle_kind "
             f"{report_bundle_kind!r} vs kind {report_alt_kind!r}")
+    if (
+        predates_wave_d
+        and meta_flag_missing
+        and suite_name not in report
+        and flag_name not in report
+    ):
+        message = _legacy_pre_wave_d_gate_message(report_name, flag_name, suite_name)
+        (errors if strict else warnings).append(message)
+        return errors
+    if meta_flag_missing and predates_wave_d:
+        errors.append(f"receipt metadata {flag_name} must be true but the key is missing")
     suite = report.get(suite_name)
     if not isinstance(suite, dict):
         errors.append(f"{report_name} has no object field {suite_name}")
@@ -479,10 +521,15 @@ def _published_gate_errors(
             f"({suite_passed!r} vs {flag!r})")
     if "failed_cases" in suite:
         failed_cases_val = suite["failed_cases"]
-        if not isinstance(failed_cases_val, list) or failed_cases_val:
+        if not isinstance(failed_cases_val, list):
+            if kind not in _CHECKLIST_GATE_CASES:
+                errors.append(
+                    f"{report_name} {suite_name}.failed_cases must be empty "
+                    f"(observed {type(failed_cases_val).__name__})")
+        elif failed_cases_val:
             errors.append(
                 f"{report_name} {suite_name}.failed_cases must be empty "
-                f"(observed {failed_cases_val!r})")
+                f"(observed {_format_failed_cases_preview(failed_cases_val)})")
     offenders, rows = _suite_row_failures(suite)
     if not rows:
         errors.append(f"{report_name} {suite_name} records no case rows")
@@ -608,6 +655,7 @@ def verify_bundle(directory: Path, *, strict: bool = False) -> dict:
             warnings,
             strict=strict,
             decoded_reports=decoded_reports,
+            implementation_sha256=receipt.get("implementation_sha256"),
         )
     )
     parent_file = metadata.get("parent_receipt_file")

@@ -4,15 +4,19 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from wombmodels.artifacts import InputError
+from wombmodels.artifacts import InputError, implementation_hashes, json_bytes, reproduction_plan, sha256
+from wombmodels.benchmarks import _io as bench_io
 from wombmodels.bundle_verification import verify_bundle
 from wombmodels.cli import main as cli_main
-from wombmodels.reproduction import RERUN_ENTRY_POINTS, rerun_bundle
+from wombmodels.reproduction import RERUN_ENTRY_POINTS, _execute_entry_point, _runner_main, rerun_bundle
 
 
 class D29BenchmarkRerunParityTests(unittest.TestCase):
@@ -111,7 +115,12 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
             rec = json.loads((opt_bundle / "receipt.json").read_text(encoding="utf-8"))
             self.assertIs(rec["metadata"]["opt_in_guo_profile_supplied"], True)
 
-            with self.assertRaisesRegex(InputError, "external opt-in inputs cannot be rerun standalone"):
+            with self.assertRaisesRegex(
+                InputError,
+                r"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: "
+                r"dimensional_niche_relaxation_benchmark.*opt_in_guo_profile_supplied.*"
+                r"re-run the command in reproduction_plan\.json with the required external input flags",
+            ):
                 rerun_bundle(opt_bundle, tmp / "rerun-opt-in")
 
             # Also verify opt-in external Villanueva CSV bundle for causal-state-estimation-benchmark is rejected pre-plan.
@@ -134,8 +143,270 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                 ])
             self.assertEqual(rc_se, 0)
             self.assertTrue(verify_bundle(opt_se, strict=True)["bytes_verified"])
-            with self.assertRaisesRegex(InputError, "external opt-in inputs cannot be rerun standalone"):
+            with self.assertRaisesRegex(
+                InputError,
+                r"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: "
+                r"dimensional_causal_state_estimation_benchmark.*opt_in_villanueva_s2_supplied.*"
+                r"re-run the command in reproduction_plan\.json with the required external input flags",
+            ):
                 rerun_bundle(opt_se, tmp / "rerun-se-opt-in")
+
+    def test_legacy_pre_wave_d_wave_bc_bundles_emit_could_not_run(self) -> None:
+        legacy_impl = {
+            k: v
+            for k, v in implementation_hashes().items()
+            if not k.startswith("src/wombmodels/engineering/")
+        }
+        legacy_cases = (
+            (
+                "placental-transport-benchmark",
+                "dimensional_placental_transport_benchmark",
+                "placental_transport_report.json",
+                {
+                    "decision_authorization": "D29",
+                    "species": "Homo sapiens",
+                    "developmental_stage": "ex_vivo_term_placental_cotyledon_at_delivery",
+                    "biological_validation_claim": False,
+                    "clinical_setpoints": False,
+                    "procurement_authorized": False,
+                    "protocol_instruction": False,
+                    "cross_lab_parameter_borrowing": False,
+                    "author_contacted": False,
+                    "artifacts_directory_consulted": False,
+                    "opt_in_mathiesen_supplied": False,
+                    "scientific_review": "not_established_by_this_tool",
+                },
+                True,
+                None,
+            ),
+            (
+                "niche-relaxation-benchmark",
+                "dimensional_niche_relaxation_benchmark",
+                "niche_relaxation_report.json",
+                {
+                    "decision_authorization": "D29",
+                    "species_and_material_scope": "synthetic_viscoelastic_poroelastic_hydrogel_and_mouse_decidual_niche_comparator",
+                    "developmental_stage": "synthetic_benchmark",
+                    "biological_validation_claim": False,
+                    "clinical_setpoints": False,
+                    "procurement_authorized": False,
+                    "protocol_instruction": False,
+                    "author_contacted": False,
+                    "artifacts_directory_consulted": False,
+                    "opt_in_guo_profile_supplied": False,
+                    "scientific_review": "not_established_by_this_tool",
+                },
+                True,
+                "wombmodels niche-relaxation-benchmark --out <new-dir>",
+            ),
+            (
+                "avascular-diffusion-benchmark",
+                "dimensional_avascular_diffusion_benchmark",
+                "avascular_diffusion_report.json",
+                {
+                    "decision_authorization": "D29",
+                    "species_and_material_scope": "species_separated_mus_musculus_and_homo_sapiens_avascular_diffusion_comparators",
+                    "developmental_stage": "synthetic_benchmark",
+                    "biological_validation_claim": False,
+                    "clinical_setpoints": False,
+                    "procurement_authorized": False,
+                    "protocol_instruction": False,
+                    "cross_species_pooling": False,
+                    "author_contacted": False,
+                    "artifacts_directory_consulted": False,
+                    "opt_in_bondarenko_dims_supplied": False,
+                    "scientific_review": "not_established_by_this_tool",
+                    "all_analytic_verifications_passed": True,
+                },
+                False,
+                None,
+            ),
+            (
+                "carbon-partitioning-benchmark",
+                "dimensional_carbon_partitioning_benchmark",
+                "carbon_partitioning_report.json",
+                None,  # identical metadata keyset to Wave D
+                False,
+                None,
+            ),
+        )
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            for cmd, kind, report_name, legacy_meta, strip_gate_fields, legacy_cmd in legacy_cases:
+                with self.subTest(kind=kind):
+                    bundle = tmp / f"legacy-{cmd}"
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        self.assertEqual(cli_main([cmd, "--root", ".", "--out", str(bundle)]), 0)
+                    rec = json.loads((bundle / "receipt.json").read_text(encoding="utf-8"))
+                    if legacy_meta is not None:
+                        rec["metadata"] = dict(legacy_meta)
+                    if strip_gate_fields:
+                        rep_obj = json.loads((bundle / report_name).read_text(encoding="utf-8"))
+                        rep_obj.pop("verification_suite", None)
+                        rep_obj.pop("all_verification_gates_passed", None)
+                        rep_raw = json_bytes(rep_obj)
+                        (bundle / report_name).write_bytes(rep_raw)
+                        rec["outputs"][report_name] = {"sha256": sha256(rep_raw), "size_bytes": len(rep_raw)}
+                    declared = {name: b"" for name in rec["outputs"] if name != "reproduction_plan.json"}
+                    plan = reproduction_plan(kind, declared, rec["metadata"])
+                    for key in ("entry_point", "input_mapping", "report_kind"):
+                        plan.pop(key, None)
+                    if legacy_cmd is not None:
+                        plan["command"] = legacy_cmd
+                    plan["package_version"] = rec["package_version"]
+                    plan["python_version"] = rec["python_version"]
+                    plan_raw = json_bytes(plan)
+                    (bundle / "reproduction_plan.json").write_bytes(plan_raw)
+                    rec["outputs"]["reproduction_plan.json"] = {
+                        "sha256": sha256(plan_raw),
+                        "size_bytes": len(plan_raw),
+                    }
+                    rec["implementation_sha256"] = dict(legacy_impl)
+                    (bundle / "receipt.json").write_bytes(json_bytes(rec))
+
+                    out_dir = tmp / f"rerun-legacy-{cmd}"
+                    with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                        rep = rerun_bundle(bundle, out_dir)
+                    execute.assert_not_called()
+                    self.assertEqual(rep["reproduction_status"], "could_not_run")
+                    self.assertFalse(rep["implementation_match"])
+                    self.assertEqual(rep["execution"]["outcome"], "not_attempted_implementation_mismatch")
+                    self.assertTrue(verify_bundle(out_dir, strict=True)["bytes_verified"])
+
+                    # Forged bundle claiming CURRENT implementation_sha256 MUST still fail closed!
+                    forged = tmp / f"forged-{cmd}"
+                    shutil.copytree(bundle, forged)
+                    frec = json.loads((forged / "receipt.json").read_text(encoding="utf-8"))
+                    frec["implementation_sha256"] = implementation_hashes()
+                    (forged / "receipt.json").write_bytes(json_bytes(frec))
+                    with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                        with self.assertRaises(InputError):
+                            rerun_bundle(forged, tmp / f"rerun-forged-{cmd}")
+                    execute.assert_not_called()
+
+    def test_wheel_safe_repo_root_and_no_host_path_leakage(self) -> None:
+        repo_root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            src_dir = tmp / "src-placental"
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    cli_main(["placental-transport-benchmark", "--root", ".", "--out", str(src_dir)]),
+                    0,
+                )
+            fake_wheel_io = tmp / "site-packages" / "wombmodels" / "benchmarks" / "_io.py"
+            captured_cmds: list[list[str]] = []
+            real_popen = subprocess.Popen
+
+            def observing_popen(command, **kwargs):
+                captured_cmds.append(list(command))
+                return real_popen(command, **kwargs)
+
+            orig_cwd = Path.cwd()
+            try:
+                os.chdir(repo_root)
+                with (
+                    mock.patch.object(bench_io, "__file__", str(fake_wheel_io)),
+                    mock.patch("wombmodels.reproduction.subprocess.Popen", side_effect=observing_popen),
+                ):
+                    rep_dir = tmp / "wheel-rerun"
+                    rep = rerun_bundle(src_dir, rep_dir)
+            finally:
+                os.chdir(orig_cwd)
+
+            self.assertEqual(rep["reproduction_status"], "reproduced_exact", rep)
+            self.assertEqual(len(captured_cmds), 1)
+            cmd = captured_cmds[0]
+            self.assertIn("--repo-root", cmd)
+            self.assertEqual(cmd[cmd.index("--repo-root") + 1], str(repo_root))
+            for published in ("reproduction_report.json", "rerun_input_manifest.json", "receipt.json"):
+                text = (rep_dir / published).read_text(encoding="utf-8")
+                self.assertNotIn(str(repo_root), text, f"host path leaked in {published}")
+
+    def test_ambient_tracked_input_hash_drift_rejected_pre_spawn(self) -> None:
+        repo_root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            for cmd, rel_to_drift in (
+                (
+                    "placental-transport-benchmark",
+                    "config/observations/ashley_2022_vitamin_d_perfusion_candidate.json",
+                ),
+                (
+                    "causal-state-estimation-benchmark",
+                    "config/observations/church_2018_lamb3_transition_candidate.json",
+                ),
+            ):
+                with self.subTest(cmd=cmd):
+                    src_dir = tmp / f"src-{cmd}"
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        self.assertEqual(cli_main([cmd, "--root", ".", "--out", str(src_dir)]), 0)
+                    drifted_root = tmp / f"drifted-{cmd}"
+                    target = drifted_root / rel_to_drift
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    for rel_dir in ("config", "examples"):
+                        shutil.copytree(repo_root / rel_dir, drifted_root / rel_dir, dirs_exist_ok=True)
+                    (drifted_root / "pyproject.toml").write_bytes((repo_root / "pyproject.toml").read_bytes())
+                    target.write_bytes(target.read_bytes() + b"\n")
+                    with (
+                        mock.patch("wombmodels.benchmarks._io.resolve_repo_root", return_value=drifted_root),
+                        mock.patch("wombmodels.reproduction._execute_entry_point") as execute,
+                    ):
+                        with self.assertRaisesRegex(InputError, "SHA-256 mismatch"):
+                            rerun_bundle(src_dir, tmp / f"rerun-drift-{cmd}")
+                    execute.assert_not_called()
+
+    def test_runner_main_exit_codes_and_failure_categories(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            staged = tmp / "staged"
+            staged.mkdir()
+            cases = (
+                (2, "input_or_staging_error", InputError("bad staged input")),
+                (3, "tracked_repo_input_missing", InputError("Missing tracked file (verify --root points to a repository checkout)")),
+                (4, "benchmark_verification_gate_failed", InputError("Module 3A AP engineering verification gate(s) failed: x")),
+                (5, "os_error", OSError("disk full")),
+            )
+            for expected_code, expected_category, exc in cases:
+                with self.subTest(exit_code=expected_code):
+                    stderr = io.StringIO()
+                    with (
+                        mock.patch("wombmodels.benchmarks.placental_transport.placental_transport_benchmark", side_effect=exc),
+                        contextlib.redirect_stderr(stderr),
+                    ):
+                        rc = _runner_main([
+                            "--entry-point", "placental-transport-benchmark/1",
+                            "--staged", str(staged),
+                            "--out", str(tmp / f"out-{expected_code}"),
+                            "--repo-root", str(tmp),
+                        ])
+                    self.assertEqual(rc, expected_code)
+                    self.assertNotIn(str(tmp), stderr.getvalue())
+
+                    class FixedExitProcess:
+                        def __init__(self, code: int):
+                            self.stdout = io.BytesIO(b"")
+                            self.stderr = io.BytesIO(b"secret /tmp/path")
+                            self._code = code
+
+                        def wait(self, timeout=None):
+                            return self._code
+
+                        def kill(self):
+                            pass
+
+                    with mock.patch("wombmodels.reproduction.subprocess.Popen", return_value=FixedExitProcess(expected_code)):
+                        exec_res = _execute_entry_point(
+                            "placental-transport-benchmark/1",
+                            staged,
+                            tmp / f"out2-{expected_code}",
+                            timeout=10,
+                            repo_root=tmp,
+                        )
+                    self.assertEqual(exec_res["outcome"], "nonzero_exit")
+                    self.assertEqual(exec_res["returncode"], expected_code)
+                    self.assertEqual(exec_res["failure_category"], expected_category)
+                    self.assertNotIn("secret /tmp/path", json.dumps(exec_res))
 
 
 if __name__ == "__main__":

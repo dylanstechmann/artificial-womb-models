@@ -612,6 +612,168 @@ class VerificationReceiptTests(unittest.TestCase):
             self.assertTrue(destination.is_symlink())
             self.assertEqual(referent.read_bytes(), b"keep")
 
+    def test_pre_wave_d_placental_and_niche_bundles_warn_loose_and_fail_strict(self):
+        legacy_impl = {"src/wombmodels/artifacts.py": "1" * 64}
+        wave_d_impl = {
+            "src/wombmodels/artifacts.py": "1" * 64,
+            "src/wombmodels/engineering/ap_oxygenator.py": "2" * 64,
+        }
+        cases = (
+            ("dimensional_placental_transport_benchmark", "placental_transport_report.json"),
+            ("dimensional_niche_relaxation_benchmark", "niche_relaxation_report.json"),
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for kind, report_name in cases:
+                with self.subTest(kind=kind):
+                    bundle = root / f"legacy-{kind}"
+                    bundle.mkdir()
+                    report_raw = (json.dumps({"bundle_kind": kind}, sort_keys=True) + "\n").encode("utf-8")
+                    (bundle / report_name).write_bytes(report_raw)
+                    plan_raw = (json.dumps({"schema_version": 1, "bundle_kind": kind}) + "\n").encode("utf-8")
+                    (bundle / "reproduction_plan.json").write_bytes(plan_raw)
+                    receipt = {
+                        "schema_version": 1,
+                        "bundle_kind": kind,
+                        "package_version": "0.1.0",
+                        "python_version": "3.12.0",
+                        "input_sha256": "0" * 64,
+                        "implementation_sha256": dict(legacy_impl),
+                        "outputs": {
+                            report_name: {"sha256": sha256(report_raw), "size_bytes": len(report_raw)},
+                            "reproduction_plan.json": {"sha256": sha256(plan_raw), "size_bytes": len(plan_raw)},
+                        },
+                        "metadata": {},
+                    }
+                    (bundle / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+
+                    lenient = verify_bundle(bundle, strict=False)
+                    self.assertTrue(lenient["bytes_verified"], lenient["errors"])
+                    self.assertTrue(
+                        any("predates Wave D" in w for w in lenient["warnings"]),
+                        lenient["warnings"],
+                    )
+                    strict = verify_bundle(bundle, strict=True)
+                    self.assertFalse(strict["bytes_verified"])
+                    self.assertTrue(
+                        any("predates Wave D" in e for e in strict["errors"]),
+                        strict["errors"],
+                    )
+
+                    # Wave D+ implementation_sha256 with all 3 gate fields absent MUST fail both modes
+                    wave_d_receipt = {**receipt, "implementation_sha256": dict(wave_d_impl)}
+                    (bundle / "receipt.json").write_text(json.dumps(wave_d_receipt), encoding="utf-8")
+                    self.assertFalse(verify_bundle(bundle, strict=False)["bytes_verified"])
+                    self.assertFalse(verify_bundle(bundle, strict=True)["bytes_verified"])
+
+                    # Partial gate presence on pre-Wave-D implementation_sha256 MUST fail both modes
+                    partial_meta = {**receipt, "metadata": {"all_verification_gates_passed": True}}
+                    (bundle / "receipt.json").write_text(json.dumps(partial_meta), encoding="utf-8")
+                    self.assertFalse(verify_bundle(bundle, strict=False)["bytes_verified"])
+                    self.assertFalse(verify_bundle(bundle, strict=True)["bytes_verified"])
+
+                    partial_report_raw = (
+                        json.dumps({"bundle_kind": kind, "all_verification_gates_passed": True}) + "\n"
+                    ).encode("utf-8")
+                    (bundle / report_name).write_bytes(partial_report_raw)
+                    partial_rep_receipt = {
+                        **receipt,
+                        "outputs": {
+                            **receipt["outputs"],
+                            report_name: {
+                                "sha256": sha256(partial_report_raw),
+                                "size_bytes": len(partial_report_raw),
+                            },
+                        },
+                    }
+                    (bundle / "receipt.json").write_text(json.dumps(partial_rep_receipt), encoding="utf-8")
+                    self.assertFalse(verify_bundle(bundle, strict=False)["bytes_verified"])
+                    self.assertFalse(verify_bundle(bundle, strict=True)["bytes_verified"])
+
+    def test_tampered_100kb_failed_cases_produces_compact_receipt(self):
+        big = "X" * 100_000
+        cases = (
+            (
+                "dimensional_placental_transport_benchmark",
+                "placental_transport_report.json",
+                "verification_suite",
+                "all_verification_gates_passed",
+                big,
+            ),
+            (
+                "dimensional_carbon_partitioning_benchmark",
+                "carbon_partitioning_report.json",
+                "clean_checkout_identifiability_suite",
+                "all_identifiability_theorems_passed",
+                big,
+            ),
+            (
+                "dimensional_placental_transport_benchmark",
+                "placental_transport_report.json",
+                "verification_suite",
+                "all_verification_gates_passed",
+                [f"case_{i}_" + ("Y" * 10_000) for i in range(10)],
+            ),
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for idx, (kind, report_name, suite_name, flag_name, bad_failed_cases) in enumerate(cases):
+                with self.subTest(idx=idx, kind=kind, is_list=isinstance(bad_failed_cases, list)):
+                    bundle = root / f"big-failed-{idx}"
+                    bundle.mkdir()
+                    report = {
+                        "bundle_kind": kind,
+                        flag_name: True,
+                        suite_name: {
+                            "all_passed": True,
+                            "failed_cases": bad_failed_cases,
+                            "checks": [],
+                        },
+                    }
+                    report_raw = json.dumps(report).encode("utf-8")
+                    (bundle / report_name).write_bytes(report_raw)
+                    receipt = {
+                        "schema_version": 1,
+                        "bundle_kind": kind,
+                        "package_version": "0.1.0",
+                        "python_version": "3.12.0",
+                        "input_sha256": "0" * 64,
+                        "implementation_sha256": {"src/wombmodels/engineering/x.py": "1" * 64},
+                        "outputs": {
+                            report_name: {"sha256": sha256(report_raw), "size_bytes": len(report_raw)},
+                        },
+                        "metadata": {flag_name: True},
+                    }
+                    (bundle / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+                    receipt_out = root / f"big-failed-receipt-{idx}.json"
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        rc = main([
+                            "verify-bundle", "--bundle", str(bundle),
+                            "--strict", "--receipt-out", str(receipt_out),
+                        ])
+                    self.assertEqual(rc, 1)
+                    raw_out = receipt_out.read_bytes()
+                    self.assertLess(len(raw_out), 6_000)
+                    parsed = json.loads(raw_out)
+                    self.assertFalse(parsed["verification"]["bytes_verified"])
+                    self.assertNotIn("X" * 200, raw_out.decode("utf-8"))
+                    self.assertNotIn("Y" * 200, raw_out.decode("utf-8"))
+                    if isinstance(bad_failed_cases, list):
+                        self.assertTrue(
+                            any("(+5 more)" in e for e in parsed["verification"]["errors"]),
+                            parsed["verification"]["errors"],
+                        )
+                    elif kind == "dimensional_carbon_partitioning_benchmark":
+                        self.assertTrue(
+                            any("(observed str)" in e for e in parsed["verification"]["errors"]),
+                            parsed["verification"]["errors"],
+                        )
+                    else:
+                        # Checklist kind: _suite_shape_errors already reported non-list; no duplicate
+                        fc_errors = [e for e in parsed["verification"]["errors"] if "failed_cases" in e]
+                        self.assertEqual(len(fc_errors), 1, fc_errors)
+                        self.assertIn("must be a list (observed str)", fc_errors[0])
+
 
 if __name__ == "__main__":
     unittest.main()
