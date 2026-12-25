@@ -151,6 +151,111 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
             ):
                 rerun_bundle(opt_se, tmp / "rerun-se-opt-in")
 
+    def test_pre_plan_mutation_suite_and_ap_oxygenator_opt_in_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            base = tmp / "base-placental"
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    cli_main(["placental-transport-benchmark", "--root", ".", "--out", str(base)]),
+                    0,
+                )
+
+            def _apply_and_expect_reject(case_name: str, mutate, pattern: str) -> None:
+                mut_dir = tmp / f"mut-{case_name}"
+                shutil.copytree(base, mut_dir)
+                rec = json.loads((mut_dir / "receipt.json").read_text(encoding="utf-8"))
+                mutate(mut_dir, rec)
+                (mut_dir / "receipt.json").write_bytes(json_bytes(rec))
+                with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                    with self.assertRaisesRegex(InputError, pattern):
+                        rerun_bundle(mut_dir, tmp / f"rerun-{case_name}")
+                execute.assert_not_called()
+
+            def _rebind_plan(mut_dir: Path, rec: dict) -> None:
+                declared = {k: b"" for k in rec["outputs"] if k != "reproduction_plan.json"}
+                plan = reproduction_plan(rec["bundle_kind"], declared, rec["metadata"])
+                plan["package_version"] = rec["package_version"]
+                plan["python_version"] = rec["python_version"]
+                plan_raw = json_bytes(plan)
+                (mut_dir / "reproduction_plan.json").write_bytes(plan_raw)
+                rec["outputs"]["reproduction_plan.json"] = {
+                    "sha256": sha256(plan_raw),
+                    "size_bytes": len(plan_raw),
+                }
+
+            mutations = (
+                (
+                    "artifacts_consulted_true",
+                    lambda d, r: (r["metadata"].__setitem__("artifacts_directory_consulted", True), _rebind_plan(d, r)),
+                    r"consulted artifacts/",
+                ),
+                (
+                    "biological_gates_bool_false",
+                    lambda d, r: (r["metadata"].__setitem__("biological_gates_advanced", False), _rebind_plan(d, r)),
+                    r"D29|biological_gates_advanced|metadata",
+                ),
+                (
+                    "decision_auth_d28",
+                    lambda d, r: (r["metadata"].__setitem__("decision_authorization", "D28"), _rebind_plan(d, r)),
+                    r"D29|decision_authorization|metadata",
+                ),
+            )
+            for label, mutator, pat in mutations:
+                with self.subTest(mutation=label):
+                    _apply_and_expect_reject(label, mutator, pat)
+
+            def _mutate_manifest_opt_in(mut_dir: Path, rec: dict) -> None:
+                man = json.loads((mut_dir / "input_manifest.json").read_text(encoding="utf-8"))
+                man["opt_in_external_inputs"] = {"x": {}}
+                raw = json_bytes(man)
+                (mut_dir / "input_manifest.json").write_bytes(raw)
+                rec["input_sha256"] = sha256(raw)
+                rec["outputs"]["input_manifest.json"] = {"sha256": sha256(raw), "size_bytes": len(raw)}
+
+            with self.subTest(mutation="manifest_opt_in_external_inputs"):
+                _apply_and_expect_reject(
+                    "manifest_opt_in",
+                    _mutate_manifest_opt_in,
+                    r"opt_in_external_inputs",
+                )
+
+            # Opt-in ap-oxygenator-benchmark bundle generated via CLI with synthetic --heyer2025-xml
+            h25_rows = "".join(f"<tr><td>{i}</td><td>0.15</td></tr>" for i in range(1, 10))
+            syn_h25 = tmp / "syn_h25.xml"
+            syn_h25.write_bytes(
+                (
+                    "<article>"
+                    f"<table-wrap id='T1'><table><tbody>{h25_rows}</tbody></table></table-wrap>"
+                    "<disp-formula id='disp-formula1'><mfrac><mi>x</mi><mrow><mn>1000</mn><mi>Q</mi></mrow></mfrac></disp-formula>"
+                    "<p>The mean NIH of the neonatal blood was calculated to be 0.15 g 100 L-1 (SD 0.05). "
+                    "The mean NIH of porcine blood was determined to be 0.10 g 100 L-1 (SD 0.04). "
+                    "The mean delta of the free plasma hemoglobin (dpfHb) values were 33.15 mg dl-1 (SD 10.0) "
+                    "for porcine and 54.33 mg dl-1 (SD 15.0) for neonatal blood. "
+                    "10 experiments with porcine blood have been performed, from which 3 were excluded "
+                    "and resulted in n = 7 experiments. A priming volume of 55 ml was used. "
+                    "Samples of 1 ml were taken at 0 min, 60 min, 90 min, 120 min and 240 min.</p></article>"
+                ).encode("utf-8")
+            )
+            opt_ap = tmp / "ap-opt-in"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_ap = cli_main([
+                    "ap-oxygenator-benchmark",
+                    "--root", ".",
+                    "--heyer2025-xml", str(syn_h25),
+                    "--out", str(opt_ap),
+                ])
+            self.assertEqual(rc_ap, 0)
+            self.assertTrue(verify_bundle(opt_ap, strict=True)["bytes_verified"])
+            with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                with self.assertRaisesRegex(
+                    InputError,
+                    r"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: "
+                    r"dimensional_ap_oxygenator_benchmark.*opt_in_heyer2025_xml_supplied",
+                ):
+                    rerun_bundle(opt_ap, tmp / "rerun-ap-opt-in")
+            execute.assert_not_called()
+
     def test_legacy_pre_wave_d_wave_bc_bundles_emit_could_not_run(self) -> None:
         legacy_impl = {
             k: v

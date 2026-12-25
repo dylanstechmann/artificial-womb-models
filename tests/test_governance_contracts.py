@@ -409,7 +409,11 @@ class GovernanceContractTests(unittest.TestCase):
         self.assertIn("test_niche_relaxation_benchmark", live_mods)
         self.assertIn("test_avascular_diffusion_benchmark", live_mods)
         self.assertIn("test_carbon_partitioning_benchmark", live_mods)
+        self.assertIn("benchmarks.test_d29_parity_and_hygiene", live_mods)
+        self.assertIn("engineering.test_ap_oxygenator_benchmark", live_mods)
+        self.assertIn("engineering.test_ekf_state_estimation_benchmark", live_mods)
         self.assertNotIn("test_reproduction", live_mods)
+        self.assertNotIn("test_reproduction_d29_benchmarks", live_mods)
         list_buf = io.StringIO()
         with contextlib.redirect_stdout(list_buf):
             rc = fast_tests.main(["--list"])

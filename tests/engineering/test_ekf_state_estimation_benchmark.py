@@ -87,6 +87,46 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
         self.assertEqual(ukf["zero_dt_steps"], 1)
         self.assertTrue(ekf["all_cov_psd"])
         self.assertTrue(ukf["all_cov_psd"])
+
+        # Explicit step-by-step exact analytic Kalman oracle across the dt == 0.0 seam and masks
+        eye2 = cse.eye(2)
+        x_ref = list(x0)
+        p_ref = cse.symmetrize(p0)
+        for k in range(len(times)):
+            if k > 0 and times[k] > times[k - 1]:
+                x_ref = cse.mat_vec(a_mat, x_ref)
+                p_ref = cse.symmetrize(cse.mat_add(cse.mat_mul(cse.mat_mul(a_mat, p_ref), cse.mat_t(a_mat)), q_cov))
+            active = [i for i in range(2) if k > 0 and masks[k][i]]
+            if active:
+                c_act = [c_mat[i] for i in active]
+                r_act = [[r_cov[r][c] for c in active] for r in active]
+                y_act = [obs[k][i] for i in active]
+                innov = [ya - yp for ya, yp in zip(y_act, cse.mat_vec(c_act, x_ref))]
+                pc_t = cse.mat_mul(p_ref, cse.mat_t(c_act))
+                s_mat = cse.symmetrize(cse.mat_add(cse.mat_mul(c_act, pc_t), r_act))
+                k_gain = [cse.solve_spd_linear(s_mat, pc_t[i]) for i in range(2)]
+                dx = cse.mat_vec(k_gain, innov)
+                x_ref = [xi + dxi for xi, dxi in zip(x_ref, dx)]
+                i_kc = cse.mat_sub(eye2, cse.mat_mul(k_gain, c_act))
+                p_ref = cse.symmetrize(
+                    cse.mat_add(
+                        cse.mat_mul(cse.mat_mul(i_kc, p_ref), cse.mat_t(i_kc)),
+                        cse.mat_mul(cse.mat_mul(k_gain, r_act), cse.mat_t(k_gain)),
+                    )
+                )
+                nis_ref = cse.quadratic_form_inv(s_mat, innov)
+                self.assertAlmostEqual(ekf["nis_series"][k], nis_ref, places=10)
+                self.assertAlmostEqual(ukf["nis_series"][k], nis_ref, places=10)
+            else:
+                self.assertIsNone(ekf["nis_series"][k])
+                self.assertIsNone(ukf["nis_series"][k])
+            for i in range(2):
+                self.assertAlmostEqual(ekf["states"][k][i], x_ref[i], places=10)
+                self.assertAlmostEqual(ukf["states"][k][i], x_ref[i], places=10)
+                for j in range(2):
+                    self.assertAlmostEqual(ekf["covariances"][k][i][j], p_ref[i][j], places=10)
+                    self.assertAlmostEqual(ukf["covariances"][k][i][j], p_ref[i][j], places=10)
+
         max_state_diff = max(
             abs(ekf["states"][k][i] - ukf["states"][k][i])
             for k in range(len(times))
@@ -548,6 +588,128 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
         self.assertEqual(base_calls_bnd, 0)
         self.assertAlmostEqual(jac_b[0][0], 2.0, places=8)
 
+    def test_positive_perfusion_step_recovery_doppler_and_ukf_param_oracles(self) -> None:
+        import math
+
+        # 1. _perfusion_exact_step vs fine RK4 integration
+        k_mf_true = 0.012
+        k_loss_true = 0.005
+        x_start = [100.0, 10.0, math.log(k_mf_true), math.log(k_loss_true)]
+        dt_total = 30.0
+        exact_out = cse._perfusion_exact_step(x_start, dt_total)
+
+        def _rhs(cm: float, cf: float) -> tuple[float, float]:
+            return (-(k_mf_true + k_loss_true) * cm + k_mf_true * cf, k_mf_true * cm - k_mf_true * cf)
+
+        cm_rk, cf_rk = x_start[0], x_start[1]
+        n_rk = 2000
+        h = dt_total / n_rk
+        for _ in range(n_rk):
+            k1m, k1f = _rhs(cm_rk, cf_rk)
+            k2m, k2f = _rhs(cm_rk + 0.5 * h * k1m, cf_rk + 0.5 * h * k1f)
+            k3m, k3f = _rhs(cm_rk + 0.5 * h * k2m, cf_rk + 0.5 * h * k2f)
+            k4m, k4f = _rhs(cm_rk + h * k3m, cf_rk + h * k3f)
+            cm_rk += (h / 6.0) * (k1m + 2.0 * k2m + 2.0 * k3m + k4m)
+            cf_rk += (h / 6.0) * (k1f + 2.0 * k2f + 2.0 * k3f + k4f)
+        self.assertAlmostEqual(exact_out[0], cm_rk, places=10)
+        self.assertAlmostEqual(exact_out[1], cf_rk, places=10)
+        self.assertEqual(exact_out[2], x_start[2])
+        self.assertEqual(exact_out[3], x_start[3])
+
+        # 2. Mass conservation as k_loss -> 0 (floor exp(-14)) & semigroup composition
+        x_cons = [80.0, 20.0, math.log(0.02), -14.0]
+        x_cons_after = cse._perfusion_exact_step(x_cons, 10.0)
+        mass_drift_zero_loss = abs((x_cons_after[0] + x_cons_after[1]) - 100.0)
+        x_loss_after = cse._perfusion_exact_step([80.0, 20.0, math.log(0.02), math.log(0.01)], 10.0)
+        mass_drift_lossy = abs((x_loss_after[0] + x_loss_after[1]) - 100.0)
+        self.assertLess(mass_drift_zero_loss, 1e-3)
+        self.assertLess(mass_drift_zero_loss, mass_drift_lossy * 1e-3)
+
+        step_split = cse._perfusion_exact_step(cse._perfusion_exact_step(x_start, 7.5), 22.5)
+        self.assertAlmostEqual(step_split[0], exact_out[0], places=12)
+        self.assertAlmostEqual(step_split[1], exact_out[1], places=12)
+        self.assertEqual(cse._perfusion_exact_step(x_start, 0.0), x_start)
+
+        # 3. Synthetic known-(k_mf, k_loss) filter_closed_circuit_perfusion_series accuracy
+        times_min = [float(10 * i) for i in range(25)]
+        state_syn = [100.0, 0.0, math.log(0.01), math.log(0.004)]
+        c_m_syn = [state_syn[0]]
+        c_f_syn = [state_syn[1]]
+        for _ in range(1, len(times_min)):
+            state_syn = cse._perfusion_exact_step(state_syn, 10.0)
+            c_m_syn.append(state_syn[0])
+            c_f_syn.append(state_syn[1])
+        perf_res = cse.filter_closed_circuit_perfusion_series(
+            times_min=times_min,
+            c_maternal=c_m_syn,
+            c_fetal=c_f_syn,
+            label="syn_known_rates",
+            unit="nM",
+        )
+        for mode in ("paired_ekf", "paired_ukf"):
+            self.assertTrue(perf_res[mode]["all_cov_psd"])
+            self.assertLess(perf_res[mode]["maternal_rmse"], 2.0)
+            self.assertLess(perf_res[mode]["fetal_rmse"], 2.0)
+            self.assertAlmostEqual(perf_res[mode]["final_k_mf_per_min"], 0.01, delta=0.004)
+            self.assertAlmostEqual(perf_res[mode]["final_k_loss_per_min"], 0.004, delta=0.002)
+
+        # 4. Clean-checkout filter_doppler_waveform(dropout_stride=3) with duplicate dt == 0.0 timestamp
+        t_dop = [0.0, 0.05, 0.10, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50]
+        v_dop = [0.0, 18.0, 36.0, 36.0, 30.0, 22.0, 15.0, 10.0, 6.0, 3.0, 1.0, 0.0]
+        dop_res = cse.filter_doppler_waveform(
+            times_s=t_dop,
+            velocities=v_dop,
+            case_id="syn-case",
+            doppler_label="MCA",
+            dropout_stride=3,
+        )
+        self.assertGreater(dop_res["dropout_n_heldout"], 0)
+        self.assertEqual(dop_res["duplicate_timestamp_count"], 1)
+        self.assertTrue(dop_res["all_cov_psd"])
+        self.assertLess(dop_res["dropout_ekf_vs_ukf_max_abs_diff"], 1e-8)
+
+        # 5. Bounded interior/upper-bound UKF domain safety & pre-flight wc ruling
+        seen_s0: list[float] = []
+
+        def _bounded_h(s: list[float], _k: int) -> list[float]:
+            seen_s0.append(s[0])
+            return [s[0]]
+
+        ukf_pos_nondef = cse.run_continuous_discrete_ukf(
+            times=[0.0, 1.0, 2.0, 3.0],
+            observations=[None, [0.95], [1.0], [0.85]],
+            x0=[0.5, 0.2],
+            p0=[[0.30, 0.05], [0.05, 0.20]],
+            q_cov=[[1e-3, 0.0], [0.0, 1e-3]],
+            r_cov=[[0.05]],
+            f_step=lambda s, _dt, _k: [s[0], s[1]],
+            h_obs=_bounded_h,
+            state_bounds=[(0.0, 1.0), (0.0, 1.0)],
+            alpha=1.0,
+            beta=2.0,
+            kappa=1.0,
+        )
+        self.assertTrue(ukf_pos_nondef["all_cov_psd"])
+        self.assertTrue(seen_s0)
+        self.assertTrue(all(0.0 <= v <= 1.0 for v in seen_s0))
+        self.assertTrue(all(0.0 <= st[0] <= 1.0 for st in ukf_pos_nondef["states"]))
+
+        # Negative wc tuple rejected fail-closed per Schur-complement SPD contract
+        with self.assertRaises(InputError):
+            cse.run_continuous_discrete_ukf(
+                times=[0.0, 1.0],
+                observations=[None, [0.5]],
+                x0=[0.5, 0.2],
+                p0=[[0.30, 0.05], [0.05, 0.20]],
+                q_cov=[[1e-3, 0.0], [0.0, 1e-3]],
+                r_cov=[[0.05]],
+                f_step=lambda s, _dt, _k: list(s),
+                h_obs=lambda s, _k: [s[0]],
+                alpha=0.5,
+                beta=2.0,
+                kappa=0.0,
+            )
+
 
 class CausalStateEstimationBenchmarkTests(unittest.TestCase):
     def test_clean_checkout_cli_external_cwd_provenance_and_gate_tampering(self) -> None:
@@ -598,10 +760,14 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
 
             # Fast fail-closed preflight on dangling symlink --out and nonexistent --root
             dangling = tmp / "dangling_se_out"
-            dangling.symlink_to(tmp / "no_target")
-            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm_d:
-                cli_main(["causal-state-estimation-benchmark", "--root", ".", "--out", str(dangling)])
-            self.assertEqual(cm_d.exception.code, 2)
+            try:
+                dangling.symlink_to(tmp / "no_target")
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm_d:
+                    cli_main(["causal-state-estimation-benchmark", "--root", ".", "--out", str(dangling)])
+                self.assertEqual(cm_d.exception.code, 2)
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm_r:
                 cli_main([
                     "causal-state-estimation-benchmark",
@@ -779,6 +945,87 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
                     raw = f.read_bytes()
                     self.assertNotIn(str(REPO_ROOT).encode("utf-8"), raw, f.name)
                     self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
+
+    def test_clean_checkout_synthetic_opt_in_cli_and_malformed_s2_rejection(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+
+            # Synthetic Mathiesen CSV with:
+            # - run 1 (none, high loss): 6 paired points
+            # - run 2 (carbenoxolone, low loss): 6 paired points
+            # - run 3 (none): only 3 paired points -> must be skipped (< 5)
+            m_lines = ["analyte,compartment,time_min,perfusion_id,antagonist,window_status,value_nM"]
+            for t_val, cm, cf in (
+                (0, 100.0, 0.0), (30, 72.0, 10.0), (60, 52.0, 15.0),
+                (90, 38.0, 16.0), (120, 28.0, 15.0), (180, 15.0, 11.0),
+            ):
+                m_lines.append(f"Cortisol,maternal,{t_val},1,none,within_source_reported_ok_duration,{cm}")
+                m_lines.append(f"Cortisol,fetal,{t_val},1,none,within_source_reported_ok_duration,{cf}")
+            for t_val, cm, cf in (
+                (0, 100.0, 0.0), (30, 88.0, 11.0), (60, 79.0, 19.0),
+                (90, 72.0, 25.0), (120, 66.0, 30.0), (180, 58.0, 36.0),
+            ):
+                m_lines.append(f"Cortisol,maternal,{t_val},2,carbenoxolone,within_source_reported_ok_duration,{cm}")
+                m_lines.append(f"Cortisol,fetal,{t_val},2,carbenoxolone,within_source_reported_ok_duration,{cf}")
+            for t_val in (0, 30, 60):
+                m_lines.append(f"Cortisol,maternal,{t_val},3,none,within_source_reported_ok_duration,{90.0 - t_val * 0.2}")
+                m_lines.append(f"Cortisol,fetal,{t_val},3,none,within_source_reported_ok_duration,{5.0 + t_val * 0.1}")
+            math_csv = tmp / "math_cli.csv"
+            math_csv.write_text("\n".join(m_lines) + "\n", encoding="utf-8")
+
+            vill_csv = tmp / "vill_cli.csv"
+            vill_csv.write_text(
+                "Case,Doppler Label,Time,Velocity\n"
+                'C1,Aortic Valve,"0.0, 0.05, 0.10, 0.10, 0.15, 0.20, 0.25, 0.30","0.0, 20.0, 40.0, 40.0, 30.0, 15.0, 5.0, 0.0"\n',
+                encoding="utf-8",
+            )
+
+            out_dir = tmp / "se-opt-cli"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = cli_main([
+                    "causal-state-estimation-benchmark",
+                    "--root", str(REPO_ROOT),
+                    "--mathiesen", str(math_csv),
+                    "--villanueva-s2", str(vill_csv),
+                    "--out", str(out_dir),
+                ])
+            self.assertEqual(rc, 0)
+            self.assertTrue(verify_bundle(out_dir, strict=True)["bytes_verified"])
+            rep = json.loads((out_dir / "state_estimation_report.json").read_text(encoding="utf-8"))
+            plan = json.loads((out_dir / "reproduction_plan.json").read_text(encoding="utf-8"))
+            self.assertEqual(rep["execution_mode"], "opt_in_local_empirical")
+            self.assertIs(rep["artifacts_directory_consulted"], False)
+            self.assertIn("--mathiesen", plan["command"])
+            self.assertIn("--villanueva-s2", plan["command"])
+            self.assertNotIn("entry_point", plan)
+
+            m20 = rep["opt_in_local_extensions"]["mathiesen_2020_perfusion"]
+            self.assertEqual(m20["n_skipped_runs"], 1)
+            self.assertEqual(m20["skipped_runs"][0]["perfusion_id"], "3")
+            self.assertEqual(m20["cortisol"]["n_runs_filtered"], 2)
+            self.assertGreater(
+                m20["cortisol"]["median_none_k_loss_per_min"],
+                m20["cortisol"]["median_carbenoxolone_k_loss_per_min"],
+            )
+            for f in sorted(out_dir.iterdir()):
+                if f.is_file():
+                    raw = f.read_bytes()
+                    self.assertNotIn(str(REPO_ROOT).encode("utf-8"), raw, f.name)
+                    self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
+
+            # Malformed Dataset_S2.csv cases rejected fail-closed
+            malformed_cases = (
+                ("length_mismatch", 'Case,Doppler Label,Time,Velocity\nC1,MCA,"0.0,0.1,0.2","1.0,2.0"\n'),
+                ("empty_case", 'Case,Doppler Label,Time,Velocity\n,MCA,"0.0,0.1,0.2,0.3,0.4,0.5","1,2,3,4,5,6"\n'),
+                ("non_monotonic", 'Case,Doppler Label,Time,Velocity\nC1,MCA,"0.0,0.2,0.1,0.3,0.4,0.5","1,2,3,4,5,6"\n'),
+                ("missing_col", "Case,Doppler Label,Time\nC1,MCA,0.0\n"),
+            )
+            for label, body in malformed_cases:
+                with self.subTest(malformed_s2=label):
+                    bad_s2 = tmp / f"bad_s2_{label}.csv"
+                    bad_s2.write_text(body, encoding="utf-8")
+                    with self.assertRaises(InputError):
+                        se_audit.analyze_opt_in_villanueva_s2(bad_s2)
 
     @requires_local_evidence("mathiesen-perfusion-audit-2026-10-10-v5")
     @requires_local_evidence("villanueva-2025-fetal-coa-doppler-2026-12-08")

@@ -233,11 +233,24 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                         res2["errors"],
                     )
 
-                    # 3. Setting failed_cases to None, deleting failed_cases, or conflicting kind must fail.
+                    # 3. Setting failed_cases to None, deleting failed_cases, conflicting kind,
+                    #    duplicate case IDs, unexpected suite keys, or stealth passed=False must fail.
+                    def _dup_case_id(r: dict) -> None:
+                        checks = r["verification_suite"]["checks"]
+                        checks.append(dict(checks[0]))
+
+                    def _stealth_fail(r: dict) -> None:
+                        r["verification_suite"]["checks"][0]["passed"] = False
+                        r["verification_suite"]["all_passed"] = True
+                        r["all_verification_gates_passed"] = True
+
                     for tamper_label, mutator in (
                         ("failed_cases_none", lambda r: r["verification_suite"].__setitem__("failed_cases", None)),
                         ("failed_cases_deleted", lambda r: r["verification_suite"].pop("failed_cases")),
                         ("conflicting_kind", lambda r: r.__setitem__("kind", "forged_other_kind")),
+                        ("duplicate_case_ids", _dup_case_id),
+                        ("unexpected_suite_keys", lambda r: r["verification_suite"].__setitem__("extra_forged_key", 1)),
+                        ("stealth_check_false_all_passed_true", _stealth_fail),
                     ):
                         with self.subTest(command=cmd, tamper=tamper_label):
                             tampered_3 = json.loads(json.dumps(orig_rep))
@@ -253,6 +266,67 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                             res3 = verify_bundle(out_dir, strict=True)
                             self.assertFalse(res3["bytes_verified"], f"{tamper_label} unexpectedly verified")
                             self.assertTrue(res3["errors"])
+
+    def test_niche_artifacts_classification_and_symlinked_root_rejection(self) -> None:
+        lines = ["column_role,source_condition,value"]
+        times = [5.0 * i for i in range(1, 21)]
+        for t in times:
+            lines.append(f"source_time_coordinate,time,{t}")
+        for idx, _t in enumerate(times):
+            lines.append(f"source_response_profile,40-MG,{0.25 + 0.75 * (0.94 ** idx):.6f}")
+        guo_body = "\n".join(lines) + "\n"
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            custom_root = tmp / "custom_repo"
+            inside_art = custom_root / "artifacts" / "guo.csv"
+            inside_art.parent.mkdir(parents=True)
+            inside_art.write_text(guo_body, encoding="utf-8")
+            plain_inside = custom_root / "plain" / "guo.csv"
+            plain_inside.parent.mkdir(parents=True)
+            plain_inside.write_text(guo_body, encoding="utf-8")
+            outside_art = tmp / "other_dir" / "artifacts" / "guo.csv"
+            outside_art.parent.mkdir(parents=True)
+            outside_art.write_text(guo_body, encoding="utf-8")
+
+            for label, csv_path, expected_consulted in (
+                ("under_custom_root_artifacts", inside_art, True),
+                ("under_custom_root_plain", plain_inside, False),
+                ("outside_custom_root_named_artifacts", outside_art, False),
+            ):
+                with self.subTest(case=label):
+                    out_dir = tmp / f"niche-{label}"
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        rc = cli_main([
+                            "niche-relaxation-benchmark",
+                            "--root", str(custom_root),
+                            "--guo-profile", str(csv_path),
+                            "--out", str(out_dir),
+                        ])
+                    self.assertEqual(rc, 0)
+                    rep = json.loads((out_dir / "niche_relaxation_report.json").read_text(encoding="utf-8"))
+                    rec = json.loads((out_dir / "receipt.json").read_text(encoding="utf-8"))
+                    self.assertIs(rep["artifacts_directory_consulted"], expected_consulted)
+                    self.assertIs(rec["metadata"]["artifacts_directory_consulted"], expected_consulted)
+
+            # Symlinked --root rejected fail-closed (guarded for unprivileged Windows)
+            sym_root = tmp / "sym_repo"
+            try:
+                sym_root.symlink_to(REPO_ROOT, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                for cmd in (
+                    "niche-relaxation-benchmark",
+                    "ap-oxygenator-benchmark",
+                    "causal-state-estimation-benchmark",
+                ):
+                    with self.subTest(symlink_root_cmd=cmd):
+                        out_bad = tmp / f"sym-out-{cmd}"
+                        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
+                            cli_main([cmd, "--root", str(sym_root), "--out", str(out_bad)])
+                        self.assertEqual(cm.exception.code, 2)
+                        self.assertFalse(out_bad.exists())
 
     def test_parse_safe_xml_bytes_single_pass_clark_notation_and_caps(self) -> None:
         # Bogus encoding must raise InputError rather than leaking LookupError.

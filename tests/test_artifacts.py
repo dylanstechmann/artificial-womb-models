@@ -8,9 +8,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from wombmodels import artifacts as artifacts_mod
-from wombmodels.artifacts import (MAX_JSON_BYTES, MAX_JSON_DEPTH, MAX_JSON_INTEGER_DIGITS,
-                                 InputError, _python_implementation_hashes, decode_json,
-                                 implementation_hashes, publish_bundle, read_json,
+from wombmodels.artifacts import (D29_OPT_IN_METADATA_FLAGS, D29_RERUN_ENTRY_POINTS,
+                                 EMPIRICAL_BENCHMARK_BUNDLE_KINDS, MAX_JSON_BYTES, MAX_JSON_DEPTH,
+                                 MAX_JSON_INTEGER_DIGITS, InputError, _python_implementation_hashes,
+                                 decode_json, implementation_hashes, publish_bundle, read_json,
                                  reproduction_plan, sha256)
 
 
@@ -276,6 +277,19 @@ class ArtifactTests(unittest.TestCase):
                 self.assertNotIn("entry_point", artifacts_plan)
                 self.assertNotIn("input_mapping", artifacts_plan)
                 self.assertNotIn("report_kind", artifacts_plan)
+
+    def test_d29_exported_contracts_match_empirical_bundle_kinds(self):
+        self.assertEqual(set(D29_RERUN_ENTRY_POINTS), EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
+        self.assertEqual(set(D29_OPT_IN_METADATA_FLAGS), EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
+        self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_ap_oxygenator_benchmark"]), 6)
+        self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_causal_state_estimation_benchmark"]), 2)
+        for kind, flags in D29_OPT_IN_METADATA_FLAGS.items():
+            for flag in flags:
+                with self.subTest(kind=kind, flag=flag):
+                    plan = reproduction_plan(kind, {}, {flag: True})
+                    self.assertNotIn("entry_point", plan)
+                    self.assertNotIn("input_mapping", plan)
+                    self.assertNotIn("report_kind", plan)
 
     def test_sha256_stat_cache_population_hit_invalidation_and_eviction(self):
         if os.name == "nt":

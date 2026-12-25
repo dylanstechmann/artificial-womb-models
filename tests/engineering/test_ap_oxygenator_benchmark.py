@@ -10,6 +10,7 @@ import os
 import tempfile
 import time
 import unittest
+import warnings
 from unittest import mock
 import zipfile
 from pathlib import Path
@@ -20,6 +21,7 @@ from wombmodels.artifacts import (
     EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
     SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
+    sha256,
 )
 from wombmodels.benchmarks import _io, ap_oxygenator_audit as audit
 from wombmodels.bundle_verification import (
@@ -148,11 +150,15 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
             with self.assertRaises(InputError):
                 audit.analyze_opt_in_blauvelt_files(None, bad_docx)
 
-            # Dangling symlink --out rejected
+            # Dangling symlink --out rejected (guarded for unprivileged Windows)
             dangling = tmp / "dangling_out"
-            dangling.symlink_to(tmp / "nonexistent_target")
-            with self.assertRaises(InputError):
-                audit.ap_oxygenator_benchmark(ROOT, dangling)
+            try:
+                dangling.symlink_to(tmp / "nonexistent_target")
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                with self.assertRaises(InputError):
+                    audit.ap_oxygenator_benchmark(ROOT, dangling)
 
         # Degenerate OxygenatorGeometry & NaN Pareto objectives rejected fail-closed
         with self.assertRaises(InputError):
@@ -476,6 +482,170 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
             self.assertIsInstance(cand["hemolysis_loop_saturated_zhang"], bool)
             self.assertIsInstance(cand["hemolysis_loop_saturated_giersiepen"], bool)
 
+    def test_positive_analytical_physics_oracles_and_stiff_refinement(self) -> None:
+        import math
+
+        # 1. Exact Barrer -> permeance conversion and linear/inverse scaling
+        k_pdms = ap.barrer_to_permeance_mL_m2_s_mmHg(309.5, 40e-6)
+        self.assertAlmostEqual(k_pdms, 309.5 * 1e-9 / 40e-6, places=15)
+        self.assertAlmostEqual(
+            ap.barrer_to_permeance_mL_m2_s_mmHg(619.0, 40e-6), 2.0 * k_pdms, places=15
+        )
+        self.assertAlmostEqual(
+            ap.barrer_to_permeance_mL_m2_s_mmHg(309.5, 80e-6), 0.5 * k_pdms, places=15
+        )
+
+        # 2. Exact Sherwood-Graetz + series-resistance mass transfer (including asymptotic Sh floor 3.66)
+        fetal = ap.BLOOD_PROFILES["human_fetal_hbf"]
+        geom = ap.OxygenatorGeometry(
+            name="oracle_geom",
+            membrane_kind="microfluidic_pdms",
+            exchange_area_m2=0.08,
+            priming_volume_mL=12.0,
+            hydraulic_diameter_m=200e-6,
+            blood_path_length_m=0.04,
+            membrane_thickness_m=40e-6,
+            membrane_permeability_o2_barrer=309.5,
+            membrane_permeability_co2_barrer=1700.0,
+        )
+        q_ml_min = 60.0
+        mt = ap.compute_membrane_mass_transfer(geom, q_ml_min, fetal)
+        expected_q_m3_s = q_ml_min * 1e-6 / 60.0
+        expected_area = (geom.priming_volume_mL * 1e-6) / geom.blood_path_length_m
+        expected_v = expected_q_m3_s / expected_area
+        expected_re = ap.BLOOD_DENSITY_KG_M3 * expected_v * geom.hydraulic_diameter_m / fetal.viscosity_Pa_s
+        self.assertAlmostEqual(mt["velocity_m_s"], expected_v, places=15)
+        self.assertAlmostEqual(mt["reynolds"], expected_re, places=12)
+        self.assertAlmostEqual(mt["k_mem_o2_mL_m2_s_mmHg"], k_pdms, places=15)
+        self.assertAlmostEqual(
+            1.0 / mt["k_tot_o2_mL_m2_s_mmHg"],
+            1.0 / mt["k_blood_o2_mL_m2_s_mmHg"] + 1.0 / mt["k_mem_o2_mL_m2_s_mmHg"],
+            places=12,
+        )
+        self.assertAlmostEqual(
+            mt["blood_resistance_fraction_o2"] + mt["membrane_resistance_fraction_o2"],
+            1.0,
+            places=15,
+        )
+        mt_creep = ap.compute_membrane_mass_transfer(geom, 1e-4, fetal)
+        self.assertEqual(mt_creep["sherwood_o2"], 3.66)
+        self.assertEqual(mt_creep["sherwood_co2"], 3.66)
+
+        # 3. Exact Hagen-Poiseuille segment & oxygenator hydraulics + parallel halving
+        seg_1 = ap.ConduitSegment("art_single", inner_diameter_m=1.0e-3, length_m=0.05, parallel_count=1, minor_loss_k=1.5)
+        seg_2 = ap.ConduitSegment("art_dual", inner_diameter_m=1.0e-3, length_m=0.05, parallel_count=2, minor_loss_k=1.5)
+        sh1 = ap.segment_hydraulics(seg_1, 60.0)
+        sh2 = ap.segment_hydraulics(seg_2, 60.0)
+        q_m3_s = 60.0 * 1e-6 / 60.0
+        a_seg = 0.25 * math.pi * (1.0e-3 ** 2)
+        v_seg = q_m3_s / a_seg
+        dp_visc_exp = (128.0 * ap.BLOOD_VISCOSITY_REF_PA_S * 0.05 * q_m3_s) / (math.pi * (1.0e-3 ** 4)) / ap.PA_PER_MMHG
+        dp_minor_exp = (1.5 * 0.5 * ap.BLOOD_DENSITY_KG_M3 * (v_seg ** 2)) / ap.PA_PER_MMHG
+        tau_exp = (32.0 * ap.BLOOD_VISCOSITY_REF_PA_S * q_m3_s) / (math.pi * (1.0e-3 ** 3))
+        vol_exp = a_seg * 0.05 * 1e6
+        self.assertAlmostEqual(sh1["dp_viscous_mmHg"], dp_visc_exp, places=12)
+        self.assertAlmostEqual(sh1["dp_minor_mmHg"], dp_minor_exp, places=12)
+        self.assertAlmostEqual(sh1["dp_total_mmHg"], dp_visc_exp + dp_minor_exp, places=12)
+        self.assertAlmostEqual(sh1["wall_shear_Pa"], tau_exp, places=12)
+        self.assertAlmostEqual(sh1["priming_volume_mL"], vol_exp, places=12)
+        self.assertAlmostEqual(sh1["residence_time_s"], (a_seg * 0.05) / q_m3_s, places=12)
+        self.assertIs(sh1["laminar_regime"], True)
+        self.assertAlmostEqual(sh2["dp_viscous_mmHg"], 0.5 * sh1["dp_viscous_mmHg"], places=12)
+        self.assertAlmostEqual(sh2["priming_volume_mL"], 2.0 * sh1["priming_volume_mL"], places=12)
+
+        oh = ap.oxygenator_hydraulics(geom, 60.0)
+        oh_dp_visc_exp = (
+            geom.pressure_tortuosity_factor
+            * (32.0 * ap.BLOOD_VISCOSITY_REF_PA_S * expected_v * geom.blood_path_length_m / (geom.hydraulic_diameter_m ** 2))
+            / ap.PA_PER_MMHG
+        )
+        oh_dp_minor_exp = (geom.minor_loss_k * 0.5 * ap.BLOOD_DENSITY_KG_M3 * (expected_v ** 2)) / ap.PA_PER_MMHG
+        self.assertAlmostEqual(oh["dp_viscous_mmHg"], oh_dp_visc_exp, places=12)
+        self.assertAlmostEqual(oh["dp_minor_mmHg"], oh_dp_minor_exp, places=12)
+        self.assertAlmostEqual(oh["dp_total_mmHg"], oh_dp_visc_exp + oh_dp_minor_exp, places=12)
+        self.assertAlmostEqual(
+            oh["wall_shear_Pa"],
+            8.0 * ap.BLOOD_VISCOSITY_REF_PA_S * expected_v / geom.hydraulic_diameter_m,
+            places=12,
+        )
+        self.assertAlmostEqual(oh["residence_time_s"], (geom.priming_volume_mL * 1e-6) / expected_q_m3_s, places=12)
+
+        # 4. Davenport exact analytic anchors at pCO2 = 40 and pCO2 = 0
+        hco3_ref = ap.ALPHA_CO2_MMOL_L_MMHG * 40.0 * (10.0 ** (fetal.ph_ref - ap.CO2_PKA))
+        ph40, hco3_40 = ap.davenport_ph_for_pco2(40.0, fetal)
+        self.assertAlmostEqual(ph40, fetal.ph_ref, places=12)
+        self.assertAlmostEqual(hco3_40, hco3_ref, places=12)
+        ph0, hco3_0 = ap.davenport_ph_for_pco2(0.0, fetal)
+        self.assertAlmostEqual(ph0, fetal.ph_ref + hco3_ref / fetal.buffer_beta_mM_per_pH, places=12)
+        self.assertEqual(hco3_0, 0.0)
+
+        # 5. Coupled (pO2, pCO2) -> (C_O2, C_CO2) -> invert_coupled_blood_gases round-trip
+        for po2_t, pco2_t in ((19.0, 51.0), (45.0, 40.0), (120.0, 28.0)):
+            with self.subTest(po2=po2_t, pco2=pco2_t):
+                ph_t, _ = ap.davenport_ph_for_pco2(pco2_t, fetal)
+                o2_info = ap.blood_o2_content_mL_dL(po2_t, fetal, ph=ph_t, pco2_mmHg=pco2_t)
+                co2_info = ap.blood_co2_content_mL_dL(pco2_t, fetal, so2_fraction=o2_info["so2_fraction"])
+                inv = ap.invert_coupled_blood_gases(o2_info["total_mL_dL"], co2_info["total_mL_dL"], fetal)
+                self.assertAlmostEqual(inv["po2_mmHg"], po2_t, places=9)
+                self.assertAlmostEqual(inv["pco2_mmHg"], pco2_t, places=9)
+                self.assertAlmostEqual(inv["ph"], ph_t, places=10)
+                self.assertAlmostEqual(inv["so2_fraction"], o2_info["so2_fraction"], places=10)
+
+        # 6. Shunt bypass reduces O2 transfer while conserving mass < 1e-12
+        shunt_geom = ap.OxygenatorGeometry(
+            name="oracle_geom_shunt",
+            membrane_kind="microfluidic_pdms",
+            exchange_area_m2=0.08,
+            priming_volume_mL=12.0,
+            hydraulic_diameter_m=200e-6,
+            blood_path_length_m=0.04,
+            membrane_thickness_m=40e-6,
+            membrane_permeability_o2_barrer=309.5,
+            membrane_permeability_co2_barrer=1700.0,
+            shunt_bypass_fraction=0.25,
+        )
+        sol_no_shunt = ap.solve_oxygenator_axial_ode(
+            geom, fetal, blood_flow_mL_min=66.6, sweep_flow_mL_min=133.2,
+            inlet_po2_mmHg=19.0, inlet_pco2_mmHg=51.0, n_steps=40,
+        )
+        sol_shunt = ap.solve_oxygenator_axial_ode(
+            shunt_geom, fetal, blood_flow_mL_min=66.6, sweep_flow_mL_min=133.2,
+            inlet_po2_mmHg=19.0, inlet_pco2_mmHg=51.0, n_steps=40,
+        )
+        self.assertLess(float(sol_shunt["o2_transfer_mL_per_L"]), float(sol_no_shunt["o2_transfer_mL_per_L"]))
+        self.assertLess(float(sol_shunt["o2_transfer_mL_per_min"]), float(sol_no_shunt["o2_transfer_mL_per_min"]))
+        self.assertLess(float(sol_shunt["o2_mass_balance_rel_residual"]), 1e-12)
+        self.assertLess(float(sol_shunt["co2_mass_balance_rel_residual"]), 1e-12)
+
+        # 7. Stiff high-NTU ODE auto-refinement agrees with finer n_steps on outlet pO2 & pCO2
+        big_geom = ap.OxygenatorGeometry(
+            name="stiff_oracle",
+            membrane_kind="microfluidic_pdms",
+            exchange_area_m2=0.50,
+            priming_volume_mL=20.0,
+            hydraulic_diameter_m=100e-6,
+            blood_path_length_m=0.04,
+            membrane_thickness_m=20e-6,
+            membrane_permeability_o2_barrer=309.5,
+            membrane_permeability_co2_barrer=1700.0,
+        )
+        stiff_auto = ap.solve_oxygenator_axial_ode(
+            big_geom, fetal, blood_flow_mL_min=5.0, sweep_flow_mL_min=20.0,
+            inlet_po2_mmHg=20.0, inlet_pco2_mmHg=50.0, n_steps=40,
+        )
+        self.assertIs(stiff_auto["stiffness_auto_refined"], True)
+        finer_n = int(stiff_auto["n_steps_effective"]) * 2
+        stiff_fine = ap.solve_oxygenator_axial_ode(
+            big_geom, fetal, blood_flow_mL_min=5.0, sweep_flow_mL_min=20.0,
+            inlet_po2_mmHg=20.0, inlet_pco2_mmHg=50.0, n_steps=finer_n,
+        )
+        self.assertAlmostEqual(
+            float(stiff_auto["outlet_po2_mmHg"]), float(stiff_fine["outlet_po2_mmHg"]), places=6
+        )
+        self.assertAlmostEqual(
+            float(stiff_auto["outlet_pco2_mmHg"]), float(stiff_fine["outlet_pco2_mmHg"]), places=6
+        )
+
     def test_wave_d_r4_audit_columns_decoupled_imports_dos_redos_and_bounds(self) -> None:
         # 1. Immutable tuple CSV column definitions with hemolysis saturation columns
         for cols in (audit.PARETO_COLUMNS, audit.SPECIES_SENSITIVITY_COLUMNS, audit.VERIFICATION_COLUMNS):
@@ -690,7 +860,6 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
             rep["all_verification_gates_passed"] = False
             new_bytes = (json.dumps(rep, indent=2, sort_keys=True) + "\n").encode("utf-8")
             (out / "ap_oxygenator_report.json").write_bytes(new_bytes)
-            from wombmodels.artifacts import sha256
             rec["outputs"]["ap_oxygenator_report.json"]["sha256"] = sha256(new_bytes)
             rec["outputs"]["ap_oxygenator_report.json"]["size_bytes"] = len(new_bytes)
             (out / "receipt.json").write_text(json.dumps(rec, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -749,6 +918,194 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
             opt_md = (opt_out / "REPORT.md").read_text(encoding="utf-8")
             self.assertIn("Heyer 2025", opt_md)
             self.assertIn("180", opt_md)
+
+    def test_clean_checkout_synthetic_all_six_opt_in_cli_and_security_negatives(self) -> None:
+        def _docx_bytes(doc_xml: bytes, *, extra_entries: list[tuple[str, bytes]] = ()) -> bytes:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("word/document.xml", doc_xml)
+                for name, data in extra_entries:
+                    zf.writestr(name, data)
+            return buf.getvalue()
+
+        valid_doc_xml = (
+            b"<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'>"
+            b"<w:body><w:tbl>"
+            b"<w:tr><w:tc><w:p><w:r><w:t>Weight</w:t></w:r></w:p></w:tc>"
+            b"<w:tc><w:p><w:r><w:t>500 - 1500 g</w:t></w:r></w:p></w:tc></w:tr>"
+            b"<w:tr><w:tc><w:p><w:r><w:t>Placental Flow</w:t></w:r></w:p></w:tc>"
+            b"<w:tc><w:p><w:r><w:t>120 mL/kg/min</w:t></w:r></w:p></w:tc></w:tr>"
+            b"<w:tr><w:tc><w:p><w:r><w:t>Flow Rate</w:t></w:r></w:p></w:tc>"
+            b"<w:tc><w:p><w:r><w:t>60 - 120 mL/min</w:t></w:r></w:p></w:tc></w:tr>"
+            b"</w:tbl></w:body></w:document>"
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+
+            # 1. Synthetic fixtures for all 6 opt-in flags dispatched via CLI
+            hoyos_rows = []
+            for cord_no in range(1, 16):
+                if cord_no == 11:
+                    hoyos_rows.append("<tr><td>11</td><td>3300</td><td>1</td><td>2</td><td>--</td><td>--</td><td></td><td>VAA</td></tr>")
+                elif cord_no <= 7:
+                    hoyos_rows.append(f"<tr><td>{cord_no}</td><td>3200</td><td>1</td><td>2</td><td>20</td><td>80</td><td>100</td><td>VA</td></tr>")
+                else:
+                    hoyos_rows.append(f"<tr><td>{cord_no}</td><td>3400</td><td>1</td><td>2</td><td>20</td><td>40</td><td>60</td><td>VAA</td></tr>")
+            hoyos_xml = tmp / "hoyos.xml"
+            hoyos_xml.write_bytes(
+                ("<article><table-wrap id='T1'><table><tbody>" + "".join(hoyos_rows) + "</tbody></table></table-wrap></article>").encode("utf-8")
+            )
+            blauvelt_xml = tmp / "blauvelt.xml"
+            blauvelt_xml.write_bytes(b"<article><table-wrap id='T1'/><p>adult 70 kg mock non-porous</p></article>")
+            blauvelt_docx = tmp / "blauvelt.docx"
+            blauvelt_docx.write_bytes(_docx_bytes(valid_doc_xml))
+            schubert_xml = tmp / "schubert.xml"
+            schubert_xml.write_bytes(
+                b"<article><table-wrap id='Tab1'><table><thead><tr><th>A</th><th>B</th></tr></thead>"
+                b"<tbody><tr><td>1</td><td>2</td></tr></tbody></table></table-wrap>"
+                b"<p>culminating in 45.4 mmHg pressure loss at 190 mmHg; "
+                b"55.96 mLO2/Lblood and 59.19 mLO2/Lblood; no statistical analysis was conducted.</p></article>"
+            )
+            h25_rows = "".join(f"<tr><td>{i}</td><td>0.15</td></tr>" for i in range(1, 10))
+            heyer2025_xml = tmp / "heyer2025.xml"
+            heyer2025_xml.write_bytes(
+                (
+                    "<article>"
+                    f"<table-wrap id='T1'><table><tbody>{h25_rows}</tbody></table></table-wrap>"
+                    "<disp-formula id='disp-formula1'><mfrac><mi>x</mi><mrow><mn>1000</mn><mi>Q</mi></mrow></mfrac></disp-formula>"
+                    "<p>The mean NIH of the neonatal blood was calculated to be 0.15 g 100 L-1 (SD 0.05). "
+                    "The mean NIH of porcine blood was determined to be 0.10 g 100 L-1 (SD 0.04). "
+                    "The mean delta of the free plasma hemoglobin (dpfHb) values were 33.15 mg dl-1 (SD 10.0) "
+                    "for porcine and 54.33 mg dl-1 (SD 15.0) for neonatal blood. "
+                    "10 experiments with porcine blood have been performed, from which 3 were excluded "
+                    "and resulted in n = 7 experiments. A priming volume of 55 ml was used. "
+                    "Samples of 1 ml were taken at 0 min, 60 min, 90 min, 120 min and 240 min.</p></article>"
+                ).encode("utf-8")
+            )
+            heyer2026_xml = tmp / "heyer2026.xml"
+            heyer2026_xml.write_bytes(
+                (
+                    "<article><table-wrap id='T1'><table>"
+                    "<thead><tr><th>M</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead>"
+                    "<tbody><tr><td>r</td><td>\u22120.268</td><td>0.146</td><td>0.245</td><td>\u22120.210</td><td>0.036</td></tr></tbody>"
+                    "</table></table-wrap>"
+                    "<p>two were excluded from the hemolysis testing due to the formation of a hematoma.</p></article>"
+                ).encode("utf-8")
+            )
+
+            out = tmp / "ap-all-six-syn"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = cli_main([
+                    "ap-oxygenator-benchmark",
+                    "--root", str(ROOT),
+                    "--hoyos-xml", str(hoyos_xml),
+                    "--blauvelt-xml", str(blauvelt_xml),
+                    "--blauvelt-docx", str(blauvelt_docx),
+                    "--schubert-xml", str(schubert_xml),
+                    "--heyer2025-xml", str(heyer2025_xml),
+                    "--heyer2026-xml", str(heyer2026_xml),
+                    "--out", str(out),
+                ])
+            self.assertEqual(rc, 0)
+            checked = verify_bundle(out, strict=True)
+            self.assertTrue(checked["bytes_verified"], checked["errors"])
+            rep = json.loads((out / "ap_oxygenator_report.json").read_text(encoding="utf-8"))
+            rec = json.loads((out / "receipt.json").read_text(encoding="utf-8"))
+            plan = json.loads((out / "reproduction_plan.json").read_text(encoding="utf-8"))
+            self.assertEqual(rep["execution_mode"], "opt_in_local_empirical")
+            self.assertIs(rep["artifacts_directory_consulted"], False)
+            self.assertIs(rec["metadata"]["artifacts_directory_consulted"], False)
+            for flag in (
+                "opt_in_hoyos_xml_supplied",
+                "opt_in_blauvelt_xml_supplied",
+                "opt_in_blauvelt_docx_supplied",
+                "opt_in_schubert_xml_supplied",
+                "opt_in_heyer2025_xml_supplied",
+                "opt_in_heyer2026_xml_supplied",
+            ):
+                self.assertIs(rec["metadata"][flag], True)
+            for cli_flag in (
+                "--hoyos-xml",
+                "--blauvelt-xml",
+                "--blauvelt-docx",
+                "--schubert-xml",
+                "--heyer2025-xml",
+                "--heyer2026-xml",
+            ):
+                self.assertIn(cli_flag, plan["command"])
+            self.assertEqual(
+                plan["inputs"],
+                ["input_manifest.json", "external opt-in local XML/DOCX (not bundled)"],
+            )
+            self.assertNotIn("entry_point", plan)
+            self.assertNotIn("input_mapping", plan)
+            self.assertNotIn("report_kind", plan)
+            self.assertEqual(
+                rep["opt_in_local_extensions"]["heyer_2026_umbilical_hemolysis"]["pearson_r_values"],
+                [-0.268, 0.146, 0.245, -0.210, 0.036],
+            )
+            self.assertIs(
+                rep["opt_in_local_extensions"]["heyer_2026_umbilical_hemolysis"]["all_five_nonsignificant"],
+                True,
+            )
+            for f in sorted(out.iterdir()):
+                if f.is_file():
+                    raw = f.read_bytes()
+                    self.assertNotIn(str(ROOT).encode("utf-8"), raw, f.name)
+                    self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
+
+            # 2. DOCX ZIP security rejections: traversal, duplicate member, encrypted member, external DOCTYPE
+            trav_docx = tmp / "trav.docx"
+            trav_docx.write_bytes(_docx_bytes(valid_doc_xml, extra_entries=[("../evil.xml", b"<x/>")]))
+            with self.assertRaisesRegex(InputError, "Unsafe ZIP"):
+                audit.analyze_opt_in_blauvelt_files(None, trav_docx)
+
+            dup_docx = tmp / "dup.docx"
+            dup_buf = io.BytesIO()
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with zipfile.ZipFile(dup_buf, "w") as zf:
+                    zf.writestr("word/document.xml", valid_doc_xml)
+                    zf.writestr("word/document.xml", valid_doc_xml)
+            dup_docx.write_bytes(dup_buf.getvalue())
+            with self.assertRaisesRegex(InputError, "Duplicate ZIP"):
+                audit.analyze_opt_in_blauvelt_files(None, dup_docx)
+
+            enc_docx = tmp / "enc.docx"
+            enc_raw = bytearray(_docx_bytes(valid_doc_xml))
+            # Flip general-purpose bit 0 (encryption flag) in both local file header and central directory
+            enc_raw[6] |= 0x01
+            cd_idx = enc_raw.find(b"PK\x01\x02")
+            enc_raw[cd_idx + 8] |= 0x01
+            enc_docx.write_bytes(bytes(enc_raw))
+            with self.assertRaisesRegex(InputError, "Encrypted ZIP"):
+                audit.analyze_opt_in_blauvelt_files(None, enc_docx)
+
+            ext_dt_docx = tmp / "ext_dt.docx"
+            ext_dt_docx.write_bytes(
+                _docx_bytes(
+                    b'<?xml version="1.0"?><!DOCTYPE w:document SYSTEM "http://example.invalid/x.dtd">'
+                    + valid_doc_xml
+                )
+            )
+            with self.assertRaisesRegex(InputError, "DOCTYPE"):
+                audit.analyze_opt_in_blauvelt_files(None, ext_dt_docx)
+
+            # 3. Heyer 2026 |r| >= 1 rejected fail-closed
+            for bad_r in ("1.0", "\u22121.0", "1.25"):
+                with self.subTest(bad_r=bad_r):
+                    bad_h26 = tmp / f"bad_r_{bad_r.replace(chr(0x2212), 'neg')}.xml"
+                    bad_h26.write_bytes(
+                        (
+                            "<article><table-wrap id='T1'><table>"
+                            "<thead><tr><th>M</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead>"
+                            f"<tbody><tr><td>r</td><td>{bad_r}</td><td>0.1</td><td>0.2</td><td>0.3</td><td>0.4</td></tr></tbody>"
+                            "</table></table-wrap></article>"
+                        ).encode("utf-8")
+                    )
+                    with self.assertRaises(InputError):
+                        audit.analyze_opt_in_heyer2026_xml(bad_h26)
 
     @requires_local_evidence("hoyos-banchon-2025-umbilical-ecmo-2026-12-06")
     @requires_local_evidence("blauvelt-2025-silicon-oxygenator-2026-12-08")
