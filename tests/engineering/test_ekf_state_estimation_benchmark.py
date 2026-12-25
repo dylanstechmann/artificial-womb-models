@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import inspect
 import io
 import json
 import os
@@ -261,6 +262,288 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
                 f_step=lambda s, _dt, _k: list(s),
                 h_obs=lambda s, _k: [s[0]],
             )
+
+    def test_ukf_box_corner_correlated_matches_ekf_and_stays_in_bounds(self) -> None:
+        bounds = [(0.0, 1.0), (0.0, 1.0)]
+        x0 = [0.0, 1.0]
+        p0 = [[0.25, 0.15], [0.15, 0.25]]
+        q_cov = [[1e-12, 0.0], [0.0, 1e-12]]
+        r_cov = [[0.05]]
+        times = [0.0, 1.0]
+        obs = [None, [0.5]]
+        eval_points: list[tuple[str, list[float]]] = []
+
+        def _f_step(s: list[float], _dt: float, _k: int) -> list[float]:
+            eval_points.append(("f", list(s)))
+            return list(s)
+
+        def _h_obs(s: list[float], _k: int) -> list[float]:
+            eval_points.append(("h", list(s)))
+            return [s[0]]
+
+        ekf = cse.run_continuous_discrete_ekf(
+            times=times,
+            observations=obs,
+            x0=x0,
+            p0=p0,
+            q_cov=q_cov,
+            r_cov=r_cov,
+            f_step=_f_step,
+            h_obs=_h_obs,
+            state_bounds=bounds,
+        )
+        eval_points.clear()
+        ukf = cse.run_continuous_discrete_ukf(
+            times=times,
+            observations=obs,
+            x0=x0,
+            p0=p0,
+            q_cov=q_cov,
+            r_cov=r_cov,
+            f_step=_f_step,
+            h_obs=_h_obs,
+            state_bounds=bounds,
+        )
+        for label, pt in eval_points:
+            for i, (lo, hi) in enumerate(bounds):
+                self.assertGreaterEqual(pt[i], lo, f"{label} evaluated below lo at {pt}")
+                self.assertLessEqual(pt[i], hi, f"{label} evaluated above hi at {pt}")
+        for i in range(2):
+            self.assertLess(abs(ukf["states"][-1][i] - ekf["states"][-1][i]), 1e-10)
+            for j in range(2):
+                self.assertLess(abs(ukf["covariances"][-1][i][j] - ekf["covariances"][-1][i][j]), 1e-10)
+        self.assertGreater(ukf["sigma_ray_secant_evals"], 0)
+        self.assertEqual(ukf["sigma_degenerate_fallbacks"], 0)
+
+        # Pinned lo == hi coordinate triggers clean degenerate fallback without out-of-bounds eval
+        pinned_ukf = cse.run_continuous_discrete_ukf(
+            times=[0.0, 1.0],
+            observations=[None, [0.2]],
+            x0=[0.0, 0.5],
+            p0=[[0.25, 0.0], [0.0, 0.25]],
+            q_cov=[[1e-12, 0.0], [0.0, 1e-12]],
+            r_cov=[[0.05]],
+            f_step=lambda s, _dt, _k: list(s),
+            h_obs=lambda s, _k: [s[0]],
+            state_bounds=[(0.0, 1.0), (0.5, 0.5)],
+        )
+        self.assertGreater(pinned_ukf["sigma_degenerate_fallbacks"], 0)
+
+        # Negative UKF wc weights must fail closed with InputError
+        with self.assertRaises(InputError):
+            cse.run_continuous_discrete_ukf(
+                times=[0.0, 1.0],
+                observations=[None, [0.2]],
+                x0=[0.5, 0.5],
+                p0=[[0.25, 0.0], [0.0, 0.25]],
+                q_cov=[[1e-3, 0.0], [0.0, 1e-3]],
+                r_cov=[[0.05]],
+                f_step=lambda s, _dt, _k: list(s),
+                h_obs=lambda s, _k: [s[0]],
+                alpha=0.1,
+                beta=0.0,
+                kappa=0.0,
+            )
+
+    def test_filter_rejects_malformed_p0_and_r_cov_shapes(self) -> None:
+        for fn in (cse.run_continuous_discrete_ekf, cse.run_continuous_discrete_ukf):
+            with self.subTest(filter=fn.__name__, case="tall_p0"):
+                with self.assertRaises(InputError):
+                    fn(
+                        times=[0.0, 1.0],
+                        observations=[None, [0.1]],
+                        x0=[0.0, 0.0],
+                        p0=[[1.0], [2.0]],
+                        q_cov=[[0.01, 0.0], [0.0, 0.01]],
+                        r_cov=[[0.1]],
+                        f_step=lambda s, _dt, _k: list(s),
+                        h_obs=lambda s, _k: [s[0]],
+                    )
+            with self.subTest(filter=fn.__name__, case="wide_p0"):
+                with self.assertRaises(InputError):
+                    fn(
+                        times=[0.0, 1.0],
+                        observations=[None, [0.1]],
+                        x0=[0.0],
+                        p0=[[1.0, 999.0]],
+                        q_cov=[[0.01]],
+                        r_cov=[[0.1]],
+                        f_step=lambda s, _dt, _k: list(s),
+                        h_obs=lambda s, _k: [s[0]],
+                    )
+            with self.subTest(filter=fn.__name__, case="wide_r_cov"):
+                with self.assertRaises(InputError):
+                    fn(
+                        times=[0.0, 1.0],
+                        observations=[None, [0.1]],
+                        x0=[0.0],
+                        p0=[[1.0]],
+                        q_cov=[[0.01]],
+                        r_cov=[[0.1, 888.0]],
+                        f_step=lambda s, _dt, _k: list(s),
+                        h_obs=lambda s, _k: [s[0]],
+                    )
+
+    def test_dataset_eligibility_single_row_multikey_church_renamed_and_measurement_time(self) -> None:
+        # 1-row observation with multiple numeric timestamp keys must extract at most 1 timestamp
+        one_row_multikey = {
+            "dataset_id": "synthetic-1row-multikey",
+            "observations": [
+                {
+                    "unit_id": "u1",
+                    "developmental_interval": {"time": 0.0, "time_min": 5.0, "time_s": 10.0, "start": 15.0},
+                }
+            ],
+        }
+        with self.assertRaises(InputError):
+            cse.validate_timeseries_dataset_eligibility(one_row_multikey, label="1row_multikey")
+
+        # Church 2018 must still be rejected even when dataset_id is renamed
+        church_rel = dict(CROSS_SECTIONAL_CARD_RELS)["church_2018_lamb3_transition"]
+        church_renamed = json.loads((REPO_ROOT / church_rel).read_bytes())
+        church_renamed["dataset_id"] = "synthetic-renamed-church"
+        with self.assertRaises(InputError):
+            cse.validate_timeseries_dataset_eligibility(church_renamed, label="church_renamed")
+
+        # Valid 5-point repo-schema payload using observation.measurement_time inside a shared developmental_interval
+        repo_schema_5pt = {
+            "dataset_id": "synthetic-repo-schema-5pt",
+            "observations": [
+                {
+                    "independent_unit": {"id": "unit-A"},
+                    "developmental_interval": {"start": 0.0, "end": 60.0},
+                    "observation": {"measurement_time": t_val, "value": 1.0 - 0.01 * t_val},
+                }
+                for t_val in (0.0, 15.0, 30.0, 45.0, 60.0)
+            ],
+        }
+        res = cse.validate_timeseries_dataset_eligibility(repo_schema_5pt, label="repo_schema_5pt")
+        self.assertTrue(res["eligible"])
+        self.assertEqual(res["max_distinct_timestamps_per_unit"], 5)
+
+    def test_filter_doppler_waveform_rejects_overflow_velocity_and_time(self) -> None:
+        with self.assertRaises(InputError):
+            cse.filter_doppler_waveform(
+                times_s=[0.0, 0.1, 0.2, 0.3, 0.4, 0.5],
+                velocities=[1e160, 0.0, 1.0, 2.0, 3.0, 4.0],
+                case_id="overflow",
+                doppler_label="vel",
+            )
+        with self.assertRaises(InputError):
+            cse.filter_doppler_waveform(
+                times_s=[0.0, 1e7, 2e7, 3e7, 4e7, 5e7],
+                velocities=[0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+                case_id="overflow",
+                doppler_label="time",
+            )
+
+    def test_gate4_handles_none_crlb_without_type_error(self) -> None:
+        t38_cfg = json.loads((REPO_ROOT / T38_FIXTURE_REL).read_bytes())
+        fim_full = cse.compute_ovine_fim_and_crlb(t38_cfg, dropout_step_stride=None)
+        fim_drop = cse.compute_ovine_fim_and_crlb(t38_cfg, dropout_step_stride=2)
+        fim_full_none = json.loads(json.dumps(fim_full))
+        fim_full_none["regimes"]["full_combined"]["crlb_std"] = {p: None for p in cse.LATENT_PARAM_NAMES}
+        # Supply minimal synthetic bench matching keys read by Gates 3 & 4
+        stub_params = {p: 0.1 for p in cse.LATENT_PARAM_NAMES}
+        stub_filter = {
+            "all_cov_psd": True,
+            "min_cov_eigenvalue": 1e-4,
+            "mean_nis_per_dof": 1.0,
+            "mean_nees_per_dof": 1.0,
+            "normalized_latent_rmse": 0.5,
+            "final_param_posterior_std": stub_params,
+        }
+        stub_bench = {
+            "scenarios": {
+                "bulk_only": {"ekf": stub_filter, "ukf": stub_filter},
+                "full_combined": {"ekf": stub_filter, "ukf": stub_filter},
+                "full_combined_50pct_dropout": {"ekf": stub_filter, "ukf": stub_filter},
+            }
+        }
+        suite = cse.run_state_estimation_verification_suite(
+            t38_cfg,
+            cross_sectional_payloads={},
+            tracked_perfusion_series=[],
+            fim_full_result=fim_full_none,
+            fim_dropout_result=fim_drop,
+            ekf_ukf_benchmark=stub_bench,
+        )
+        by_case = {c["case"]: c for c in suite["checks"]}
+        g4 = by_case["sensor_dropout_crlb_and_rmse_degradation"]
+        self.assertFalse(g4["passed"])
+        self.assertTrue(all(v is None for v in g4["crlb_inflation_ratios_50pct_dropout"].values()))
+
+    def test_diagnostic_counters_update_at_t0_removed_jacobian_lazy_and_adapter_exports(self) -> None:
+        from wombmodels.engineering import _t37_t38_adapter as adapter
+
+        for sym in (
+            "validate_t38_base_params",
+            "build_t37_params_from_augmented_state",
+            "ovine_augmented_step",
+            "ovine_augmented_observe",
+            "simulate_ovine_fault_trajectory",
+            "ALL_OVINE_OBS_CHANNELS",
+            "OVINE_OBS_SIGMAS",
+            "SENSOR_REGIME_CHANNELS",
+            "EXPECTED_FIM_RANKS",
+        ):
+            self.assertIs(getattr(cse, sym), getattr(adapter, sym))
+
+        for fn in (cse.run_continuous_discrete_ekf, cse.run_continuous_discrete_ukf):
+            self.assertNotIn("update_at_t0", inspect.signature(fn).parameters)
+            res = fn(
+                times=[0.0, 1.0],
+                observations=[None, [0.5]],
+                x0=[-1.0],
+                p0=[[1.0]],
+                q_cov=[[0.01]],
+                r_cov=[[0.1]],
+                f_step=lambda s, _dt, _k: list(s),
+                h_obs=lambda s, _k: [s[0]],
+                state_bounds=[(0.0, 10.0)],
+                compute_min_eigenvalue=False,
+                store_cov_history=False,
+            )
+            for key in (
+                "state_bound_clamps",
+                "cholesky_jitter_fallbacks",
+                "sigma_ray_secant_evals",
+                "sigma_degenerate_fallbacks",
+            ):
+                self.assertIn(key, res)
+                self.assertIsInstance(res[key], int)
+            self.assertGreaterEqual(res["state_bound_clamps"], 1)
+            self.assertIsNone(res["min_cov_eigenvalue"])
+            self.assertEqual(len(res["covariances"]), 1)
+
+        # central_diff_jacobian must not evaluate fn(x0) when all columns are central
+        base_calls = 0
+
+        def _lin(pt: list[float]) -> list[float]:
+            nonlocal base_calls
+            if pt == [0.5, 0.5]:
+                base_calls += 1
+            return [2.0 * pt[0] + 3.0 * pt[1]]
+
+        jac = cse.central_diff_jacobian(_lin, [0.5, 0.5], bounds=[(0.0, 1.0), (0.0, 1.0)])
+        self.assertEqual(base_calls, 0)
+        self.assertAlmostEqual(jac[0][0], 2.0, places=8)
+        self.assertAlmostEqual(jac[0][1], 3.0, places=8)
+
+        # When one-sided and y0 is provided, fn(x0) is still not evaluated
+        base_calls_bnd = 0
+
+        def _lin_bnd(pt: list[float]) -> list[float]:
+            nonlocal base_calls_bnd
+            if pt == [0.0, 0.5]:
+                base_calls_bnd += 1
+            return [2.0 * pt[0] + 3.0 * pt[1]]
+
+        jac_b = cse.central_diff_jacobian(
+            _lin_bnd, [0.0, 0.5], bounds=[(0.0, 1.0), (0.0, 1.0)], y0=[1.5]
+        )
+        self.assertEqual(base_calls_bnd, 0)
+        self.assertAlmostEqual(jac_b[0][0], 2.0, places=8)
 
 
 class CausalStateEstimationBenchmarkTests(unittest.TestCase):
