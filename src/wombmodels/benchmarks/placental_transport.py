@@ -71,12 +71,18 @@ from ._io import (
     resolve_repo_root,
     sanitize_md_inline,
 )
+from ._perfusion_io import (
+    ELIESEN_REL,
+    MANDELBROT_REL,
+    MATHIESEN_MODELED_ANALYTES,
+    _parse_eliesen_csv,
+    _parse_mandelbrot_csv,
+    _parse_mathiesen_csv,
+)
 
 RESULT_KIND = "dimensional_placental_transport_benchmark"  # SECRETS-GUARD-IGNORE: public bundle kind identifier, not a credential
 
 FAURE_BARDON_REL = Path("config/perfusion_observations/faure_bardon_2020_lmv_mbv_s1_source_cells.csv")
-MANDELBROT_REL = Path("config/perfusion_observations/mandelbrot_2019_dolutegravir_s1_cached_values.csv")
-ELIESEN_REL = Path("config/perfusion_observations/eliesen_2024_tofacitinib_table_s3.csv")
 ASHLEY_REL = Path("config/observations/ashley_2022_vitamin_d_perfusion_candidate.json")
 
 # Declared unmeasured-volume sensitivity grids (strictly per study, zero cross-lab borrowing).
@@ -1862,59 +1868,20 @@ def _closed_circuit_lopo_cv(
 
 def analyze_eliesen_closed_circuit(csv_path: Path, *, repo_root: Path | None = None) -> dict:
     """Analyze Eliesen 2024 closed-circuit tofacitinib (n=3 + no-placenta system control)."""
-    req = {"perfusion_label", "unit_role", "compartment", "measurement_time", "value_numeric", "measurement_status"}
-    raw, rows = read_bounded_csv_rows(
+    raw, el_series, control_summary = _parse_eliesen_csv(
         csv_path,
-        "Eliesen CSV",
-        req,
         repo_root=repo_root,
         root_hint=repo_root is not None,
     )
-
-    placentas: dict[str, dict[str, dict[float, float]]] = {}
-    control_pts: dict[float, float] = {}
-    not_assessed_count = 0
-
-    for row in rows:
-        status = row["measurement_status"].strip()
-        if status == "not_assessed":
-            not_assessed_count += 1
-            continue
-        if status != "reported_numeric":
-            raise InputError(f"Unexpected measurement_status in Eliesen CSV: {status!r}")
-        t_val = parse_finite_float(row["measurement_time"], "measurement_time")
-        val = parse_finite_float(row["value_numeric"], "value_numeric")
-        role = row["unit_role"].strip()
-        if role == "no_placenta_system_control":
-            if t_val in control_pts:
-                raise InputError(f"Duplicate timestamp in Eliesen system control at t={t_val}")
-            if len(control_pts) >= MAX_TIMEPOINTS_PER_SERIES:
-                raise InputError(f"Eliesen system control exceeds maximum timepoints ({MAX_TIMEPOINTS_PER_SERIES})")
-            control_pts[t_val] = val
-        elif role == "placenta_perfusion":
-            comp = row["compartment"].strip()
-            side = "maternal" if "maternal" in comp else "fetal" if "fetal" in comp else ""
-            if not side:
-                raise InputError(f"Unrecognized compartment in Eliesen CSV: {comp!r}")
-            lbl = row["perfusion_label"].strip()
-            if lbl not in placentas and len(placentas) >= MAX_SERIES:
-                raise InputError(f"Eliesen CSV exceeds maximum placenta series ({MAX_SERIES})")
-            side_map = placentas.setdefault(lbl, {}).setdefault(side, {})
-            if t_val in side_map:
-                raise InputError(f"Duplicate timestamp in Eliesen CSV: {lbl} / {side} at t={t_val}")
-            if len(side_map) >= MAX_TIMEPOINTS_PER_SERIES:
-                raise InputError(f"Eliesen series {lbl} exceeds maximum timepoints ({MAX_TIMEPOINTS_PER_SERIES})")
-            side_map[t_val] = val
-        else:
-            raise InputError(f"Unexpected unit_role in Eliesen CSV: {role!r}")
+    not_assessed_count = int(control_summary["not_assessed_rows_preserved"])
+    ctrl_ts: list[float] = list(control_summary["times_min"])
+    ctrl_ys: list[float] = list(control_summary["values_nM"])
 
     # System-control sorption check (preserve N/A at 1 min; fit log-linear decay)
-    ctrl_ts = sorted(control_pts)
     if len(ctrl_ts) < 3:
         raise InputError("Insufficient numeric no-placenta system-control points in Eliesen CSV")
-    if not placentas:
+    if not el_series:
         raise InputError("Eliesen CSV contains no placenta_perfusion series")
-    ctrl_ys = [control_pts[t] for t in ctrl_ts]
     if ctrl_ys[0] <= 0.0:
         raise InputError("Non-positive initial no-placenta system-control concentration in Eliesen CSV")
     log_ys = [math.log(max(y, 1e-12)) for y in ctrl_ys]
@@ -1937,12 +1904,17 @@ def analyze_eliesen_closed_circuit(csv_path: Path, *, repo_root: Path | None = N
 
     series_list: list[dict] = []
     ridge_rows: list[dict] = []
-    for label in sorted(placentas):
-        m_map = placentas[label].get("maternal", {})
-        f_map = placentas[label].get("fetal", {})
-        ts = sorted(set(m_map) & set(f_map))
-        cm = [m_map[t] for t in ts]
-        cf = [f_map[t] for t in ts]
+    labels_sorted: list[str] = []
+    for rec in el_series:
+        label = str(rec["label"])
+        labels_sorted.append(label)
+        ts_all: list[float] = list(rec["times_min"])
+        cm_all: list[float | None] = list(rec["c_maternal"])
+        cf_all: list[float | None] = list(rec["c_fetal"])
+        paired = [(t, cm_v, cf_v) for t, cm_v, cf_v in zip(ts_all, cm_all, cf_all) if cm_v is not None and cf_v is not None]
+        ts = [p[0] for p in paired]
+        cm = [p[1] for p in paired]
+        cf = [p[2] for p in paired]
         fit = fit_closed_circuit_models(ts, cm, cf, fit_c_f0=False)
         series_list.append({"label": label, "times": ts, "cm": cm, "cf": cf, "fit": fit})
 
@@ -1962,7 +1934,7 @@ def analyze_eliesen_closed_circuit(csv_path: Path, *, repo_root: Path | None = N
     # Summarize ridge invariance across Placenta 1-3 for M1_tissue_plus_loss
     kfm_span_ratios: list[float] = []
     rmse_span_ratios: list[float] = []
-    for label in sorted(placentas):
+    for label in labels_sorted:
         sub = [r for r in ridge_rows if r["placenta_label"] == label and r["model"] == "M1_tissue_plus_loss"]
         kfms = [r["k_fm_per_min"] for r in sub]
         rmses = [r["rmse"] for r in sub]
@@ -2011,53 +1983,34 @@ def analyze_eliesen_closed_circuit(csv_path: Path, *, repo_root: Path | None = N
 
 def analyze_mandelbrot_closed_circuit(csv_path: Path, *, repo_root: Path | None = None) -> dict:
     """Analyze Mandelbrot 2019 closed-circuit dolutegravir + antipyrine (n=5 placentas)."""
-    req = {
-        "perfusion_label",
-        "measurement_time_min_numeric",
-        "dtg_maternal_ng_ml_value_numeric",
-        "dtg_fetal_ng_ml_value_numeric",
-        "antipyrine_maternal_mg_l_value_numeric",
-        "antipyrine_fetal_mg_l_value_numeric",
-    }
-    raw, rows = read_bounded_csv_rows(
+    raw, mb_series = _parse_mandelbrot_csv(
         csv_path,
-        "Mandelbrot CSV",
-        req,
         repo_root=repo_root,
         root_hint=repo_root is not None,
+        require_antipyrine=True,
     )
-
-    by_placenta: dict[str, dict[float, dict]] = {}
-    for row in rows:
-        lbl = row["perfusion_label"].strip()
-        t_val = parse_finite_float(row["measurement_time_min_numeric"], "measurement_time_min_numeric")
-        dtg_m = parse_finite_float(row["dtg_maternal_ng_ml_value_numeric"], "dtg_maternal_ng_ml")
-        dtg_f = parse_finite_float(row["dtg_fetal_ng_ml_value_numeric"], "dtg_fetal_ng_ml")
-        ap_m = parse_finite_float(row["antipyrine_maternal_mg_l_value_numeric"], "ap_maternal_mg_l")
-        ap_f_raw = row["antipyrine_fetal_mg_l_value_numeric"].strip()
-        ap_f = parse_finite_float(ap_f_raw, "ap_fetal_mg_l") if ap_f_raw else None
-        if lbl not in by_placenta and len(by_placenta) >= MAX_SERIES:
-            raise InputError(f"Mandelbrot CSV exceeds maximum placenta series ({MAX_SERIES})")
-        p_map = by_placenta.setdefault(lbl, {})
-        if t_val in p_map:
-            raise InputError(f"Duplicate timestamp in Mandelbrot CSV: {lbl} at t={t_val}")
-        if len(p_map) >= MAX_TIMEPOINTS_PER_SERIES:
-            raise InputError(f"Mandelbrot series {lbl} exceeds maximum timepoints ({MAX_TIMEPOINTS_PER_SERIES})")
-        p_map[t_val] = {
-            "t": t_val,
-            "dtg_m": dtg_m,
-            "dtg_f": dtg_f,
-            "ap_m": ap_m,
-            "ap_f": ap_f,
-        }
 
     series_list: list[dict] = []
     ridge_rows: list[dict] = []
     ap_comparators: dict[str, dict] = {}
     missing_180_labels: list[str] = []
+    labels_sorted: list[str] = []
+    total_csv_rows = 0
 
-    for label in sorted(by_placenta):
-        pts = [by_placenta[label][t] for t in sorted(by_placenta[label])]
+    for rec in mb_series:
+        label = str(rec["label"])
+        labels_sorted.append(label)
+        pts = [
+            {"t": t_v, "dtg_m": cm_v, "dtg_f": cf_v, "ap_m": am_v, "ap_f": af_v}
+            for t_v, cm_v, cf_v, am_v, af_v in zip(
+                rec["times_min"],
+                rec["c_maternal"],
+                rec["c_fetal"],
+                rec["ap_maternal"],
+                rec["ap_fetal"],
+            )
+        ]
+        total_csv_rows += len(pts)
         ts = [p["t"] for p in pts]
         if max(ts) < 180.0:
             missing_180_labels.append(label)
@@ -2113,7 +2066,7 @@ def analyze_mandelbrot_closed_circuit(csv_path: Path, *, repo_root: Path | None 
 
     # Quantify ridge flatness over r in [1.0, 2.5] for M2 (where k_mf + k_loss trades off cleanly)
     flat_ridge_stats: list[dict] = []
-    for label in sorted(by_placenta):
+    for label in labels_sorted:
         sub = [
             r for r in ridge_rows
             if r["placenta_label"] == label
@@ -2141,7 +2094,7 @@ def analyze_mandelbrot_closed_circuit(csv_path: Path, *, repo_root: Path | None 
         "concentration_unit": "ng/mL (DTG); mg/L (antipyrine)",
         "regime": "closed_circuit_recirculating_unmeasured_per_run_volumes",
         "source_csv_sha256": sha256(raw),
-        "total_csv_rows": len(rows),
+        "total_csv_rows": total_csv_rows,
         "missing_180min_labels_preserved": missing_180_labels,
         "volume_ratio_grid_source": "declared_unmeasured_sensitivity_interval_zero_cross_lab_borrowing",
         "volume_ratio_grid": list(UNMEASURED_VOLUME_RATIO_GRID),
@@ -2171,105 +2124,32 @@ def analyze_mandelbrot_closed_circuit(csv_path: Path, *, repo_root: Path | None 
 
 def analyze_mathiesen_optional(csv_path: Path) -> dict:
     """Opt-in local extension for Mathiesen 2020 (n=22 runs, Cortisol & Tryptophan within OK window)."""
-    req = {"analyte", "compartment", "time_min", "perfusion_id", "antagonist", "window_status", "value_nM"}
-    raw, rows = read_bounded_csv_rows(csv_path, "Mathiesen cell_observations CSV", req)
-
-    modeled_analytes = ("Cortisol", "Tryptophan")
-    grouped: dict[tuple[str, str], dict[str, dict[float, float]]] = {}
-    antagonist_by_run: dict[str, str] = {}
-    window_status_counts: dict[str, int] = {}
-    within_ok_total_rows = 0
-    within_ok_blank_cells = 0
-    within_ok_numeric_rows = 0
-    unmodeled_analyte_counts: dict[str, int] = {}
-    modeled_numeric_rows = 0
-
-    for row in rows:
-        ws = row["window_status"].strip()
-        window_status_counts[ws] = window_status_counts.get(ws, 0) + 1
-        if ws != "within_source_reported_ok_duration":
-            continue
-        within_ok_total_rows += 1
-        comp = row["compartment"].strip()
-        if comp not in {"maternal", "fetal"}:
-            raise InputError(f"Unexpected compartment in Mathiesen CSV: {comp!r}")
-        pid = row["perfusion_id"].strip()
-        antag = row["antagonist"].strip()
-        if not pid:
-            raise InputError("Blank perfusion_id in Mathiesen CSV")
-        if pid in antagonist_by_run and antagonist_by_run[pid] != antag:
-            raise InputError(
-                f"Conflicting antagonist labels for Mathiesen perfusion_id {pid!r}: "
-                f"{antagonist_by_run[pid]!r} vs {antag!r}"
-            )
-        antagonist_by_run[pid] = antag
-        if len(antagonist_by_run) > MAX_SERIES:
-            raise InputError(f"Mathiesen CSV exceeds maximum runs ({MAX_SERIES})")
-        t_raw = row["time_min"].strip()
-        v_raw = row["value_nM"].strip()
-        if not t_raw or not v_raw:
-            within_ok_blank_cells += 1
-            continue
-        within_ok_numeric_rows += 1
-        t_val = parse_finite_float(t_raw, "time_min")
-        val = parse_finite_float(v_raw, "value_nM")
-        an = row["analyte"].strip()
-        if an not in modeled_analytes:
-            unmodeled_analyte_counts[an] = unmodeled_analyte_counts.get(an, 0) + 1
-            continue
-        modeled_numeric_rows += 1
-        c_map = grouped.setdefault((an, pid), {}).setdefault(comp, {})
-        if t_val in c_map:
-            raise InputError(
-                f"Duplicate timestamp in Mathiesen CSV: {an} / run-{pid} / {comp} at t={t_val}"
-            )
-        if len(c_map) >= MAX_TIMEPOINTS_PER_SERIES:
-            raise InputError(
-                f"Mathiesen series {an} run-{pid} exceeds maximum timepoints ({MAX_TIMEPOINTS_PER_SERIES})"
-            )
-        c_map[t_val] = val
+    (
+        raw,
+        runs_by_analyte,
+        excluded_runs,
+        filter_counts,
+        window_status_counts,
+        unmodeled_analyte_counts,
+    ) = _parse_mathiesen_csv(csv_path)
 
     analyte_results: dict[str, dict] = {}
     ridge_rows: list[dict] = []
-    excluded_runs: list[dict] = []
-    fitted_paired_cells = 0
-    unpaired_cells_dropped = 0
-    excluded_run_cells_dropped = 0
 
-    for analyte in modeled_analytes:
-        run_ids = sorted(
-            (pid for (an, pid) in grouped if an == analyte),
-            key=lambda x: (int(x) if (x.isascii() and x.isdigit() and len(x) <= 9) else 9999, x),
-        )
+    for analyte in MATHIESEN_MODELED_ANALYTES:
         series_list: list[dict] = []
-        for pid in run_ids:
-            comps = grouped[(analyte, pid)]
-            m_map = comps.get("maternal", {})
-            f_map = comps.get("fetal", {})
-            ts = sorted(set(m_map) & set(f_map))
-            n_unpaired = len(set(m_map) - set(f_map)) + len(set(f_map) - set(m_map))
-            if len(ts) < 5:
-                excluded_run_cells_dropped += len(m_map) + len(f_map)
-                excluded_runs.append({
-                    "analyte": analyte,
-                    "perfusion_id": pid,
-                    "antagonist": antagonist_by_run.get(pid, "unknown"),
-                    "n_paired_timepoints": len(ts),
-                    "n_total_numeric_cells": len(m_map) + len(f_map),
-                    "reason": "fewer_than_5_paired_timepoints",
-                })
-                continue
-            unpaired_cells_dropped += n_unpaired
-            fitted_paired_cells += 2 * len(ts)
-            cm = [m_map[t] for t in ts]
-            cf = [f_map[t] for t in ts]
+        for run in runs_by_analyte[analyte]:
+            pid = str(run["perfusion_id"])
+            ts: list[float] = list(run["times_min"])
+            cm: list[float] = list(run["c_maternal"])
+            cf: list[float] = list(run["c_fetal"])
             fit = fit_closed_circuit_models(
                 ts, cm, cf, fit_c_f0=True, r_bounds=(MATHIESEN_PROTOCOL_RATIO_GRID[0], MATHIESEN_PROTOCOL_RATIO_GRID[-1])
             )
             series_list.append({
                 "label": f"run-{pid}",
                 "perfusion_id": pid,
-                "antagonist": antagonist_by_run.get(pid, "unknown"),
+                "antagonist": str(run["antagonist"]),
                 "times": ts,
                 "cm": cm,
                 "cf": cf,
@@ -2342,28 +2222,25 @@ def analyze_mathiesen_optional(csv_path: Path) -> dict:
             ],
         }
 
-    if sum(res["n_valid_runs"] for res in analyte_results.values()) == 0:
-        raise InputError("Mathiesen CSV contained zero valid within-OK paired Cortisol/Tryptophan runs")
-
     row_accounting = {
-        "total_csv_rows": len(rows),
+        "total_csv_rows": filter_counts["total_csv_rows"],
         "by_window_status": dict(sorted(window_status_counts.items())),
-        "within_ok_total_rows": within_ok_total_rows,
-        "within_ok_blank_cells": within_ok_blank_cells,
-        "within_ok_numeric_rows": within_ok_numeric_rows,
+        "within_ok_total_rows": filter_counts["within_ok_total_rows"],
+        "within_ok_blank_cells": filter_counts["within_ok_blank_cells"],
+        "within_ok_numeric_rows": filter_counts["within_ok_numeric_rows"],
         "unmodeled_analytes_within_ok_numeric_rows": dict(sorted(unmodeled_analyte_counts.items())),
-        "modeled_analytes_within_ok_numeric_rows": modeled_numeric_rows,
-        "excluded_run_cells_dropped": excluded_run_cells_dropped,
-        "unpaired_cells_dropped_incl_t0": unpaired_cells_dropped,
-        "fitted_paired_cells": fitted_paired_cells,
+        "modeled_analytes_within_ok_numeric_rows": filter_counts["modeled_analyte_numeric_rows"],
+        "excluded_run_cells_dropped": filter_counts["excluded_run_cells_dropped"],
+        "unpaired_cells_dropped_incl_t0": filter_counts["unpaired_cells_dropped"],
+        "fitted_paired_cells": filter_counts["fitted_paired_cells"],
     }
 
     return {
         "study": "Mathiesen et al. (2020), PLoS ONE 15(8):e0233979 (opt-in local extension)",
         "source_csv_basename": csv_path.name,
         "source_csv_sha256": sha256(raw),
-        "total_csv_rows": len(rows),
-        "within_ok_duration_numeric_rows": within_ok_numeric_rows,
+        "total_csv_rows": filter_counts["total_csv_rows"],
+        "within_ok_duration_numeric_rows": filter_counts["within_ok_numeric_rows"],
         "row_accounting": row_accounting,
         "excluded_runs": excluded_runs,
         "volume_ratio_grid_source": (

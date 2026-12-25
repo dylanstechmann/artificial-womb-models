@@ -47,6 +47,7 @@ from ._io import (
     preflight_regular_file,
     read_bounded_csv_rows,
     sanitize_md_inline,
+    validate_explicit_repo_root,
 )
 
 RESULT_KIND = "dimensional_niche_relaxation_benchmark"  # SECRETS-GUARD-IGNORE: public bundle kind identifier, not a credential
@@ -551,10 +552,7 @@ def niche_relaxation_benchmark(
     if out_path.exists() or out_path.is_symlink():
         raise InputError(f"Output already exists: {out_path}")
 
-    raw_root = Path(repo_root) if repo_root is not None else None
-    if raw_root is not None and raw_root != Path("."):
-        if raw_root.is_symlink() or not raw_root.is_dir():
-            raise InputError(f"Repository root must be a non-symlink directory: {repo_root}")
+    raw_root = validate_explicit_repo_root(repo_root)
 
     guo_path = Path(guo_profile_csv) if guo_profile_csv is not None else None
     if guo_path is not None:

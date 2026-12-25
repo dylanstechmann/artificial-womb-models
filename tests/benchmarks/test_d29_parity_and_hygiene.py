@@ -8,13 +8,16 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 from wombmodels.artifacts import EMPIRICAL_BENCHMARK_BUNDLE_KINDS, InputError, sha256
 from wombmodels.benchmarks import _io
 from wombmodels.bundle_verification import verification_receipt, verification_receipt_bytes, verify_bundle
 from wombmodels.cli import main as cli_main
-from wombmodels.physics import metabolic_partitioning as mp
+from wombmodels.physics import _fitting, metabolic_partitioning as mp
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -250,6 +253,277 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                             res3 = verify_bundle(out_dir, strict=True)
                             self.assertFalse(res3["bytes_verified"], f"{tamper_label} unexpectedly verified")
                             self.assertTrue(res3["errors"])
+
+    def test_parse_safe_xml_bytes_single_pass_clark_notation_and_caps(self) -> None:
+        # Bogus encoding must raise InputError rather than leaking LookupError.
+        with self.assertRaises(InputError):
+            _io.parse_safe_xml_bytes(b'<?xml version="1.0" encoding="bogus-enc"?><a/>', "bad_enc")
+
+        # Empty / whitespace-only XML raises InputError.
+        with self.assertRaises(InputError):
+            _io.parse_safe_xml_bytes(b"", "empty_xml")
+        with self.assertRaises(InputError):
+            _io.parse_safe_xml_bytes(b"   \n\t  ", "ws_xml")
+
+        # Single-pass Clark-notation tags, attributes, namespaces, and text match ET.fromstring verbatim.
+        xml_payload = (
+            b'<?xml version="1.0" encoding="UTF-8"?>'
+            b'<!-- header comment --><?pi target?>'
+            b'<root xmlns="urn:default" xmlns:x="urn:ext" plain="1" x:id="a">'
+            b'  <child x:flag="yes">hello <b>world</b>!</child>'
+            b'  <x:empty/>'
+            b'</root>'
+        )
+        got = _io.parse_safe_xml_bytes(xml_payload, "clark_parity")
+        ref = ET.fromstring(xml_payload)
+
+        def _snapshot(el: ET.Element) -> tuple:
+            return (
+                el.tag,
+                list(el.attrib.items()),
+                el.text,
+                el.tail,
+                [_snapshot(child) for child in el],
+            )
+
+        self.assertEqual(_snapshot(got), _snapshot(ref))
+
+        # Structural & namespace caps
+        with self.assertRaises(InputError):
+            _io.parse_safe_xml_bytes(b"<a><b/><c/></a>", "elem_cap", max_elements=2)
+        with self.assertRaises(InputError):
+            _io.parse_safe_xml_bytes(b"<a><b><c/></b></a>", "depth_cap", max_depth=2)
+        with self.assertRaises(InputError):
+            _io.parse_safe_xml_bytes(b'<a x="1" y="2"/>', "attr_cap", max_attrs_per_element=1)
+        with self.assertRaises(InputError):
+            _io.parse_safe_xml_bytes(b'<a x="1"><b y="2"/></a>', "tot_attr_cap", max_total_attrs=1)
+        with self.assertRaises(InputError):
+            _io.parse_safe_xml_bytes(b'<a xmlns:p="urn:1" xmlns:q="urn:2"/>', "ns_cap", max_namespaces=1)
+        with self.assertRaises(InputError):
+            _io.parse_safe_xml_bytes(b'<a xmlns:p="urn:12345"/>', "ns_uri_cap", max_namespace_uri_len=5)
+        with self.assertRaises(InputError):
+            _io.parse_safe_xml_bytes(b"<!--1--><!--2--><a/>", "misc_cap", max_comments_and_pis=1)
+
+        # allow_external_doctype=False vs True (external-only accepted; internal subset & entities always rejected).
+        ext_doctype = (
+            b'<?xml version="1.0" encoding="UTF-8"?>'
+            b'<!DOCTYPE article PUBLIC "-//NLM//DTD JATS (Z39.96) Journal Archiving and Interchange DTD v1.2//EN" "JATS-archivearticle1.dtd">'
+            b"<article><body><p>ok</p></body></article>"
+        )
+        with self.assertRaises(InputError):
+            _io.parse_safe_xml_bytes(ext_doctype, "ext_dt_blocked", allow_external_doctype=False)
+        parsed_ext = _io.parse_safe_xml_bytes(ext_doctype, "ext_dt_allowed", allow_external_doctype=True)
+        self.assertEqual(parsed_ext.tag, "article")
+        self.assertEqual(parsed_ext.findtext("./body/p"), "ok")
+
+        int_subset = (
+            b'<?xml version="1.0" encoding="UTF-8"?>'
+            b'<!DOCTYPE article [<!ENTITY x "boom">]>'
+            b"<article>&x;</article>"
+        )
+        with self.assertRaises(InputError):
+            _io.parse_safe_xml_bytes(int_subset, "int_subset_blocked", allow_external_doctype=True)
+
+    def test_bounded_zip_json_and_explicit_repo_root_helpers(self) -> None:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("a.txt", b"12345")
+            zf.writestr("b.txt", b"67890")
+        buf.seek(0)
+        with zipfile.ZipFile(buf, "r") as zf:
+            names = _io.validate_zip_archive(
+                zf, max_entries=2, max_member_bytes=5, max_uncompressed=10, label="ok_zip"
+            )
+            self.assertEqual(names, ["a.txt", "b.txt"])
+            budget = [0]
+            self.assertEqual(
+                _io.read_bounded_zip_member(
+                    zf, "a.txt", max_member_bytes=5, max_total_uncompressed=10, budget=budget, label="ok_zip"
+                ),
+                b"12345",
+            )
+            self.assertEqual(
+                _io.read_bounded_zip_member(
+                    zf, "b.txt", max_member_bytes=5, max_total_uncompressed=10, budget=budget, label="ok_zip"
+                ),
+                b"67890",
+            )
+            with self.assertRaises(InputError):
+                _io.read_bounded_zip_member(
+                    zf, "a.txt", max_member_bytes=5, max_total_uncompressed=10, budget=budget, label="over_budget"
+                )
+            with self.assertRaises(InputError):
+                _io.validate_zip_archive(
+                    zf, max_entries=1, max_member_bytes=5, max_uncompressed=10, label="too_many"
+                )
+            with self.assertRaises(InputError):
+                _io.validate_zip_archive(
+                    zf, max_entries=2, max_member_bytes=4, max_uncompressed=10, label="member_too_big"
+                )
+            with self.assertRaises(InputError):
+                _io.validate_zip_archive(
+                    zf, max_entries=2, max_member_bytes=5, max_uncompressed=9, label="total_too_big"
+                )
+
+        trav_buf = io.BytesIO()
+        with zipfile.ZipFile(trav_buf, "w") as zf:
+            zf.writestr("../escape.txt", b"x")
+        trav_buf.seek(0)
+        with zipfile.ZipFile(trav_buf, "r") as zf:
+            with self.assertRaises(InputError):
+                _io.validate_zip_archive(
+                    zf, max_entries=5, max_member_bytes=10, max_uncompressed=20, label="trav_zip"
+                )
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            obj_path = td_path / "obj.json"
+            obj_path.write_text('{"k": 1}\n', encoding="utf-8")
+            raw, data = _io.read_bounded_json_object(obj_path, "obj_json")
+            self.assertEqual(data, {"k": 1})
+            self.assertEqual(raw, b'{"k": 1}\n')
+
+            arr_path = td_path / "arr.json"
+            arr_path.write_text("[1, 2, 3]\n", encoding="utf-8")
+            with self.assertRaises(InputError):
+                _io.read_bounded_json_object(arr_path, "arr_json")
+
+            self.assertIsNone(_io.validate_explicit_repo_root(None))
+            self.assertIsNone(_io.validate_explicit_repo_root(Path(".")))
+            self.assertEqual(_io.validate_explicit_repo_root(td_path), td_path)
+            with self.assertRaises(InputError):
+                _io.validate_explicit_repo_root(td_path / "does_not_exist")
+
+    def test_physics_stats_reference_values_and_guards(self) -> None:
+        from wombmodels.physics import _stats
+
+        self.assertAlmostEqual(_stats.two_tailed_t_pvalue(2.07273, 11.8256), 0.06073, places=5)
+        self.assertEqual(_stats.two_tailed_t_pvalue(0.0, 5.0), 1.0)
+        self.assertAlmostEqual(_stats.critical_pearson_r(5, alpha=0.05), 0.8783, places=4)
+        for r_val, expected_p in (
+            (-0.268, 0.6629),
+            (0.146, 0.8148),
+            (0.245, 0.6912),
+            (-0.210, 0.7346),
+            (0.036, 0.9542),
+        ):
+            self.assertAlmostEqual(_stats.pearson_r_two_tailed_p(r_val, 5), expected_p, places=4)
+        with self.assertRaises(InputError):
+            _stats.two_tailed_t_pvalue(1.0, 0.0)
+        with self.assertRaises(InputError):
+            _stats.two_tailed_t_pvalue(True, 5.0)
+        with self.assertRaises(InputError):
+            _stats.pearson_r_two_tailed_p(1.0, 5)
+        with self.assertRaises(InputError):
+            _stats.critical_pearson_r(2, alpha=0.05)
+
+    def test_solve_davenport_buffer_ph_zero_co2_and_adaptive_bracketing(self) -> None:
+        from wombmodels.physics import reaction_diffusion as rd
+
+        # Match reaction_diffusion.solve_davenport_ph root across normal & acidic shift cases.
+        for c_co2, dlac in ((1.2, 0.0), (1.2, 8.0), (0.05, -10.0), (5.0, 30.0)):
+            ph_ref_rd, resid_rd = rd.solve_davenport_ph(c_co2, dlac)
+            ph_new, hco3_new = _fitting.solve_davenport_buffer_ph(
+                c_co2,
+                rd.DEFAULT_HCO3_BATH_MM - dlac,
+                7.44,
+                rd.DEFAULT_BETA_NB_MM_PER_PH,
+                rd.PK1_PRIME_37C,
+            )
+            self.assertAlmostEqual(ph_new, ph_ref_rd, places=11)
+            self.assertLessEqual(resid_rd, 1e-11)
+            self.assertAlmostEqual(
+                hco3_new + rd.DEFAULT_BETA_NB_MM_PER_PH * (ph_new - 7.44),
+                rd.DEFAULT_HCO3_BATH_MM - dlac,
+                places=10,
+            )
+
+        # c_co2 == 0.0 exact analytic limit clamped within [min_ph, max_ph]
+        ph0, hco3_0 = _fitting.solve_davenport_buffer_ph(0.0, 24.0, 7.4, 20.0)
+        self.assertAlmostEqual(ph0, 7.4 + 24.0 / 20.0, places=12)
+        self.assertEqual(hco3_0, 0.0)
+        ph_clamped, _ = _fitting.solve_davenport_buffer_ph(0.0, 200.0, 7.4, 20.0, min_ph=1.0, max_ph=13.0)
+        self.assertEqual(ph_clamped, 13.0)
+
+        # Adaptive widening finds extreme root inside [1.0, 13.0], fails closed outside.
+        ph_low, _ = _fitting.solve_davenport_buffer_ph(1.2, -100.0, 7.4, 20.0)
+        self.assertGreaterEqual(ph_low, 1.0)
+        self.assertLess(ph_low, 5.0)
+        with self.assertRaises(InputError):
+            _fitting.solve_davenport_buffer_ph(1.2, -100.0, 7.4, 20.0, min_ph=6.5, max_ph=8.5)
+
+    def test_perfusion_io_strict_loaders_and_safe_unicode_bigint_sort(self) -> None:
+        from wombmodels.benchmarks import _perfusion_io
+
+        # Tracked Eliesen & Mandelbrot loaders return expected counts.
+        _, el_series, el_ctrl = _perfusion_io.load_eliesen_perfusion_csv(REPO_ROOT)
+        self.assertEqual(len(el_series), 3)
+        self.assertGreaterEqual(el_ctrl["n_points"], 3)
+        _, mb_series = _perfusion_io.load_mandelbrot_perfusion_csv(REPO_ROOT)
+        self.assertEqual(len(mb_series), 5)
+
+        def _math_csv(pids_and_antags: list[tuple[str, str]], *, extra_rows: str = "") -> str:
+            lines = ["analyte,compartment,time_min,perfusion_id,antagonist,window_status,value_nM"]
+            for pid, antag in pids_and_antags:
+                for t in (0, 10, 20, 30, 40):
+                    lines.append(f"Cortisol,maternal,{t},{pid},{antag},within_source_reported_ok_duration,100.0")
+                    lines.append(f"Cortisol,fetal,{t},{pid},{antag},within_source_reported_ok_duration,10.0")
+            if extra_rows:
+                lines.append(extra_rows)
+            return "\n".join(lines) + "\n"
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            # Without source_ok_hours + non-ASCII digit "²" + 5000-digit ID + numeric ASCII order ("2" before "10").
+            big_id = "9" * 5000
+            valid_path = td_path / "math_ids.csv"
+            valid_path.write_text(
+                _math_csv([("10", "none"), ("²", "none"), (big_id, "carbenoxolone"), ("2", "none")]),
+                encoding="utf-8",
+            )
+            _, runs_by_an, excluded, filter_counts = _perfusion_io.load_mathiesen_perfusion_csv(valid_path)
+            got_order = [r["perfusion_id"] for r in runs_by_an["Cortisol"]]
+            self.assertEqual(got_order, ["2", "10", big_id, "²"])
+            self.assertEqual(excluded, [])
+            self.assertEqual(filter_counts["total_csv_rows"], 40)
+            self.assertEqual(filter_counts["fitted_paired_cells"], 40)
+
+            # Duplicate timestamp rejected
+            dup_path = td_path / "math_dup.csv"
+            dup_path.write_text(
+                _math_csv([("1", "none")], extra_rows="Cortisol,maternal,10,1,none,within_source_reported_ok_duration,99.0"),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "Duplicate timestamp"):
+                _perfusion_io.load_mathiesen_perfusion_csv(dup_path)
+
+            # Conflicting antagonist rejected
+            conf_path = td_path / "math_conf.csv"
+            conf_path.write_text(
+                _math_csv([("1", "none")], extra_rows="Cortisol,maternal,50,1,carbenoxolone,within_source_reported_ok_duration,99.0"),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "Conflicting antagonist"):
+                _perfusion_io.load_mathiesen_perfusion_csv(conf_path)
+
+            # MAX_SERIES & MAX_TIMEPOINTS_PER_SERIES enforced
+            with mock.patch.object(_perfusion_io, "MAX_SERIES", 2):
+                with self.assertRaisesRegex(InputError, "maximum runs"):
+                    _perfusion_io.load_mathiesen_perfusion_csv(valid_path)
+            with mock.patch.object(_perfusion_io, "MAX_TIMEPOINTS_PER_SERIES", 4):
+                with self.assertRaisesRegex(InputError, "maximum timepoints"):
+                    _perfusion_io.load_mathiesen_perfusion_csv(valid_path)
+
+            # Zero valid runs survive (< 5 paired timepoints) raises InputError
+            empty_path = td_path / "math_zero_valid.csv"
+            empty_path.write_text(
+                "analyte,compartment,time_min,perfusion_id,antagonist,window_status,value_nM\n"
+                "Cortisol,maternal,0,1,none,within_source_reported_ok_duration,100.0\n"
+                "Cortisol,fetal,0,1,none,within_source_reported_ok_duration,10.0\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "zero valid"):
+                _perfusion_io.load_mathiesen_perfusion_csv(empty_path)
 
 
 if __name__ == "__main__":

@@ -37,7 +37,6 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from xml.parsers import expat as pyexpat
 import zipfile
-import zlib
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,12 +44,15 @@ from typing import Iterable, Sequence
 
 from wombmodels.artifacts import InputError, json_bytes, publish_bundle, sha256
 from wombmodels.benchmarks._io import (
+    build_d29_provenance,
     fmt_opt,
     is_under_artifacts_dir,
     neutralize_csv_formula,
     preflight_regular_file,
     read_bounded_file,
+    read_bounded_zip_member,
     sanitize_md_inline,
+    validate_explicit_repo_root,
 )
 from wombmodels.physics import metabolic_partitioning as mp
 
@@ -425,51 +427,14 @@ def _read_bounded_zip_member(
     label: str,
 ) -> bytes:
     """Read a ZIP member with per-member & cumulative decompressed caps + DTD rejection."""
-    try:
-        info = zf.getinfo(member_name)
-    except KeyError as exc:
-        raise InputError(f"Missing required OOXML member {member_name!r} in {label}") from exc
-
-    if info.flag_bits & 0x1:
-        raise InputError(f"Encrypted OOXML member not permitted in {label}: {member_name!r}")
-    if info.file_size > MAX_XLSX_UNCOMPRESSED_BYTES:
-        raise InputError(
-            f"OOXML member {member_name!r} exceeds uncompressed limit "
-            f"({MAX_XLSX_UNCOMPRESSED_BYTES} bytes) in {label}"
-        )
-
-    chunks: list[bytes] = []
-    member_total = 0
-    try:
-        with zf.open(info, "r") as stream:
-            while True:
-                remaining = MAX_XLSX_UNCOMPRESSED_BYTES - budget[0]
-                read_size = min(65536, max(1, remaining + 1))
-                chunk = stream.read(read_size)
-                if not chunk:
-                    break
-                member_total += len(chunk)
-                budget[0] += len(chunk)
-                if member_total > MAX_XLSX_UNCOMPRESSED_BYTES or budget[0] > MAX_XLSX_UNCOMPRESSED_BYTES:
-                    raise InputError(
-                        f"OOXML decompressed payload exceeds {MAX_XLSX_UNCOMPRESSED_BYTES} byte cap in {label}"
-                    )
-                chunks.append(chunk)
-    except InputError:
-        raise
-    except (
-        zipfile.BadZipFile,
-        NotImplementedError,
-        zlib.error,
-        EOFError,
-        RuntimeError,
-        OSError,
-        ValueError,
-    ) as exc:
-        raise InputError(
-            f"Corrupt or unreadable OOXML member {member_name!r} in {label}: {exc}"
-        ) from exc
-    data = b"".join(chunks)
+    data = read_bounded_zip_member(
+        zf,
+        member_name,
+        max_member_bytes=MAX_XLSX_UNCOMPRESSED_BYTES,
+        max_total_uncompressed=MAX_XLSX_UNCOMPRESSED_BYTES,
+        budget=budget,
+        label=label,
+    )
     _reject_dtd_declaration(data, label, member_name)
     return data
 
@@ -2032,13 +1997,8 @@ def _carbon_partitioning_benchmark_impl(
     if out_path.exists() or out_path.is_symlink():
         raise InputError(f"Output already exists: {out_path}")
 
-    if repo_root is not None and Path(repo_root) == Path("."):
-        # The CLI default "." is an auto-detect sentinel, not an authoritative root.
-        repo_root = None
-    elif repo_root is not None:
-        explicit_root = Path(repo_root)
-        if explicit_root.is_symlink() or not explicit_root.is_dir():
-            raise InputError(f"Repository root must be a non-symlink directory: {repo_root}")
+    # The CLI default "." is an auto-detect sentinel, not an authoritative root.
+    repo_root = validate_explicit_repo_root(repo_root)
 
     fig2_path = Path(solmonson_fig2_xlsx) if solmonson_fig2_xlsx is not None else None
     ed5_path = Path(solmonson_edfig5_xlsx) if solmonson_edfig5_xlsx is not None else None
@@ -2372,47 +2332,25 @@ def _carbon_partitioning_benchmark_impl(
         key: value for key, value in flat_manifest.items() if key.startswith("solmonson_")
     }
 
-    species_scope = "mus_musculus_midgestation_13c_15n_carbon_partitioning_and_identifiability"
-    dev_stage = "mouse_e9p5_e10p5_placenta_and_embryo_plus_synthetic_identifiability"
-    scientific_review = "not_established_by_this_tool"
+    prov_report, prov_meta = build_d29_provenance(
+        species_and_material_scope="mus_musculus_midgestation_13c_15n_carbon_partitioning_and_identifiability",
+        developmental_stage="mouse_e9p5_e10p5_placenta_and_embryo_plus_synthetic_identifiability",
+        execution_mode=exec_mode,
+        artifacts_directory_consulted=artifacts_consulted,
+        credits=[
+            "Solmonson et al. (2022, Nature 604:349-353, CC BY 4.0) — mouse midgestation [U-13C]glucose, [U-13C]glutamine, and [gamma-15N]glutamine tracing datasets (MOESM5, MOESM10)."
+        ],
+        extra_guardrails={"formulas_executed": False},
+    )
 
     report = {
         "schema_version": 1,
         "bundle_kind": RESULT_KIND,
-        "decision_authorization": "D29",
-        "species_and_material_scope": species_scope,
-        "developmental_stage": dev_stage,
-        "biological_gates_advanced": 0,
-        "biological_validation_claim": False,
-        "clinical_setpoints": False,
-        "procurement_authorized": False,
-        "protocol_instruction": False,
-        "cross_species_pooling": False,
-        "author_contacted": False,
-        "artifacts_directory_consulted": artifacts_consulted,
+        **prov_report,
         "opt_in_solmonson_fig2_supplied": fig2_data is not None,
         "opt_in_solmonson_edfig5_supplied": ed5_data is not None,
-        "scientific_review": scientific_review,
         "kind": RESULT_KIND,
         "wave": "Wave C (Module 2B, Core G2 Biophysics)",
-        "execution_mode": exec_mode,
-        "attribution": {
-            "project_framing": "Personal hobby and learning project with visible AI-assisted software development.",
-            "credits": [
-                "Solmonson et al. (2022, Nature 604:349-353, CC BY 4.0) — mouse midgestation [U-13C]glucose, [U-13C]glutamine, and [gamma-15N]glutamine tracing datasets (MOESM5, MOESM10)."
-            ],
-        },
-        "guardrails": {
-            "biological_gates_advanced": 0,
-            "biological_validation_claim": False,
-            "clinical_setpoints": False,
-            "procurement_authorized": False,
-            "protocol_instruction": False,
-            "cross_species_pooling": False,
-            "author_contacted": False,
-            "artifacts_directory_consulted": artifacts_consulted,
-            "formulas_executed": False,
-        },
         "inputs": {
             "opt_in_solmonson_fig2_supplied": fig2_data is not None,
             "opt_in_solmonson_edfig5_supplied": ed5_data is not None,
@@ -2444,22 +2382,10 @@ def _carbon_partitioning_benchmark_impl(
     }
 
     metadata = {
-        "decision_authorization": "D29",
-        "species_and_material_scope": species_scope,
-        "developmental_stage": dev_stage,
-        "execution_mode": exec_mode,
+        **prov_meta,
         "all_identifiability_theorems_passed": ident_suite["all_passed"],
-        "biological_gates_advanced": 0,
-        "biological_validation_claim": False,
-        "clinical_setpoints": False,
-        "procurement_authorized": False,
-        "protocol_instruction": False,
-        "cross_species_pooling": False,
-        "author_contacted": False,
-        "artifacts_directory_consulted": artifacts_consulted,
         "opt_in_solmonson_fig2_supplied": fig2_data is not None,
         "opt_in_solmonson_edfig5_supplied": ed5_data is not None,
-        "scientific_review": scientific_review,
     }
     receipt = publish_bundle(
         out_path,

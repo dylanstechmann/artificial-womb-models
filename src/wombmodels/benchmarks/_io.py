@@ -6,12 +6,15 @@ import errno
 import io
 import math
 import os
+import posixpath
 import stat
 import xml.etree.ElementTree as ET
 from xml.parsers import expat as pyexpat
+import zipfile
+import zlib
 from pathlib import Path
 
-from ..artifacts import InputError
+from ..artifacts import MAX_JSON_BYTES, InputError, decode_json
 from ..physics._fitting import MAX_OBS_MAGNITUDE
 
 MAX_CSV_BYTES = 16_000_000
@@ -235,6 +238,7 @@ def parse_safe_xml_bytes(
     total_attrs = 0
     ns_count = 0
     misc_count = 0
+    builder = ET.TreeBuilder()
 
     def _reject_entity(*_args, **_kwargs):
         raise InputError(f"{label} rejected: XML entity/notation declarations are forbidden")
@@ -246,7 +250,7 @@ def parse_safe_xml_bytes(
         if has_internal_subset or not allow_external_doctype:
             raise InputError(f"{label} rejected: forbidden XML DOCTYPE declaration")
 
-    def _on_start(_name, attrs):
+    def _on_start(name, attrs):
         nonlocal elem_count, depth, total_attrs
         elem_count += 1
         if elem_count > max_elements:
@@ -260,11 +264,18 @@ def parse_safe_xml_bytes(
         total_attrs += n_attrs
         if total_attrs > max_total_attrs:
             raise InputError(f"{label} exceeds cumulative XML attribute cap ({max_total_attrs})")
+        tag = "{" + name if "}" in name else name
+        if attrs:
+            fixed_attrs = {("{" + k if "}" in k else k): v for k, v in attrs.items()}
+        else:
+            fixed_attrs = {}
+        builder.start(tag, fixed_attrs)
 
-    def _on_end(_name):
+    def _on_end(name):
         nonlocal depth
         if depth > 0:
             depth -= 1
+        builder.end("{" + name if "}" in name else name)
 
     def _on_namespace(_prefix, uri):
         nonlocal ns_count
@@ -280,7 +291,8 @@ def parse_safe_xml_bytes(
         if misc_count > max_comments_and_pis:
             raise InputError(f"{label} exceeds XML comment/PI cap ({max_comments_and_pis})")
 
-    parser = pyexpat.ParserCreate(namespace_separator=" ")
+    parser = pyexpat.ParserCreate(namespace_separator="}")
+    parser.buffer_text = True
     parser.SetParamEntityParsing(pyexpat.XML_PARAM_ENTITY_PARSING_NEVER)
     parser.StartDoctypeDeclHandler = _on_doctype
     parser.EntityDeclHandler = _reject_entity
@@ -289,24 +301,153 @@ def parse_safe_xml_bytes(
     parser.ExternalEntityRefHandler = _reject_ext_ref
     parser.StartElementHandler = _on_start
     parser.EndElementHandler = _on_end
+    parser.CharacterDataHandler = builder.data
     parser.StartNamespaceDeclHandler = _on_namespace
     parser.CommentHandler = _on_misc
     parser.ProcessingInstructionHandler = _on_misc
     try:
         parser.Parse(raw, True)
+        root = builder.close()
     except InputError:
         raise
-    except pyexpat.ExpatError as exc:
+    except (pyexpat.ExpatError, ET.ParseError, LookupError) as exc:
         raise InputError(f"Malformed XML in {label}: {exc}") from None
     except MemoryError:
         raise InputError(f"XML payload too large to parse in memory: {label}") from None
+    if root is None:
+        raise InputError(f"Malformed XML in {label}: no root element found")
+    return root
 
+
+def validate_zip_archive(
+    zf: zipfile.ZipFile,
+    *,
+    max_entries: int,
+    max_member_bytes: int,
+    max_uncompressed: int,
+    label: str,
+) -> list[str]:
+    """Validate ZIP archive entry count, path safety, uniqueness, encryption, and declared sizes."""
+    infos = zf.infolist()
+    if not infos:
+        raise InputError(f"Empty archive in {label}")
+    if len(infos) > max_entries:
+        raise InputError(f"{label} exceeds {max_entries} member limit")
+    seen_norm: set[str] = set()
+    names: list[str] = []
+    total_declared = 0
+    for info in infos:
+        name = info.filename
+        if name.startswith("/") or "\\" in name or ":" in name:
+            raise InputError(f"Unsafe ZIP member path in {label}: {name!r}")
+        if not name or ".." in name.split("/"):
+            raise InputError(f"Unsafe ZIP member path in {label}: {name!r}")
+        norm = posixpath.normpath(name)
+        if not norm or norm.startswith("..") or norm.startswith("/"):
+            raise InputError(f"Unsafe normalized ZIP member path in {label}: {name!r}")
+        if norm in seen_norm:
+            raise InputError(f"Duplicate ZIP member rejected in {label}: {name!r}")
+        seen_norm.add(norm)
+        if info.flag_bits & 0x1:
+            raise InputError(f"Encrypted ZIP member rejected in {label}: {name!r}")
+        if info.file_size < 0 or info.file_size > max_member_bytes:
+            raise InputError(
+                f"ZIP member {name!r} exceeds uncompressed size cap ({max_member_bytes} bytes) in {label}"
+            )
+        total_declared += info.file_size
+        if total_declared > max_uncompressed:
+            raise InputError(
+                f"{label} exceeds total uncompressed size cap ({max_uncompressed} bytes)"
+            )
+        names.append(name)
+    return names
+
+
+def read_bounded_zip_member(
+    zf: zipfile.ZipFile,
+    member_name: str,
+    *,
+    max_member_bytes: int,
+    max_total_uncompressed: int,
+    budget: list[int],
+    label: str,
+) -> bytes:
+    """Read a ZIP member with per-member and cumulative decompressed byte caps."""
     try:
-        return ET.fromstring(raw)
-    except ET.ParseError as exc:
-        raise InputError(f"Malformed XML in {label}: {exc}") from None
-    except MemoryError:
-        raise InputError(f"XML payload too large to parse in memory: {label}") from None
+        info = zf.getinfo(member_name)
+    except KeyError as exc:
+        raise InputError(f"Missing required archive member {member_name!r} in {label}") from exc
+
+    if info.flag_bits & 0x1:
+        raise InputError(f"Encrypted archive member not permitted in {label}: {member_name!r}")
+    if info.file_size < 0 or info.file_size > max_member_bytes:
+        raise InputError(
+            f"Archive member {member_name!r} exceeds uncompressed limit "
+            f"({max_member_bytes} bytes) in {label}"
+        )
+
+    chunks: list[bytes] = []
+    member_total = 0
+    try:
+        with zf.open(info, "r") as stream:
+            while True:
+                rem_member = max_member_bytes - member_total
+                rem_total = max_total_uncompressed - budget[0]
+                remaining = rem_member if rem_member < rem_total else rem_total
+                if remaining < 0:
+                    raise InputError(
+                        f"Archive decompressed payload exceeds {max_total_uncompressed} byte cap in {label}"
+                    )
+                read_size = min(65536, remaining + 1)
+                chunk = stream.read(read_size)
+                if not chunk:
+                    break
+                member_total += len(chunk)
+                budget[0] += len(chunk)
+                if member_total > max_member_bytes:
+                    raise InputError(
+                        f"Archive member {member_name!r} exceeds uncompressed limit "
+                        f"({max_member_bytes} bytes) in {label}"
+                    )
+                if budget[0] > max_total_uncompressed:
+                    raise InputError(
+                        f"Archive decompressed payload exceeds {max_total_uncompressed} byte cap in {label}"
+                    )
+                chunks.append(chunk)
+    except InputError:
+        raise
+    except (
+        zipfile.BadZipFile,
+        zipfile.LargeZipFile,
+        NotImplementedError,
+        zlib.error,
+        EOFError,
+        RuntimeError,
+        OSError,
+        ValueError,
+    ) as exc:
+        raise InputError(
+            f"Corrupt or unreadable archive member {member_name!r} in {label}: {exc}"
+        ) from exc
+    return b"".join(chunks)
+
+
+def read_bounded_json_object(
+    path: Path,
+    label: str,
+    *,
+    max_bytes: int = MAX_JSON_BYTES,
+    repo_root: Path | None = None,
+    root_hint: bool = False,
+) -> tuple[bytes, dict]:
+    """Read a bounded regular non-symlink JSON file and require a top-level JSON object."""
+    raw = read_bounded_file(
+        path, label, max_bytes=max_bytes, repo_root=repo_root, root_hint=root_hint
+    )
+    data = decode_json(raw)
+    if not isinstance(data, dict):
+        raise InputError(f"Expected JSON object in {label}: {path.name}")
+    return raw, data
 
 
 def parse_finite_float(
@@ -344,10 +485,24 @@ def resolve_repo_root(repo_root: Path | None) -> Path:
     cwd = Path(".")
     if (cwd / "pyproject.toml").is_file() and (cwd / "config").is_dir():
         return cwd
-    pkg_root = Path(__file__).resolve().parents[3]
-    if (pkg_root / "pyproject.toml").is_file() and (pkg_root / "config").is_dir():
-        return pkg_root
+    resolved = Path(__file__).resolve()
+    if len(resolved.parents) > 3:
+        pkg_root = resolved.parents[3]
+        if (pkg_root / "pyproject.toml").is_file() and (pkg_root / "config").is_dir():
+            return pkg_root
     return cwd
+
+
+def validate_explicit_repo_root(repo_root: Path | None) -> Path | None:
+    """Return ``None`` for ``None`` or the ``'.'`` auto-detect sentinel; otherwise validate directory."""
+    if repo_root is None:
+        return None
+    candidate = Path(repo_root)
+    if candidate == Path("."):
+        return None
+    if candidate.is_symlink() or not candidate.is_dir():
+        raise InputError(f"Repository root must be a non-symlink directory: {repo_root}")
+    return candidate
 
 
 def build_d29_provenance(
