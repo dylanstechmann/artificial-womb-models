@@ -151,25 +151,21 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
                 audit.ap_oxygenator_benchmark(ROOT, dangling)
 
         # Degenerate OxygenatorGeometry & NaN Pareto objectives rejected fail-closed
-        bad_geom_zero_prime = ap.OxygenatorGeometry(
-            name="bad", membrane_kind="hollow_fiber_pmp",
-            exchange_area_m2=0.1, priming_volume_mL=0.0, hydraulic_diameter_m=300e-6,
-            blood_path_length_m=0.04, membrane_thickness_m=50e-6,
-            membrane_permeability_o2_barrer=120.0, membrane_permeability_co2_barrer=520.0,
-        )
         with self.assertRaises(InputError):
-            ap.compute_membrane_mass_transfer(bad_geom_zero_prime, 60.0, ap.BLOOD_PROFILES["human_fetal_hbf"])
-        with self.assertRaises(InputError):
-            ap.oxygenator_hydraulics(bad_geom_zero_prime, 60.0)
+            ap.OxygenatorGeometry(
+                name="bad", membrane_kind="hollow_fiber_pmp",
+                exchange_area_m2=0.1, priming_volume_mL=0.0, hydraulic_diameter_m=300e-6,
+                blood_path_length_m=0.04, membrane_thickness_m=50e-6,
+                membrane_permeability_o2_barrer=120.0, membrane_permeability_co2_barrer=520.0,
+            )
 
-        bad_geom_neg_len = ap.OxygenatorGeometry(
-            name="bad2", membrane_kind="hollow_fiber_pmp",
-            exchange_area_m2=0.1, priming_volume_mL=10.0, hydraulic_diameter_m=300e-6,
-            blood_path_length_m=-0.04, membrane_thickness_m=50e-6,
-            membrane_permeability_o2_barrer=120.0, membrane_permeability_co2_barrer=520.0,
-        )
         with self.assertRaises(InputError):
-            ap.compute_membrane_mass_transfer(bad_geom_neg_len, 60.0, ap.BLOOD_PROFILES["human_fetal_hbf"])
+            ap.OxygenatorGeometry(
+                name="bad2", membrane_kind="hollow_fiber_pmp",
+                exchange_area_m2=0.1, priming_volume_mL=10.0, hydraulic_diameter_m=300e-6,
+                blood_path_length_m=-0.04, membrane_thickness_m=50e-6,
+                membrane_permeability_o2_barrer=120.0, membrane_permeability_co2_barrer=520.0,
+            )
 
         with self.assertRaises(InputError):
             ap.extract_pareto_frontier(
@@ -277,7 +273,11 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
         with self.assertRaises(InputError):
             ap.cumulative_hemolysis_index([(10.0, 1.0)], "not_a_law")  # type: ignore[arg-type]
         with self.assertRaises(InputError):
-            ap.cumulative_hemolysis_index([(10.0, 1.0)], ap.HemolysisLaw("bad", "bad", 1e-6, 2.0, 0.0))
+            ap.HemolysisLaw("bad", "bad", 1e-6, 2.0, 0.0)
+        with self.assertRaises(InputError):
+            ap.BloodGasProfile("bad", "bad", -1.0, 36.0, 20.0, 2.7, 7.4, -0.48, 25.0, 5.0)
+        with self.assertRaises(InputError):
+            ap.ConduitSegment("bad", 0.0, 0.04)
         # Subnormal/extreme hydraulic, permeance, linear-Henry, and allometric scaling boundaries
         with self.assertRaises(InputError):
             ap.segment_hydraulics(ap.ConduitSegment("tiny", 1e-100, 0.04), 66.6)
@@ -304,6 +304,173 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
             ap.term_vs_periviable_scaling_wall(term_mass_g=1e5, periviable_mass_g=1e-250)
         with self.assertRaises(InputError):
             audit.analyze_tracked_bonds_and_weiner_guards({"observations": []}, {"observations": []})
+
+    def test_wave_d_r4_exact_pareto_ntu_hill_co2_davenport_ode_and_hydraulics_hardening(self) -> None:
+        # 1. Exact Pareto dominance: 3-cycle within 1.6e-12 stays non-empty (all 3 points)
+        cycle = [
+            {"design_id": "a", "x": 0.0, "y": 0.8e-12, "z": 1.6e-12},
+            {"design_id": "b", "x": 1.6e-12, "y": 0.0, "z": 0.8e-12},
+            {"design_id": "c", "x": 0.8e-12, "y": 1.6e-12, "z": 0.0},
+        ]
+        front_c, idx_c = ap.extract_pareto_frontier(cycle, minimize_keys=("x", "y", "z"), maximize_keys=())
+        self.assertEqual(idx_c, [0, 1, 2])
+        self.assertEqual(len(front_c), 3)
+        for i, row in enumerate(cycle):
+            row["pareto_non_dominated"] = i in idx_c
+        suite_c = ap.run_ap_engineering_verification_suite(
+            pareto_24wk_sweep={
+                "candidates": cycle,
+                "minimize_objectives": ["x", "y", "z"],
+                "maximize_objectives": [],
+            }
+        )
+        gate6_c = [c for c in suite_c["checks"] if c["case"] == "pareto_frontier_dominance_invariant"][0]
+        self.assertTrue(gate6_c["passed"])
+
+        # 3-point chain within 1.6e-12: exact dominance keeps only index 0 and dominates rest
+        chain = [
+            {"design_id": "p0", "x": 0.0},
+            {"design_id": "p1", "x": 0.8e-12},
+            {"design_id": "p2", "x": 1.6e-12},
+        ]
+        front_ch, idx_ch = ap.extract_pareto_frontier(chain, minimize_keys=("x",), maximize_keys=())
+        self.assertEqual(idx_ch, [0])
+        self.assertEqual(len(front_ch), 1)
+        for i, row in enumerate(chain):
+            row["pareto_non_dominated"] = i in idx_ch
+        suite_ch = ap.run_ap_engineering_verification_suite(
+            pareto_24wk_sweep={
+                "candidates": chain,
+                "minimize_objectives": ["x"],
+                "maximize_objectives": [],
+            }
+        )
+        gate6_ch = [c for c in suite_ch["checks"] if c["case"] == "pareto_frontier_dominance_invariant"][0]
+        self.assertTrue(gate6_ch["passed"])
+        self.assertTrue(gate6_ch["all_nonfrontier_dominated"])
+
+        # 2. NTU expm1 cancellation-free countercurrent effectiveness near Cr -> 1
+        eps_near_1 = ap.ntu_effectiveness(1e-5, 1.0 - 2e-12, flow_arrangement="countercurrent")
+        expected_eps = 9.999900001e-6
+        self.assertLess(abs(eps_near_1 - expected_eps) / expected_eps, 1e-12)
+
+        # 3. Log-space Hill initial guess avoids OverflowError for tiny hill_n
+        low_n_prof = ap.BloodGasProfile(
+            profile_id="low_n",
+            species="synthetic_low_n",
+            hemoglobin_g_per_dL=12.2,
+            hematocrit_pct=38.6,
+            p50_ref_mmHg=19.5,
+            hill_n=0.001,
+            ph_ref=7.35,
+            bohr_dlog10_p50_dph=-0.48,
+            buffer_beta_mM_per_pH=25.0,
+            haldane_span_mL_per_dL=5.0,
+        )
+        po2_low_n = ap.po2_from_o2_content_mmHg(12.0, low_n_prof)
+        c_check = ap.blood_o2_content_mL_dL(po2_low_n, low_n_prof)["total_mL_dL"]
+        self.assertAlmostEqual(c_check, 12.0, places=10)
+
+        # 4. Davenport adaptive bracketing succeeds on extreme pCO2 & alkaline BE/low beta
+        fetal = ap.BLOOD_PROFILES["human_fetal_hbf"]
+        ph_hi_co2, hco3_hi_co2 = ap.davenport_ph_for_pco2(1e5, fetal)
+        self.assertGreaterEqual(ph_hi_co2, 1.0)
+        self.assertLess(ph_hi_co2, 5.0)
+        self.assertGreater(hco3_hi_co2, 0.0)
+        alk_prof = ap.BloodGasProfile(
+            profile_id="alk",
+            species="synthetic_alk",
+            hemoglobin_g_per_dL=12.0,
+            hematocrit_pct=36.0,
+            p50_ref_mmHg=20.0,
+            hill_n=2.7,
+            ph_ref=7.35,
+            bohr_dlog10_p50_dph=-0.48,
+            buffer_beta_mM_per_pH=5.0,
+            haldane_span_mL_per_dL=5.0,
+            base_excess_mEq_L=20.0,
+        )
+        ph_alk, hco3_alk = ap.davenport_ph_for_pco2(0.1, alk_prof)
+        self.assertGreater(ph_alk, 9.0)
+        self.assertLessEqual(ph_alk, 13.0)
+        self.assertGreater(hco3_alk, 0.0)
+
+        # 5. Analytic CO2 Newton derivative round-trip & high-CO2 axial ODE (> 500 mmHg) + step telemetry
+        for target_pco2 in (15.0, 45.0, 120.0, 570.4):
+            co2_c = ap.blood_co2_content_mL_dL(target_pco2, fetal, so2_fraction=0.72)["total_mL_dL"]
+            back_pco2 = ap.pco2_from_co2_content_mmHg(co2_c, fetal, so2_fraction=0.72, max_pco2_mmHg=1000.0)
+            self.assertAlmostEqual(back_pco2, target_pco2, places=10)
+
+        big_geom = ap.OxygenatorGeometry(
+            name="high_co2_geom",
+            membrane_kind="microfluidic_pdms",
+            exchange_area_m2=0.50,
+            priming_volume_mL=20.0,
+            hydraulic_diameter_m=100e-6,
+            blood_path_length_m=0.04,
+            membrane_thickness_m=20e-6,
+            membrane_permeability_o2_barrer=309.5,
+            membrane_permeability_co2_barrer=1700.0,
+        )
+        hi_co2_sol = ap.solve_oxygenator_axial_ode(
+            big_geom,
+            fetal,
+            blood_flow_mL_min=5.0,
+            sweep_flow_mL_min=200.0,
+            inlet_po2_mmHg=20.0,
+            inlet_pco2_mmHg=50.0,
+            sweep_f_o2=0.2,
+            sweep_f_co2=0.8,
+            n_steps=40,
+        )
+        self.assertGreater(float(hi_co2_sol["outlet_pco2_mmHg"]), 500.0)
+        self.assertLessEqual(float(hi_co2_sol["outlet_pco2_mmHg"]), 570.5)
+        self.assertEqual(hi_co2_sol["n_steps_requested"], 40)
+        self.assertGreater(int(hi_co2_sol["n_steps_effective"]), 40)
+        self.assertIs(hi_co2_sol["stiffness_auto_refined"], True)
+        self.assertLess(float(hi_co2_sol["o2_mass_balance_rel_residual"]), 1e-12)
+        self.assertLess(float(hi_co2_sol["co2_mass_balance_rel_residual"]), 1e-12)
+
+        for sub_q in (1e-320, 1e-304):
+            with self.assertRaises(InputError):
+                ap.solve_oxygenator_axial_ode(
+                    big_geom,
+                    fetal,
+                    blood_flow_mL_min=sub_q,
+                    sweep_flow_mL_min=20.0,
+                    inlet_po2_mmHg=20.0,
+                    inlet_pco2_mmHg=50.0,
+                )
+
+        # 6. Hydraulics upfront validation, subnormal flow guard & non-ConduitSegment rejection
+        with self.assertRaises(InputError):
+            ap.segment_hydraulics("not_a_segment", 60.0)  # type: ignore[arg-type]
+        with self.assertRaises(InputError):
+            ap.circuit_hydraulics_va_vs_vaa(
+                blood_flow_mL_min=1e-306,
+                arterial_cannula_id_mm=1.0,
+                arterial_cannula_length_mm=35.0,
+                venous_cannula_id_mm=1.4,
+                venous_cannula_length_mm=35.0,
+            )
+        with self.assertRaises(InputError):
+            ap.circuit_hydraulics_va_vs_vaa(
+                blood_flow_mL_min=60.0,
+                arterial_cannula_id_mm="1.0",  # type: ignore[arg-type]
+                arterial_cannula_length_mm=35.0,
+                venous_cannula_id_mm=1.4,
+                venous_cannula_length_mm=35.0,
+            )
+
+        # 7. Pareto sweep surfaces hemolysis saturation flags and preserves 14/18 frontier
+        sweep = ap.run_ap_design_pareto_sweep()
+        self.assertEqual(sweep["n_candidates"], 18)
+        self.assertEqual(sweep["n_pareto_frontier"], 14)
+        for cand in sweep["candidates"]:
+            self.assertIn("hemolysis_loop_saturated_zhang", cand)
+            self.assertIn("hemolysis_loop_saturated_giersiepen", cand)
+            self.assertIsInstance(cand["hemolysis_loop_saturated_zhang"], bool)
+            self.assertIsInstance(cand["hemolysis_loop_saturated_giersiepen"], bool)
 
 
 class ApOxygenatorBenchmarkTests(unittest.TestCase):
