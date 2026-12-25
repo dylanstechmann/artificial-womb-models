@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from typing import Mapping, Sequence
 
 from ..artifacts import InputError
-from ..physics._fitting import _validate_finite_float, solve_davenport_buffer_ph
+from ..physics._fitting import _solve_davenport_buffer_ph_core, _validate_finite_float
 
 _LN10 = math.log(10.0)
 
@@ -245,16 +245,12 @@ def davenport_ph_for_pco2(
     pco2 = _validate_finite_float(pco2_mmHg, "pCO2", nonneg=True, max_abs=1e5)
     hco3_ref = ALPHA_CO2_MMOL_L_MMHG * 40.0 * (10.0 ** (profile.ph_ref - CO2_PKA))
     target_hco3_mM = hco3_ref + profile.base_excess_mEq_L
-    return solve_davenport_buffer_ph(
+    return _solve_davenport_buffer_ph_core(
         ALPHA_CO2_MMOL_L_MMHG * pco2,
         target_hco3_mM,
         profile.ph_ref,
         profile.buffer_beta_mM_per_pH,
         CO2_PKA,
-        tol=1e-13,
-        max_iter=80,
-        min_ph=1.0,
-        max_ph=13.0,
     )
 
 
@@ -317,6 +313,85 @@ def blood_o2_content_mL_dL(
     }
 
 
+def _invert_o2_newton(
+    target: float,
+    profile: BloodGasProfile,
+    ph_eff: float,
+    pco2_val: float,
+    hi: float,
+) -> tuple[float, float]:
+    """Safeguarded Newton-bisection kernel returning ``(po2_mmHg, so2_fraction)``."""
+    if target == 0.0:
+        return 0.0, 0.0
+    alpha_o2 = profile.alpha_o2_mL_dL_mmHg
+    cap = profile.hb_o2_capacity_mL_per_g * profile.hemoglobin_g_per_dL
+    if profile.hemoglobin_g_per_dL == 0.0:
+        po2_lin = target / alpha_o2
+        if not math.isfinite(po2_lin):
+            raise InputError("Linear Henry-law pO2 inversion overflowed finite float bounds")
+        return po2_lin, 0.0
+    co2_term = 0.06 * math.log10(max(pco2_val, 1.0) / 40.0)
+    shift = max(-1.5, min(1.5, profile.bohr_dlog10_p50_dph * (ph_eff - profile.ph_ref) + co2_term))
+    p50 = profile.p50_ref_mmHg * (10.0 ** shift)
+    hill_n = profile.hill_n
+    log_r_hi = hill_n * math.log(hi / p50)
+    so2_hi = 1.0 if log_r_hi > 700.0 else (0.0 if log_r_hi < -745.0 else (math.exp(log_r_hi) / (1.0 + math.exp(log_r_hi))))
+    hi_c = math.fsum((cap * so2_hi, alpha_o2 * hi))
+    if target > hi_c:
+        raise InputError(f"O2 content {target} exceeds upper bracket content {hi_c} at {hi} mmHg")
+    lo = 0.0
+    # Log-space Hill initial guess clamped inside (lo, hi)
+    s_guess = max(1e-4, min(1.0 - 1e-4, target / max(cap, 1e-9)))
+    log_r0 = math.log(s_guess / (1.0 - s_guess)) / hill_n
+    log_x = math.log(p50) + log_r0
+    if abs(log_r0) > 700.0 or log_x > 700.0 or log_x < -700.0:
+        x = 0.5 * (lo + hi)
+    else:
+        x = min(hi * 0.99, max(1e-6, math.exp(log_x)))
+    for _ in range(50):
+        log_r = hill_n * math.log(x / p50)
+        if log_r > 700.0:
+            so2 = 1.0
+        elif log_r < -745.0:
+            so2 = 0.0
+        else:
+            rp = math.exp(log_r)
+            so2 = rp / (1.0 + rp)
+        c_val = cap * so2 + alpha_o2 * x
+        f_val = c_val - target
+        if abs(f_val) <= 1e-13:
+            return x, so2
+        if f_val < 0.0:
+            lo = x
+        else:
+            hi = x
+        if hi - lo <= 1e-12:
+            x_mid = 0.5 * (lo + hi)
+            log_rm = hill_n * math.log(x_mid / p50)
+            if log_rm > 700.0:
+                so2_m = 1.0
+            elif log_rm < -745.0:
+                so2_m = 0.0
+            else:
+                rpm = math.exp(log_rm)
+                so2_m = rpm / (1.0 + rpm)
+            return x_mid, so2_m
+        # Analytic derivative dC/dpO2 = cap * n * S * (1 - S) / pO2 + alpha_O2
+        dc_dp = (cap * hill_n * so2 * (1.0 - so2) / max(x, 1e-12)) + alpha_o2
+        cand = x - f_val / dc_dp if dc_dp > 0.0 else 0.5 * (lo + hi)
+        x = cand if (lo < cand < hi) else 0.5 * (lo + hi)
+    x_mid = 0.5 * (lo + hi)
+    log_rm = hill_n * math.log(x_mid / p50)
+    if log_rm > 700.0:
+        so2_m = 1.0
+    elif log_rm < -745.0:
+        so2_m = 0.0
+    else:
+        rpm = math.exp(log_rm)
+        so2_m = rpm / (1.0 + rpm)
+    return x_mid, so2_m
+
+
 def po2_from_o2_content_mmHg(
     content_mL_dL: float,
     profile: BloodGasProfile,
@@ -332,44 +407,8 @@ def po2_from_o2_content_mmHg(
     ph_eff = profile.ph_ref if ph is None else _validate_finite_float(ph, "pH", positive=True, max_abs=14.0)
     pco2_val = _validate_finite_float(pco2_mmHg, "pCO2", nonneg=True, max_abs=1e5)
     hi = _validate_finite_float(max_po2_mmHg, "max_po2_mmHg", positive=True, max_abs=1e6)
-    if target == 0.0:
-        return 0.0
-    if profile.hemoglobin_g_per_dL == 0.0:
-        po2_lin = target / profile.alpha_o2_mL_dL_mmHg
-        if not math.isfinite(po2_lin):
-            raise InputError("Linear Henry-law pO2 inversion overflowed finite float bounds")
-        return po2_lin
-    hi_c = blood_o2_content_mL_dL(hi, profile, ph=ph_eff, pco2_mmHg=pco2_val)["total_mL_dL"]
-    if target > hi_c:
-        raise InputError(f"O2 content {target} exceeds upper bracket content {hi_c} at {hi} mmHg")
-    lo = 0.0
-    p50 = effective_p50_mmHg(ph_eff, pco2_val, profile)
-    cap = profile.hb_o2_capacity_mL_per_g * profile.hemoglobin_g_per_dL
-    # Log-space Hill initial guess clamped inside (lo, hi)
-    s_guess = max(1e-4, min(1.0 - 1e-4, target / max(cap, 1e-9)))
-    log_r = math.log(s_guess / (1.0 - s_guess)) / profile.hill_n
-    log_x = math.log(p50) + log_r
-    if abs(log_r) > 700.0 or log_x > 700.0 or log_x < -700.0:
-        x = 0.5 * (lo + hi)
-    else:
-        x = min(hi * 0.99, max(1e-6, math.exp(log_x)))
-    for _ in range(50):
-        so2 = hill_so2(x, p50, profile.hill_n)
-        c_val = cap * so2 + profile.alpha_o2_mL_dL_mmHg * x
-        f_val = c_val - target
-        if abs(f_val) <= 1e-13:
-            return x
-        if f_val < 0.0:
-            lo = x
-        else:
-            hi = x
-        if hi - lo <= 1e-12:
-            return 0.5 * (lo + hi)
-        # Analytic derivative dC/dpO2 = cap * n * S * (1 - S) / pO2 + alpha_O2
-        dc_dp = (cap * profile.hill_n * so2 * (1.0 - so2) / max(x, 1e-12)) + profile.alpha_o2_mL_dL_mmHg
-        cand = x - f_val / dc_dp if dc_dp > 0.0 else 0.5 * (lo + hi)
-        x = cand if (lo < cand < hi) else 0.5 * (lo + hi)
-    return 0.5 * (lo + hi)
+    po2, _ = _invert_o2_newton(target, profile, ph_eff, pco2_val, hi)
+    return po2
 
 
 def blood_co2_content_mL_dL(
@@ -386,7 +425,14 @@ def blood_co2_content_mL_dL(
         raise InputError(f"profile must be a BloodGasProfile, got {type(profile).__name__}")
     pco2 = _validate_finite_float(pco2_mmHg, "pCO2", nonneg=True, max_abs=1e5)
     so2 = _validate_finite_float(so2_fraction, "sO2", nonneg=True, max_abs=1.0)
-    ph, hco3_mM = davenport_ph_for_pco2(pco2, profile)
+    hco3_ref = ALPHA_CO2_MMOL_L_MMHG * 40.0 * (10.0 ** (profile.ph_ref - CO2_PKA))
+    ph, hco3_mM = _solve_davenport_buffer_ph_core(
+        ALPHA_CO2_MMOL_L_MMHG * pco2,
+        hco3_ref + profile.base_excess_mEq_L,
+        profile.ph_ref,
+        profile.buffer_beta_mM_per_pH,
+        CO2_PKA,
+    )
     dissolved_mM = ALPHA_CO2_MMOL_L_MMHG * pco2
     dissolved_mL_dL = CO2_ML_STPD_PER_DL_PER_MMOL_L * dissolved_mM
     bicarb_mL_dL = CO2_ML_STPD_PER_DL_PER_MMOL_L * hco3_mM
@@ -406,6 +452,80 @@ def blood_co2_content_mL_dL(
     }
 
 
+def _invert_co2_newton(
+    target: float,
+    profile: BloodGasProfile,
+    so2: float,
+    hi: float,
+    target_hco3_mM: float,
+    co2_hi_base: float,
+    init_x: float | None = None,
+) -> tuple[float, float, float]:
+    """Safeguarded Newton-bisection kernel returning ``(pco2_mmHg, ph, hco3_mM)``."""
+    ph_ref = profile.ph_ref
+    beta = profile.buffer_beta_mM_per_pH
+    if target == 0.0:
+        ph0, hco3_0 = _solve_davenport_buffer_ph_core(0.0, target_hco3_mM, ph_ref, beta, CO2_PKA)
+        return 0.0, ph0, hco3_0
+    haldane_scale = profile.haldane_span_mL_per_dL * (1.0 - so2)
+    hi_c = co2_hi_base + haldane_scale * (hi / (hi + 25.0))
+    if target > hi_c:
+        raise InputError(f"CO2 content {target} exceeds upper bracket content {hi_c} at {hi} mmHg")
+    lo = 0.0
+    if init_x is not None and 0.0 < init_x < hi:
+        x = init_x
+    else:
+        x = min(hi * 0.9, max(1.0, target * 0.8))
+    for _ in range(50):
+        ph, hco3_mM = _solve_davenport_buffer_ph_core(
+            ALPHA_CO2_MMOL_L_MMHG * x,
+            target_hco3_mM,
+            ph_ref,
+            beta,
+            CO2_PKA,
+        )
+        dissolved_mL_dL = CO2_ML_STPD_PER_DL_PER_MMOL_L * (ALPHA_CO2_MMOL_L_MMHG * x)
+        bicarb_mL_dL = CO2_ML_STPD_PER_DL_PER_MMOL_L * hco3_mM
+        haldane_mL_dL = haldane_scale * (x / (x + 25.0))
+        c_val = math.fsum((dissolved_mL_dL, bicarb_mL_dL, haldane_mL_dL))
+        f_val = c_val - target
+        if abs(f_val) <= 1e-13:
+            return x, ph, hco3_mM
+        if f_val < 0.0:
+            lo = x
+        else:
+            hi = x
+        if hi - lo <= 1e-12:
+            x_mid = 0.5 * (lo + hi)
+            ph_m, hco3_m = _solve_davenport_buffer_ph_core(
+                ALPHA_CO2_MMOL_L_MMHG * x_mid,
+                target_hco3_mM,
+                ph_ref,
+                beta,
+                CO2_PKA,
+            )
+            return x_mid, ph_m, hco3_m
+        # Exact closed-form derivative reusing (ph, hco3_mM) from Davenport solve at x
+        denom = x * (_LN10 * hco3_mM + beta)
+        if denom > 0.0:
+            dhco3_dpco2 = (hco3_mM * beta) / denom
+            dhaldane_dpco2 = haldane_scale * 25.0 / ((x + 25.0) ** 2)
+            dc_dp = CO2_ML_STPD_PER_DL_PER_MMOL_L * (ALPHA_CO2_MMOL_L_MMHG + dhco3_dpco2) + dhaldane_dpco2
+            cand = x - f_val / dc_dp if dc_dp > 1e-12 else 0.5 * (lo + hi)
+        else:
+            cand = 0.5 * (lo + hi)
+        x = cand if (lo < cand < hi) else 0.5 * (lo + hi)
+    x_mid = 0.5 * (lo + hi)
+    ph_m, hco3_m = _solve_davenport_buffer_ph_core(
+        ALPHA_CO2_MMOL_L_MMHG * x_mid,
+        target_hco3_mM,
+        ph_ref,
+        beta,
+        CO2_PKA,
+    )
+    return x_mid, ph_m, hco3_m
+
+
 def pco2_from_co2_content_mmHg(
     content_mL_dL: float,
     profile: BloodGasProfile,
@@ -419,49 +539,21 @@ def pco2_from_co2_content_mmHg(
     target = _validate_finite_float(content_mL_dL, "CO2 content", nonneg=True, max_abs=1e4)
     so2 = _validate_finite_float(so2_fraction, "sO2", nonneg=True, max_abs=1.0)
     hi = _validate_finite_float(max_pco2_mmHg, "max_pco2_mmHg", positive=True, max_abs=1e5)
-    if target == 0.0:
-        return 0.0
-    hi_c = blood_co2_content_mL_dL(hi, profile, so2_fraction=so2)["total_mL_dL"]
-    if target > hi_c:
-        raise InputError(f"CO2 content {target} exceeds upper bracket content {hi_c} at {hi} mmHg")
-    lo = 0.0
-    x = min(hi * 0.9, max(1.0, target * 0.8))
-    beta = profile.buffer_beta_mM_per_pH
     hco3_ref = ALPHA_CO2_MMOL_L_MMHG * 40.0 * (10.0 ** (profile.ph_ref - CO2_PKA))
     target_hco3_mM = hco3_ref + profile.base_excess_mEq_L
-    haldane_scale = profile.haldane_span_mL_per_dL * (1.0 - so2)
-    for _ in range(50):
-        _, hco3_mM = solve_davenport_buffer_ph(
-            ALPHA_CO2_MMOL_L_MMHG * x,
-            target_hco3_mM,
-            profile.ph_ref,
-            beta,
-            CO2_PKA,
-            tol=1e-13,
-            max_iter=80,
-            min_ph=1.0,
-            max_ph=13.0,
-        )
-        dissolved_mL_dL = CO2_ML_STPD_PER_DL_PER_MMOL_L * (ALPHA_CO2_MMOL_L_MMHG * x)
-        bicarb_mL_dL = CO2_ML_STPD_PER_DL_PER_MMOL_L * hco3_mM
-        haldane_mL_dL = haldane_scale * (x / (x + 25.0))
-        c_val = math.fsum((dissolved_mL_dL, bicarb_mL_dL, haldane_mL_dL))
-        f_val = c_val - target
-        if abs(f_val) <= 1e-13:
-            return x
-        if f_val < 0.0:
-            lo = x
-        else:
-            hi = x
-        if hi - lo <= 1e-12:
-            return 0.5 * (lo + hi)
-        # Exact closed-form derivative reusing (ph, hco3_mM) from Davenport solve at x
-        dhco3_dpco2 = (hco3_mM * beta) / (x * (_LN10 * hco3_mM + beta))
-        dhaldane_dpco2 = haldane_scale * 25.0 / ((x + 25.0) ** 2)
-        dc_dp = CO2_ML_STPD_PER_DL_PER_MMOL_L * (ALPHA_CO2_MMOL_L_MMHG + dhco3_dpco2) + dhaldane_dpco2
-        cand = x - f_val / dc_dp if dc_dp > 1e-12 else 0.5 * (lo + hi)
-        x = cand if (lo < cand < hi) else 0.5 * (lo + hi)
-    return 0.5 * (lo + hi)
+    _, hco3_hi = _solve_davenport_buffer_ph_core(
+        ALPHA_CO2_MMOL_L_MMHG * hi,
+        target_hco3_mM,
+        profile.ph_ref,
+        profile.buffer_beta_mM_per_pH,
+        CO2_PKA,
+    )
+    co2_hi_base = math.fsum((
+        CO2_ML_STPD_PER_DL_PER_MMOL_L * (ALPHA_CO2_MMOL_L_MMHG * hi),
+        CO2_ML_STPD_PER_DL_PER_MMOL_L * hco3_hi,
+    ))
+    pco2, _, _ = _invert_co2_newton(target, profile, so2, hi, target_hco3_mM, co2_hi_base)
+    return pco2
 
 
 def invert_coupled_blood_gases(
@@ -481,23 +573,39 @@ def invert_coupled_blood_gases(
     so2 = _validate_finite_float(init_so2, "init_so2", nonneg=True, max_abs=1.0)
     pco2 = _validate_finite_float(init_pco2_mmHg, "init_pco2_mmHg", nonneg=True, max_abs=1e5)
     max_pco2 = _validate_finite_float(max_pco2_mmHg, "max_pco2_mmHg", positive=True, max_abs=1e5)
+    ph_ref = profile.ph_ref
+    beta = profile.buffer_beta_mM_per_pH
+    hco3_ref = ALPHA_CO2_MMOL_L_MMHG * 40.0 * (10.0 ** (ph_ref - CO2_PKA))
+    target_hco3_mM = hco3_ref + profile.base_excess_mEq_L
+    _, hco3_hi = _solve_davenport_buffer_ph_core(
+        ALPHA_CO2_MMOL_L_MMHG * max_pco2,
+        target_hco3_mM,
+        ph_ref,
+        beta,
+        CO2_PKA,
+    )
+    co2_hi_base = math.fsum((
+        CO2_ML_STPD_PER_DL_PER_MMOL_L * (ALPHA_CO2_MMOL_L_MMHG * max_pco2),
+        CO2_ML_STPD_PER_DL_PER_MMOL_L * hco3_hi,
+    ))
     if profile.hemoglobin_g_per_dL == 0.0:
         po2 = o2_c / profile.alpha_o2_mL_dL_mmHg
         if not math.isfinite(po2):
             raise InputError("Linear Henry-law pO2 inversion overflowed finite float bounds")
-        pco2_lin = pco2_from_co2_content_mmHg(co2_c, profile, so2_fraction=0.0, max_pco2_mmHg=max_pco2)
-        ph, hco3 = davenport_ph_for_pco2(pco2_lin, profile)
+        pco2_lin, ph, hco3 = _invert_co2_newton(
+            co2_c, profile, 0.0, max_pco2, target_hco3_mM, co2_hi_base, init_x=pco2
+        )
         return {"po2_mmHg": po2, "so2_fraction": 0.0, "pco2_mmHg": pco2_lin, "ph": ph, "hco3_mM": hco3}
 
-    ph = profile.ph_ref
+    ph = ph_ref
     hco3 = 0.0
     po2 = 30.0
     converged = False
     for _ in range(24):
-        pco2_new = pco2_from_co2_content_mmHg(co2_c, profile, so2_fraction=so2, max_pco2_mmHg=max_pco2)
-        ph_new, hco3_new = davenport_ph_for_pco2(pco2_new, profile)
-        po2_new = po2_from_o2_content_mmHg(o2_c, profile, ph=ph_new, pco2_mmHg=pco2_new, max_po2_mmHg=2000.0)
-        so2_new = blood_o2_content_mL_dL(po2_new, profile, ph=ph_new, pco2_mmHg=pco2_new)["so2_fraction"]
+        pco2_new, ph_new, hco3_new = _invert_co2_newton(
+            co2_c, profile, so2, max_pco2, target_hco3_mM, co2_hi_base, init_x=pco2
+        )
+        po2_new, so2_new = _invert_o2_newton(o2_c, profile, ph_new, pco2_new, 2000.0)
         if (
             abs(po2_new - po2) <= 1e-11
             and abs(pco2_new - pco2) <= 1e-11

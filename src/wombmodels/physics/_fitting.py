@@ -30,6 +30,78 @@ def _davenport_term_and_deriv(ph: float, c_co2: float, pk1: float) -> tuple[floa
     return term, _LN10 * term
 
 
+def _solve_davenport_buffer_ph_core(
+    c_co2: float,
+    target: float,
+    ph_r: float,
+    beta: float,
+    pk1: float,
+    tol: float = 1e-13,
+    max_iter: int = 80,
+    min_ph: float = 1.0,
+    max_ph: float = 13.0,
+) -> tuple[float, float]:
+    """Unvalidated inner Davenport buffer solver kernel (callers validate inputs first)."""
+    if c_co2 == 0.0:
+        return _clamp(ph_r + target / beta, min_ph, max_ph), 0.0
+
+    lo = max(min_ph, min(ph_r, max_ph) - 2.0)
+    hi = min(max_ph, max(ph_r, min_ph) + 1.0)
+    if lo >= hi:
+        lo, hi = min_ph, max_ph
+
+    t_lo, _ = _davenport_term_and_deriv(lo, c_co2, pk1)
+    f_lo = t_lo + beta * (lo - ph_r) - target
+    for _ in range(40):
+        if f_lo <= 0.0 or lo <= min_ph:
+            break
+        lo = max(min_ph, lo - max(2.0, abs(f_lo) / beta))
+        t_lo, _ = _davenport_term_and_deriv(lo, c_co2, pk1)
+        f_lo = t_lo + beta * (lo - ph_r) - target
+
+    t_hi, _ = _davenport_term_and_deriv(hi, c_co2, pk1)
+    f_hi = t_hi + beta * (hi - ph_r) - target
+    for _ in range(40):
+        if f_hi >= 0.0 or hi >= max_ph:
+            break
+        hi = min(max_ph, hi + max(1.0, abs(f_hi) / beta))
+        t_hi, _ = _davenport_term_and_deriv(hi, c_co2, pk1)
+        f_hi = t_hi + beta * (hi - ph_r) - target
+
+    if f_lo > 0.0 or f_hi < 0.0:
+        raise InputError(
+            f"Failed to bracket Davenport pH root within [{min_ph}, {max_ph}] at c_co2={c_co2}"
+        )
+
+    ph = _clamp(ph_r, lo, hi)
+    resid_scale = max(tol, 1e-12 * max(1.0, abs(target)))
+    for _ in range(max_iter):
+        term, dterm = _davenport_term_and_deriv(ph, c_co2, pk1)
+        f_val = term + beta * (ph - ph_r) - target
+        if abs(f_val) <= tol:
+            return ph, max(0.0, term)
+        if f_val < 0.0:
+            lo = ph
+        else:
+            hi = ph
+        df_val = dterm + beta
+        cand = ph - f_val / df_val
+        if cand <= lo or cand >= hi or not math.isfinite(cand):
+            cand = 0.5 * (lo + hi)
+        if abs(cand - ph) <= 1e-14 * max(1.0, abs(ph)):
+            term_c, _ = _davenport_term_and_deriv(cand, c_co2, pk1)
+            f_c = term_c + beta * (cand - ph_r) - target
+            if abs(f_c) <= resid_scale:
+                return cand, max(0.0, term_c)
+        ph = cand
+
+    term_f, _ = _davenport_term_and_deriv(ph, c_co2, pk1)
+    f_final = term_f + beta * (ph - ph_r) - target
+    if abs(f_final) > 1e-11 * max(1.0, abs(target)):
+        raise InputError(f"Davenport pH Newton failed to converge (residual={f_final:.3e})")
+    return ph, max(0.0, term_f)
+
+
 def solve_davenport_buffer_ph(
     c_co2_mM: float,
     target_hco3_mM: float,
@@ -62,65 +134,7 @@ def solve_davenport_buffer_ph(
         raise InputError(f"max_ph ({max_p}) must exceed min_ph ({min_p})")
     if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 1:
         raise InputError(f"max_iter must be a positive integer: {max_iter!r}")
-
-    if c_co2 == 0.0:
-        return _clamp(ph_r + target / beta, min_p, max_p), 0.0
-
-    lo = max(min_p, min(ph_r, max_p) - 2.0)
-    hi = min(max_p, max(ph_r, min_p) + 1.0)
-    if lo >= hi:
-        lo, hi = min_p, max_p
-
-    t_lo, _ = _davenport_term_and_deriv(lo, c_co2, pk1)
-    f_lo = t_lo + beta * (lo - ph_r) - target
-    for _ in range(40):
-        if f_lo <= 0.0 or lo <= min_p:
-            break
-        lo = max(min_p, lo - max(2.0, abs(f_lo) / beta))
-        t_lo, _ = _davenport_term_and_deriv(lo, c_co2, pk1)
-        f_lo = t_lo + beta * (lo - ph_r) - target
-
-    t_hi, _ = _davenport_term_and_deriv(hi, c_co2, pk1)
-    f_hi = t_hi + beta * (hi - ph_r) - target
-    for _ in range(40):
-        if f_hi >= 0.0 or hi >= max_p:
-            break
-        hi = min(max_p, hi + max(1.0, abs(f_hi) / beta))
-        t_hi, _ = _davenport_term_and_deriv(hi, c_co2, pk1)
-        f_hi = t_hi + beta * (hi - ph_r) - target
-
-    if f_lo > 0.0 or f_hi < 0.0:
-        raise InputError(
-            f"Failed to bracket Davenport pH root within [{min_p}, {max_p}] at c_co2={c_co2}"
-        )
-
-    ph = _clamp(ph_r, lo, hi)
-    resid_scale = max(tol_f, 1e-12 * max(1.0, abs(target)))
-    for _ in range(max_iter):
-        term, dterm = _davenport_term_and_deriv(ph, c_co2, pk1)
-        f_val = term + beta * (ph - ph_r) - target
-        if abs(f_val) <= tol_f:
-            return ph, max(0.0, term)
-        if f_val < 0.0:
-            lo = ph
-        else:
-            hi = ph
-        df_val = dterm + beta
-        cand = ph - f_val / df_val
-        if cand <= lo or cand >= hi or not math.isfinite(cand):
-            cand = 0.5 * (lo + hi)
-        if abs(cand - ph) <= 1e-14 * max(1.0, abs(ph)):
-            term_c, _ = _davenport_term_and_deriv(cand, c_co2, pk1)
-            f_c = term_c + beta * (cand - ph_r) - target
-            if abs(f_c) <= resid_scale:
-                return cand, max(0.0, term_c)
-        ph = cand
-
-    term_f, _ = _davenport_term_and_deriv(ph, c_co2, pk1)
-    f_final = term_f + beta * (ph - ph_r) - target
-    if abs(f_final) > 1e-11 * max(1.0, abs(target)):
-        raise InputError(f"Davenport pH Newton failed to converge (residual={f_final:.3e})")
-    return ph, max(0.0, term_f)
+    return _solve_davenport_buffer_ph_core(c_co2, target, ph_r, beta, pk1, tol_f, max_iter, min_p, max_p)
 
 
 def _clamp(value: float, low: float, high: float) -> float:
