@@ -107,7 +107,7 @@ from .benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
 from .benchmarks.avascular_diffusion_audit import avascular_diffusion_benchmark
 from .benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
 from .benchmarks.ap_oxygenator_audit import ap_oxygenator_benchmark
-from .benchmarks.state_estimation_audit import run_state_estimation_benchmark
+from .benchmarks.state_estimation_audit import causal_state_estimation_benchmark
 
 
 def main(argv=None) -> int:
@@ -1198,9 +1198,9 @@ def main(argv=None) -> int:
                 heyer2026_xml=args.heyer2026_xml,
             )
         elif args.command == "causal-state-estimation-benchmark":
-            receipt = run_state_estimation_benchmark(
+            receipt = causal_state_estimation_benchmark(
+                args.root,
                 args.out,
-                repo_root=args.root,
                 mathiesen_csv=args.mathiesen,
                 villanueva_s2_csv=args.villanueva_s2,
             )

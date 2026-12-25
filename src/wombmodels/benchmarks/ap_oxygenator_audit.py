@@ -33,8 +33,7 @@ import math
 import re
 import statistics
 import zipfile
-import zlib
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Mapping
 import xml.etree.ElementTree as ET
 
@@ -42,24 +41,26 @@ from ..artifacts import (
     MAX_JSON_BYTES,
     InputError,
     csv_bytes,
-    decode_json,
     json_bytes,
     publish_bundle,
     sha256,
 )
 from ..engineering import ap_oxygenator_hydraulics as ap
-from ..heyer_2025_source import two_tailed_t_pvalue
-from ..heyer_2026_source import critical_pearson_r, pearson_r_two_tailed_p
+from ..physics._stats import critical_pearson_r, pearson_r_two_tailed_p, two_tailed_t_pvalue
 from ._io import (
     build_d29_provenance,
     fmt_opt,
     is_under_artifacts_dir,
     neutralize_csv_formula,
+    parse_finite_float,
     parse_safe_xml_bytes,
     preflight_regular_file,
     read_bounded_file,
+    read_bounded_json_object,
+    read_bounded_zip_member,
     resolve_repo_root,
     sanitize_md_inline,
+    validate_zip_archive,
 )
 
 RESULT_KIND = "dimensional_ap_oxygenator_benchmark"  # SECRETS-GUARD-IGNORE: public bundle kind identifier, not a credential
@@ -77,7 +78,7 @@ MAX_DOCX_UNCOMPRESSED = 30_000_000
 MAX_DOCX_MEMBER = 10_000_000
 WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
-PARETO_COLUMNS = [
+PARETO_COLUMNS: tuple[str, ...] = (
     "reference_flow_label",
     "blood_flow_mL_min",
     "design_id",
@@ -99,10 +100,12 @@ PARETO_COLUMNS = [
     "hemolysis_hi_giersiepen_single_pass",
     "predicted_nih_zhang_g_per_100L",
     "predicted_nih_giersiepen_g_per_100L",
+    "hemolysis_loop_saturated_zhang",
+    "hemolysis_loop_saturated_giersiepen",
     "pareto_non_dominated",
-]
+)
 
-SPECIES_SENSITIVITY_COLUMNS = [
+SPECIES_SENSITIVITY_COLUMNS: tuple[str, ...] = (
     "geometry_mode",
     "exchange_area_m2",
     "blood_flow_mL_min",
@@ -119,32 +122,18 @@ SPECIES_SENSITIVITY_COLUMNS = [
     "co2_removal_mL_per_min",
     "o2_mass_balance_rel_residual",
     "co2_mass_balance_rel_residual",
-]
+)
 
-VERIFICATION_COLUMNS = [
+VERIFICATION_COLUMNS: tuple[str, ...] = (
     "case",
     "passed",
     "threshold",
     "summary_detail",
-]
+)
 
 
 def _xml_text(node: ET.Element) -> str:
     return " ".join("".join(node.itertext()).split())
-
-
-def _load_tracked_json(repo_root: Path, rel_path: Path, label: str) -> tuple[dict, bytes]:
-    raw = read_bounded_file(
-        repo_root / rel_path,
-        label,
-        max_bytes=MAX_JSON_BYTES,
-        repo_root=repo_root,
-        root_hint=True,
-    )
-    decoded = decode_json(raw)
-    if not isinstance(decoded, dict):
-        raise InputError(f"{label} must decode to a JSON object")
-    return decoded, raw
 
 
 def _cond_map(obs: Mapping[str, object]) -> dict[str, object]:
@@ -162,23 +151,29 @@ def _cond_map(obs: Mapping[str, object]) -> dict[str, object]:
 # ---------------------------------------------------------------------------
 
 
-def _parse_int_cell(text: str, label: str) -> int:
+def _parse_int_cell(text: str, label: str, *, max_abs: int = 1_000_000) -> int:
+    if not isinstance(text, str):
+        raise InputError(f"Non-integer {label}: {text!r}")
+    cleaned = text.replace(",", "").strip()
+    digits = cleaned[1:] if cleaned[:1] in ("+", "-") else cleaned
+    if not digits or not digits.isascii() or not digits.isdigit():
+        raise InputError(f"Non-integer {label}: {text!r}")
+    digits_nz = digits.lstrip("0") or "0"
+    if len(digits_nz) > len(str(max_abs)):
+        raise InputError(f"{label} exceeds integer bound (+/-{max_abs}): {len(digits_nz)} digits")
     try:
-        return int(text.replace(",", "").strip())
+        val = int(cleaned)
     except (TypeError, ValueError) as exc:
         raise InputError(f"Non-integer {label}: {text!r}") from exc
+    if abs(val) > max_abs:
+        raise InputError(f"{label} exceeds integer bound (+/-{max_abs}): {val}")
+    return val
 
 
-def _parse_float_cell(text: object, label: str) -> float:
+def _parse_float_cell(text: object, label: str, *, allow_negative: bool = False) -> float:
     if isinstance(text, bool):
         raise InputError(f"Boolean is not a valid float for {label}: {text!r}")
-    try:
-        val = float(text)
-    except (TypeError, ValueError) as exc:
-        raise InputError(f"Non-numeric {label}: {text!r}") from exc
-    if not math.isfinite(val):
-        raise InputError(f"Non-finite {label}: {text!r}")
-    return val
+    return parse_finite_float(text, label, allow_negative=allow_negative)
 
 
 def analyze_tracked_schubert_anchor(dataset: dict) -> dict[str, object]:
@@ -582,26 +577,26 @@ def analyze_opt_in_blauvelt_files(
         raws["blauvelt_docx"] = raw_docx
         try:
             with zipfile.ZipFile(io.BytesIO(raw_docx)) as zf:
-                infos = zf.infolist()
-                names = [i.filename for i in infos]
-                if len(infos) > MAX_DOCX_ENTRIES or len(set(names)) != len(names):
-                    raise InputError("Blauvelt DOCX exceeds member cap or has duplicate entries")
-                if sum(i.file_size for i in infos) > MAX_DOCX_UNCOMPRESSED:
-                    raise InputError("Blauvelt DOCX exceeds uncompressed size cap")
-                for i in infos:
-                    if i.flag_bits & 1:
-                        raise InputError(f"Encrypted member in DOCX: {i.filename}")
-                    if i.file_size > MAX_DOCX_MEMBER:
-                        raise InputError(f"DOCX member exceeds size cap: {i.filename}")
-                    if i.filename.startswith("/") or "\\" in i.filename or ":" in i.filename or ".." in PurePosixPath(i.filename).parts:
-                        raise InputError(f"Unsafe ZIP member path in DOCX: {i.filename}")
+                names = validate_zip_archive(
+                    zf,
+                    max_entries=MAX_DOCX_ENTRIES,
+                    max_member_bytes=MAX_DOCX_MEMBER,
+                    max_uncompressed=MAX_DOCX_UNCOMPRESSED,
+                    label="Blauvelt DOCX",
+                )
                 if "word/document.xml" not in names:
                     raise InputError("Blauvelt DOCX missing word/document.xml")
-                with zf.open("word/document.xml") as stream:
-                    doc_bytes = stream.read(MAX_DOCX_MEMBER + 1)
-                if len(doc_bytes) > MAX_DOCX_MEMBER:
-                    raise InputError("Blauvelt word/document.xml exceeds member size cap")
-        except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, zlib.error, EOFError, OSError, MemoryError) as exc:
+                doc_bytes = read_bounded_zip_member(
+                    zf,
+                    "word/document.xml",
+                    max_member_bytes=MAX_DOCX_MEMBER,
+                    max_total_uncompressed=MAX_DOCX_UNCOMPRESSED,
+                    budget=[0],
+                    label="Blauvelt DOCX",
+                )
+        except InputError:
+            raise
+        except (zipfile.BadZipFile, zipfile.LargeZipFile, RuntimeError, EOFError, OSError, MemoryError) as exc:
             raise InputError(f"Invalid Blauvelt DOCX archive: {exc}") from None
 
         doc_root = parse_safe_xml_bytes(doc_bytes, "Blauvelt word/document.xml", allow_external_doctype=False)
@@ -625,11 +620,25 @@ def analyze_opt_in_blauvelt_files(
         w_match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*g", t1_map.get("Weight", ""))
         pf_match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*mL/kg/min", t1_map.get("Placental Flow", ""))
         fr_match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*mL/min", t1_map.get("Flow Rate", ""))
-        if not (w_match and pf_match and fr_match):
-            raise InputError("Blauvelt DOCX Table S1 missing expected Weight / Placental Flow / Flow Rate cells")
-        w_min_g, w_max_g = float(w_match.group(1)), float(w_match.group(2))
-        pf_rate = float(pf_match.group(1))
-        printed_flow_min, printed_flow_max = float(fr_match.group(1)), float(fr_match.group(2))
+        missing_s1 = [
+            label
+            for label, matched in (
+                ("Weight", w_match),
+                ("Placental Flow", pf_match),
+                ("Flow Rate", fr_match),
+            )
+            if not matched
+        ]
+        if missing_s1:
+            raise InputError(
+                "Blauvelt DOCX Table S1 missing/unmatched expected cells: "
+                + ", ".join(missing_s1)
+            )
+        w_min_g = parse_finite_float(w_match.group(1), "Blauvelt Table S1 Weight min")
+        w_max_g = parse_finite_float(w_match.group(2), "Blauvelt Table S1 Weight max")
+        pf_rate = parse_finite_float(pf_match.group(1), "Blauvelt Table S1 Placental Flow")
+        printed_flow_min = parse_finite_float(fr_match.group(1), "Blauvelt Table S1 Flow Rate min")
+        printed_flow_max = parse_finite_float(fr_match.group(2), "Blauvelt Table S1 Flow Rate max")
         if pf_rate <= 0.0:
             raise InputError(f"Blauvelt DOCX Table S1 Placental Flow must be positive, got {pf_rate}")
         computed_flow_min = round((w_min_g / 1000.0) * pf_rate, 2)
@@ -696,69 +705,115 @@ def analyze_opt_in_heyer2025_xml(xml_path: Path) -> tuple[bytes, dict[str, objec
         eq1_has_1000 = "1000" in _xml_text(eq1)
 
     # Parse published summary stats and circuit parameters directly from Results/Methods XML text
+    num_pat = r"[0-9.]+(?:[eE][+-]?[0-9]+)?"
     neo_m = re.search(
-        r"mean NIH of the neonatal blood was calculated to be ([0-9.]+) g 100 L[-−]1 \(SD ([0-9.]+)\)",
+        rf"mean NIH of the neonatal blood was calculated to be ({num_pat}) g 100 L[-−]1 \(SD ({num_pat})\)",
         full_text,
     )
     por_m = re.search(
-        r"mean NIH of porcine blood was determined to be ([0-9.]+) g 100 L[-−]1 \(SD ([0-9.]+)\)",
+        rf"mean NIH of porcine blood was determined to be ({num_pat}) g 100 L[-−]1 \(SD ({num_pat})\)",
         full_text,
     )
     dpf_m = re.search(
-        r"mean delta of the free plasma hemoglobin \(dpfHb\) values were ([0-9.]+) mg dl[-−]1 \(SD ([0-9.]+)\) "
-        r"for porcine and ([0-9.]+) mg dl[-−]1 \(SD ([0-9.]+)\) for neonatal blood",
+        rf"mean delta of the free plasma hemoglobin \(dpfHb\) values were ({num_pat}) mg dl[-−]1 \(SD ({num_pat})\) "
+        rf"for porcine and ({num_pat}) mg dl[-−]1 \(SD ({num_pat})\) for neonatal blood",
         full_text,
     )
     por_count_m = re.search(
-        r"(\d+) experiments with porcine blood have been performed, from which (\d+) were excluded.*?"
+        r"(\d+) experiments with porcine blood have been performed, from which (\d+) were excluded.{0,400}?"
         r"resulted in n = (\d+) experiments",
         full_text,
     )
-    prime_m = re.search(r"priming volume of (\d+(?:\.\d+)?)\s*ml", full_text, re.I)
+    prime_m = re.search(rf"priming volume of ({num_pat})\s*ml", full_text, re.I)
     sample_m = re.search(
-        r"Samples of (\d+(?:\.\d+)?)\s*ml were taken at (0 min, 60 min, 90 min, 120 min and 240 min)",
+        rf"Samples of ({num_pat})\s*ml were taken at (0 min, 60 min, 90 min, 120 min and 240 min)",
         full_text,
     )
-    if not (neo_m and por_m and dpf_m and por_count_m and prime_m and sample_m):
-        raise InputError("Heyer 2025 XML missing expected published NIH / dpfHb / priming summary statistics")
+    missing_fields = [
+        name
+        for name, matched in (
+            ("neonatal_nih", neo_m),
+            ("porcine_nih", por_m),
+            ("dpfhb", dpf_m),
+            ("porcine_experiment_count", por_count_m),
+            ("priming_volume", prime_m),
+            ("sample_times", sample_m),
+        )
+        if not matched
+    ]
+    if missing_fields:
+        raise InputError(
+            "Heyer 2025 XML missing expected published summary fields: "
+            + ", ".join(missing_fields)
+        )
 
-    m1, s1 = _parse_float_cell(neo_m.group(1), "Heyer 2025 neonatal NIH mean"), _parse_float_cell(neo_m.group(2), "Heyer 2025 neonatal NIH SD")
-    m2, s2 = _parse_float_cell(por_m.group(1), "Heyer 2025 porcine NIH mean"), _parse_float_cell(por_m.group(2), "Heyer 2025 porcine NIH SD")
-    por_dpf_mean = _parse_float_cell(dpf_m.group(1), "Heyer 2025 porcine dpfHb")
-    neo_dpf_mean = _parse_float_cell(dpf_m.group(3), "Heyer 2025 neonatal dpfHb")
+    m1 = parse_finite_float(neo_m.group(1), "Heyer 2025 neonatal NIH mean")
+    s1 = parse_finite_float(neo_m.group(2), "Heyer 2025 neonatal NIH SD")
+    m2 = parse_finite_float(por_m.group(1), "Heyer 2025 porcine NIH mean")
+    s2 = parse_finite_float(por_m.group(2), "Heyer 2025 porcine NIH SD")
+    por_dpf_mean = parse_finite_float(dpf_m.group(1), "Heyer 2025 porcine dpfHb")
+    neo_dpf_mean = parse_finite_float(dpf_m.group(3), "Heyer 2025 neonatal dpfHb")
     n1 = sum(1 for r in t1_body if len(r) >= 2 and r[1].lower() != "excluded")
-    n2 = int(por_count_m.group(3))
+    _parse_int_cell(por_count_m.group(1), "Heyer 2025 porcine total experiments")
+    _parse_int_cell(por_count_m.group(2), "Heyer 2025 porcine excluded experiments")
+    n2 = _parse_int_cell(por_count_m.group(3), "Heyer 2025 porcine n")
     if n1 < 2 or n2 < 2:
         raise InputError(f"Heyer 2025 XML sample sizes must be >= 2, got neonatal={n1}, porcine={n2}")
 
-    priming_vol_ml = _parse_float_cell(prime_m.group(1), "Heyer 2025 priming volume")
-    sample_vol_ml = _parse_float_cell(sample_m.group(1), "Heyer 2025 sample volume")
-    sample_times_min = [int(t) for t in re.findall(r"(\d+)\s*min", sample_m.group(2))]
+    priming_vol_ml = parse_finite_float(prime_m.group(1), "Heyer 2025 priming volume")
+    sample_vol_ml = parse_finite_float(sample_m.group(1), "Heyer 2025 sample volume")
+    sample_times_min = [
+        _parse_int_cell(t, "Heyer 2025 sample_time_min")
+        for t in re.findall(r"(\d+)\s*min", sample_m.group(2))
+    ]
+    if len(sample_times_min) < 2:
+        raise InputError(f"Heyer 2025 XML must list at least 2 sample times, got {sample_times_min}")
+    duration_min = float(max(sample_times_min) - sample_times_min[1])
+    if not math.isfinite(duration_min) or duration_min <= 0.0:
+        raise InputError(
+            f"Heyer 2025 XML derived duration_min must be positive, got {duration_min} from {sample_times_min}"
+        )
     total_drawn_ml = sample_vol_ml * len(sample_times_min)
+    if not math.isfinite(total_drawn_ml):
+        raise InputError("Heyer 2025 XML total drawn volume is non-finite")
 
     # Exact Welch t-test recomputation from parsed XML summary statistics
-    v1, v2 = (s1 * s1) / n1, (s2 * s2) / n2
-    if v1 + v2 <= 0.0:
-        raise InputError("Heyer 2025 parsed variances must be positive")
-    t_w = (m1 - m2) / math.sqrt(v1 + v2)
-    df_w = ((v1 + v2) ** 2) / ((v1 * v1) / (n1 - 1) + (v2 * v2) / (n2 - 1))
+    try:
+        v1 = (s1 * s1) / n1
+        v2 = (s2 * s2) / n2
+        v_sum = v1 + v2
+        if not math.isfinite(v_sum) or v_sum <= 0.0:
+            raise InputError("Heyer 2025 parsed variances must be positive and finite")
+        v1_sq_div = (v1 * v1) / (n1 - 1)
+        v2_sq_div = (v2 * v2) / (n2 - 1)
+        denom_df = v1_sq_div + v2_sq_div
+        if not math.isfinite(denom_df) or denom_df <= 0.0:
+            raise InputError("Heyer 2025 Welch degrees-of-freedom denominator underflowed or overflowed")
+        t_w = (m1 - m2) / math.sqrt(v_sum)
+        df_w = (v_sum * v_sum) / denom_df
+    except (OverflowError, ZeroDivisionError) as exc:
+        raise InputError(f"Heyer 2025 Welch t-test numerical overflow/underflow: {exc}") from None
+    if not (math.isfinite(t_w) and math.isfinite(df_w) and df_w > 0.0):
+        raise InputError("Heyer 2025 Welch t-test produced non-finite statistic or degrees of freedom")
     p2_w = two_tailed_t_pvalue(t_w, df_w)
 
-    # Verify ASTM NIH dimensional check on parsed Heyer 2025 values (V=55 mL, Hct=30%, Q=70 mL/min, dT=180 min [60->240])
+    # Fixed protocol constants from Methods (not extracted from parsed XML sentence): Hct=30%, Q=70 mL/min.
+    protocol_hematocrit_pct = 30.0
+    protocol_blood_flow_mL_min = 70.0
     nih_neo_audit = ap.compute_astm_nih(
         delta_pfhb_mg_dL=neo_dpf_mean,
         circuit_volume_mL=priming_vol_ml,
-        hematocrit_pct=30.0,
-        blood_flow_mL_min=70.0,
-        duration_min=180.0,
+        hematocrit_pct=protocol_hematocrit_pct,
+        blood_flow_mL_min=protocol_blood_flow_mL_min,
+        duration_min=duration_min,
         unreplaced_draw_total_mL=total_drawn_ml,
     )
     nih_por_audit = ap.compute_astm_nih(
         delta_pfhb_mg_dL=por_dpf_mean,
         circuit_volume_mL=priming_vol_ml,
-        hematocrit_pct=30.0,
-        blood_flow_mL_min=70.0,
-        duration_min=180.0,
+        hematocrit_pct=protocol_hematocrit_pct,
+        blood_flow_mL_min=protocol_blood_flow_mL_min,
+        duration_min=duration_min,
         unreplaced_draw_total_mL=total_drawn_ml,
     )
     return raw, {
@@ -769,6 +824,9 @@ def analyze_opt_in_heyer2025_xml(xml_path: Path) -> tuple[bytes, dict[str, objec
         "parsed_porcine_nih_mean_g_per_100L": m2,
         "parsed_neonatal_dpfhb_mg_dL": neo_dpf_mean,
         "parsed_porcine_dpfhb_mg_dL": por_dpf_mean,
+        "protocol_hematocrit_pct": protocol_hematocrit_pct,
+        "protocol_blood_flow_mL_min": protocol_blood_flow_mL_min,
+        "derived_duration_min": duration_min,
         "recomputed_neonatal_nih_from_dpfhb_g_per_100L": round(nih_neo_audit["nih_g_per_100L"], 4),
         "recomputed_porcine_nih_from_dpfhb_g_per_100L": round(nih_por_audit["nih_g_per_100L"], 4),
         "eq1_has_erroneous_1000_denominator": eq1_has_1000,
@@ -796,7 +854,12 @@ def analyze_opt_in_heyer2026_xml(xml_path: Path) -> tuple[bytes, dict[str, objec
         raise InputError("Heyer 2026 XML Table 1 missing expected Pearson r columns")
     r_vals: list[float] = []
     for idx, v in enumerate(body[0][1:], start=1):
-        r_val = _parse_float_cell(v.replace("\u2212", "-").replace("−", "-"), f"Heyer 2026 Table 1 r[{idx}]")
+        r_val = parse_finite_float(
+            v.replace("\u2212", "-"),
+            f"Heyer 2026 Table 1 r[{idx}]",
+            allow_negative=True,
+            max_abs=1.0,
+        )
         if not (-1.0 < r_val < 1.0):
             raise InputError(f"Heyer 2026 Pearson r[{idx}] out of (-1, 1): {r_val}")
         r_vals.append(r_val)
@@ -865,7 +928,8 @@ def ap_oxygenator_benchmark(
         if p is not None:
             preflight_regular_file(Path(p), f"opt-in {name}", max_bytes=cap)
 
-    # 1. Compute 24-wk Pareto sweep once and pass into pinned 6-check verification suite (fails closed)
+    # 1. Compute 24-wk Pareto sweep once and pass into pinned 6-check verification suite
+    #    (diagnostic bundle is always published before raising on any gate failure).
     pareto_24wk = ap.run_ap_design_pareto_sweep(
         blood_flow_mL_min=66.6,
         cannulation_mode="VAA",
@@ -874,17 +938,23 @@ def ap_oxygenator_benchmark(
         cannula_length_mm=35.0,
     )
     verification_suite = ap.run_ap_engineering_verification_suite(pareto_24wk_sweep=pareto_24wk)
-    if not verification_suite["all_passed"]:
-        raise InputError(
-            f"Module 3A AP engineering verification gate failed: {verification_suite['failed_cases']}"
-        )
 
     # 2. Load & analyze tracked clean-checkout anchors
-    sch_ds, sch_raw = _load_tracked_json(root, SCHUBERT_REL, "schubert_2026_candidate")
-    ome_ds, ome_raw = _load_tracked_json(root, OMECINSKI_REL, "omecinski_2023_candidate")
-    ass_ds, ass_raw = _load_tracked_json(root, ASSALI_REL, "assali_1960_candidate")
-    bon_ds, bon_raw = _load_tracked_json(root, BONDS_REL, "bonds_1986_candidate")
-    wei_ds, wei_raw = _load_tracked_json(root, WEINER_REL, "weiner_1992_candidate")
+    sch_raw, sch_ds = read_bounded_json_object(
+        root / SCHUBERT_REL, "schubert_2026_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
+    )
+    ome_raw, ome_ds = read_bounded_json_object(
+        root / OMECINSKI_REL, "omecinski_2023_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
+    )
+    ass_raw, ass_ds = read_bounded_json_object(
+        root / ASSALI_REL, "assali_1960_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
+    )
+    bon_raw, bon_ds = read_bounded_json_object(
+        root / BONDS_REL, "bonds_1986_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
+    )
+    wei_raw, wei_ds = read_bounded_json_object(
+        root / WEINER_REL, "weiner_1992_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
+    )
 
     tracked_anchors = {
         "schubert_2026_amazeox": analyze_tracked_schubert_anchor(sch_ds),
@@ -1079,21 +1149,61 @@ def ap_oxygenator_benchmark(
         for c in verification_suite["checks"]
     ]
 
+    n_total_checks = len(verification_suite["checks"])
+    n_passed_checks = sum(1 for c in verification_suite["checks"] if c["passed"])
+    sch_anchor = tracked_anchors["schubert_2026_amazeox"]
+    ome_anchor = tracked_anchors["omecinski_2023_preemieox"]
+    ass_anchor = tracked_anchors["assali_1960_early_human_fick"]
+    bon_anchor = tracked_anchors["bonds_1986_fpu_co2"]
+    wei_anchor = tracked_anchors["weiner_1992_uv_trends"]
+
+    def _observed_summary(check: dict[str, object]) -> str:
+        items = [
+            f"{k}={v:.3e}" if isinstance(v, float) else f"{k}={v}"
+            for k, v in check.items()
+            if k not in {"case", "passed", "threshold"}
+        ]
+        return sanitize_md_inline(", ".join(items)) if items else "n/a"
+
+    def _hemo_highlight(label: str, sw: dict[str, object]) -> str:
+        cands = sw["candidates"]
+        z_hi = [float(c["hemolysis_hi_zhang_single_pass"]) for c in cands]
+        g_hi = [float(c["hemolysis_hi_giersiepen_single_pass"]) for c in cands]
+        z_sat = sum(1 for c in cands if c.get("hemolysis_loop_saturated_zhang"))
+        g_sat = sum(1 for c in cands if c.get("hemolysis_loop_saturated_giersiepen"))
+        return (
+            f"  - Hemolysis envelope ({label}): Zhang single-pass HI `{min(z_hi):.2e}`-`{max(z_hi):.2e}` "
+            f"(`{z_sat}/{len(cands)}` loop-saturated); Giersiepen single-pass HI `{min(g_hi):.2e}`-`{max(g_hi):.2e}` "
+            f"(`{g_sat}/{len(cands)}` loop-saturated)."
+        )
+
+    sp_ref = [r for r in species_rows if r["blood_flow_mL_min"] == 66.6]
+    sp_by_mode: dict[str, dict[str, dict[str, object]]] = {}
+    for r in sp_ref:
+        sp_by_mode.setdefault(str(r["geometry_mode"]), {})[str(r["profile_id"])] = r
+
     md_lines = [
         "# Module 3A: Artificial Placenta Oxygenator, Cannulation Hydraulics & Hemolysis Pareto Benchmark",
         "",
+        "> **Scope & Non-Clinical Notice (Decision D29):** Personal hobby and learning computational",
+        "> engineering benchmark with visible AI-assisted software development and full credit to primary",
+        "> authors. Species blood-gas profiles (`human_fetal_hbf`, `adult_porcine_iso7199`, `adult_bovine_invitro`)",
+        "> are strictly separated (`cross_species_pooling: false`). Establishes **zero** biological validation,",
+        "> clinical setpoints, protocol instructions, procurement authorization, or gate advancement.",
+        "",
         f"- **Bundle kind:** `{RESULT_KIND}` (`Decision D29`, `execution_mode`: `{sanitize_md_inline(execution_mode)}`)",
-        f"- **Verification suite:** `all_verification_gates_passed = {verification_suite['all_passed']}` (`{len(verification_suite['checks'])}/6` pinned checks passed)",
+        f"- **Verification suite:** `all_verification_gates_passed = {verification_suite['all_passed']}` (`{n_passed_checks}/{n_total_checks}` pinned checks passed)",
         f"- **Guardrails:** `biological_gates_advanced: 0`, `biological_validation_claim: false`, `clinical_setpoints: false`, `procurement_authorized: false`, `cross_species_pooling: false`, `artifacts_directory_consulted: {str(artifacts_consulted).lower()}`",
         "",
         "## 1. Pinned Analytic, Conservation & Scaling Verification",
         "",
-        "| Check | Passed | Threshold |",
-        "| --- | --- | --- |",
+        "| Check | Passed | Threshold | Observed |",
+        "| --- | --- | --- | --- |",
     ]
     for c in verification_suite["checks"]:
         md_lines.append(
-            f"| `{sanitize_md_inline(str(c['case']))}` | `{c['passed']}` | {sanitize_md_inline(str(c['threshold']))} |"
+            f"| `{sanitize_md_inline(str(c['case']))}` | `{c['passed']}` | "
+            f"{sanitize_md_inline(str(c['threshold']))} | {_observed_summary(c)} |"
         )
     md_lines.extend([
         "",
@@ -1103,22 +1213,71 @@ def ap_oxygenator_benchmark(
         f"- Fixed-length viscous resistance amplification (`d^-4`): **`{scaling_wall['fixed_length_resistance_amplification_d_minus_4']:.2f}x`**; proportional-length amplification: **`{scaling_wall['proportional_length_resistance_amplification']:.2f}x`**",
         f"- Dual-artery `VAA` vs single-artery `VA` viscous arterial pressure ratio: **`{va_vs_vaa_24wk['vaa_over_va_viscous_arterial_ratio']:.4f}`** (`-50.0%` viscous; `{va_vs_vaa_24wk['vaa_arterial_total_drop_pct']:.1f}%` including minor kinetic losses)",
         "",
-        "## 3. Multi-Objective Pareto Frontier Summary",
+        "## 3. Multi-Objective Pareto Frontier, Species Sensitivity & Hemolysis Highlights",
         "",
+        f"- **Minimize objectives:** `{', '.join(pareto_24wk['minimize_objectives'])}`",
+        f"- **Maximize objectives:** `{', '.join(pareto_24wk['maximize_objectives'])}`",
         f"- `24-wk` reference flow (`66.6 mL/min`, `VAA`): `{pareto_24wk['n_pareto_frontier']}/{pareto_24wk['n_candidates']}` non-dominated designs",
+        _hemo_highlight("24-wk", pareto_24wk),
         f"- `28-wk` reference flow (`110.4 mL/min`, `VAA`): `{pareto_28wk['n_pareto_frontier']}/{pareto_28wk['n_candidates']}` non-dominated designs",
+        _hemo_highlight("28-wk", pareto_28wk),
+    ])
+    for mode_label in ("SC_0p065m2", "DC_0p130m2"):
+        grp = sp_by_mode.get(mode_label, {})
+        if {"human_fetal_hbf", "adult_porcine_iso7199", "adult_bovine_invitro"} <= set(grp):
+            md_lines.append(
+                f"- Species O2 transfer at `66.6 mL/min` (`{mode_label}`): "
+                f"HbF `{grp['human_fetal_hbf']['o2_transfer_mL_per_L']:.2f}`, "
+                f"porcine `{grp['adult_porcine_iso7199']['o2_transfer_mL_per_L']:.2f}`, "
+                f"bovine `{grp['adult_bovine_invitro']['o2_transfer_mL_per_L']:.2f} mL O2/L`."
+            )
+    md_lines.extend([
+        "- **Companion files:** `ap_oxygenator_report.json` (full structured payload), `pareto_design_space.csv` (all candidates & loop-saturation flags), `species_sensitivity.csv` (strictly separated species grid), `verification_suite.csv` (6 pinned checks).",
         "",
         "## 4. Tracked Anchors & Opt-In Extensions",
         "",
-        f"- **Schubert 2026 A-Maze-Ox (tracked):** `5` porcine O2 points, recomputed SC->DC gain at `125 mL/min` = `+{tracked_anchors['schubert_2026_amazeox']['sc_to_dc_125_gain_pct_recomputed']:.2f}%`, DC `50 mL/min` `ΔP = {tracked_anchors['schubert_2026_amazeox']['dc_dp_50_mL_min_mmHg']} mmHg`",
-        f"- **Omecinski 2023 Preemie-Ox (tracked):** `vCO2 = {tracked_anchors['omecinski_2023_preemieox']['reported_vco2_mL_min']} mL/min` at `{tracked_anchors['omecinski_2023_preemieox']['reported_blood_flow_mL_min']} mL/min`, `R = {tracked_anchors['omecinski_2023_preemieox']['reported_resistance_mmHg_per_L_min']} mmHg/(L/min)`, `V_prime = {tracked_anchors['omecinski_2023_preemieox']['reported_priming_volume_mL']} mL`",
-        f"- **Assali 1960 (tracked):** `{tracked_anchors['assali_1960_early_human_fick']['n_subjects']}` early-human subjects, max Fick rounding diff `{fmt_opt(tracked_anchors['assali_1960_early_human_fick']['max_fick_rounding_diff_mL_min'])} mL/min`",
-        f"- **Bonds 1986 & Weiner 1992 guards:** Bonds unresolved mass denominator preserved (`9.2 +/- 1.2 mL/min/kg` FPU); Weiner explicitly excluded (`qualitative_only`, `0` numeric records)",
+        f"- **Schubert 2026 A-Maze-Ox (tracked):** `{len(sch_anchor['o2_operating_points'])}` porcine O2 points, recomputed SC->DC gain at `125 mL/min` = `+{sch_anchor['sc_to_dc_125_gain_pct_recomputed']:.2f}%`, DC `50 mL/min` `ΔP = {sch_anchor['dc_dp_50_mL_min_mmHg']} mmHg`",
+        f"- **Omecinski 2023 Preemie-Ox (tracked):** `vCO2 = {ome_anchor['reported_vco2_mL_min']} mL/min` at `{ome_anchor['reported_blood_flow_mL_min']} mL/min`, `R = {ome_anchor['reported_resistance_mmHg_per_L_min']} mmHg/(L/min)`, `V_prime = {ome_anchor['reported_priming_volume_mL']} mL`",
+        f"- **Assali 1960 (tracked):** `{ass_anchor['n_subjects']}` early-human subjects, max Fick rounding diff `{fmt_opt(ass_anchor['max_fick_rounding_diff_mL_min'])} mL/min`",
+        f"- **Bonds 1986 & Weiner 1992 guards:** Bonds unresolved mass denominator preserved (`{bon_anchor['reported_value_mL_min_per_kg']} +/- {bon_anchor['reported_sem']} mL/min/kg` FPU); Weiner explicitly excluded (`qualitative_only`, `{wei_anchor['numeric_record_count']}` numeric records)",
         f"- **Opt-in local extensions active:** `{sanitize_md_inline(', '.join(sorted(opt_in_extensions)) or 'none')}`",
+    ])
+    if "hoyos_banchon_2025" in opt_in_extensions:
+        hy = opt_in_extensions["hoyos_banchon_2025"]
+        md_lines.append(
+            f"  - **Hoyos Banchon 2025:** `{hy['n_measured_cords']}/{hy['n_table1_cords']}` cords measured (`failed={hy['failed_pressure_cords']}`), empirical VAA arterial drop `{hy['empirical_vaa_arterial_drop_pct']:.1f}%` vs `-50.0%` ideal Poiseuille."
+        )
+    if "blauvelt_roy_2025" in opt_in_extensions:
+        bl = opt_in_extensions["blauvelt_roy_2025"]
+        detail = (
+            f"DOCX `{bl['docx_literal_cell_count']}` cells, `{bl['docx_matlab_m_file_count']}` `.m` files"
+            if "docx_literal_cell_count" in bl
+            else f"XML `{bl.get('xml_table_wrap_count', 0)}` table-wraps"
+        )
+        md_lines.append(f"  - **Blauvelt/Roy 2025:** {detail}.")
+    if "schubert_2026_jats_xml" in opt_in_extensions:
+        sx = opt_in_extensions["schubert_2026_jats_xml"]
+        md_lines.append(
+            f"  - **Schubert 2026 JATS XML:** Table 1 `{sx['table1_total_cells']}` cells, flow-unit typo confirmed=`{sx['flow_unit_typo_45p4_at_190_mmHg_confirmed']}`."
+        )
+    if "heyer_2025_hemolysis" in opt_in_extensions:
+        h25 = opt_in_extensions["heyer_2025_hemolysis"]
+        md_lines.append(
+            f"  - **Heyer 2025 hemolysis:** neonatal `n={h25['parsed_neonatal_n']}` vs porcine `n={h25['parsed_porcine_n']}`, derived `duration_min={h25['derived_duration_min']:.1f}` min (`Hct={h25['protocol_hematocrit_pct']}%`, `Q={h25['protocol_blood_flow_mL_min']} mL/min`), two-tailed Welch `p={h25['welch_p_two_tailed']:.5f}`, Eq. 1 `1000x` error=`{h25['eq1_has_erroneous_1000_denominator']}`."
+        )
+    if "heyer_2026_umbilical_hemolysis" in opt_in_extensions:
+        h26 = opt_in_extensions["heyer_2026_umbilical_hemolysis"]
+        md_lines.append(
+            f"  - **Heyer 2026 umbilical hemolysis:** `n={h26['n_hemolysis_cords']}` (`df={h26['df']}`), all five Pearson `r` non-significant=`{h26['all_five_nonsignificant']}`, hematoma terminations confirmed=`{h26['hematoma_2_of_7_terminations_confirmed']}`."
+        )
+    md_lines.extend([
         "",
-        "> Personal hobby and learning project with visible AI-assisted software development. Outputs are engineering sensitivity benchmarks only; no clinical setpoints, biological validation, or gate advancement.",
+        "## Limitations",
         "",
     ])
+    for lim in report["limitations"]:
+        md_lines.append(f"- {lim}")
+    md_lines.append("")
 
     input_raw = json_bytes(input_manifest)
     files = {
@@ -1145,4 +1304,10 @@ def ap_oxygenator_benchmark(
         files=files,
         metadata=metadata,
     )
+    if not verification_suite["all_passed"]:
+        raise InputError(
+            "Module 3A AP engineering verification gate(s) failed: "
+            + ", ".join(verification_suite["failed_cases"])
+            + f" (bundle published for diagnosis at {out_path})"
+        )
     return receipt

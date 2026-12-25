@@ -1,12 +1,16 @@
 """Tests for Wave D Module 3A: Artificial Placenta Oxygenator, Cannulation Hydraulics & Hemolysis Benchmark."""
 from __future__ import annotations
 
+import ast
 import contextlib
+import csv
 import io
 import json
 import os
 import tempfile
+import time
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -472,6 +476,132 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
             self.assertIsInstance(cand["hemolysis_loop_saturated_zhang"], bool)
             self.assertIsInstance(cand["hemolysis_loop_saturated_giersiepen"], bool)
 
+    def test_wave_d_r4_audit_columns_decoupled_imports_dos_redos_and_bounds(self) -> None:
+        # 1. Immutable tuple CSV column definitions with hemolysis saturation columns
+        for cols in (audit.PARETO_COLUMNS, audit.SPECIES_SENSITIVITY_COLUMNS, audit.VERIFICATION_COLUMNS):
+            self.assertIsInstance(cols, tuple)
+        self.assertIn("hemolysis_loop_saturated_zhang", audit.PARETO_COLUMNS)
+        self.assertIn("hemolysis_loop_saturated_giersiepen", audit.PARETO_COLUMNS)
+
+        # 2. Zero imports from legacy heyer_*_source modules in ap_oxygenator_audit.py
+        src_path = ROOT / "src" / "wombmodels" / "benchmarks" / "ap_oxygenator_audit.py"
+        tree = ast.parse(src_path.read_text(encoding="utf-8"), filename=str(src_path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                self.assertNotIn("heyer_2025_source", node.module)
+                self.assertNotIn("heyer_2026_source", node.module)
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    self.assertNotIn("heyer_2025_source", alias.name)
+                    self.assertNotIn("heyer_2026_source", alias.name)
+
+        def _make_heyer2025_xml(
+            *,
+            neo_sd: str = "0.05",
+            por_sd: str = "0.04",
+            por_n: str = "7",
+            extra_text: str = "",
+        ) -> bytes:
+            body_rows = "".join(f"<tr><td>{i}</td><td>0.10</td></tr>" for i in range(1, 10))
+            return (
+                "<article>"
+                f"<table-wrap id='T1'><table><tbody>{body_rows}</tbody></table></table-wrap>"
+                "<disp-formula id='disp-formula1'><mfrac><mi>x</mi><mrow><mn>1000</mn><mi>Q</mi></mrow></mfrac></disp-formula>"
+                f"<p>The mean NIH of the neonatal blood was calculated to be 0.15 g 100 L-1 (SD {neo_sd}). "
+                f"The mean NIH of porcine blood was determined to be 0.10 g 100 L-1 (SD {por_sd}). "
+                "The mean delta of the free plasma hemoglobin (dpfHb) values were 33.15 mg dl-1 (SD 10.0) "
+                "for porcine and 54.33 mg dl-1 (SD 15.0) for neonatal blood. "
+                f"10 experiments with porcine blood have been performed, from which 3 were excluded "
+                f"{extra_text}resulted in n = {por_n} experiments. "
+                "A priming volume of 55 ml was used. "
+                "Samples of 1 ml were taken at 0 min, 60 min, 90 min, 120 min and 240 min.</p>"
+                "</article>"
+            ).encode("utf-8")
+
+        def _make_blauvelt_docx(weight_cell: str) -> bytes:
+            doc_xml = (
+                "<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'>"
+                "<w:body><w:tbl>"
+                f"<w:tr><w:tc><w:p><w:r><w:t>Weight</w:t></w:r></w:p></w:tc>"
+                f"<w:tc><w:p><w:r><w:t>{weight_cell}</w:t></w:r></w:p></w:tc></w:tr>"
+                "<w:tr><w:tc><w:p><w:r><w:t>Placental Flow</w:t></w:r></w:p></w:tc>"
+                "<w:tc><w:p><w:r><w:t>120 mL/kg/min</w:t></w:r></w:p></w:tc></w:tr>"
+                "<w:tr><w:tc><w:p><w:r><w:t>Flow Rate</w:t></w:r></w:p></w:tc>"
+                "<w:tc><w:p><w:r><w:t>60 - 120 mL/min</w:t></w:r></w:p></w:tc></w:tr>"
+                "</w:tbl></w:body></w:document>"
+            ).encode("utf-8")
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("word/document.xml", doc_xml)
+            return buf.getvalue()
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+
+            # 3. Heyer 2025 ReDoS payload (400 KB repeated prefix without suffix) finishes < 0.5 s naming missing field
+            prefix = "1 experiments with porcine blood have been performed, from which 1 were excluded "
+            redos_payload = (prefix * ((400_000 // len(prefix)) + 1))[:400_000]
+            redos_xml = tmp / "heyer25_redos.xml"
+            redos_xml.write_bytes(
+                (
+                    "<article>"
+                    "<table-wrap id='T1'><table><tbody><tr><td>1</td><td>0.1</td></tr></tbody></table></table-wrap>"
+                    "<disp-formula id='disp-formula1'>x</disp-formula>"
+                    f"<p>{redos_payload}</p>"
+                    "</article>"
+                ).encode("utf-8")
+            )
+            t0 = time.monotonic()
+            with self.assertRaises(InputError) as cm_redos:
+                audit.analyze_opt_in_heyer2025_xml(redos_xml)
+            elapsed = time.monotonic() - t0
+            self.assertLess(elapsed, 0.5, f"ReDoS check took {elapsed:.3f}s")
+            self.assertIn("porcine_experiment_count", str(cm_redos.exception))
+            self.assertIn("neonatal_nih", str(cm_redos.exception))
+
+            # 4. Blauvelt DOCX 400-digit Weight cell raises InputError
+            huge_docx = tmp / "blauvelt_400digit.docx"
+            huge_docx.write_bytes(_make_blauvelt_docx(f"{'9' * 400} - {'9' * 400} g"))
+            with self.assertRaises(InputError):
+                audit.analyze_opt_in_blauvelt_files(None, huge_docx)
+
+            # 5. Heyer 2025 s1=1e100, s1=1e-100, and >4300-digit count raise InputError
+            for label, kwargs in (
+                ("s1_1e100", {"neo_sd": "1e100", "por_sd": "1e100"}),
+                ("s1_1e_minus100", {"neo_sd": "1e-100", "por_sd": "1e-100"}),
+                ("count_gt_4300_digits", {"por_n": "9" * 4500}),
+            ):
+                with self.subTest(heyer25_case=label):
+                    p = tmp / f"h25_{label}.xml"
+                    p.write_bytes(_make_heyer2025_xml(**kwargs))
+                    with self.assertRaises(InputError):
+                        audit.analyze_opt_in_heyer2025_xml(p)
+
+            # Valid synthetic Heyer 2025 records derived duration_min & fixed protocol constants
+            ok_h25 = tmp / "h25_ok.xml"
+            ok_h25.write_bytes(_make_heyer2025_xml())
+            _, h25_res = audit.analyze_opt_in_heyer2025_xml(ok_h25)
+            self.assertEqual(h25_res["derived_duration_min"], 180.0)
+            self.assertEqual(h25_res["protocol_hematocrit_pct"], 30.0)
+            self.assertEqual(h25_res["protocol_blood_flow_mL_min"], 70.0)
+
+            # 6. Hoyos 4000-digit weight raises InputError
+            huge_wt = "9" * 4000
+            bad_hoyos = tmp / "hoyos_4000digit.xml"
+            bad_hoyos.write_bytes(
+                (
+                    "<article><table-wrap id='T1'><table><tbody>"
+                    + f"<tr><td>1</td><td>{huge_wt}</td><td>1</td><td>2</td><td>3</td><td>4</td><td>7</td><td>VA</td></tr>"
+                    + "".join(
+                        f"<tr><td>{i}</td><td>3200</td><td>1</td><td>2</td><td>3</td><td>4</td><td>7</td><td>VAA</td></tr>"
+                        for i in range(2, 16)
+                    )
+                    + "</tbody></table></table-wrap></article>"
+                ).encode("utf-8")
+            )
+            with self.assertRaises(InputError):
+                audit.analyze_opt_in_hoyos_xml(bad_hoyos)
+
 
 class ApOxygenatorBenchmarkTests(unittest.TestCase):
     def test_clean_checkout_cli_external_cwd_provenance_and_gate_tampering(self) -> None:
@@ -536,6 +666,24 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
                     self.assertNotIn(str(ROOT).encode("utf-8"), raw, f.name)
                     self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
 
+            # Verify upgraded REPORT.md and pareto CSV columns
+            md = (out / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("Scope & Non-Clinical Notice (Decision D29):", md)
+            self.assertIn("| Check | Passed | Threshold | Observed |", md)
+            self.assertIn("6/6", md)
+            self.assertIn("pareto_design_space.csv", md)
+            self.assertIn("species_sensitivity.csv", md)
+            self.assertIn("ap_oxygenator_report.json", md)
+            self.assertIn("Minimize", md)
+            self.assertIn("Maximize", md)
+            self.assertIn("Hemolysis", md)
+            self.assertIn("## Limitations", md)
+            for lim in rep["limitations"]:
+                self.assertIn(lim, md)
+            with (out / "pareto_design_space.csv").open("r", encoding="utf-8", newline="") as fh:
+                hdr = next(csv.reader(fh))
+            self.assertEqual(tuple(hdr), audit.PARETO_COLUMNS)
+
             # Tampering a pinned verification check must fail strict verify_bundle
             rep["verification_suite"]["checks"][0]["passed"] = False
             rep["verification_suite"]["all_passed"] = False
@@ -549,6 +697,58 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
             tampered = verify_bundle(out, strict=True)
             self.assertFalse(tampered["bytes_verified"])
             self.assertTrue(tampered["errors"])
+
+            # Gate failure must publish diagnostic bundle BEFORE raising InputError
+            real_suite = ap.run_ap_engineering_verification_suite
+
+            def _failing_suite(*args, **kwargs):
+                s = real_suite(*args, **kwargs)
+                s["checks"][0]["passed"] = False
+                s["all_passed"] = False
+                s["failed_cases"] = [s["checks"][0]["case"]]
+                return s
+
+            diag_out = tmp / "ap-bench-diag-fail"
+            with mock.patch.object(ap, "run_ap_engineering_verification_suite", side_effect=_failing_suite):
+                with self.assertRaisesRegex(InputError, "verification gate"):
+                    audit.ap_oxygenator_benchmark(ROOT, diag_out)
+            self.assertTrue((diag_out / "ap_oxygenator_report.json").is_file())
+            self.assertTrue((diag_out / "REPORT.md").is_file())
+            diag_rep = json.loads((diag_out / "ap_oxygenator_report.json").read_text(encoding="utf-8"))
+            self.assertIs(diag_rep["all_verification_gates_passed"], False)
+            diag_md = (diag_out / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("5/6", diag_md)
+            self.assertIn("## Limitations", diag_md)
+            for f in sorted(diag_out.iterdir()):
+                if f.is_file():
+                    raw = f.read_bytes()
+                    self.assertNotIn(str(ROOT).encode("utf-8"), raw, f.name)
+                    self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
+
+            # Opt-in extension bullets appear in REPORT.md without needing artifacts/
+            syn_h25 = tmp / "syn_h25.xml"
+            body_rows = "".join(f"<tr><td>{i}</td><td>0.10</td></tr>" for i in range(1, 10))
+            syn_h25.write_bytes(
+                (
+                    "<article>"
+                    f"<table-wrap id='T1'><table><tbody>{body_rows}</tbody></table></table-wrap>"
+                    "<disp-formula id='disp-formula1'><mfrac><mi>x</mi><mrow><mn>1000</mn><mi>Q</mi></mrow></mfrac></disp-formula>"
+                    "<p>The mean NIH of the neonatal blood was calculated to be 0.15 g 100 L-1 (SD 0.05). "
+                    "The mean NIH of porcine blood was determined to be 0.10 g 100 L-1 (SD 0.04). "
+                    "The mean delta of the free plasma hemoglobin (dpfHb) values were 33.15 mg dl-1 (SD 10.0) "
+                    "for porcine and 54.33 mg dl-1 (SD 15.0) for neonatal blood. "
+                    "10 experiments with porcine blood have been performed, from which 3 were excluded "
+                    "and resulted in n = 7 experiments. "
+                    "A priming volume of 55 ml was used. "
+                    "Samples of 1 ml were taken at 0 min, 60 min, 90 min, 120 min and 240 min.</p>"
+                    "</article>"
+                ).encode("utf-8")
+            )
+            opt_out = tmp / "ap-bench-opt-md"
+            audit.ap_oxygenator_benchmark(ROOT, opt_out, heyer2025_xml=syn_h25)
+            opt_md = (opt_out / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("Heyer 2025", opt_md)
+            self.assertIn("180", opt_md)
 
     @requires_local_evidence("hoyos-banchon-2025-umbilical-ecmo-2026-12-06")
     @requires_local_evidence("blauvelt-2025-silicon-oxygenator-2026-12-08")

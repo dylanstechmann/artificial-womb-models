@@ -20,7 +20,6 @@ from ..artifacts import (
     MAX_JSON_BYTES,
     InputError,
     csv_bytes,
-    decode_json,
     json_bytes,
     publish_bundle,
     sha256,
@@ -34,17 +33,24 @@ from ._io import (
     parse_finite_float,
     preflight_regular_file,
     read_bounded_csv_rows,
-    read_bounded_file,
+    read_bounded_json_object,
     resolve_repo_root,
     sanitize_md_inline,
+    validate_explicit_repo_root,
+)
+from ._perfusion_io import (
+    ELIESEN_REL,
+    MANDELBROT_REL,
+    load_eliesen_perfusion_csv,
+    load_mandelbrot_perfusion_csv,
+    load_mathiesen_perfusion_csv,
 )
 
 RESULT_KIND = "dimensional_causal_state_estimation_benchmark"  # SECRETS-GUARD-IGNORE: public bundle kind identifier, not a credential
 MAX_DOPPLER_SAMPLES = 5_000
+MAX_TOTAL_DOPPLER_SAMPLES = 50_000
 
 T38_FIXTURE_REL = Path("examples/ovine_observability_fixture.json")
-ELIESEN_REL = Path("config/perfusion_observations/eliesen_2024_tofacitinib_table_s3.csv")
-MANDELBROT_REL = Path("config/perfusion_observations/mandelbrot_2019_dolutegravir_s1_cached_values.csv")
 
 CROSS_SECTIONAL_CARD_RELS: tuple[tuple[str, Path], ...] = (
     ("peers_2024_extend_table2", Path("config/observations/peers_2024_extend_table2_candidate.json")),
@@ -75,7 +81,8 @@ FIM_CSV_COLUMNS = (
 FILTER_CSV_COLUMNS = (
     "domain",
     "dataset_or_scenario",
-    "unit_label",
+    "specimen_or_seed_label",
+    "rmse_unit",
     "filter_kind",
     "mode",
     "all_cov_psd",
@@ -93,132 +100,15 @@ VERIFICATION_CSV_COLUMNS = (
 )
 
 
-def _load_tracked_json(root: Path, rel: Path, label: str) -> tuple[bytes, dict]:
-    path = root / rel
-    raw = read_bounded_file(path, label, max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True)
-    data = decode_json(raw)
-    if not isinstance(data, dict):
-        raise InputError(f"Expected JSON object in {label}: {rel.as_posix()}")
-    return raw, data
-
-
 def _load_eliesen_series(root: Path) -> tuple[bytes, list[dict[str, object]], dict[str, object]]:
-    path = root / ELIESEN_REL
-    required = {
-        "measurement_status",
-        "measurement_time",
-        "value_numeric",
-        "unit_role",
-        "perfusion_label",
-        "compartment",
-    }
-    raw, rows = read_bounded_csv_rows(
-        path,
-        "Eliesen 2024 Table S3 CSV",
-        required,
-        max_rows=2_000,
-        repo_root=root,
-        root_hint=True,
-    )
-    by_label: dict[str, dict[float, dict[str, float]]] = {}
-    control_pts: list[tuple[float, float]] = []
-    for row in rows:
-        status = (row.get("measurement_status") or "").strip()
-        if status != "reported_numeric":
-            continue
-        t_min = parse_finite_float(row.get("measurement_time", ""), "Eliesen time_min")
-        val = parse_finite_float(row.get("value_numeric", ""), "Eliesen value_numeric")
-        role = (row.get("unit_role") or "").strip()
-        if role == "no_placenta_system_control":
-            control_pts.append((t_min, val))
-            continue
-        if role != "placenta_perfusion":
-            continue
-        label = (row.get("perfusion_label") or "").strip()
-        comp = (row.get("compartment") or "").strip().lower()
-        side = "maternal" if "maternal" in comp else "fetal" if "fetal" in comp else ""
-        if not label or not side:
-            continue
-        by_label.setdefault(label, {}).setdefault(t_min, {})[side] = val
-
-    series_out: list[dict[str, object]] = []
-    for label in sorted(by_label):
-        times_sorted = sorted(by_label[label])
-        c_m = [by_label[label][t].get("maternal") for t in times_sorted]
-        c_f = [by_label[label][t].get("fetal") for t in times_sorted]
-        series_out.append({
-            "study": "eliesen_2024_tofacitinib",
-            "label": label,
-            "unit": "nM",
-            "times_min": times_sorted,
-            "c_maternal": c_m,
-            "c_fetal": c_f,
-        })
-    control_pts.sort()
-    control_summary = {
-        "n_points": len(control_pts),
-        "times_min": [t for t, _ in control_pts],
-        "values_nM": [v for _, v in control_pts],
-        "first_nM": control_pts[0][1] if control_pts else None,
-        "last_nM": control_pts[-1][1] if control_pts else None,
-    }
+    raw, series_out, control_summary = load_eliesen_perfusion_csv(root)
     if len(series_out) != 3:
         raise InputError(f"Expected 3 Eliesen 2024 placentas, found {len(series_out)}")
     return raw, series_out, control_summary
 
 
 def _load_mandelbrot_series(root: Path) -> tuple[bytes, list[dict[str, object]]]:
-    path = root / MANDELBROT_REL
-    required = {
-        "perfusion_label",
-        "measurement_time_min_numeric",
-        "dtg_maternal_ng_ml_measurement_status",
-        "dtg_fetal_ng_ml_measurement_status",
-        "dtg_maternal_ng_ml_value_numeric",
-        "dtg_fetal_ng_ml_value_numeric",
-    }
-    raw, rows = read_bounded_csv_rows(
-        path,
-        "Mandelbrot 2019 S1 CSV",
-        required,
-        max_rows=2_000,
-        repo_root=root,
-        root_hint=True,
-    )
-    by_label: dict[str, list[tuple[float, float | None, float | None]]] = {}
-    for row in rows:
-        label = (row.get("perfusion_label") or "").strip()
-        if not label:
-            continue
-        t_raw = (row.get("measurement_time_min_numeric") or "").strip()
-        if not t_raw:
-            continue
-        t_min = parse_finite_float(t_raw, "Mandelbrot time_min")
-        m_status = (row.get("dtg_maternal_ng_ml_measurement_status") or "").strip()
-        f_status = (row.get("dtg_fetal_ng_ml_measurement_status") or "").strip()
-        c_m = (
-            parse_finite_float(row.get("dtg_maternal_ng_ml_value_numeric", ""), "Mandelbrot DTG maternal")
-            if m_status == "reported_numeric"
-            else None
-        )
-        c_f = (
-            parse_finite_float(row.get("dtg_fetal_ng_ml_value_numeric", ""), "Mandelbrot DTG fetal")
-            if f_status == "reported_numeric"
-            else None
-        )
-        by_label.setdefault(label, []).append((t_min, c_m, c_f))
-
-    series_out: list[dict[str, object]] = []
-    for label in sorted(by_label):
-        pts = sorted(by_label[label], key=lambda item: item[0])
-        series_out.append({
-            "study": "mandelbrot_2019_dolutegravir",
-            "label": label,
-            "unit": "ng/mL",
-            "times_min": [p[0] for p in pts],
-            "c_maternal": [p[1] for p in pts],
-            "c_fetal": [p[2] for p in pts],
-        })
+    raw, series_out = load_mandelbrot_perfusion_csv(root)
     if len(series_out) != 5:
         raise InputError(f"Expected 5 Mandelbrot 2019 placentas, found {len(series_out)}")
     return raw, series_out
@@ -226,77 +116,40 @@ def _load_mandelbrot_series(root: Path) -> tuple[bytes, list[dict[str, object]]]
 
 def analyze_opt_in_mathiesen(path: Path) -> tuple[bytes, dict[str, object]]:
     """Run closed-circuit EKF & UKF on opt-in local Mathiesen 2020 cell_observations.csv."""
-    required_cols = {"analyte", "compartment", "time_min", "perfusion_id", "antagonist", "source_ok_hours", "window_status", "value_nM"}
-    raw, rows = read_bounded_csv_rows(path, "Mathiesen 2020 cell_observations.csv", required_cols, max_rows=20_000)
-
-    # Group paired (maternal, fetal) observations strictly within valid OK duration window
-    grouped: dict[tuple[str, str], dict[str, object]] = {}
-    for row in rows:
-        analyte = (row.get("analyte") or "").strip()
-        if analyte not in ("Cortisol", "Tryptophan"):
-            continue
-        win = (row.get("window_status") or "").strip()
-        if win != "within_source_reported_ok_duration":
-            continue
-        t_str = (row.get("time_min") or "").strip()
-        val_str = (row.get("value_nM") or "").strip()
-        if not t_str or not val_str:
-            continue
-        t_min = parse_finite_float(t_str, "Mathiesen time_min")
-        val = parse_finite_float(val_str, "Mathiesen value_nM")
-        pid = (row.get("perfusion_id") or "").strip()
-        antag = (row.get("antagonist") or "").strip()
-        comp = (row.get("compartment") or "").strip().lower()
-        if comp not in ("maternal", "fetal"):
-            continue
-        entry = grouped.setdefault(
-            (analyte, pid),
-            {"analyte": analyte, "perfusion_id": pid, "antagonist": antag, "points": {}},
-        )
-        entry["points"].setdefault(t_min, {})[comp] = val
+    raw, runs_by_analyte, excluded_runs, row_filter_counts = load_mathiesen_perfusion_csv(path)
 
     results_by_analyte: dict[str, list[dict[str, object]]] = {"Cortisol": [], "Tryptophan": []}
-    skipped_runs: list[dict[str, object]] = []
-    for (analyte, pid), info in sorted(
-        grouped.items(),
-        key=lambda kv: (kv[0][0], 0 if kv[0][1].isdigit() else 1, int(kv[0][1]) if kv[0][1].isdigit() else 0, kv[0][1]),
-    ):
-        pts_map: dict[float, dict[str, float]] = info["points"]
-        paired_times = sorted(t for t, sides in pts_map.items() if "maternal" in sides and "fetal" in sides)
-        if len(paired_times) < 5:
-            skipped_runs.append({
-                "analyte": analyte,
-                "perfusion_id": pid,
-                "antagonist": info["antagonist"],
-                "n_paired_points": len(paired_times),
-                "reason": "fewer_than_5_paired_timepoints",
-            })
-            continue
-        c_m = [pts_map[t]["maternal"] for t in paired_times]
-        c_f = [pts_map[t]["fetal"] for t in paired_times]
-        filt = cse.filter_closed_circuit_perfusion_series(
-            times_min=paired_times,
-            c_maternal=c_m,
-            c_fetal=c_f,
-            label=f"Mathiesen_{analyte}_run{pid}",
-            unit="nM",
-        )
-        filt["perfusion_id"] = pid
-        filt["antagonist"] = info["antagonist"]
-        results_by_analyte[analyte].append(filt)
+    for analyte in ("Cortisol", "Tryptophan"):
+        for run in runs_by_analyte[analyte]:
+            pid = str(run["perfusion_id"])
+            filt = cse.filter_closed_circuit_perfusion_series(
+                times_min=run["times_min"],
+                c_maternal=run["c_maternal"],
+                c_fetal=run["c_fetal"],
+                label=f"Mathiesen_{analyte}_run{pid}",
+                unit="nM",
+            )
+            filt["perfusion_id"] = pid
+            filt["antagonist"] = str(run["antagonist"])
+            results_by_analyte[analyte].append(filt)
 
     def _summarize_analyte(items: list[dict[str, object]]) -> dict[str, object]:
         none_kloss = [it["paired_ekf"]["final_k_loss_per_min"] for it in items if it["antagonist"] == "none"]
         carb_kloss = [it["paired_ekf"]["final_k_loss_per_min"] for it in items if it["antagonist"] == "carbenoxolone"]
-        return {
-            "n_runs_filtered": len(items),
-            "all_cov_psd": all(
+        all_psd: bool | None = (
+            all(
                 it["paired_ekf"]["all_cov_psd"]
                 and it["paired_ukf"]["all_cov_psd"]
                 and it["fetal_dropout_ekf"]["all_cov_psd"]
                 and it["fetal_dropout_ukf"]["all_cov_psd"]
                 for it in items
-            ),
+            )
+            if items
+            else None
+        )
+        return {
+            "n_runs_filtered": len(items),
+            "all_cov_psd": all_psd,
             "median_paired_ekf_fetal_rmse_nM": statistics.median(it["paired_ekf"]["fetal_rmse"] for it in items) if items else None,
             "median_paired_ukf_fetal_rmse_nM": statistics.median(it["paired_ukf"]["fetal_rmse"] for it in items) if items else None,
             "median_dropout_ekf_heldout_fetal_rmse_nM": statistics.median(it["fetal_dropout_ekf"]["heldout_fetal_rmse"] for it in items) if items else None,
@@ -308,8 +161,9 @@ def analyze_opt_in_mathiesen(path: Path) -> tuple[bytes, dict[str, object]]:
 
     return raw, {
         "source": "Mathiesen et al. (2020) ex-vivo human placental cortisol/tryptophan perfusion (opt-in local CSV)",
-        "n_skipped_runs": len(skipped_runs),
-        "skipped_runs": skipped_runs,
+        "n_skipped_runs": len(excluded_runs),
+        "skipped_runs": excluded_runs,
+        "row_filter_counts": row_filter_counts,
         "cortisol": _summarize_analyte(results_by_analyte["Cortisol"]),
         "tryptophan": _summarize_analyte(results_by_analyte["Tryptophan"]),
     }
@@ -331,6 +185,8 @@ def analyze_opt_in_villanueva_s2(path: Path) -> tuple[bytes, dict[str, object]]:
     labels_seen: set[str] = set()
     total_dup_timestamps = 0
     waveforms_with_dups = 0
+    parsed_rows: list[tuple[int, str, str, list[str], list[str]]] = []
+    total_samples = 0
 
     for idx, row in enumerate(rows):
         case_id = (row.get("Case") or "").strip()
@@ -343,6 +199,15 @@ def analyze_opt_in_villanueva_s2(path: Path) -> tuple[bytes, dict[str, object]]:
             raise InputError(
                 f"Villanueva Dataset_S2 row {idx + 2} exceeds maximum sample cap ({MAX_DOPPLER_SAMPLES})"
             )
+        total_samples += len(t_tokens)
+        if total_samples > MAX_TOTAL_DOPPLER_SAMPLES:
+            raise InputError(
+                f"Villanueva Dataset_S2 cumulative samples exceed maximum budget "
+                f"({MAX_TOTAL_DOPPLER_SAMPLES}) at row {idx + 2}"
+            )
+        parsed_rows.append((idx, case_id, d_label, t_tokens, v_tokens))
+
+    for idx, case_id, d_label, t_tokens, v_tokens in parsed_rows:
         times_s = [parse_finite_float(tok, f"Dataset_S2 row {idx + 2} Time") for tok in t_tokens]
         vels = [parse_finite_float(tok, f"Dataset_S2 row {idx + 2} Velocity", allow_negative=True) for tok in v_tokens]
         cases_seen.add(case_id)
@@ -364,6 +229,7 @@ def analyze_opt_in_villanueva_s2(path: Path) -> tuple[bytes, dict[str, object]]:
         "n_waveforms": len(traces),
         "n_cases": len(cases_seen),
         "n_doppler_labels": len(labels_seen),
+        "total_samples": total_samples,
         "cases": sorted(cases_seen),
         "doppler_labels": sorted(labels_seen),
         "waveforms_with_duplicate_timestamps": waveforms_with_dups,
@@ -377,18 +243,18 @@ def analyze_opt_in_villanueva_s2(path: Path) -> tuple[bytes, dict[str, object]]:
     }
 
 
-def run_state_estimation_benchmark(
-    out_dir: str | Path,
+def causal_state_estimation_benchmark(
+    repo_root: str | Path | None,
+    output: str | Path,
     *,
-    repo_root: str | Path = ".",
     mathiesen_csv: str | Path | None = None,
     villanueva_s2_csv: str | Path | None = None,
 ) -> dict:
     """Run Module 3B causal state-estimation benchmark and publish a receipt-backed bundle."""
-    out_path = Path(out_dir).absolute()
+    out_path = Path(output).absolute()
     if out_path.exists() or out_path.is_symlink():
         raise InputError(f"Output already exists: {out_path}")
-    raw_root = Path(repo_root)
+    raw_root = validate_explicit_repo_root(Path(repo_root) if repo_root is not None else None)
     root = resolve_repo_root(raw_root)
     if root.is_symlink() or not root.is_dir():
         raise InputError(f"Repository root must be a non-symlink directory: {repo_root}")
@@ -403,14 +269,26 @@ def run_state_estimation_benchmark(
         )
 
     # 1. Load clean-checkout tracked inputs
-    t38_raw, t38_cfg = _load_tracked_json(root, T38_FIXTURE_REL, "T38 ovine observability fixture")
+    t38_raw, t38_cfg = read_bounded_json_object(
+        root / T38_FIXTURE_REL,
+        "T38 ovine observability fixture",
+        max_bytes=MAX_JSON_BYTES,
+        repo_root=root,
+        root_hint=True,
+    )
     eli_raw, eli_series, eli_ctrl = _load_eliesen_series(root)
     man_raw, man_series = _load_mandelbrot_series(root)
 
     cross_sectional_payloads: dict[str, dict] = {}
     cross_sectional_manifest: dict[str, dict[str, object]] = {}
     for card_key, rel in CROSS_SECTIONAL_CARD_RELS:
-        c_raw, c_obj = _load_tracked_json(root, rel, f"Cross-sectional card {card_key}")
+        c_raw, c_obj = read_bounded_json_object(
+            root / rel,
+            f"Cross-sectional card {card_key}",
+            max_bytes=MAX_JSON_BYTES,
+            repo_root=root,
+            root_hint=True,
+        )
         cross_sectional_payloads[card_key] = c_obj
         cross_sectional_manifest[card_key] = {
             "path": rel.as_posix(),
@@ -549,6 +427,14 @@ def run_state_estimation_benchmark(
         },
         "opt_in_local_extensions": opt_in_extensions,
         **opt_flags,
+        "limitations": [
+            "Offline engineering state-estimation and observability benchmark only; establishes NO biological validation, clinical setpoints, physiological targets, protocol instructions, or procurement authorization.",
+            "Oracle ground-truth states exist solely inside the synthetic T37/T38 ovine calibration benchmark and are never available in deployment (oracle_ground_truth_available_in_deployment = false).",
+            "Synthetic ovine dynamics (T37/T38) and retrospective human placental perfusion / fetal Doppler datasets remain strictly separated with zero cross-species parameter pooling.",
+            "Cross-sectional and endpoint-only observation cards are rejected fail-closed as ineligible for causal state estimation.",
+            "Retrospective perfusion EKF/UKF runs track concentration dynamics in reported source units (nM, ng/mL) without estimating unmeasured compartment volumes or physical permeability; Doppler traces preserve exact dt == 0.0 duplicate timestamps in source velocity units.",
+            "Advances 0 biological or clinical gates (G1-G8 unchanged); no author was contacted.",
+        ],
     }
 
     # Build CSV summaries
@@ -581,7 +467,8 @@ def run_state_estimation_benchmark(
             filter_csv_rows.append({
                 "domain": "synthetic_ovine_t38",
                 "dataset_or_scenario": scen_name,
-                "unit_label": f"n_seeds={fs['n_seeds']}",
+                "specimen_or_seed_label": f"n_seeds={fs['n_seeds']}",
+                "rmse_unit": "normalized_prior_std",
                 "filter_kind": f_kind,
                 "mode": "50pct_dropout" if scen["dropout_step_stride"] else "full_steps",
                 "all_cov_psd": fs["all_cov_psd"],
@@ -596,18 +483,80 @@ def run_state_estimation_benchmark(
             ("ekf", "paired_ekf", "fetal_dropout_ekf"),
             ("ukf", "paired_ukf", "fetal_dropout_ukf"),
         ):
+            eigs = [v for v in (item[p_key]["min_cov_eigenvalue"], item[d_key]["min_cov_eigenvalue"]) if v is not None]
             filter_csv_rows.append({
                 "domain": "tracked_human_perfusion",
                 "dataset_or_scenario": neutralize_csv_formula(str(item["study"])),
-                "unit_label": neutralize_csv_formula(str(item["placenta_label"])),
+                "specimen_or_seed_label": neutralize_csv_formula(str(item["placenta_label"])),
+                "rmse_unit": neutralize_csv_formula(str(item["unit"])),
                 "filter_kind": f_kind,
                 "mode": "paired_vs_fetal_dropout",
                 "all_cov_psd": bool(item[p_key]["all_cov_psd"] and item[d_key]["all_cov_psd"]),
-                "min_cov_eigenvalue": fmt_opt(min(item[p_key]["min_cov_eigenvalue"], item[d_key]["min_cov_eigenvalue"]), ".6e"),
+                "min_cov_eigenvalue": fmt_opt(min(eigs) if eigs else None, ".6e"),
                 "mean_nis_per_dof": fmt_opt(item[p_key]["mean_nis_per_dof"], ".4f"),
                 "mean_nees_per_dof": "",
                 "primary_rmse": fmt_opt(item[p_key]["fetal_rmse"], ".6f"),
                 "heldout_dropout_rmse": fmt_opt(item[d_key]["heldout_fetal_rmse"], ".6f"),
+            })
+    if "mathiesen_2020_perfusion" in opt_in_extensions:
+        m20 = opt_in_extensions["mathiesen_2020_perfusion"]
+        for analyte_key in ("cortisol", "tryptophan"):
+            for item in m20[analyte_key]["runs"]:
+                for f_kind, p_key, d_key in (
+                    ("ekf", "paired_ekf", "fetal_dropout_ekf"),
+                    ("ukf", "paired_ukf", "fetal_dropout_ukf"),
+                ):
+                    eigs = [
+                        v
+                        for v in (item[p_key]["min_cov_eigenvalue"], item[d_key]["min_cov_eigenvalue"])
+                        if v is not None
+                    ]
+                    filter_csv_rows.append({
+                        "domain": "opt_in_mathiesen_2020_perfusion",
+                        "dataset_or_scenario": f"mathiesen_2020_{analyte_key}",
+                        "specimen_or_seed_label": neutralize_csv_formula(
+                            f"run-{item['perfusion_id']} ({item['antagonist']})"
+                        ),
+                        "rmse_unit": "nM",
+                        "filter_kind": f_kind,
+                        "mode": "paired_vs_fetal_dropout",
+                        "all_cov_psd": bool(item[p_key]["all_cov_psd"] and item[d_key]["all_cov_psd"]),
+                        "min_cov_eigenvalue": fmt_opt(min(eigs) if eigs else None, ".6e"),
+                        "mean_nis_per_dof": fmt_opt(item[p_key]["mean_nis_per_dof"], ".4f"),
+                        "mean_nees_per_dof": "",
+                        "primary_rmse": fmt_opt(item[p_key]["fetal_rmse"], ".6f"),
+                        "heldout_dropout_rmse": fmt_opt(item[d_key]["heldout_fetal_rmse"], ".6f"),
+                    })
+    if "villanueva_2025_doppler_s2" in opt_in_extensions:
+        vs2 = opt_in_extensions["villanueva_2025_doppler_s2"]
+        for tr in vs2["waveforms"]:
+            filter_csv_rows.append({
+                "domain": "opt_in_villanueva_2025_doppler_s2",
+                "dataset_or_scenario": neutralize_csv_formula(str(tr["doppler_label"])),
+                "specimen_or_seed_label": neutralize_csv_formula(str(tr["case_id"])),
+                "rmse_unit": "cm/s (source velocity unit)",
+                "filter_kind": "ekf",
+                "mode": "full_vs_stride3_dropout",
+                "all_cov_psd": bool(tr["all_cov_psd"]),
+                "min_cov_eigenvalue": "",
+                "mean_nis_per_dof": fmt_opt(tr["full_ekf_mean_nis_per_dof"], ".4f"),
+                "mean_nees_per_dof": "",
+                "primary_rmse": fmt_opt(tr["full_ekf_rmse"], ".6f"),
+                "heldout_dropout_rmse": fmt_opt(tr["dropout_heldout_ekf_rmse"], ".6f"),
+            })
+            filter_csv_rows.append({
+                "domain": "opt_in_villanueva_2025_doppler_s2",
+                "dataset_or_scenario": neutralize_csv_formula(str(tr["doppler_label"])),
+                "specimen_or_seed_label": neutralize_csv_formula(str(tr["case_id"])),
+                "rmse_unit": "cm/s (source velocity unit)",
+                "filter_kind": "ukf",
+                "mode": "stride3_dropout",
+                "all_cov_psd": bool(tr["all_cov_psd"]),
+                "min_cov_eigenvalue": "",
+                "mean_nis_per_dof": "",
+                "mean_nees_per_dof": "",
+                "primary_rmse": "",
+                "heldout_dropout_rmse": fmt_opt(tr["dropout_heldout_ukf_rmse"], ".6f"),
             })
 
     checks_by_id = {row["case"]: row for row in verification_suite["checks"]}
@@ -615,14 +564,15 @@ def run_state_estimation_benchmark(
     for cid in cse.STATE_ESTIMATION_CHECK_IDS:
         ck = checks_by_id[cid]
         if cid == "linear_gaussian_ekf_ukf_exact_kalman_equivalence":
-            metric = f"ekf_err={ck['ekf_max_mean_err']:.2e}; ukf_err={ck['ukf_max_mean_err']:.2e}"
+            metric = f"ekf_err={fmt_opt(ck['ekf_max_mean_err'], '.2e')}; ukf_err={fmt_opt(ck['ukf_max_mean_err'], '.2e')}"
         elif cid == "fim_rank_progression_2_3_3_4_and_crlb":
-            metric = f"ranks={ck['observed_ranks']}; cond={ck['full_combined_condition_number']:.2f}"
+            metric = f"ranks={ck['observed_ranks']}; cond={fmt_opt(ck['full_combined_condition_number'], '.2f')}"
         elif cid == "ekf_ukf_covariance_psd_and_calibration":
-            metric = f"ekf_nis={ck['ekf_mean_nis_per_dof']:.3f}; ukf_nis={ck['ukf_mean_nis_per_dof']:.3f}"
+            metric = f"ekf_nis={fmt_opt(ck['ekf_mean_nis_per_dof'], '.3f')}; ukf_nis={fmt_opt(ck['ukf_mean_nis_per_dof'], '.3f')}"
         elif cid == "sensor_dropout_crlb_and_rmse_degradation":
-            min_r = min(ck["crlb_inflation_ratios_50pct_dropout"].values())
-            metric = f"min_crlb_inflation={min_r:.3f}x"
+            valid_ratios = [r for r in ck["crlb_inflation_ratios_50pct_dropout"].values() if r is not None]
+            min_r = min(valid_ratios) if valid_ratios else None
+            metric = f"min_crlb_inflation={fmt_opt(min_r, '.3f')}x" if min_r is not None else "min_crlb_inflation=n/a"
         elif cid == "cross_sectional_dataset_eligibility_rejection":
             metric = f"rejected={ck['cards_rejected']}/{ck['cards_checked']}"
         else:
@@ -635,16 +585,39 @@ def run_state_estimation_benchmark(
 
     # Build human-readable REPORT.md
     full_crlb = fim_full["regimes"]["full_combined"]["crlb_std"]
+    n_total_checks = len(cse.STATE_ESTIMATION_CHECK_IDS)
+    n_passed_checks = n_total_checks - len(verification_suite["failed_cases"])
+    drop_ratios = checks_by_id["sensor_dropout_crlb_and_rmse_degradation"]["crlb_inflation_ratios_50pct_dropout"]
+
+    eli_runs = [r for r in tracked_perf_results if r["study"] == "eliesen_2024_tofacitinib"]
+    man_runs = [r for r in tracked_perf_results if r["study"] == "mandelbrot_2019_dolutegravir"]
+
+    def _perf_highlight(study_label: str, items: list[dict[str, object]], unit: str) -> str:
+        paired_ekf = [r["paired_ekf"]["fetal_rmse"] for r in items if r["paired_ekf"]["fetal_rmse"] is not None]
+        drop_ekf = [r["fetal_dropout_ekf"]["heldout_fetal_rmse"] for r in items if r["fetal_dropout_ekf"]["heldout_fetal_rmse"] is not None]
+        return (
+            f"  - {study_label} (`n={len(items)}`): median paired EKF fetal RMSE "
+            f"`{fmt_opt(statistics.median(paired_ekf) if paired_ekf else None, '.3f')} {unit}`, "
+            f"held-out dropout EKF RMSE `{fmt_opt(statistics.median(drop_ekf) if drop_ekf else None, '.3f')} {unit}`."
+        )
+
     md_lines = [
         "# Module 3B: Causal State Estimation (Continuous-Discrete EKF/UKF) & Structural Observability (FIM/CRLB) Benchmark",
         "",
+        "> **Scope & Non-Clinical Notice (Decision D29):** Personal hobby and learning offline",
+        "> engineering state-estimation and observability benchmark with visible AI-assisted software",
+        "> development. Synthetic ovine dynamics (`T37/T38`) and retrospective human placental perfusion",
+        "> / fetal Doppler series remain strictly separated (`cross_species_pooling=False`). Establishes",
+        "> **zero** biological validation, clinical setpoints, physiological targets, protocol instructions,",
+        "> or gate advancement. Oracle ground-truth states exist solely inside synthetic calibration.",
+        "",
         f"- **Execution mode:** `{sanitize_md_inline(execution_mode)}` (`artifacts_directory_consulted={artifacts_consulted}`)",
         "- **Guardrails:** `decision_authorization=D29`, `biological_gates_advanced=0`, `biological_validation_claim=False`, `clinical_setpoints=False`, `procurement_authorized=False`, `cross_species_pooling=False`, `oracle_ground_truth_available_in_deployment=False`",
-        f"- **Pinned 6-check verification suite:** `all_passed={verification_suite['all_passed']}` (`{len(cse.STATE_ESTIMATION_CHECK_IDS) - len(verification_suite['failed_cases'])}/{len(cse.STATE_ESTIMATION_CHECK_IDS)}`)",
+        f"- **Pinned 6-check verification suite:** `all_passed={verification_suite['all_passed']}` (`{n_passed_checks}/{n_total_checks}`)",
         "",
         "## 1. Read-Only T37/T38 4-Regime Fisher Information Matrix (FIM) & CRLB",
         "",
-        "| Sensor Regime | Channels | Rank | Expected | Full Rank | Cond. Number | CRLB `f_shunt` | CRLB `fouling` | CRLB `r_cer_share` | CRLB `delta_r_u` |",
+        "| Sensor Regime | Channels | Rank | Expected | Full Rank | Cond. Number | CRLB `f_shunt` | CRLB `fouling` | CRLB `r_cer_share` | CRLB `delta_r_u` (mmHg*s/mL) |",
         "| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |",
     ]
     for reg_name in cse.SENSOR_REGIME_CHANNELS:
@@ -666,38 +639,75 @@ def run_state_estimation_benchmark(
     for scen_name, scen in ovine_bench["scenarios"].items():
         e, u = scen["ekf"], scen["ukf"]
         md_lines.append(
-            f"| `{sanitize_md_inline(scen_name)}` | `{e['normalized_latent_rmse']:.4f}` | `{u['normalized_latent_rmse']:.4f}` | "
-            f"`{e['mean_nis_per_dof']:.3f}` | `{u['mean_nis_per_dof']:.3f}` | "
-            f"`{e['mean_nees_per_dof']:.3f}` | `{u['mean_nees_per_dof']:.3f}` | "
+            f"| `{sanitize_md_inline(scen_name)}` | `{fmt_opt(e['normalized_latent_rmse'], '.4f')}` | `{fmt_opt(u['normalized_latent_rmse'], '.4f')}` | "
+            f"`{fmt_opt(e['mean_nis_per_dof'], '.3f')}` | `{fmt_opt(u['mean_nis_per_dof'], '.3f')}` | "
+            f"`{fmt_opt(e['mean_nees_per_dof'], '.3f')}` | `{fmt_opt(u['mean_nees_per_dof'], '.3f')}` | "
             f"`{bool(e['all_cov_psd'] and u['all_cov_psd'])}` |"
         )
     md_lines.extend([
         "",
         "*Note: NEES uses synthetic simulator ground truth solely for offline filter-calibration verification (`oracle_ground_truth_available_in_deployment = False`).*",
         "",
-        "## 3. Dataset Eligibility Guard & Real Tracked Perfusion EKF/UKF",
+        "### Diagnostic Filter Counters",
+        "",
+        "| Scenario | Filter | `state_bound_clamps` | `cholesky_jitter_fallbacks` | `sigma_ray_secant_evals` | `sigma_degenerate_fallbacks` |",
+        "| --- | --- | ---: | ---: | ---: | ---: |",
+    ])
+    for scen_name, scen in ovine_bench["scenarios"].items():
+        for f_kind in ("ekf", "ukf"):
+            fs = scen[f_kind]
+            md_lines.append(
+                f"| `{sanitize_md_inline(scen_name)}` | `{f_kind}` | `{fs['state_bound_clamps']}` | "
+                f"`{fs['cholesky_jitter_fallbacks']}` | `{fs['sigma_ray_secant_evals']}` | `{fs['sigma_degenerate_fallbacks']}` |"
+            )
+    md_lines.extend([
+        "",
+        "## 3. Pinned 6-Check Verification Summary",
+        "",
+        "| Check ID | Passed | Summary Metric |",
+        "| --- | --- | --- |",
+    ])
+    for vrow in ver_csv_rows:
+        md_lines.append(
+            f"| `{sanitize_md_inline(str(vrow['check_id']))}` | `{vrow['passed']}` | `{sanitize_md_inline(str(vrow['summary_metric']))}` |"
+        )
+    md_lines.extend([
+        "",
+        "- **50%-dropout CRLB inflation ratios (`full_combined`):** "
+        + ", ".join(
+            f"`{pname}={fmt_opt(drop_ratios.get(pname), '.3f')}x`"
+            for pname in cse.LATENT_PARAM_NAMES
+        ),
+        f"- **Full-combined synthetic CRLB reference:** `f_shunt={fmt_opt(full_crlb['f_shunt'], '.5f')}`, `fouling={fmt_opt(full_crlb['fouling_scale'], '.5f')}`, `r_cer_share={fmt_opt(full_crlb['r_cer_share'], '.5f')}`, `delta_r_u={fmt_opt(full_crlb['delta_r_u_mmHg_s_per_mL'], '.5f')} mmHg*s/mL`.",
+        "",
+        "## 4. Dataset Eligibility Guard & Real Tracked Perfusion EKF/UKF",
         "",
         f"- **Cross-sectional cards rejected fail-closed:** `{checks_by_id['cross_sectional_dataset_eligibility_rejection']['cards_rejected']}/{checks_by_id['cross_sectional_dataset_eligibility_rejection']['cards_checked']}` (`Peers 2024` ×2, `Usuda 2023` ×2, `Church 2018`, `Ollivier 2026`)",
         f"- **Tracked closed-circuit ex-vivo human perfusion series filtered:** `{len(tracked_perf_results)}` (`Eliesen 2024` `n = 3` + `Mandelbrot 2019` `n = 5`; `all_cov_psd = {checks_by_id['real_tracked_perfusion_ekf_ukf_convergence']['all_cov_psd']}`)",
+        _perf_highlight("Eliesen 2024 tofacitinib", eli_runs, "nM"),
+        _perf_highlight("Mandelbrot 2019 dolutegravir", man_runs, "ng/mL"),
         f"- **Opt-in local extensions active:** `{sanitize_md_inline(', '.join(sorted(opt_in_extensions)) or 'none')}`",
     ])
     if "villanueva_2025_doppler_s2" in opt_in_extensions:
         vs2 = opt_in_extensions["villanueva_2025_doppler_s2"]
         md_lines.append(
-            f"- **Villanueva-Baxarias 2025 `Dataset_S2.csv`:** `{vs2['n_waveforms']}` waveforms (`{vs2['n_cases']}` cases × `{vs2['n_doppler_labels']}` Doppler sites), `{vs2['total_duplicate_timestamps_preserved']}` exact `dt == 0.0` duplicate timestamps preserved across `{vs2['waveforms_with_duplicate_timestamps']}` valve traces, `all_cov_psd = {vs2['all_cov_psd']}`, median 30%-dropout held-out EKF RMSE `{fmt_opt(vs2['median_dropout_heldout_ekf_rmse'], '.3f')}`."
+            f"  - **Villanueva-Baxarias 2025 `Dataset_S2.csv`:** `{vs2['n_waveforms']}` waveforms (`{vs2['n_cases']}` cases × `{vs2['n_doppler_labels']}` Doppler sites, `{vs2['total_samples']}` samples), `{vs2['total_duplicate_timestamps_preserved']}` exact `dt == 0.0` duplicate timestamps preserved across `{vs2['waveforms_with_duplicate_timestamps']}` valve traces, `all_cov_psd = {vs2['all_cov_psd']}`, median stride-3 (~33%)-dropout held-out EKF RMSE `{fmt_opt(vs2['median_dropout_heldout_ekf_rmse'], '.3f')}`."
         )
     if "mathiesen_2020_perfusion" in opt_in_extensions:
         m20 = opt_in_extensions["mathiesen_2020_perfusion"]
+        rfc = m20["row_filter_counts"]
         md_lines.append(
-            f"- **Mathiesen 2020 `cell_observations.csv`:** Cortisol `{m20['cortisol']['n_runs_filtered']}` runs + Tryptophan `{m20['tryptophan']['n_runs_filtered']}` runs filtered (`{m20['n_skipped_runs']}` skipped `< 5` paired points); Cortisol median `k_loss` `none = {fmt_opt(m20['cortisol']['median_none_k_loss_per_min'], '.5f')}` vs `carbenoxolone = {fmt_opt(m20['cortisol']['median_carbenoxolone_k_loss_per_min'], '.5f')} /min`."
+            f"  - **Mathiesen 2020 `cell_observations.csv`:** Cortisol `{m20['cortisol']['n_runs_filtered']}` runs (`all_cov_psd={m20['cortisol']['all_cov_psd']}`) + Tryptophan `{m20['tryptophan']['n_runs_filtered']}` runs (`all_cov_psd={m20['tryptophan']['all_cov_psd']}`) filtered (`{m20['n_skipped_runs']}` skipped `< 5` paired points; `{rfc['total_csv_rows']}` CSV rows -> `{rfc['fitted_paired_cells']}` fitted paired cells); Cortisol median `k_loss` `none = {fmt_opt(m20['cortisol']['median_none_k_loss_per_min'], '.5f')}` vs `carbenoxolone = {fmt_opt(m20['cortisol']['median_carbenoxolone_k_loss_per_min'], '.5f')} /min`."
         )
     md_lines.extend([
+        "- **Companion files:** `state_estimation_report.json` (full structured payload), `input_manifest.json` (input hashes & mode), `fim_crlb_summary.csv` (4-regime FIM/CRLB), `filter_benchmark_summary.csv` (all synthetic, tracked, and opt-in filter rows with `specimen_or_seed_label` and `rmse_unit`), `verification_suite.csv` (6 pinned checks).",
         "",
-        f"- **Full-combined synthetic CRLB reference:** `f_shunt={fmt_opt(full_crlb['f_shunt'], '.5f')}`, `fouling={fmt_opt(full_crlb['fouling_scale'], '.5f')}`, `r_cer_share={fmt_opt(full_crlb['r_cer_share'], '.5f')}`, `delta_r_u={fmt_opt(full_crlb['delta_r_u_mmHg_s_per_mL'], '.5f')} mmHg*s/mL`.",
-        "",
-        "> Personal hobby and learning project with visible AI-assisted software development. Offline engineering state-estimation and observability benchmark only; no clinical setpoints, biological validation, or gate advancement.",
+        "## Limitations",
         "",
     ])
+    for lim in report["limitations"]:
+        md_lines.append(f"- {lim}")
+    md_lines.append("")
 
     input_raw = json_bytes(input_manifest)
     files = {
@@ -734,3 +744,19 @@ def run_state_estimation_benchmark(
             + f" (bundle published for diagnosis at {out_path})"
         )
     return receipt
+
+
+def run_state_estimation_benchmark(
+    out_dir: str | Path,
+    *,
+    repo_root: str | Path | None = ".",
+    mathiesen_csv: str | Path | None = None,
+    villanueva_s2_csv: str | Path | None = None,
+) -> dict:
+    """Compatibility wrapper delegating to ``causal_state_estimation_benchmark``."""
+    return causal_state_estimation_benchmark(
+        repo_root,
+        out_dir,
+        mathiesen_csv=mathiesen_csv,
+        villanueva_s2_csv=villanueva_s2_csv,
+    )

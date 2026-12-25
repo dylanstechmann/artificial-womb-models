@@ -2,16 +2,19 @@
 from __future__ import annotations
 
 import contextlib
+import csv
 import inspect
 import io
 import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from local_evidence import requires_local_evidence
 from wombmodels.artifacts import EMPIRICAL_BENCHMARK_BUNDLE_KINDS, InputError, sha256
+from wombmodels.benchmarks import state_estimation_audit as se_audit
 from wombmodels.benchmarks.state_estimation_audit import (
     CROSS_SECTIONAL_CARD_RELS,
     RESULT_KIND,
@@ -634,6 +637,26 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
                     self.assertNotIn(str(REPO_ROOT).encode("utf-8"), raw, f.name)
                     self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
 
+            # Verify upgraded REPORT.md and filter_benchmark_summary.csv schema
+            md = (out_dir / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("Scope & Non-Clinical Notice (Decision D29):", md)
+            self.assertIn("CRLB `delta_r_u` (mmHg*s/mL)", md)
+            self.assertIn("state_bound_clamps", md)
+            self.assertIn("sigma_ray_secant_evals", md)
+            self.assertIn("filter_benchmark_summary.csv", md)
+            self.assertIn("fim_crlb_summary.csv", md)
+            self.assertIn("verification_suite.csv", md)
+            self.assertIn("## Limitations", md)
+            self.assertIn("limitations", report)
+            for lim in report["limitations"]:
+                self.assertIn(lim, md)
+            with (out_dir / "filter_benchmark_summary.csv").open("r", encoding="utf-8", newline="") as fh:
+                hdr = next(csv.reader(fh))
+            self.assertEqual(tuple(hdr), se_audit.FILTER_CSV_COLUMNS)
+            self.assertIn("specimen_or_seed_label", hdr)
+            self.assertIn("rmse_unit", hdr)
+            self.assertNotIn("unit_label", hdr)
+
             # Gate-tampering test: flipping one pinned gate and re-signing receipt must fail strict verification
             tampered_report = json.loads(json.dumps(report))
             tampered_report["verification_suite"]["checks"][1]["passed"] = False
@@ -645,6 +668,117 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
             tampered = verify_bundle(out_dir, strict=True)
             self.assertFalse(tampered["bytes_verified"])
             self.assertTrue(tampered["errors"])
+
+    def test_wave_d_r4_entry_points_opt_in_limits_and_gate_failure_bundle(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+
+            # 1. Canonical entry point and compatibility wrapper accepting repo_root=None
+            out_canon = tmp / "canon"
+            rec_canon = se_audit.causal_state_estimation_benchmark(REPO_ROOT, out_canon)
+            self.assertEqual(rec_canon["bundle_kind"], RESULT_KIND)
+            out_compat = tmp / "compat_none"
+            rec_compat = se_audit.run_state_estimation_benchmark(out_compat, repo_root=None)
+            self.assertEqual(rec_compat["bundle_kind"], RESULT_KIND)
+
+            # 2. Villanueva S2 cumulative sample budget (> 50_000 across rows, each <= 5_000) raises InputError
+            t_seq = ",".join(f"{i * 0.001:.3f}" for i in range(4_800))
+            v_seq = ",".join("10.0" for _ in range(4_800))
+            vill_over = tmp / "vill_over.csv"
+            lines = ["Case,Doppler Label,Time,Velocity"]
+            for r_idx in range(11):
+                lines.append(f'C{r_idx},MCA,"{t_seq}","{v_seq}"')
+            vill_over.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(InputError, "cumulative|50000|50_000|budget"):
+                se_audit.analyze_opt_in_villanueva_s2(vill_over)
+
+            # 3. Mathiesen CSV with 0 surviving runs raises InputError
+            math_empty = tmp / "math_zero.csv"
+            math_empty.write_text(
+                "analyte,compartment,time_min,perfusion_id,antagonist,window_status,value_nM\n"
+                "Cortisol,maternal,0,1,none,within_source_reported_ok_duration,100.0\n"
+                "Cortisol,fetal,0,1,none,within_source_reported_ok_duration,10.0\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "zero valid"):
+                se_audit.analyze_opt_in_mathiesen(math_empty)
+
+            # 4. Mathiesen CSV without source_ok_hours + Unicode-digit perfusion_id="²" succeeds,
+            #    and empty single analyte (Tryptophan) has all_cov_psd=None
+            math_syn = tmp / "math_syn.csv"
+            m_lines = ["analyte,compartment,time_min,perfusion_id,antagonist,window_status,value_nM"]
+            for t_val in (0, 30, 60, 90, 120, 180):
+                m_lines.append(f"Cortisol,maternal,{t_val},²,none,within_source_reported_ok_duration,{100.0 - 0.2 * t_val:.2f}")
+                m_lines.append(f"Cortisol,fetal,{t_val},²,none,within_source_reported_ok_duration,{5.0 + 0.1 * t_val:.2f}")
+            math_syn.write_text("\n".join(m_lines) + "\n", encoding="utf-8")
+            _, m_res = se_audit.analyze_opt_in_mathiesen(math_syn)
+            self.assertEqual(m_res["cortisol"]["n_runs_filtered"], 1)
+            self.assertIs(m_res["cortisol"]["all_cov_psd"], True)
+            self.assertEqual(m_res["tryptophan"]["n_runs_filtered"], 0)
+            self.assertIsNone(m_res["tryptophan"]["all_cov_psd"])
+            self.assertIn("row_filter_counts", m_res)
+
+            # 5. Synthetic opt-in Villanueva + Mathiesen populate filter_benchmark_summary.csv & REPORT.md
+            vill_syn = tmp / "vill_syn.csv"
+            t_sm = ",".join(f"{i * 0.05:.2f}" for i in range(12))
+            v_sm = ",".join(f"{10.0 + i:.2f}" for i in range(12))
+            vill_syn.write_text(
+                "Case,Doppler Label,Time,Velocity\n"
+                f'Case1,MCA,"{t_sm}","{v_sm}"\n',
+                encoding="utf-8",
+            )
+            out_opt = tmp / "opt_syn"
+            se_audit.causal_state_estimation_benchmark(
+                REPO_ROOT, out_opt, mathiesen_csv=math_syn, villanueva_s2_csv=vill_syn
+            )
+            with (out_opt / "filter_benchmark_summary.csv").open("r", encoding="utf-8", newline="") as fh:
+                rows = list(csv.DictReader(fh))
+            domains = {r["domain"] for r in rows}
+            self.assertIn("opt_in_mathiesen_2020_perfusion", domains)
+            self.assertIn("opt_in_villanueva_2025_doppler_s2", domains)
+            opt_md = (out_opt / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("stride-3 (~33%)", opt_md)
+            self.assertNotIn("30%-dropout", opt_md)
+
+            # 6. Gate 2/3/4 failures with None CRLB / condition_number / NIS still publish diagnostic bundle
+            real_fim = cse.compute_ovine_fim_and_crlb
+            real_bench = cse.run_ovine_ekf_ukf_benchmark
+
+            def _fim_with_none(cfg, dropout_step_stride=None):
+                res = real_fim(cfg, dropout_step_stride=dropout_step_stride)
+                res["regimes"]["full_combined"]["full_rank"] = False
+                res["regimes"]["full_combined"]["condition_number"] = None
+                res["regimes"]["full_combined"]["crlb_std"] = {p: None for p in cse.LATENT_PARAM_NAMES}
+                return res
+
+            def _bench_with_bad_nis(cfg):
+                res = real_bench(cfg)
+                res["scenarios"]["full_combined"]["ekf"]["mean_nis_per_dof"] = 10.0
+                res["scenarios"]["full_combined"]["ukf"]["mean_nis_per_dof"] = 10.0
+                res["scenarios"]["full_combined"]["ekf"]["mean_nees_per_dof"] = 10.0
+                res["scenarios"]["full_combined"]["ukf"]["mean_nees_per_dof"] = 10.0
+                return res
+
+            diag_out = tmp / "diag_none_gate_fail"
+            with (
+                mock.patch.object(cse, "compute_ovine_fim_and_crlb", side_effect=_fim_with_none),
+                mock.patch.object(cse, "run_ovine_ekf_ukf_benchmark", side_effect=_bench_with_bad_nis),
+            ):
+                with self.assertRaisesRegex(InputError, "verification gate"):
+                    se_audit.causal_state_estimation_benchmark(REPO_ROOT, diag_out)
+            self.assertTrue((diag_out / "state_estimation_report.json").is_file())
+            self.assertTrue((diag_out / "verification_suite.csv").is_file())
+            self.assertTrue((diag_out / "REPORT.md").is_file())
+            diag_rep = json.loads((diag_out / "state_estimation_report.json").read_text(encoding="utf-8"))
+            self.assertIs(diag_rep["all_verification_gates_passed"], False)
+            diag_md = (diag_out / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("min_crlb_inflation=n/a", diag_md)
+            self.assertIn("3/6", diag_md)
+            for f in sorted(diag_out.iterdir()):
+                if f.is_file():
+                    raw = f.read_bytes()
+                    self.assertNotIn(str(REPO_ROOT).encode("utf-8"), raw, f.name)
+                    self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
 
     @requires_local_evidence("mathiesen-perfusion-audit-2026-10-10-v5")
     @requires_local_evidence("villanueva-2025-fetal-coa-doppler-2026-12-08")
