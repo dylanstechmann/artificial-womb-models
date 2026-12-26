@@ -1927,13 +1927,21 @@ def rerun_bundle(bundle: Path, output: Path) -> dict:
         generated_bundle_bytes_verified = False
         if source["implementation_match"]:
             try:
-                execution = _execute_entry_point(
-                    source["entry_point"],
-                    staging,
-                    actual,
-                    timeout=RERUN_TIMEOUT_SECONDS,
-                    repo_root=source.get("repo_root"),
-                )
+                if source.get("repo_root") is not None:
+                    execution = _execute_entry_point(
+                        source["entry_point"],
+                        staging,
+                        actual,
+                        timeout=RERUN_TIMEOUT_SECONDS,
+                        repo_root=source["repo_root"],
+                    )
+                else:
+                    execution = _execute_entry_point(
+                        source["entry_point"],
+                        staging,
+                        actual,
+                        timeout=RERUN_TIMEOUT_SECONDS,
+                    )
             except OSError:
                 execution = {"outcome": "start_error", "returncode": None,
                              "stdout": _empty_stream_summary(), "stderr": _empty_stream_summary()}
