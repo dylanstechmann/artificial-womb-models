@@ -220,16 +220,16 @@ def parse_safe_xml_bytes(
     max_namespace_uri_len: int = 512,
     max_comments_and_pis: int = 10_000,
 ) -> ET.Element:
-    """Parse XML bytes fail-closed with an expat preflight rejecting DTD/entity & structural bombs.
+    """Parse XML bytes fail-closed in a single-pass ``pyexpat`` + ``ET.TreeBuilder`` parse.
 
     Rejects all entity declarations, unparsed entities, external entity references,
     notations, and inline DTD internal subsets (``<!DOCTYPE ... [ ... ]>``), and
     bounds element count, nesting depth, per-element & cumulative attributes,
-    namespace declarations/URI length, and comments/processing instructions before
-    building an ElementTree DOM. When ``allow_external_doctype`` is True (for
-    NCBI/PMC JATS XML headers that carry a read-only public DTD identifier without
-    an internal subset), an external-only ``<!DOCTYPE`` header is permitted while
-    parameter-entity parsing stays disabled.
+    namespace declarations/URI length, and comments/processing instructions inline
+    while constructing the ElementTree DOM via ``ET.TreeBuilder``. When
+    ``allow_external_doctype`` is True (for NCBI/PMC JATS XML headers that carry a
+    read-only public DTD identifier without an internal subset), an external-only
+    ``<!DOCTYPE`` header is permitted while parameter-entity parsing stays disabled.
     """
     if not raw:
         raise InputError(f"{label} XML payload is empty")
@@ -340,10 +340,10 @@ def validate_zip_archive(
         name = info.filename
         if name.startswith("/") or "\\" in name or ":" in name:
             raise InputError(f"Unsafe ZIP member path in {label}: {name!r}")
-        if not name or ".." in name.split("/"):
+        if not name or "\x00" in name or ".." in name.split("/"):
             raise InputError(f"Unsafe ZIP member path in {label}: {name!r}")
         norm = posixpath.normpath(name)
-        if not norm or norm.startswith("..") or norm.startswith("/"):
+        if not norm or norm == "." or norm.startswith("..") or norm.startswith("/"):
             raise InputError(f"Unsafe normalized ZIP member path in {label}: {name!r}")
         if norm in seen_norm:
             raise InputError(f"Duplicate ZIP member rejected in {label}: {name!r}")

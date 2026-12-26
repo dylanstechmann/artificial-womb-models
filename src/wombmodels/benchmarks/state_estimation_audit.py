@@ -662,7 +662,7 @@ def causal_state_estimation_benchmark(
             )
     md_lines.extend([
         "",
-        "## 3. Pinned 6-Check Verification Summary",
+        f"## 3. Pinned {n_total_checks}-Check Verification Summary",
         "",
         "| Check ID | Passed | Summary Metric |",
         "| --- | --- | --- |",
@@ -700,7 +700,7 @@ def causal_state_estimation_benchmark(
             f"  - **Mathiesen 2020 `cell_observations.csv`:** Cortisol `{m20['cortisol']['n_runs_filtered']}` runs (`all_cov_psd={m20['cortisol']['all_cov_psd']}`) + Tryptophan `{m20['tryptophan']['n_runs_filtered']}` runs (`all_cov_psd={m20['tryptophan']['all_cov_psd']}`) filtered (`{m20['n_skipped_runs']}` skipped `< 5` paired points; `{rfc['total_csv_rows']}` CSV rows -> `{rfc['fitted_paired_cells']}` fitted paired cells); Cortisol median `k_loss` `none = {fmt_opt(m20['cortisol']['median_none_k_loss_per_min'], '.5f')}` vs `carbenoxolone = {fmt_opt(m20['cortisol']['median_carbenoxolone_k_loss_per_min'], '.5f')} /min`."
         )
     md_lines.extend([
-        "- **Companion files:** `state_estimation_report.json` (full structured payload), `input_manifest.json` (input hashes & mode), `fim_crlb_summary.csv` (4-regime FIM/CRLB), `filter_benchmark_summary.csv` (all synthetic, tracked, and opt-in filter rows with `specimen_or_seed_label` and `rmse_unit`), `verification_suite.csv` (6 pinned checks).",
+        f"- **Companion files:** `state_estimation_report.json` (full structured payload), `input_manifest.json` (input hashes & mode), `fim_crlb_summary.csv` (4-regime FIM/CRLB), `filter_benchmark_summary.csv` (all synthetic, tracked, and opt-in filter rows with `specimen_or_seed_label` and `rmse_unit`), `verification_suite.csv` ({n_total_checks} pinned checks).",
         "",
         "## Limitations",
         "",

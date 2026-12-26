@@ -193,12 +193,12 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                 (
                     "biological_gates_bool_false",
                     lambda d, r: (r["metadata"].__setitem__("biological_gates_advanced", False), _rebind_plan(d, r)),
-                    r"D29|biological_gates_advanced|metadata",
+                    r"violates D29 guardrails",
                 ),
                 (
                     "decision_auth_d28",
                     lambda d, r: (r["metadata"].__setitem__("decision_authorization", "D28"), _rebind_plan(d, r)),
-                    r"D29|decision_authorization|metadata",
+                    r"violates D29 guardrails",
                 ),
             )
             for label, mutator, pat in mutations:

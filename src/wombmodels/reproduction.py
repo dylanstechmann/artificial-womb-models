@@ -1927,21 +1927,13 @@ def rerun_bundle(bundle: Path, output: Path) -> dict:
         generated_bundle_bytes_verified = False
         if source["implementation_match"]:
             try:
-                if source["kind"] in EMPIRICAL_BENCHMARK_BUNDLE_KINDS:
-                    execution = _execute_entry_point(
-                        source["entry_point"],
-                        staging,
-                        actual,
-                        timeout=RERUN_TIMEOUT_SECONDS,
-                        repo_root=source.get("repo_root"),
-                    )
-                else:
-                    execution = _execute_entry_point(
-                        source["entry_point"],
-                        staging,
-                        actual,
-                        timeout=RERUN_TIMEOUT_SECONDS,
-                    )
+                execution = _execute_entry_point(
+                    source["entry_point"],
+                    staging,
+                    actual,
+                    timeout=RERUN_TIMEOUT_SECONDS,
+                    repo_root=source.get("repo_root"),
+                )
             except OSError:
                 execution = {"outcome": "start_error", "returncode": None,
                              "stdout": _empty_stream_summary(), "stderr": _empty_stream_summary()}
@@ -2006,6 +1998,8 @@ def _classify_input_error(exc: InputError) -> int:
         or "identifiability theorem(s) failed" in msg
     ):
         return 4
+    if "escapes repository root" in msg or "non-symlink directory" in msg:
+        return 2
     if (
         "repository root" in msg
         or "missing tracked" in msg

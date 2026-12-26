@@ -791,6 +791,7 @@ def run_continuous_discrete_ekf(
             if dt == 0.0:
                 zero_dt_count += 1
             else:
+                # Single-call invariant: f_step, q_cov, and state_bounds are fixed within one call.
                 cache_key = (
                     (n, tuple(x), tuple(tuple(row) for row in p), dt)
                     if (k == 1 and _step1_pred_cache is not None)
@@ -944,17 +945,21 @@ def run_continuous_discrete_ukf(
     kappa_f = _validate_finite_float(kappa, "ukf kappa")
     lam = (alpha_f * alpha_f) * (n + kappa_f) - n
     scale_denom = n + lam
-    if scale_denom <= 0.0:
-        raise InputError(f"Invalid UKF scaling n + lambda = {scale_denom} <= 0")
+    if not (math.isfinite(lam) and math.isfinite(scale_denom) and scale_denom > 0.0):
+        raise InputError(f"Invalid UKF scaling n + lambda = {scale_denom} (lambda={lam})")
     gamma = math.sqrt(scale_denom)
+    if not math.isfinite(gamma):
+        raise InputError(f"Non-finite UKF sigma spread gamma = {gamma}")
 
     n_sigma = 2 * n + 1
     wm = [lam / scale_denom] + [0.5 / scale_denom] * (2 * n)
     wc = [lam / scale_denom + (1.0 - alpha_f * alpha_f + beta_f)] + [0.5 / scale_denom] * (2 * n)
-    if any(w < 0.0 for w in wc):
+    if not all(math.isfinite(w) for w in wm):
+        raise InputError("Non-finite UKF mean weights wm are rejected fail-closed")
+    if any(not math.isfinite(w) or w < 0.0 for w in wc):
         raise InputError(
-            "Negative UKF covariance weights wc are rejected fail-closed; "
-            "choose alpha/beta/kappa so all wc >= 0 for strictly SPD updates"
+            "Non-finite or negative UKF covariance weights wc are rejected fail-closed; "
+            "choose alpha/beta/kappa so all wc are finite and >= 0 for strictly SPD updates"
         )
 
     cholesky_jitter_fallbacks = 0
@@ -1000,6 +1005,7 @@ def run_continuous_discrete_ukf(
             if dt == 0.0:
                 zero_dt_count += 1
             else:
+                # Single-call invariant: f_step, q_cov, state_bounds, and UKF weights are fixed within one call.
                 cache_key = (
                     (n, tuple(x), tuple(tuple(row) for row in p), dt)
                     if (k == 1 and _step1_pred_cache is not None)
@@ -2140,28 +2146,42 @@ def run_state_estimation_verification_suite(
     bulk_scen = bench["scenarios"]["bulk_only"]
     ekf_f = full_scen["ekf"]
     ukf_f = full_scen["ukf"]
+    ekf_min_eig = ekf_f["min_cov_eigenvalue"]
+    ukf_min_eig = ukf_f["min_cov_eigenvalue"]
+    ekf_nis = ekf_f["mean_nis_per_dof"]
+    ukf_nis = ukf_f["mean_nis_per_dof"]
+    ekf_nees = ekf_f["mean_nees_per_dof"]
+    ukf_nees = ukf_f["mean_nees_per_dof"]
+    ekf_rmse = ekf_f["normalized_latent_rmse"]
+    ukf_rmse = ukf_f["normalized_latent_rmse"]
+    bulk_ekf_rmse = bulk_scen["ekf"]["normalized_latent_rmse"]
+    bulk_ukf_rmse = bulk_scen["ukf"]["normalized_latent_rmse"]
     g3_pass = (
-        ekf_f["all_cov_psd"]
-        and ukf_f["all_cov_psd"]
-        and ekf_f["min_cov_eigenvalue"] > 0.0
-        and ukf_f["min_cov_eigenvalue"] > 0.0
-        and 0.15 <= ekf_f["mean_nis_per_dof"] <= 3.0
-        and 0.15 <= ukf_f["mean_nis_per_dof"] <= 3.0
-        and 0.10 <= ekf_f["mean_nees_per_dof"] <= 5.0
-        and 0.10 <= ukf_f["mean_nees_per_dof"] <= 5.0
-        and ekf_f["normalized_latent_rmse"] < bulk_scen["ekf"]["normalized_latent_rmse"]
-        and ukf_f["normalized_latent_rmse"] < bulk_scen["ukf"]["normalized_latent_rmse"]
+        bool(ekf_f["all_cov_psd"])
+        and bool(ukf_f["all_cov_psd"])
+        and ekf_min_eig is not None and math.isfinite(ekf_min_eig) and ekf_min_eig > 0.0
+        and ukf_min_eig is not None and math.isfinite(ukf_min_eig) and ukf_min_eig > 0.0
+        and ekf_nis is not None and math.isfinite(ekf_nis) and 0.15 <= ekf_nis <= 3.0
+        and ukf_nis is not None and math.isfinite(ukf_nis) and 0.15 <= ukf_nis <= 3.0
+        and ekf_nees is not None and math.isfinite(ekf_nees) and 0.10 <= ekf_nees <= 5.0
+        and ukf_nees is not None and math.isfinite(ukf_nees) and 0.10 <= ukf_nees <= 5.0
+        and ekf_rmse is not None and math.isfinite(ekf_rmse)
+        and bulk_ekf_rmse is not None and math.isfinite(bulk_ekf_rmse)
+        and ekf_rmse < bulk_ekf_rmse
+        and ukf_rmse is not None and math.isfinite(ukf_rmse)
+        and bulk_ukf_rmse is not None and math.isfinite(bulk_ukf_rmse)
+        and ukf_rmse < bulk_ukf_rmse
     )
     checks["ekf_ukf_covariance_psd_and_calibration"] = {
         "passed": g3_pass,
-        "ekf_min_cov_eig": ekf_f["min_cov_eigenvalue"],
-        "ukf_min_cov_eig": ukf_f["min_cov_eigenvalue"],
-        "ekf_mean_nis_per_dof": ekf_f["mean_nis_per_dof"],
-        "ukf_mean_nis_per_dof": ukf_f["mean_nis_per_dof"],
-        "ekf_mean_nees_per_dof": ekf_f["mean_nees_per_dof"],
-        "ukf_mean_nees_per_dof": ukf_f["mean_nees_per_dof"],
-        "full_vs_bulk_ekf_norm_rmse": [ekf_f["normalized_latent_rmse"], bulk_scen["ekf"]["normalized_latent_rmse"]],
-        "full_vs_bulk_ukf_norm_rmse": [ukf_f["normalized_latent_rmse"], bulk_scen["ukf"]["normalized_latent_rmse"]],
+        "ekf_min_cov_eig": ekf_min_eig,
+        "ukf_min_cov_eig": ukf_min_eig,
+        "ekf_mean_nis_per_dof": ekf_nis,
+        "ukf_mean_nis_per_dof": ukf_nis,
+        "ekf_mean_nees_per_dof": ekf_nees,
+        "ukf_mean_nees_per_dof": ukf_nees,
+        "full_vs_bulk_ekf_norm_rmse": [ekf_rmse, bulk_ekf_rmse],
+        "full_vs_bulk_ukf_norm_rmse": [ukf_rmse, bulk_ukf_rmse],
     }
 
     # Gate 4: Sensor dropout strictly inflates CRLB and degrades filter estimation precision
@@ -2175,26 +2195,45 @@ def run_state_estimation_verification_suite(
     for pname in LATENT_PARAM_NAMES:
         d_val = drop_crlb.get(pname)
         f_val = full_crlb.get(pname)
-        if d_val is None or f_val is None or f_val <= 0.0:
+        if (
+            d_val is None
+            or f_val is None
+            or not math.isfinite(d_val)
+            or not math.isfinite(f_val)
+            or d_val <= 0.0
+            or f_val <= 0.0
+        ):
             crlb_ratios[pname] = None
         else:
-            crlb_ratios[pname] = d_val / f_val
+            ratio = d_val / f_val
+            crlb_ratios[pname] = ratio if math.isfinite(ratio) else None
     drop_scen = bench["scenarios"]["full_combined_50pct_dropout"]
     # Posterior std (uncertainty) strictly widens under 50% dropout on every identifiable fault parameter
     post_std_ratios_ekf: dict[str, float | None] = {}
     for pname in LATENT_PARAM_NAMES:
         d_std = drop_scen["ekf"]["final_param_posterior_std"].get(pname)
         f_std = ekf_f["final_param_posterior_std"].get(pname)
-        if d_std is None or f_std is None or f_std <= 0.0:
+        if (
+            d_std is None
+            or f_std is None
+            or not math.isfinite(d_std)
+            or not math.isfinite(f_std)
+            or d_std <= 0.0
+            or f_std <= 0.0
+        ):
             post_std_ratios_ekf[pname] = None
         else:
-            post_std_ratios_ekf[pname] = d_std / f_std
+            ratio = d_std / f_std
+            post_std_ratios_ekf[pname] = ratio if math.isfinite(ratio) else None
+    drop_ekf_rmse = drop_scen["ekf"]["normalized_latent_rmse"]
     g4_pass = (
         all(r is not None and math.isfinite(r) and r > 1.05 for r in crlb_ratios.values())
         and all(r is not None and math.isfinite(r) and r > 1.01 for r in post_std_ratios_ekf.values())
-        and drop_scen["ekf"]["all_cov_psd"]
-        and drop_scen["ukf"]["all_cov_psd"]
-        and drop_scen["ekf"]["normalized_latent_rmse"] >= ekf_f["normalized_latent_rmse"] * 0.95
+        and bool(drop_scen["ekf"]["all_cov_psd"])
+        and bool(drop_scen["ukf"]["all_cov_psd"])
+        and drop_ekf_rmse is not None and math.isfinite(drop_ekf_rmse)
+        and ekf_rmse is not None and math.isfinite(ekf_rmse)
+        and drop_ekf_rmse >= ekf_rmse * 0.95
     )
     checks["sensor_dropout_crlb_and_rmse_degradation"] = {
         "passed": g4_pass,

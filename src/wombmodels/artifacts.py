@@ -301,6 +301,10 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
     Verifying bytes and rerunning the model are separate statuses; neither
     establishes that a model is biologically valid.
     """
+    _cp_any_specific = any(
+        metadata.get(flag) for flag in D29_OPT_IN_METADATA_FLAGS["dimensional_carbon_partitioning_benchmark"]
+    )
+    _cp_generic = bool(metadata.get("opt_in_external_input_supplied")) and not _cp_any_specific
     _ap_any_specific = any(
         metadata.get(flag) for flag in D29_OPT_IN_METADATA_FLAGS["dimensional_ap_oxygenator_benchmark"]
     )
@@ -430,24 +434,18 @@ def reproduction_plan(kind: str, files: dict[str, bytes], metadata: dict) -> dic
             else "wombmodels avascular-diffusion-benchmark --root <repo-root> --out <new-dir>"
         ),
         "dimensional_carbon_partitioning_benchmark": (
-            "wombmodels carbon-partitioning-benchmark --root <repo-root> "
-            "--solmonson-fig2 <external-solmonson-source-fig2.xlsx> "
-            "--solmonson-edfig5 <external-solmonson-source-edfig5.xlsx> --out <new-dir>"
-            if (
-                (metadata.get("opt_in_solmonson_fig2_supplied") and metadata.get("opt_in_solmonson_edfig5_supplied"))
-                or metadata.get("opt_in_external_input_supplied")
+            "wombmodels carbon-partitioning-benchmark --root <repo-root>"
+            + (
+                " --solmonson-fig2 <external-solmonson-source-fig2.xlsx>"
+                if (metadata.get("opt_in_solmonson_fig2_supplied") or _cp_generic)
+                else ""
             )
-            else (
-                "wombmodels carbon-partitioning-benchmark --root <repo-root> "
-                "--solmonson-fig2 <external-solmonson-source-fig2.xlsx> --out <new-dir>"
-                if metadata.get("opt_in_solmonson_fig2_supplied")
-                else (
-                    "wombmodels carbon-partitioning-benchmark --root <repo-root> "
-                    "--solmonson-edfig5 <external-solmonson-source-edfig5.xlsx> --out <new-dir>"
-                    if metadata.get("opt_in_solmonson_edfig5_supplied")
-                    else "wombmodels carbon-partitioning-benchmark --root <repo-root> --out <new-dir>"
-                )
+            + (
+                " --solmonson-edfig5 <external-solmonson-source-edfig5.xlsx>"
+                if (metadata.get("opt_in_solmonson_edfig5_supplied") or _cp_generic)
+                else ""
             )
+            + " --out <new-dir>"
         ),
         "dimensional_ap_oxygenator_benchmark": (
             "wombmodels ap-oxygenator-benchmark --root <repo-root>"

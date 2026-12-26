@@ -6,6 +6,7 @@ import contextlib
 import csv
 import io
 import json
+import math
 import os
 import tempfile
 import time
@@ -483,8 +484,6 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
             self.assertIsInstance(cand["hemolysis_loop_saturated_giersiepen"], bool)
 
     def test_positive_analytical_physics_oracles_and_stiff_refinement(self) -> None:
-        import math
-
         # 1. Exact Barrer -> permeance conversion and linear/inverse scaling
         k_pdms = ap.barrer_to_permeance_mL_m2_s_mmHg(309.5, 40e-6)
         self.assertAlmostEqual(k_pdms, 309.5 * 1e-9 / 40e-6, places=15)
@@ -688,14 +687,14 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
                 "</article>"
             ).encode("utf-8")
 
-        def _make_blauvelt_docx(weight_cell: str) -> bytes:
+        def _make_blauvelt_docx(weight_cell: str, pf_rate: str = "120") -> bytes:
             doc_xml = (
                 "<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'>"
                 "<w:body><w:tbl>"
                 f"<w:tr><w:tc><w:p><w:r><w:t>Weight</w:t></w:r></w:p></w:tc>"
                 f"<w:tc><w:p><w:r><w:t>{weight_cell}</w:t></w:r></w:p></w:tc></w:tr>"
                 "<w:tr><w:tc><w:p><w:r><w:t>Placental Flow</w:t></w:r></w:p></w:tc>"
-                "<w:tc><w:p><w:r><w:t>120 mL/kg/min</w:t></w:r></w:p></w:tc></w:tr>"
+                f"<w:tc><w:p><w:r><w:t>{pf_rate} mL/kg/min</w:t></w:r></w:p></w:tc></w:tr>"
                 "<w:tr><w:tc><w:p><w:r><w:t>Flow Rate</w:t></w:r></w:p></w:tc>"
                 "<w:tc><w:p><w:r><w:t>60 - 120 mL/min</w:t></w:r></w:p></w:tc></w:tr>"
                 "</w:tbl></w:body></w:document>"
@@ -729,11 +728,15 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
             self.assertIn("porcine_experiment_count", str(cm_redos.exception))
             self.assertIn("neonatal_nih", str(cm_redos.exception))
 
-            # 4. Blauvelt DOCX 400-digit Weight cell raises InputError
+            # 4. Blauvelt DOCX 400-digit Weight cell and subnormal pf_rate overflow raise InputError
             huge_docx = tmp / "blauvelt_400digit.docx"
             huge_docx.write_bytes(_make_blauvelt_docx(f"{'9' * 400} - {'9' * 400} g"))
             with self.assertRaises(InputError):
                 audit.analyze_opt_in_blauvelt_files(None, huge_docx)
+            subnormal_docx = tmp / "blauvelt_subnormal_pf.docx"
+            subnormal_docx.write_bytes(_make_blauvelt_docx("500 - 1000 g", pf_rate="0." + "0" * 308 + "1"))
+            with self.assertRaises(InputError):
+                audit.analyze_opt_in_blauvelt_files(None, subnormal_docx)
 
             # 5. Heyer 2025 s1=1e100, s1=1e-100, and >4300-digit count raise InputError
             for label, kwargs in (

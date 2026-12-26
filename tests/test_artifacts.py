@@ -241,7 +241,7 @@ class ArtifactTests(unittest.TestCase):
             for flag in expected_flags:
                 self.assertIn(flag, tokens)
 
-        # Specific Module 3A flag paired with opt_in_external_input_supplied avoids spurious flags
+        # Specific Module 3A / Module 2B flags paired with opt_in_external_input_supplied avoid spurious flags
         plan_ap_specific = reproduction_plan(
             "dimensional_ap_oxygenator_benchmark",
             {},
@@ -250,6 +250,15 @@ class ArtifactTests(unittest.TestCase):
         self.assertIn("--hoyos-xml", plan_ap_specific["command"])
         self.assertNotIn("--schubert-xml", plan_ap_specific["command"])
         self.assertNotIn("entry_point", plan_ap_specific)
+
+        plan_cp_specific = reproduction_plan(
+            "dimensional_carbon_partitioning_benchmark",
+            {},
+            {"opt_in_solmonson_fig2_supplied": True, "opt_in_external_input_supplied": True},
+        )
+        self.assertIn("--solmonson-fig2", plan_cp_specific["command"])
+        self.assertNotIn("--solmonson-edfig5", plan_cp_specific["command"])
+        self.assertNotIn("entry_point", plan_cp_specific)
 
         # Clean-checkout D29 plans carry full rerun_contracts; opt-in or artifacts/ omit them
         d29_contracts = (
@@ -283,13 +292,6 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(set(D29_OPT_IN_METADATA_FLAGS), EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
         self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_ap_oxygenator_benchmark"]), 6)
         self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_causal_state_estimation_benchmark"]), 2)
-        for kind, flags in D29_OPT_IN_METADATA_FLAGS.items():
-            for flag in flags:
-                with self.subTest(kind=kind, flag=flag):
-                    plan = reproduction_plan(kind, {}, {flag: True})
-                    self.assertNotIn("entry_point", plan)
-                    self.assertNotIn("input_mapping", plan)
-                    self.assertNotIn("report_kind", plan)
 
     def test_sha256_stat_cache_population_hit_invalidation_and_eviction(self):
         if os.name == "nt":

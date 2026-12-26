@@ -644,6 +644,14 @@ def analyze_opt_in_blauvelt_files(
         computed_flow_min = round((w_min_g / 1000.0) * pf_rate, 2)
         computed_flow_max = round((w_max_g / 1000.0) * pf_rate, 2)
         implied_upper_weight_g = round((printed_flow_max / pf_rate) * 1000.0, 1)
+        if not (
+            math.isfinite(computed_flow_min)
+            and math.isfinite(computed_flow_max)
+            and math.isfinite(implied_upper_weight_g)
+        ):
+            raise InputError(
+                "Blauvelt DOCX Table S1 derived flow/weight values overflowed finite float bounds"
+            )
 
         # Mechanistic PDMS silicon-membrane Gen 2 check (309.5 Barrer PDMS permeability)
         pdms_k_o2 = ap.barrer_to_permeance_mL_m2_s_mmHg(309.5, 40e-6)
@@ -1232,7 +1240,7 @@ def ap_oxygenator_benchmark(
                 f"bovine `{grp['adult_bovine_invitro']['o2_transfer_mL_per_L']:.2f} mL O2/L`."
             )
     md_lines.extend([
-        "- **Companion files:** `ap_oxygenator_report.json` (full structured payload), `pareto_design_space.csv` (all candidates & loop-saturation flags), `species_sensitivity.csv` (strictly separated species grid), `verification_suite.csv` (6 pinned checks).",
+        f"- **Companion files:** `ap_oxygenator_report.json` (full structured payload), `pareto_design_space.csv` (all candidates & loop-saturation flags), `species_sensitivity.csv` (strictly separated species grid), `verification_suite.csv` ({n_total_checks} pinned checks).",
         "",
         "## 4. Tracked Anchors & Opt-In Extensions",
         "",

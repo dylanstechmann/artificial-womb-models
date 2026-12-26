@@ -499,6 +499,8 @@ def _published_gate_errors(
     if (
         predates_wave_d
         and meta_flag_missing
+        and report_kind == kind
+        and not ("bundle_kind" in report and "kind" in report and report_bundle_kind != report_alt_kind)
         and suite_name not in report
         and flag_name not in report
     ):

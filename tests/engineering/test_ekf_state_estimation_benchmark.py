@@ -6,6 +6,7 @@ import csv
 import inspect
 import io
 import json
+import math
 import os
 import tempfile
 import unittest
@@ -516,6 +517,88 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
         self.assertFalse(g4["passed"])
         self.assertTrue(all(v is None for v in g4["crlb_inflation_ratios_50pct_dropout"].values()))
 
+    def test_gate3_none_diagnostics_gate4_nonpositive_and_ukf_nonfinite_weights(self) -> None:
+        t38_cfg = json.loads((REPO_ROOT / T38_FIXTURE_REL).read_bytes())
+        fim_full = cse.compute_ovine_fim_and_crlb(t38_cfg, dropout_step_stride=None)
+        fim_drop = cse.compute_ovine_fim_and_crlb(t38_cfg, dropout_step_stride=2)
+
+        for field in ("min_cov_eigenvalue", "mean_nis_per_dof", "mean_nees_per_dof"):
+            with self.subTest(gate3_none_field=field):
+                stub_params = {p: 0.1 for p in cse.LATENT_PARAM_NAMES}
+                bad_filter = {
+                    "all_cov_psd": True,
+                    "min_cov_eigenvalue": 1e-4,
+                    "mean_nis_per_dof": 1.0,
+                    "mean_nees_per_dof": 1.0,
+                    "normalized_latent_rmse": 0.5,
+                    "final_param_posterior_std": stub_params,
+                }
+                bad_filter[field] = None
+                good_filter = {**bad_filter, field: 1.0 if "dof" in field else 1e-4, "normalized_latent_rmse": 1.0}
+                suite = cse.run_state_estimation_verification_suite(
+                    t38_cfg,
+                    cross_sectional_payloads={},
+                    tracked_perfusion_series=[],
+                    fim_full_result=fim_full,
+                    fim_dropout_result=fim_drop,
+                    ekf_ukf_benchmark={
+                        "scenarios": {
+                            "bulk_only": {"ekf": good_filter, "ukf": good_filter},
+                            "full_combined": {"ekf": bad_filter, "ukf": bad_filter},
+                            "full_combined_50pct_dropout": {"ekf": good_filter, "ukf": good_filter},
+                        }
+                    },
+                )
+                g3 = {c["case"]: c for c in suite["checks"]}["ekf_ukf_covariance_psd_and_calibration"]
+                self.assertFalse(g3["passed"])
+
+        fim_drop_zero = json.loads(json.dumps(fim_drop))
+        fim_drop_zero["regimes"]["full_combined"]["crlb_std"] = {p: 0.0 for p in cse.LATENT_PARAM_NAMES}
+        neg_params = {p: -0.1 for p in cse.LATENT_PARAM_NAMES}
+        pos_params = {p: 0.1 for p in cse.LATENT_PARAM_NAMES}
+        full_f = {
+            "all_cov_psd": True,
+            "min_cov_eigenvalue": 1e-4,
+            "mean_nis_per_dof": 1.0,
+            "mean_nees_per_dof": 1.0,
+            "normalized_latent_rmse": 0.5,
+            "final_param_posterior_std": pos_params,
+        }
+        drop_f = {**full_f, "final_param_posterior_std": neg_params}
+        suite_g4 = cse.run_state_estimation_verification_suite(
+            t38_cfg,
+            cross_sectional_payloads={},
+            tracked_perfusion_series=[],
+            fim_full_result=fim_full,
+            fim_dropout_result=fim_drop_zero,
+            ekf_ukf_benchmark={
+                "scenarios": {
+                    "bulk_only": {"ekf": full_f, "ukf": full_f},
+                    "full_combined": {"ekf": full_f, "ukf": full_f},
+                    "full_combined_50pct_dropout": {"ekf": drop_f, "ukf": drop_f},
+                }
+            },
+        )
+        g4 = {c["case"]: c for c in suite_g4["checks"]}["sensor_dropout_crlb_and_rmse_degradation"]
+        self.assertFalse(g4["passed"])
+        self.assertTrue(all(v is None for v in g4["crlb_inflation_ratios_50pct_dropout"].values()))
+        self.assertTrue(all(v is None for v in g4["ekf_posterior_std_inflation_ratios"].values()))
+
+        with self.assertRaises(InputError):
+            cse.run_continuous_discrete_ukf(
+                times=[0.0, 1.0],
+                observations=[[0.0], [0.1]],
+                x0=[0.0],
+                p0=[[1.0]],
+                q_cov=[[0.1]],
+                r_cov=[[0.1]],
+                f_step=lambda x, dt, k: list(x),
+                h_obs=lambda x, k: [x[0]],
+                alpha=1e200,
+                beta=0.0,
+                kappa=1.0,
+            )
+
     def test_diagnostic_counters_update_at_t0_removed_jacobian_lazy_and_adapter_exports(self) -> None:
         from wombmodels.engineering import _t37_t38_adapter as adapter
 
@@ -589,8 +672,6 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
         self.assertAlmostEqual(jac_b[0][0], 2.0, places=8)
 
     def test_positive_perfusion_step_recovery_doppler_and_ukf_param_oracles(self) -> None:
-        import math
-
         # 1. _perfusion_exact_step vs fine RK4 integration
         k_mf_true = 0.012
         k_loss_true = 0.005
@@ -992,12 +1073,22 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertTrue(verify_bundle(out_dir, strict=True)["bytes_verified"])
             rep = json.loads((out_dir / "state_estimation_report.json").read_text(encoding="utf-8"))
+            rec = json.loads((out_dir / "receipt.json").read_text(encoding="utf-8"))
             plan = json.loads((out_dir / "reproduction_plan.json").read_text(encoding="utf-8"))
             self.assertEqual(rep["execution_mode"], "opt_in_local_empirical")
             self.assertIs(rep["artifacts_directory_consulted"], False)
+            self.assertIs(rec["metadata"]["artifacts_directory_consulted"], False)
+            self.assertIs(rec["metadata"]["opt_in_mathiesen_supplied"], True)
+            self.assertIs(rec["metadata"]["opt_in_villanueva_s2_supplied"], True)
             self.assertIn("--mathiesen", plan["command"])
             self.assertIn("--villanueva-s2", plan["command"])
+            self.assertEqual(
+                plan["inputs"],
+                ["input_manifest.json", "external opt-in local CSV (not bundled)"],
+            )
             self.assertNotIn("entry_point", plan)
+            self.assertNotIn("input_mapping", plan)
+            self.assertNotIn("report_kind", plan)
 
             m20 = rep["opt_in_local_extensions"]["mathiesen_2020_perfusion"]
             self.assertEqual(m20["n_skipped_runs"], 1)
@@ -1007,6 +1098,10 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
                 m20["cortisol"]["median_none_k_loss_per_min"],
                 m20["cortisol"]["median_carbenoxolone_k_loss_per_min"],
             )
+            vs2 = rep["opt_in_local_extensions"]["villanueva_2025_doppler_s2"]
+            self.assertEqual(vs2["n_waveforms"], 1)
+            self.assertEqual(vs2["total_duplicate_timestamps_preserved"], 1)
+            self.assertIs(vs2["all_cov_psd"], True)
             for f in sorted(out_dir.iterdir()):
                 if f.is_file():
                     raw = f.read_bytes()

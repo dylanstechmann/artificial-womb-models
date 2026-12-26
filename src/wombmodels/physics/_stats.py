@@ -56,6 +56,8 @@ def two_tailed_t_pvalue(t_stat: float, df: float) -> float:
     df_f = float(df)
     if abs_t == 0.0:
         return 1.0
+    if df_f >= 1e12:
+        return min(1.0, max(0.0, math.erfc(abs_t / math.sqrt(2.0))))
     scaled = abs_t / math.sqrt(df_f)
     if scaled >= 1e150:
         return 0.0

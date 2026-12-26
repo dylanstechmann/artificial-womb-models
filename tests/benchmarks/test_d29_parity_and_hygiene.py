@@ -5,6 +5,7 @@ import ast
 import contextlib
 import io
 import json
+import math
 import os
 import tempfile
 import unittest
@@ -17,7 +18,7 @@ from wombmodels.artifacts import EMPIRICAL_BENCHMARK_BUNDLE_KINDS, InputError, s
 from wombmodels.benchmarks import _io
 from wombmodels.bundle_verification import verification_receipt, verification_receipt_bytes, verify_bundle
 from wombmodels.cli import main as cli_main
-from wombmodels.physics import _fitting, metabolic_partitioning as mp
+from wombmodels.physics import _fitting, _stats, metabolic_partitioning as mp
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -598,6 +599,22 @@ class D29ParityAndHygieneTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(InputError, "zero valid"):
                 _perfusion_io.load_mathiesen_perfusion_csv(empty_path)
+
+    def test_stats_large_df_normal_limit_and_davenport_high_beta_ulp_floor(self) -> None:
+        expected_p = math.erfc(2.0 / math.sqrt(2.0))
+        for df in (1e14, 1e16):
+            with self.subTest(df=df):
+                p_val = _stats.two_tailed_t_pvalue(2.0, df)
+                self.assertLess(abs(p_val - expected_p), 1e-10)
+
+        ph_hi, hco3_hi = _fitting.solve_davenport_buffer_ph(1.2, 24.0, 7.4, 1e6)
+        self.assertTrue(math.isfinite(ph_hi) and 1.0 <= ph_hi <= 13.0)
+        self.assertTrue(math.isfinite(hco3_hi) and hco3_hi >= 0.0)
+
+        ph_phys, hco3_phys = _fitting.solve_davenport_buffer_ph(1.2, 24.0, 7.4, 25.0)
+        resid_phys = 1.2 * (10.0 ** (ph_phys - 6.10)) + 25.0 * (ph_phys - 7.4) - 24.0
+        self.assertLess(abs(resid_phys), 1e-11)
+        self.assertTrue(math.isfinite(hco3_phys) and hco3_phys >= 0.0)
 
 
 if __name__ == "__main__":

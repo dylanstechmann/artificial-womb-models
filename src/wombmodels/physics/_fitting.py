@@ -91,13 +91,18 @@ def _solve_davenport_buffer_ph_core(
         if abs(cand - ph) <= 1e-14 * max(1.0, abs(ph)):
             term_c, _ = _davenport_term_and_deriv(cand, c_co2, pk1)
             f_c = term_c + beta * (cand - ph_r) - target
-            if abs(f_c) <= resid_scale:
+            ulp_floor_c = 8.0 * abs(beta) * 2.220446049250313e-16 * max(1.0, abs(cand))
+            if abs(f_c) <= max(resid_scale, ulp_floor_c):
                 return cand, max(0.0, term_c)
         ph = cand
 
     term_f, _ = _davenport_term_and_deriv(ph, c_co2, pk1)
     f_final = term_f + beta * (ph - ph_r) - target
-    if abs(f_final) > 1e-11 * max(1.0, abs(target)):
+    final_tol = max(
+        1e-11 * max(1.0, abs(target)),
+        8.0 * abs(beta) * 2.220446049250313e-16 * max(1.0, abs(ph)),
+    )
+    if abs(f_final) > final_tol:
         raise InputError(f"Davenport pH Newton failed to converge (residual={f_final:.3e})")
     return ph, max(0.0, term_f)
 
