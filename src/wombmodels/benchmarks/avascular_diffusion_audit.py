@@ -44,7 +44,16 @@ import math
 import statistics
 from pathlib import Path
 
-from ..artifacts import InputError, csv_bytes, decode_json, json_bytes, publish_bundle, sha256
+from ..artifacts import (
+    D29_TRACKED_INPUT_PATHS,
+    InputError,
+    VerificationGateError,
+    csv_bytes,
+    decode_json,
+    json_bytes,
+    publish_bundle,
+    sha256,
+)
 from ..physics import reaction_diffusion as rd
 from ._io import (
     MAX_CSV_ROWS,
@@ -56,13 +65,13 @@ from ._io import (
     preflight_regular_file,
     read_bounded_csv_rows,
     read_bounded_file,
-    resolve_repo_root,
+    resolve_validated_repo_root,
     sanitize_md_inline,
 )
 
 RESULT_KIND = "dimensional_avascular_diffusion_benchmark"  # SECRETS-GUARD-IGNORE: public bundle kind identifier, not a credential
 
-AGUILERA_REL_PATH = Path("config/observations/aguilera_castrejon_2021_length_source_candidate.json")
+AGUILERA_REL_PATH = Path(D29_TRACKED_INPUT_PATHS["aguilera"])
 
 ANALYTIC_VERIFICATION_COLUMNS = (
     "suite",
@@ -818,7 +827,7 @@ def _render_report_markdown(report: dict) -> str:
 
 
 def avascular_diffusion_benchmark(
-    repo_root: Path,
+    repo_root: Path | None,
     output: Path,
     *,
     bondarenko_dims_csv: Path | None = None,
@@ -828,10 +837,7 @@ def avascular_diffusion_benchmark(
     if out_path.exists() or out_path.is_symlink():
         raise InputError(f"Output already exists: {out_path}")
 
-    raw_root = Path(repo_root)
-    root = resolve_repo_root(raw_root)
-    if root.is_symlink() or not root.is_dir():
-        raise InputError(f"Repository root directory does not exist: {repo_root}")
+    raw_root, root = resolve_validated_repo_root(repo_root)
 
     # Preflight all inputs immediately after validating --out
     aguilera_path = root / AGUILERA_REL_PATH
@@ -1207,7 +1213,7 @@ def avascular_diffusion_benchmark(
     }
     receipt = publish_bundle(out_path, kind=RESULT_KIND, input_raw=input_raw, files=files, metadata=metadata)
     if not analytic_ver["all_passed"]:
-        raise InputError(
+        raise VerificationGateError(
             "Analytic verification thresholds failed for: " + ", ".join(analytic_ver["failed_cases"])
             + f"; bundle remains published for diagnosis at {out_path}"
         )

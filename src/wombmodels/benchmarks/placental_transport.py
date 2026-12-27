@@ -38,8 +38,10 @@ import statistics
 from pathlib import Path
 
 from ..artifacts import (
+    D29_TRACKED_INPUT_PATHS,
     MAX_JSON_BYTES,
     InputError,
+    VerificationGateError,
     csv_bytes,
     decode_json,
     json_bytes,
@@ -58,6 +60,7 @@ from ..physics._fitting import (
     aicc_bic,
 )
 from ._io import (
+    MAX_CSV_ROWS,
     MAX_SERIES,
     MAX_TIMEPOINTS_PER_SERIES,
     build_d29_provenance,
@@ -68,22 +71,22 @@ from ._io import (
     preflight_regular_file,
     read_bounded_csv_rows,
     read_bounded_file,
-    resolve_repo_root,
+    resolve_validated_repo_root,
     sanitize_md_inline,
 )
 from ._perfusion_io import (
     ELIESEN_REL,
     MANDELBROT_REL,
     MATHIESEN_MODELED_ANALYTES,
-    _parse_eliesen_csv,
-    _parse_mandelbrot_csv,
-    _parse_mathiesen_csv,
+    load_eliesen_perfusion_csv,
+    load_mandelbrot_perfusion_csv,
+    load_mathiesen_perfusion_csv,
 )
 
 RESULT_KIND = "dimensional_placental_transport_benchmark"  # SECRETS-GUARD-IGNORE: public bundle kind identifier, not a credential
 
-FAURE_BARDON_REL = Path("config/perfusion_observations/faure_bardon_2020_lmv_mbv_s1_source_cells.csv")
-ASHLEY_REL = Path("config/observations/ashley_2022_vitamin_d_perfusion_candidate.json")
+FAURE_BARDON_REL = Path(D29_TRACKED_INPUT_PATHS["faure_bardon"])
+ASHLEY_REL = Path(D29_TRACKED_INPUT_PATHS["ashley"])
 
 # Declared unmeasured-volume sensitivity grids (strictly per study, zero cross-lab borrowing).
 UNMEASURED_VOLUME_RATIO_GRID: tuple[float, ...] = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5)
@@ -1868,20 +1871,20 @@ def _closed_circuit_lopo_cv(
 
 def analyze_eliesen_closed_circuit(csv_path: Path, *, repo_root: Path | None = None) -> dict:
     """Analyze Eliesen 2024 closed-circuit tofacitinib (n=3 + no-placenta system control)."""
-    raw, el_series, control_summary = _parse_eliesen_csv(
+    el_data = load_eliesen_perfusion_csv(
         csv_path,
         repo_root=repo_root,
         root_hint=repo_root is not None,
+        max_rows=MAX_CSV_ROWS,
     )
+    raw = el_data.raw
+    el_series = el_data.series
+    control_summary = el_data.control_summary
     not_assessed_count = int(control_summary["not_assessed_rows_preserved"])
     ctrl_ts: list[float] = list(control_summary["times_min"])
     ctrl_ys: list[float] = list(control_summary["values_nM"])
 
     # System-control sorption check (preserve N/A at 1 min; fit log-linear decay)
-    if len(ctrl_ts) < 3:
-        raise InputError("Insufficient numeric no-placenta system-control points in Eliesen CSV")
-    if not el_series:
-        raise InputError("Eliesen CSV contains no placenta_perfusion series")
     if ctrl_ys[0] <= 0.0:
         raise InputError("Non-positive initial no-placenta system-control concentration in Eliesen CSV")
     log_ys = [math.log(max(y, 1e-12)) for y in ctrl_ys]
@@ -1983,12 +1986,16 @@ def analyze_eliesen_closed_circuit(csv_path: Path, *, repo_root: Path | None = N
 
 def analyze_mandelbrot_closed_circuit(csv_path: Path, *, repo_root: Path | None = None) -> dict:
     """Analyze Mandelbrot 2019 closed-circuit dolutegravir + antipyrine (n=5 placentas)."""
-    raw, mb_series = _parse_mandelbrot_csv(
+    mb_data = load_mandelbrot_perfusion_csv(
         csv_path,
         repo_root=repo_root,
         root_hint=repo_root is not None,
         require_antipyrine=True,
+        allow_optional_dtg_status=False,
+        max_rows=MAX_CSV_ROWS,
     )
+    raw = mb_data.raw
+    mb_series = mb_data.series
 
     series_list: list[dict] = []
     ridge_rows: list[dict] = []
@@ -2124,14 +2131,13 @@ def analyze_mandelbrot_closed_circuit(csv_path: Path, *, repo_root: Path | None 
 
 def analyze_mathiesen_optional(csv_path: Path) -> dict:
     """Opt-in local extension for Mathiesen 2020 (n=22 runs, Cortisol & Tryptophan within OK window)."""
-    (
-        raw,
-        runs_by_analyte,
-        excluded_runs,
-        filter_counts,
-        window_status_counts,
-        unmodeled_analyte_counts,
-    ) = _parse_mathiesen_csv(csv_path)
+    math_data = load_mathiesen_perfusion_csv(csv_path)
+    raw = math_data.raw
+    runs_by_analyte = math_data.runs_by_analyte
+    excluded_runs = math_data.excluded_runs
+    filter_counts = math_data.row_filter_counts
+    window_status_counts = math_data.window_status_counts
+    unmodeled_analyte_counts = math_data.unmodeled_analyte_counts
 
     analyte_results: dict[str, dict] = {}
     ridge_rows: list[dict] = []
@@ -2427,6 +2433,11 @@ def _render_report_markdown(report: dict) -> str:
         else "- **Run mode:** Clean-checkout tracked datasets only (`--mathiesen` omitted; zero `artifacts/` files consulted)."
     )
 
+    ver = report["verification_suite"]
+    ver_checks = ver["checks"]
+    n_ver_total = len(ver_checks)
+    n_ver_passed = sum(1 for ck in ver_checks if ck["passed"])
+
     lines = [
         "# Benchmark 2A: Ex-Vivo Human Placental Transport & Partial-Identifiability Suite",
         "",
@@ -2437,10 +2448,36 @@ def _render_report_markdown(report: dict) -> str:
         "> borrowing was performed (`cross_lab_parameter_borrowing: false`; `author_contacted: false`).",
         "",
         run_mode_line,
+        f"- **Verification gates:** `all_verification_gates_passed={report['all_verification_gates_passed']}` (`{n_ver_passed}/{n_ver_total}` passed)",
         "- **Model legend:** Open-circuit (`O0` hydraulic-only AP scaling, `O1` retarded drug wash-in, `O2` 2-stage hydraulic + tissue lag); "
         "Closed-circuit `[1/min]` (`M0` passive 2-compartment, `M1` reversible tissue binding, `M2` irreversible loss/metabolism).",
         "- **Abbreviations:** `AP` = antipyrine co-perfused hydraulic marker; `FTR` = fetal-to-maternal concentration ratio (`FC/MC`); "
         "`LOPO-CV` = leave-one-placenta-out cross-validation.",
+        "",
+        "## Verification Gates",
+        "",
+        f"- **Summary (`all_verification_gates_passed={report['all_verification_gates_passed']}`):** `{n_ver_passed}/{n_ver_total}` checks passed.",
+    ]
+    for ck in ver_checks:
+        if "max_abs_error" in ck:
+            metric_str = (
+                f"`max_abs_error={ck['max_abs_error']:.2e}`, `total_csv_rows={ck['total_csv_rows']}`"
+            )
+        elif "max_conservation_residual" in ck:
+            metric_str = (
+                f"`max_conservation_residual={ck['max_conservation_residual']:.2e}`, `n_placentas={ck['n_placentas']}`"
+            )
+        elif "max_conservation_abs_residual_pmol_min_g" in ck:
+            metric_str = (
+                f"`max_conservation_abs_residual_pmol_min_g={ck['max_conservation_abs_residual_pmol_min_g']:.2e}`, "
+                f"`n_placentas={ck['n_placentas']}`"
+            )
+        else:
+            metric_str = ", ".join(
+                f"`{k}={v}`" for k, v in sorted(ck.items()) if k not in {"case", "passed"}
+            )
+        lines.append(f"  - `{sanitize_md_inline(str(ck['case']))}`: `passed={ck['passed']}`, {metric_str}")
+    lines.extend([
         "",
         "## 2A-i. Open-Circuit Paired Drug-vs-Antipyrine Wash-In (Faure Bardon 2020)",
         "",
@@ -2450,7 +2487,7 @@ def _render_report_markdown(report: dict) -> str:
         "",
         "| Drug group | n | Median AP `tau_hyd` (min) | AP at floor | Median Drug `tau_O1` (min) | Median `O2` tissue lag (min) | Cotyledons where lag beats `O0` (AICc) | LOPO RMSE `O0` | LOPO RMSE `O1` | LOPO RMSE `O2` |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
-    ]
+    ])
     for drug, grp in sorted(fb["group_summaries"].items()):
         lines.append(
             f"| `{sanitize_md_inline(drug)}` | {grp['n_placentas']} | {grp['median_antipyrine_tau_hyd_min']:.2f} | "
@@ -2591,19 +2628,16 @@ def _closed_fit_csv_row(study: str, placenta_label: str, unit: str, model_name: 
 
 
 def placental_transport_benchmark(
-    root: Path,
+    root: Path | None,
     output: Path,
     *,
     mathiesen_csv: Path | None = None,
 ) -> dict:
     """Run Benchmark 2A and publish an exclusive receipt-backed bundle."""
-    raw_root = Path(root)
-    repo_root = resolve_repo_root(raw_root)
-    if repo_root.is_symlink() or not repo_root.is_dir():
-        raise InputError(f"Repository root must be a non-symlink directory: {root}")
     out_path = Path(output).absolute()
     if out_path.exists() or out_path.is_symlink():
         raise InputError(f"Output already exists: {out_path}")
+    raw_root, repo_root = resolve_validated_repo_root(root)
 
     fb_path = repo_root / FAURE_BARDON_REL
     mb_path = repo_root / MANDELBROT_REL
@@ -2849,7 +2883,7 @@ def placental_transport_benchmark(
     }
     receipt = publish_bundle(out_path, kind=RESULT_KIND, input_raw=input_raw, files=files, metadata=metadata)
     if not verification_suite["all_passed"]:
-        raise InputError(
+        raise VerificationGateError(
             "Placental transport verification gates failed: "
             + ", ".join(verification_suite["failed_cases"])
             + f" (bundle remains published for diagnosis at {out_path})"

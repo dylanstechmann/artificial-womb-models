@@ -272,15 +272,27 @@ def main(argv=None) -> int:
         "verify-bundle",
         help="Verify a published bundle's receipt, files, parent ancestry and declared dependencies")
     verify_bundle_parser.add_argument("--bundle", type=Path, required=True)
-    verify_bundle_parser.add_argument("--strict", action="store_true",
-                                      help="also fail on undeclared files and unknown bundle kinds")
+    verify_bundle_parser.add_argument(
+        "--strict",
+        action="store_true",
+        help=(
+            "also fail on undeclared files, unknown bundle kinds, and legacy pre-Wave-D "
+            "placental/niche bundles that omit Wave D verification gates"
+        ),
+    )
     verify_bundle_parser.add_argument("--receipt-out", type=Path,
                                       help="new external file for a deterministic verification receipt")
     rerun = commands.add_parser(
         "rerun-bundle",
-        help="Bounded offline exact-byte rerun of a supported synthetic bundle")
+        help="Bounded offline exact-byte rerun of a supported synthetic or clean-checkout D29 benchmark bundle (records execution.failure_category on nonzero child exits)")
     rerun.add_argument("--bundle", type=Path, required=True)
     rerun.add_argument("--out", type=Path, required=True, help="new report directory")
+    rerun.add_argument(
+        "--root",
+        type=Path,
+        default=None,
+        help="repository checkout root for D29 tracked-input reruns (needed for wheel installs; zero-tracked-input benchmarks do not require it)",
+    )
     multi = commands.add_parser("multi-unit-contention-model",
                                 help="Run the multi-unit shared-reservoir contention experiment")
     multi.add_argument("--config", type=Path, required=True)
@@ -957,10 +969,20 @@ def main(argv=None) -> int:
             print(json.dumps(payload, indent=2))
             return 0
         if args.command == "rerun-bundle":
-            report = rerun_bundle(args.bundle, args.out)
-            print(json.dumps({"output": str(args.out),
-                              "reproduction_status": report["reproduction_status"],
-                              "source_receipt_sha256": report["source_receipt_sha256"]}, indent=2))
+            report = rerun_bundle(args.bundle, args.out, repo_root=args.root)
+            execution = report.get("execution") if isinstance(report.get("execution"), dict) else {}
+            payload = {
+                "output": str(args.out),
+                "reproduction_status": report["reproduction_status"],
+                "source_receipt_sha256": report["source_receipt_sha256"],
+            }
+            if execution.get("outcome"):
+                payload["execution_outcome"] = execution["outcome"]
+            if execution.get("failure_category"):
+                payload["execution_failure_category"] = execution["failure_category"]
+            if execution.get("generated_bundle_error"):
+                payload["generated_bundle_error"] = execution["generated_bundle_error"]
+            print(json.dumps(payload, indent=2))
             return 0 if report["reproduction_status"] == "reproduced_exact" else 1
         if args.command == "verify-bundle":
             if args.receipt_out is None:

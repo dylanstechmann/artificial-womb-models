@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Sequence
 
-from wombmodels.artifacts import InputError, json_bytes, publish_bundle, sha256
+from wombmodels.artifacts import InputError, VerificationGateError, json_bytes, publish_bundle, sha256
 from wombmodels.benchmarks._io import (
     build_d29_provenance,
     fmt_opt,
@@ -2398,7 +2398,7 @@ def _carbon_partitioning_benchmark_impl(
         failed_theorems = sorted(
             tid for tid, theorem in ident_suite["theorems"].items() if not theorem["passed"]
         )
-        raise InputError(
+        raise VerificationGateError(
             "Identifiability theorem(s) failed: "
             + (", ".join(failed_theorems) if failed_theorems else "all_passed=false")
             + f" (bundle remains published for diagnosis at {out_path})"

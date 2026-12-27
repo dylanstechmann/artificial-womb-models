@@ -1,9 +1,10 @@
 """Shared strict bounded perfusion CSV loaders for living D29 benchmarks."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
-from ..artifacts import InputError
+from ..artifacts import D29_TRACKED_INPUT_PATHS, InputError
 from ._io import (
     MAX_CSV_ROWS,
     MAX_SERIES,
@@ -12,11 +13,40 @@ from ._io import (
     read_bounded_csv_rows,
 )
 
-ELIESEN_REL = Path("config/perfusion_observations/eliesen_2024_tofacitinib_table_s3.csv")
-MANDELBROT_REL = Path("config/perfusion_observations/mandelbrot_2019_dolutegravir_s1_cached_values.csv")
+ELIESEN_REL = Path(D29_TRACKED_INPUT_PATHS["eliesen"])
+MANDELBROT_REL = Path(D29_TRACKED_INPUT_PATHS["mandelbrot"])
 MATHIESEN_MODELED_ANALYTES: tuple[str, ...] = ("Cortisol", "Tryptophan")
 
 _MANDELBROT_OPTIONAL_STATUSES = frozenset({"source_blank", "not_assessed", "reported_text"})
+
+
+@dataclass(frozen=True)
+class EliesenPerfusionData:
+    """Validated closed-circuit Eliesen 2024 Table S3 dataset container."""
+
+    raw: bytes
+    series: list[dict[str, object]]
+    control_summary: dict[str, object]
+
+
+@dataclass(frozen=True)
+class MandelbrotPerfusionData:
+    """Validated closed-circuit Mandelbrot 2019 S1 dataset container."""
+
+    raw: bytes
+    series: list[dict[str, object]]
+
+
+@dataclass(frozen=True)
+class MathiesenPerfusionData:
+    """Validated opt-in Mathiesen 2020 cell_observations dataset container."""
+
+    raw: bytes
+    runs_by_analyte: dict[str, list[dict[str, object]]]
+    excluded_runs: list[dict[str, object]]
+    row_filter_counts: dict[str, int]
+    window_status_counts: dict[str, int]
+    unmodeled_analyte_counts: dict[str, int]
 
 
 def _sort_perfusion_id_key(pid: str) -> tuple[int, int, str]:
@@ -26,13 +56,18 @@ def _sort_perfusion_id_key(pid: str) -> tuple[int, int, str]:
     return (1, 0, pid)
 
 
-def _parse_eliesen_csv(
-    path: Path,
+def load_eliesen_perfusion_csv(
+    csv_path: Path,
     *,
     repo_root: Path | None = None,
     root_hint: bool = False,
     max_rows: int = 2_000,
-) -> tuple[bytes, list[dict[str, object]], dict[str, object]]:
+) -> EliesenPerfusionData:
+    """Load and strictly validate Eliesen 2024 Table S3 closed-circuit perfusion CSV.
+
+    Requires at least 3 numeric ``no_placenta_system_control`` points and at least one
+    ``placenta_perfusion`` series.
+    """
     required = {
         "measurement_status",
         "measurement_time",
@@ -42,7 +77,7 @@ def _parse_eliesen_csv(
         "compartment",
     }
     raw, rows = read_bounded_csv_rows(
-        path,
+        Path(csv_path),
         "Eliesen 2024 Table S3 CSV",
         required,
         max_rows=max_rows,
@@ -107,6 +142,12 @@ def _parse_eliesen_csv(
         })
 
     ctrl_ts = sorted(control_pts)
+    if len(ctrl_ts) < 3:
+        raise InputError(
+            f"Insufficient numeric no-placenta system-control points in Eliesen CSV ({len(ctrl_ts)} < 3)"
+        )
+    if not series_out:
+        raise InputError("Eliesen CSV contains no placenta_perfusion series")
     ctrl_vals = [control_pts[t] for t in ctrl_ts]
     control_summary: dict[str, object] = {
         "n_points": len(ctrl_ts),
@@ -116,32 +157,40 @@ def _parse_eliesen_csv(
         "last_nM": ctrl_vals[-1] if ctrl_vals else None,
         "not_assessed_rows_preserved": not_assessed_count,
     }
-    return raw, series_out, control_summary
+    return EliesenPerfusionData(raw=raw, series=series_out, control_summary=control_summary)
 
 
-def load_eliesen_perfusion_csv(
-    root: Path,
-    *,
-    rel: Path = ELIESEN_REL,
-) -> tuple[bytes, list[dict[str, object]], dict[str, object]]:
-    """Load and strictly validate Eliesen 2024 Table S3 closed-circuit perfusion CSV."""
-    root_path = Path(root)
-    return _parse_eliesen_csv(root_path / rel, repo_root=root_path, root_hint=True)
-
-
-def _parse_mandelbrot_csv(
-    path: Path,
+def load_mandelbrot_perfusion_csv(
+    csv_path: Path,
     *,
     repo_root: Path | None = None,
     root_hint: bool = False,
     require_antipyrine: bool = False,
+    allow_optional_dtg_status: bool = False,
     max_rows: int = 2_000,
-) -> tuple[bytes, list[dict[str, object]]]:
+) -> MandelbrotPerfusionData:
+    """Load and strictly validate Mandelbrot 2019 S1 closed-circuit perfusion CSV.
+
+    Parameters
+    ----------
+    require_antipyrine:
+        When True, require ``antipyrine_maternal_mg_l_value_numeric`` and
+        ``antipyrine_fetal_mg_l_value_numeric`` and populate ``ap_maternal`` /
+        ``ap_fetal`` on each returned series (used by Benchmark 2A placental
+        transport). When False (used by Module 3B state estimation), antipyrine
+        columns are not read and DTG status columns are required.
+    allow_optional_dtg_status:
+        When True, require explicit ``dtg_*_measurement_status`` columns and
+        treat ``source_blank``, ``not_assessed``, and ``reported_text`` entries
+        as ``None`` instead of failing numeric parsing. When False alongside
+        ``require_antipyrine=True``, DTG status columns are projected as optional
+        (supporting minimal synthetic fixtures that omit status metadata); rows
+        without status columns default to ``"reported_numeric"`` and still undergo
+        strict finite-float parsing, while any present non-numeric status fails.
+    """
     required = {
         "perfusion_label",
         "measurement_time_min_numeric",
-        "dtg_maternal_ng_ml_measurement_status",
-        "dtg_fetal_ng_ml_measurement_status",
         "dtg_maternal_ng_ml_value_numeric",
         "dtg_fetal_ng_ml_value_numeric",
     }
@@ -150,10 +199,20 @@ def _parse_mandelbrot_csv(
             "antipyrine_maternal_mg_l_value_numeric",
             "antipyrine_fetal_mg_l_value_numeric",
         }
+    status_cols = {
+        "dtg_maternal_ng_ml_measurement_status",
+        "dtg_fetal_ng_ml_measurement_status",
+    }
+    optional_cols: set[str] | None = None
+    if allow_optional_dtg_status or not require_antipyrine:
+        required |= status_cols
+    else:
+        optional_cols = status_cols
     raw, rows = read_bounded_csv_rows(
-        path,
+        Path(csv_path),
         "Mandelbrot 2019 S1 CSV",
         required,
+        optional_cols=optional_cols,
         max_rows=max_rows,
         repo_root=repo_root,
         root_hint=root_hint,
@@ -168,13 +227,19 @@ def _parse_mandelbrot_csv(
             raise InputError(f"Blank measurement_time_min_numeric in Mandelbrot CSV for {lbl!r}")
         t_val = parse_finite_float(t_raw, "measurement_time_min_numeric")
 
-        m_status = (row.get("dtg_maternal_ng_ml_measurement_status") or "").strip()
-        f_status = (row.get("dtg_fetal_ng_ml_measurement_status") or "").strip()
+        if "dtg_maternal_ng_ml_measurement_status" in row:
+            m_status = (row.get("dtg_maternal_ng_ml_measurement_status") or "").strip()
+        else:
+            m_status = "reported_numeric"
+        if "dtg_fetal_ng_ml_measurement_status" in row:
+            f_status = (row.get("dtg_fetal_ng_ml_measurement_status") or "").strip()
+        else:
+            f_status = "reported_numeric"
         if m_status == "reported_numeric":
             c_m: float | None = parse_finite_float(
                 row.get("dtg_maternal_ng_ml_value_numeric", ""), "dtg_maternal_ng_ml"
             )
-        elif m_status in _MANDELBROT_OPTIONAL_STATUSES and not require_antipyrine:
+        elif allow_optional_dtg_status and m_status in _MANDELBROT_OPTIONAL_STATUSES:
             c_m = None
         else:
             raise InputError(f"Unexpected DTG maternal status in Mandelbrot CSV: {m_status!r}")
@@ -183,7 +248,7 @@ def _parse_mandelbrot_csv(
             c_f: float | None = parse_finite_float(
                 row.get("dtg_fetal_ng_ml_value_numeric", ""), "dtg_fetal_ng_ml"
             )
-        elif f_status in _MANDELBROT_OPTIONAL_STATUSES and not require_antipyrine:
+        elif allow_optional_dtg_status and f_status in _MANDELBROT_OPTIONAL_STATUSES:
             c_f = None
         else:
             raise InputError(f"Unexpected DTG fetal status in Mandelbrot CSV: {f_status!r}")
@@ -224,31 +289,17 @@ def _parse_mandelbrot_csv(
             rec["ap_maternal"] = [by_label[label][t]["ap_m"] for t in times_sorted]
             rec["ap_fetal"] = [by_label[label][t]["ap_f"] for t in times_sorted]
         series_out.append(rec)
-    return raw, series_out
+    if not series_out:
+        raise InputError("Mandelbrot CSV contains no placenta series")
+    return MandelbrotPerfusionData(raw=raw, series=series_out)
 
 
-def load_mandelbrot_perfusion_csv(
-    root: Path,
-    *,
-    rel: Path = MANDELBROT_REL,
-) -> tuple[bytes, list[dict[str, object]]]:
-    """Load and strictly validate Mandelbrot 2019 S1 closed-circuit perfusion CSV."""
-    root_path = Path(root)
-    return _parse_mandelbrot_csv(root_path / rel, repo_root=root_path, root_hint=True)
-
-
-def _parse_mathiesen_csv(
-    path: Path,
+def load_mathiesen_perfusion_csv(
+    csv_path: Path,
     *,
     max_rows: int = MAX_CSV_ROWS,
-) -> tuple[
-    bytes,
-    dict[str, list[dict[str, object]]],
-    list[dict[str, object]],
-    dict[str, int],
-    dict[str, int],
-    dict[str, int],
-]:
+) -> MathiesenPerfusionData:
+    """Load and strictly validate Mathiesen 2020 ``cell_observations.csv`` (without requiring ``source_ok_hours``)."""
     required = {
         "analyte",
         "compartment",
@@ -259,7 +310,7 @@ def _parse_mathiesen_csv(
         "value_nM",
     }
     raw, rows = read_bounded_csv_rows(
-        path,
+        Path(csv_path),
         "Mathiesen cell_observations CSV",
         required,
         max_rows=max_rows,
@@ -280,7 +331,7 @@ def _parse_mathiesen_csv(
         if ws != "within_source_reported_ok_duration":
             continue
         within_ok_total_rows += 1
-        comp = (row.get("compartment") or "").strip()
+        comp = (row.get("compartment") or "").strip().lower()
         if comp not in {"maternal", "fetal"}:
             raise InputError(f"Unexpected compartment in Mathiesen CSV: {comp!r}")
         pid = (row.get("perfusion_id") or "").strip()
@@ -344,6 +395,7 @@ def _parse_mathiesen_csv(
                     "analyte": analyte,
                     "perfusion_id": pid,
                     "antagonist": antagonist_by_run.get(pid, "unknown"),
+                    "n_paired_points": len(ts),
                     "n_paired_timepoints": len(ts),
                     "n_total_numeric_cells": len(m_map) + len(f_map),
                     "reason": "fewer_than_5_paired_timepoints",
@@ -378,19 +430,11 @@ def _parse_mathiesen_csv(
         "unpaired_cells_dropped": unpaired_cells_dropped,
         "fitted_paired_cells": fitted_paired_cells,
     }
-    return (
-        raw,
-        runs_by_analyte,
-        excluded_runs,
-        row_filter_counts,
-        window_status_counts,
-        unmodeled_analyte_counts,
+    return MathiesenPerfusionData(
+        raw=raw,
+        runs_by_analyte=runs_by_analyte,
+        excluded_runs=excluded_runs,
+        row_filter_counts=row_filter_counts,
+        window_status_counts=window_status_counts,
+        unmodeled_analyte_counts=unmodeled_analyte_counts,
     )
-
-
-def load_mathiesen_perfusion_csv(
-    path: Path,
-) -> tuple[bytes, dict[str, list[dict[str, object]]], list[dict[str, object]], dict[str, int]]:
-    """Load and strictly validate Mathiesen 2020 ``cell_observations.csv`` (without requiring ``source_ok_hours``)."""
-    raw, runs_by_analyte, excluded_runs, row_filter_counts, _, _ = _parse_mathiesen_csv(path)
-    return raw, runs_by_analyte, excluded_runs, row_filter_counts

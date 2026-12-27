@@ -2,27 +2,36 @@
 from __future__ import annotations
 
 import csv
-import errno
 import io
 import math
 import os
 import posixpath
-import stat
 import xml.etree.ElementTree as ET
 from xml.parsers import expat as pyexpat
 import zipfile
 import zlib
 from pathlib import Path
 
-from ..artifacts import MAX_JSON_BYTES, InputError, decode_json
+from ..artifacts import (
+    MAX_JSON_BYTES,
+    InputError,
+    check_tracked_containment,
+    decode_json,
+    open_regular_nofollow_fd,
+    read_bounded_regular_file,
+    resolve_repo_root as _artifacts_resolve_repo_root,
+    resolve_validated_repo_root as _artifacts_resolve_validated_repo_root,
+    validate_explicit_repo_root as _artifacts_validate_explicit_repo_root,
+)
 from ..physics._fitting import MAX_OBS_MAGNITUDE
 
 MAX_CSV_BYTES = 16_000_000
 MAX_CSV_ROWS = 50_000
+MAX_CSV_COLS = 512
 MAX_SERIES = 256
 MAX_TIMEPOINTS_PER_SERIES = 5_000
 
-_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
 
 
 def fmt_opt(value: float | None, spec: str = ".4f", fallback: str = "n/a") -> str:
@@ -54,67 +63,10 @@ def sanitize_md_inline(value: str) -> str:
 def neutralize_csv_formula(value: str) -> str:
     """CWE-1236 spreadsheet formula neutralization for untrusted string/label CSV cells."""
     text = str(value)
-    stripped = text.lstrip(" ")
+    stripped = text.lstrip()
     if text.startswith(_FORMULA_PREFIXES) or (stripped and stripped[0] in ("=", "+", "-", "@")):
         return "'" + text
     return text
-
-
-def _check_tracked_containment(path: Path, repo_root: Path, label: str) -> None:
-    """Reject symlinked path components between ``repo_root`` and ``path`` and root escapes."""
-    root_abs = repo_root.absolute()
-    path_abs = path.absolute()
-    try:
-        rel = path_abs.relative_to(root_abs)
-    except ValueError as exc:
-        raise InputError(f"{label} escapes repository root: {path.name}") from exc
-    if ".." in rel.parts:
-        raise InputError(f"Parent directory traversal not permitted for {label}: {path.name}")
-    cur = root_abs
-    for part in rel.parts[:-1]:
-        cur = cur / part
-        if cur.is_symlink():
-            raise InputError(f"Symlinked directory not permitted for {label}: {cur.name}")
-    resolved_root = repo_root.resolve()
-    try:
-        resolved_path = path.resolve(strict=False)
-    except OSError as exc:
-        raise InputError(f"Unable to resolve {label}: {path.name}") from exc
-    if not resolved_path.is_relative_to(resolved_root):
-        raise InputError(f"{label} escapes repository root: {path.name}")
-
-
-def _open_regular_nofollow_fd(
-    path: Path,
-    label: str,
-    *,
-    root_hint: bool = False,
-) -> int:
-    """Open a regular non-symlink file without blocking on FIFOs (O_NOFOLLOW | O_NONBLOCK)."""
-    hint = " (verify --root points to a repository checkout)" if root_hint else ""
-    if path.is_symlink():
-        raise InputError(f"Expected regular non-symlink {label}: {path.name}")
-    open_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    try:
-        fd = os.open(os.fspath(path), open_flags)
-    except OSError as exc:
-        if exc.errno == errno.ELOOP:
-            raise InputError(f"Expected regular non-symlink {label}: {path.name}") from None
-        if exc.errno == errno.ENOENT:
-            raise InputError(f"Missing {label}: {path.name}{hint}") from None
-        if exc.errno == errno.EISDIR:
-            raise InputError(f"Expected regular non-symlink {label} (got directory): {path.name}") from None
-        raise InputError(f"Unable to open {label}: {path.name} ({exc.strerror or exc})") from None
-    try:
-        st = os.fstat(fd)
-        if stat.S_ISDIR(st.st_mode):
-            raise InputError(f"Expected regular non-symlink {label} (got directory): {path.name}")
-        if not stat.S_ISREG(st.st_mode):
-            raise InputError(f"Expected regular non-symlink {label} (non-regular file): {path.name}")
-    except Exception:
-        os.close(fd)
-        raise
-    return fd
 
 
 def preflight_regular_file(
@@ -126,9 +78,10 @@ def preflight_regular_file(
     root_hint: bool = False,
 ) -> None:
     """Fast fail-closed preflight check on input path before expensive computation."""
+    path_obj = Path(path)
     if repo_root is not None:
-        _check_tracked_containment(path, repo_root, label)
-    fd = _open_regular_nofollow_fd(path, label, root_hint=root_hint)
+        check_tracked_containment(path_obj, repo_root, label)
+    fd = open_regular_nofollow_fd(path_obj, label, root_hint=root_hint)
     try:
         st = os.fstat(fd)
         if st.st_size <= 0:
@@ -148,23 +101,9 @@ def read_bounded_file(
     root_hint: bool = False,
 ) -> bytes:
     """Read a bounded regular non-symlink file safely (FIFO/TOCTOU-resistant)."""
-    if repo_root is not None:
-        _check_tracked_containment(path, repo_root, label)
-    fd = _open_regular_nofollow_fd(path, label, root_hint=root_hint)
-    try:
-        st = os.fstat(fd)
-        if st.st_size > max_bytes:
-            raise InputError(f"{label} exceeds {max_bytes} byte limit")
-    except Exception:
-        os.close(fd)
-        raise
-    with os.fdopen(fd, "rb") as stream:
-        raw = stream.read(max_bytes + 1)
-    if not raw:
-        raise InputError(f"{label} is empty")
-    if len(raw) > max_bytes:
-        raise InputError(f"{label} exceeds {max_bytes} byte limit")
-    return raw
+    return read_bounded_regular_file(
+        path, label, max_bytes=max_bytes, repo_root=repo_root, root_hint=root_hint
+    )
 
 
 def read_bounded_csv_rows(
@@ -172,12 +111,13 @@ def read_bounded_csv_rows(
     label: str,
     required_cols: set[str],
     *,
+    optional_cols: set[str] | None = None,
     max_bytes: int = MAX_CSV_BYTES,
     max_rows: int = MAX_CSV_ROWS,
     repo_root: Path | None = None,
     root_hint: bool = False,
 ) -> tuple[bytes, list[dict[str, str]]]:
-    """Read and parse bounded UTF-8 CSV via ``io.StringIO(..., newline='')`` with row caps."""
+    """Read and parse bounded UTF-8 CSV via ``csv.reader`` with column/row caps and projection."""
     raw = read_bounded_file(
         path, label, max_bytes=max_bytes, repo_root=repo_root, root_hint=root_hint
     )
@@ -188,18 +128,36 @@ def read_bounded_csv_rows(
     if "\x00" in text:
         raise InputError(f"Malformed CSV syntax in {label}: embedded NUL byte")
     try:
-        reader = csv.DictReader(io.StringIO(text, newline=""))
-        fieldnames = reader.fieldnames
-        if fieldnames is None or not required_cols <= set(fieldnames):
-            missing = sorted(required_cols - set(fieldnames or ()))
+        reader = csv.reader(io.StringIO(text, newline=""))
+        header = next(reader, None)
+        if header is None:
+            raise InputError(f"{label} missing required columns: {', '.join(sorted(required_cols))}")
+        if len(header) > MAX_CSV_COLS:
+            raise InputError(f"{label} exceeds maximum column limit ({MAX_CSV_COLS})")
+        header_set = set(header)
+        if not required_cols <= header_set:
+            missing = sorted(required_cols - header_set)
             raise InputError(f"{label} missing required columns: {', '.join(missing)}")
+        proj_cols = (
+            required_cols | (optional_cols & header_set)
+            if optional_cols is not None
+            else required_cols
+        )
+        proj_indices: dict[str, int] = {}
+        for col in sorted(proj_cols):
+            if header.count(col) > 1:
+                kind = "required" if col in required_cols else "optional"
+                raise InputError(f"{label} has duplicate {kind} column: {col}")
+            proj_indices[col] = header.index(col)
         rows: list[dict[str, str]] = []
         for idx, row in enumerate(reader, start=2):
             if len(rows) >= max_rows:
                 raise InputError(f"{label} exceeds maximum row limit ({max_rows})")
-            if any(row.get(col) is None for col in required_cols):
+            if len(row) > MAX_CSV_COLS:
+                raise InputError(f"{label} row {idx} exceeds maximum column limit ({MAX_CSV_COLS})")
+            if any(pos >= len(row) for pos in proj_indices.values()):
                 raise InputError(f"Truncated CSV row {idx} in {label}")
-            rows.append(row)
+            rows.append({col: row[pos] for col, pos in proj_indices.items()})
     except csv.Error as exc:
         raise InputError(f"Malformed CSV syntax in {label}: {exc}") from exc
     if not rows:
@@ -451,14 +409,16 @@ def read_bounded_json_object(
 
 
 def parse_finite_float(
-    text: str,
+    text: object,
     field_name: str,
     *,
     allow_negative: bool = False,
     max_abs: float = MAX_OBS_MAGNITUDE,
 ) -> float:
+    if isinstance(text, bool):
+        raise InputError(f"Non-numeric {field_name}: {text!r}")
     try:
-        val = float(text)
+        val = float(text)  # type: ignore[arg-type]
     except (TypeError, ValueError) as exc:
         raise InputError(f"Non-numeric {field_name}: {text!r}") from exc
     if not math.isfinite(val):
@@ -471,38 +431,18 @@ def parse_finite_float(
 
 
 def resolve_repo_root(repo_root: Path | None) -> Path:
-    """Resolve the repository root for tracked D29 benchmark inputs.
-
-    An explicit ``repo_root`` (anything other than ``None`` or literal ``Path(".")``)
-    is authoritative and returned unchanged so callers and tests can pin a specific
-    checkout or probe missing-file errors. The literal ``.`` sentinel (the CLI
-    default) auto-detects the package root containing ``pyproject.toml`` and
-    ``config/`` (preferring ``Path(".")`` when CWD is already a checkout, and
-    falling back to the package root otherwise).
-    """
-    if repo_root is not None and Path(repo_root) != Path("."):
-        return Path(repo_root)
-    cwd = Path(".")
-    if (cwd / "pyproject.toml").is_file() and (cwd / "config").is_dir():
-        return cwd
-    resolved = Path(__file__).resolve()
-    if len(resolved.parents) > 3:
-        pkg_root = resolved.parents[3]
-        if (pkg_root / "pyproject.toml").is_file() and (pkg_root / "config").is_dir():
-            return pkg_root
-    return cwd
+    """Resolve the repository root for tracked D29 benchmark inputs."""
+    return _artifacts_resolve_repo_root(repo_root, anchor=__file__, parent_levels=3)
 
 
 def validate_explicit_repo_root(repo_root: Path | None) -> Path | None:
     """Return ``None`` for ``None`` or the ``'.'`` auto-detect sentinel; otherwise validate directory."""
-    if repo_root is None:
-        return None
-    candidate = Path(repo_root)
-    if candidate == Path("."):
-        return None
-    if candidate.is_symlink() or not candidate.is_dir():
-        raise InputError(f"Repository root must be a non-symlink directory: {repo_root}")
-    return candidate
+    return _artifacts_validate_explicit_repo_root(repo_root)
+
+
+def resolve_validated_repo_root(repo_root: Path | None) -> tuple[Path | None, Path]:
+    """Validate an explicit root (if given) and resolve the final non-symlink checkout root."""
+    return _artifacts_resolve_validated_repo_root(repo_root, anchor=__file__, parent_levels=3)
 
 
 def build_d29_provenance(
@@ -571,8 +511,10 @@ def is_under_artifacts_dir(path: Path, repo_root: Path | None = None) -> bool:
     if repo_root is not None:
         resolved_root = repo_root.resolve(strict=False)
         return resolved.is_relative_to((resolved_root / "artifacts").resolve(strict=False))
-    pkg_root = Path(__file__).resolve().parents[3]
-    if (pkg_root / "pyproject.toml").is_file():
-        if resolved.is_relative_to(pkg_root):
-            return resolved.is_relative_to((pkg_root / "artifacts").resolve(strict=False))
+    resolved_mod = Path(__file__).resolve()
+    if len(resolved_mod.parents) > 3:
+        pkg_root = resolved_mod.parents[3]
+        if (pkg_root / "pyproject.toml").is_file():
+            if resolved.is_relative_to(pkg_root):
+                return resolved.is_relative_to((pkg_root / "artifacts").resolve(strict=False))
     return any(part.lower() == "artifacts" for part in resolved.parent.parts)

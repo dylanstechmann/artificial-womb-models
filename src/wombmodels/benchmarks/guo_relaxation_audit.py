@@ -34,7 +34,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from ..artifacts import InputError, csv_bytes, json_bytes, publish_bundle, sha256
+from ..artifacts import InputError, VerificationGateError, csv_bytes, json_bytes, publish_bundle, sha256
 from ..physics import niche_mechanics as nm
 from ._io import (
     MAX_SERIES,
@@ -406,6 +406,9 @@ def _render_report_markdown(report: dict) -> str:
     syn = report["clean_checkout_benchmark"]
     mb = syn["mechanism_b_poroelastic_scaling"]
     guo = report.get("opt_in_guo_2026_profile_fit")
+    ver_suite = report["verification_suite"]
+    ver_checks = ver_suite["checks"]
+    n_ver_passed = sum(1 for c in ver_checks if c["passed"])
 
     run_mode_line = (
         f"- **Run mode:** Opt-in local Guo (2026) profile extension (`--guo-profile` supplied: "
@@ -424,9 +427,22 @@ def _render_report_markdown(report: dict) -> str:
         "> or embryo-culture protocols. Legacy pinned ``developmental_models.py`` is untouched.",
         "",
         run_mode_line,
+        f"- **Verification suite:** `all_verification_gates_passed = {report['all_verification_gates_passed']}` (`{n_ver_passed}/{len(ver_checks)}` verification gates passed).",
         "",
         "## 1. Ramp-Convolution Numerical Verification & Synthetic Ground-Truth Recovery",
         "",
+        *[
+            (
+                f"- Gate `{sanitize_md_inline(str(chk['case']))}`: `passed={chk['passed']}` ("
+                + ", ".join(
+                    f"{k}={v:.2e}" if isinstance(v, float) else f"{k}={v}"
+                    for k, v in chk.items()
+                    if k not in {"case", "passed"}
+                )
+                + ")."
+            )
+            for chk in ver_checks
+        ],
         f"- 2-mode Prony 4 s ramp-hold composite Simpson vs closed-form analytic max error (`n = 64`): "
         f"`{syn['ramp_convolution_verification']['prony2_vs_analytic']['finest_max_abs_error']:.2e}`.",
         f"- KWW 4 s ramp-hold composite Simpson (`n = 64` vs `n = 256` fine reference) max error: "
@@ -709,7 +725,7 @@ def niche_relaxation_benchmark(
     }
     receipt = publish_bundle(out_path, kind=RESULT_KIND, input_raw=input_raw, files=files, metadata=metadata)
     if not verification_suite["all_passed"]:
-        raise InputError(
+        raise VerificationGateError(
             "Niche relaxation verification gates failed: "
             + ", ".join(verification_suite["failed_cases"])
             + f" (bundle remains published for diagnosis at {out_path})"

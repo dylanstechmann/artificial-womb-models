@@ -38,8 +38,10 @@ from typing import Mapping
 import xml.etree.ElementTree as ET
 
 from ..artifacts import (
+    D29_TRACKED_INPUT_PATHS,
     MAX_JSON_BYTES,
     InputError,
+    VerificationGateError,
     csv_bytes,
     json_bytes,
     publish_bundle,
@@ -58,18 +60,18 @@ from ._io import (
     read_bounded_file,
     read_bounded_json_object,
     read_bounded_zip_member,
-    resolve_repo_root,
+    resolve_validated_repo_root,
     sanitize_md_inline,
     validate_zip_archive,
 )
 
 RESULT_KIND = "dimensional_ap_oxygenator_benchmark"  # SECRETS-GUARD-IGNORE: public bundle kind identifier, not a credential
 
-SCHUBERT_REL = Path("config/observations/schubert_2026_amazeox_transfer_hydraulics_candidate.json")
-OMECINSKI_REL = Path("config/observations/omecinski_2023_invitro_gas_exchange_candidate.json")
-ASSALI_REL = Path("config/observations/assali_1960_fetal_oxygen_uptake_candidate.json")
-BONDS_REL = Path("config/observations/bonds_1986_fetoplacental_co2_production_candidate.json")
-WEINER_REL = Path("config/observations/weiner_1992_uv_gas_pressure_trends_candidate.json")
+SCHUBERT_REL = Path(D29_TRACKED_INPUT_PATHS["schubert"])
+OMECINSKI_REL = Path(D29_TRACKED_INPUT_PATHS["omecinski"])
+ASSALI_REL = Path(D29_TRACKED_INPUT_PATHS["assali"])
+BONDS_REL = Path(D29_TRACKED_INPUT_PATHS["bonds"])
+WEINER_REL = Path(D29_TRACKED_INPUT_PATHS["weiner"])
 
 MAX_XML_BYTES = 4_000_000
 MAX_DOCX_BYTES = 20_000_000
@@ -103,6 +105,7 @@ PARETO_COLUMNS: tuple[str, ...] = (
     "hemolysis_loop_saturated_zhang",
     "hemolysis_loop_saturated_giersiepen",
     "pareto_non_dominated",
+    "stiffness_auto_refined",
 )
 
 SPECIES_SENSITIVITY_COLUMNS: tuple[str, ...] = (
@@ -122,6 +125,7 @@ SPECIES_SENSITIVITY_COLUMNS: tuple[str, ...] = (
     "co2_removal_mL_per_min",
     "o2_mass_balance_rel_residual",
     "co2_mass_balance_rel_residual",
+    "stiffness_auto_refined",
 )
 
 VERIFICATION_COLUMNS: tuple[str, ...] = (
@@ -170,12 +174,6 @@ def _parse_int_cell(text: str, label: str, *, max_abs: int = 1_000_000) -> int:
     return val
 
 
-def _parse_float_cell(text: object, label: str, *, allow_negative: bool = False) -> float:
-    if isinstance(text, bool):
-        raise InputError(f"Boolean is not a valid float for {label}: {text!r}")
-    return parse_finite_float(text, label, allow_negative=allow_negative)
-
-
 def analyze_tracked_schubert_anchor(dataset: dict) -> dict[str, object]:
     """Analyze tracked Schubert 2026 A-Maze-Ox porcine-blood operating points & hydraulics."""
     o2_points: list[dict[str, object]] = []
@@ -191,8 +189,8 @@ def analyze_tracked_schubert_anchor(dataset: dict) -> dict[str, object]:
         conds = _cond_map(rec)
         if rid.startswith("amazeox-o2-transfer-"):
             mode = str(conds.get("operating_mode", ""))
-            flow = _parse_float_cell(conds.get("blood_flow_rate"), f"{rid}.blood_flow_rate")
-            ot = _parse_float_cell(val, f"{rid}.value")
+            flow = parse_finite_float(conds.get("blood_flow_rate"), f"{rid}.blood_flow_rate")
+            ot = parse_finite_float(val, f"{rid}.value")
             if flow <= 0.0 or ot <= 0.0:
                 raise InputError(f"Schubert 2026 record {rid} must have positive flow and O2 transfer")
             o2_points.append({
@@ -203,9 +201,9 @@ def analyze_tracked_schubert_anchor(dataset: dict) -> dict[str, object]:
                 "reported_otr_mL_O2_per_min": round(ot * flow / 1000.0, 4),
             })
         elif rid == "amazeox-pressure-drop-dc-50":
-            dp_dc_50 = _parse_float_cell(val, f"{rid}.value")
+            dp_dc_50 = parse_finite_float(val, f"{rid}.value")
         elif rid == "amazeox-pressure-limit-exceeded-dc-90":
-            dp_limit_exceeded_flow = _parse_float_cell(val, f"{rid}.value")
+            dp_limit_exceeded_flow = parse_finite_float(val, f"{rid}.value")
 
     if len(o2_points) != 5 or dp_dc_50 is None or dp_dc_50 <= 0.0 or dp_limit_exceeded_flow is None:
         raise InputError("Tracked Schubert 2026 candidate missing expected 5 O2 points or 2 hydraulic records")
@@ -300,11 +298,11 @@ def analyze_tracked_omecinski_anchor(dataset: dict) -> dict[str, object]:
     missing = [rid for rid in required_ids if rid not in by_id]
     if missing:
         raise InputError(f"Tracked Omecinski 2023 candidate missing records: {', '.join(missing)}")
-    vco2 = _parse_float_cell(by_id["omecinski2023-preemieox-vco2-aggregate"].get("observation", {}).get("value"), "omecinski vco2")
-    q_ml_min = _parse_float_cell(by_id["omecinski2023-preemieox-blood-flow-context"].get("observation", {}).get("value"), "omecinski blood_flow")
-    so2_pct = _parse_float_cell(by_id["omecinski2023-preemieox-oxygen-saturation-summary"].get("observation", {}).get("value"), "omecinski so2")
-    r_mmHg_L_min = _parse_float_cell(by_id["omecinski2023-preemieox-resistance-summary"].get("observation", {}).get("value"), "omecinski resistance")
-    prime_mL = _parse_float_cell(by_id["omecinski2023-preemieox-priming-volume"].get("observation", {}).get("value"), "omecinski prime")
+    vco2 = parse_finite_float(by_id["omecinski2023-preemieox-vco2-aggregate"].get("observation", {}).get("value"), "omecinski vco2")
+    q_ml_min = parse_finite_float(by_id["omecinski2023-preemieox-blood-flow-context"].get("observation", {}).get("value"), "omecinski blood_flow")
+    so2_pct = parse_finite_float(by_id["omecinski2023-preemieox-oxygen-saturation-summary"].get("observation", {}).get("value"), "omecinski so2")
+    r_mmHg_L_min = parse_finite_float(by_id["omecinski2023-preemieox-resistance-summary"].get("observation", {}).get("value"), "omecinski resistance")
+    prime_mL = parse_finite_float(by_id["omecinski2023-preemieox-priming-volume"].get("observation", {}).get("value"), "omecinski prime")
     if q_ml_min <= 0.0:
         raise InputError(f"Omecinski 2023 blood flow must be positive, got {q_ml_min}")
 
@@ -331,15 +329,15 @@ def analyze_tracked_assali_anchor(dataset: dict) -> dict[str, object]:
         if not rid.endswith("-o2-uptake-total"):
             continue
         conds = _cond_map(rec)
-        ga_wk = _parse_float_cell(conds.get("gestational_age"), f"{rid}.gestational_age")
-        weight_g = _parse_float_cell(conds.get("fetal_weight"), f"{rid}.fetal_weight")
+        ga_wk = parse_finite_float(conds.get("gestational_age"), f"{rid}.gestational_age")
+        weight_g = parse_finite_float(conds.get("fetal_weight"), f"{rid}.fetal_weight")
         if weight_g <= 0.0:
             raise InputError(f"Assali 1960 record {rid} must have positive fetal_weight")
-        q_uv = _parse_float_cell(conds.get("umbilical_vein_flow"), f"{rid}.umbilical_vein_flow")
-        s_uv = _parse_float_cell(conds.get("umbilical_vein_oxygen_saturation"), f"{rid}.so2_uv")
-        s_ua = _parse_float_cell(conds.get("umbilical_artery_oxygen_saturation"), f"{rid}.so2_ua")
-        cap = _parse_float_cell(conds.get("oxygen_capacity"), f"{rid}.oxygen_capacity")  # mL O2 / 100 mL blood
-        reported_vo2 = _parse_float_cell(rec.get("observation", {}).get("value"), f"{rid}.value")
+        q_uv = parse_finite_float(conds.get("umbilical_vein_flow"), f"{rid}.umbilical_vein_flow")
+        s_uv = parse_finite_float(conds.get("umbilical_vein_oxygen_saturation"), f"{rid}.so2_uv")
+        s_ua = parse_finite_float(conds.get("umbilical_artery_oxygen_saturation"), f"{rid}.so2_ua")
+        cap = parse_finite_float(conds.get("oxygen_capacity"), f"{rid}.oxygen_capacity")  # mL O2 / 100 mL blood
+        reported_vo2 = parse_finite_float(rec.get("observation", {}).get("value"), f"{rid}.value")
         # Fick O2 uptake [mL/min] = Q [mL/min] * (Cap / 100) * ((s_UV - s_UA) / 100)
         fick_vo2 = q_uv * (cap / 100.0) * ((s_uv - s_ua) / 100.0)
         subjects.append({
@@ -377,8 +375,8 @@ def analyze_tracked_bonds_and_weiner_guards(bonds_ds: dict, weiner_ds: dict) -> 
     b_inner = b_obs_list[0].get("observation")
     if not isinstance(b_inner, dict) or not isinstance(b_inner.get("summary_statistic"), dict):
         raise InputError("Tracked Bonds 1986 candidate missing observation summary_statistic")
-    b_val = _parse_float_cell(b_inner.get("value"), "bonds_1986 value")
-    b_sem = _parse_float_cell(b_inner["summary_statistic"].get("plus_minus"), "bonds_1986 sem")
+    b_val = parse_finite_float(b_inner.get("value"), "bonds_1986 value")
+    b_sem = parse_finite_float(b_inner["summary_statistic"].get("plus_minus"), "bonds_1986 sem")
 
     w_obs = weiner_ds.get("observations", [])
     numeric_w = [
@@ -478,6 +476,7 @@ def build_species_sensitivity_table() -> list[dict[str, object]]:
                     "co2_removal_mL_per_min": round(float(sol["co2_removal_mL_per_min"]), 4),
                     "o2_mass_balance_rel_residual": float(sol["o2_mass_balance_rel_residual"]),
                     "co2_mass_balance_rel_residual": float(sol["co2_mass_balance_rel_residual"]),
+                    "stiffness_auto_refined": bool(sol["stiffness_auto_refined"]),
                 })
     return rows
 
@@ -487,6 +486,38 @@ def build_species_sensitivity_table() -> list[dict[str, object]]:
 # ---------------------------------------------------------------------------
 
 
+_NESTED_TABLE_TAGS = frozenset({"table", "thead", "tbody", "tfoot", "tr"})
+
+
+def _get_jats_table_trs(
+    tw: ET.Element,
+    label: str,
+    *,
+    max_rows: int = 2_000,
+) -> tuple[list[ET.Element], list[ET.Element], list[ET.Element]]:
+    """Extract direct ``<thead>``, ``<tbody>``, and ``<tfoot>``/bare ``<tr>`` elements safely.
+
+    Rejects missing direct ``<table>``, excessive row counts, and nested table/row
+    structures so recursive descendant queries cannot amplify ``_xml_text`` work.
+    """
+    tbl = tw.find("./table")
+    if tbl is None:
+        tbl = tw.find("./alternatives/table")
+    if tbl is None:
+        raise InputError(f"{label} table-wrap missing direct <table>")
+    head_trs = tbl.findall("./thead/tr")
+    body_trs = tbl.findall("./tbody/tr")
+    other_trs = tbl.findall("./tfoot/tr") + tbl.findall("./tr")
+    all_trs = head_trs + body_trs + other_trs
+    if len(all_trs) > max_rows:
+        raise InputError(f"{label} table exceeds maximum row cap ({max_rows})")
+    for tr in all_trs:
+        for desc in tr.iter():
+            if desc is not tr and desc.tag in _NESTED_TABLE_TAGS:
+                raise InputError(f"{label} table contains forbidden nested <{desc.tag}> element")
+    return head_trs, body_trs, other_trs
+
+
 def analyze_opt_in_hoyos_xml(xml_path: Path) -> tuple[bytes, dict[str, object]]:
     """Bounded DTD/entity-safe analysis of Hoyos Banchon 2025 (PMC12583208) Table 1 (15 cords)."""
     raw = read_bounded_file(xml_path, "Hoyos Banchon 2025 JATS XML", max_bytes=MAX_XML_BYTES)
@@ -494,8 +525,11 @@ def analyze_opt_in_hoyos_xml(xml_path: Path) -> tuple[bytes, dict[str, object]]:
     tw = root.find(".//table-wrap[@id='T1']")
     if tw is None:
         raise InputError("Hoyos Banchon XML missing table-wrap[@id='T1']")
-    rows = [[_xml_text(c) for c in tr.findall("./*")] for tr in tw.findall(".//tbody/tr")]
-    if len(rows) != 15 or any(len(r) != 8 for r in rows):
+    _, body_trs, _ = _get_jats_table_trs(tw, "Hoyos Banchon 2025 Table 1", max_rows=64)
+    if len(body_trs) != 15:
+        raise InputError(f"Unexpected Hoyos Table 1 shape: {len(body_trs)} rows (expected 15x8)")
+    rows = [[_xml_text(c) for c in list(tr)] for tr in body_trs]
+    if any(len(r) != 8 for r in rows):
         raise InputError(f"Unexpected Hoyos Table 1 shape: {len(rows)} rows (expected 15x8)")
 
     measured: list[dict[str, object]] = []
@@ -679,13 +713,12 @@ def analyze_opt_in_schubert_xml(xml_path: Path) -> tuple[bytes, dict[str, object
     tw1 = root.find('.//table-wrap[@id="Tab1"]')
     if tw1 is None:
         raise InputError("Schubert 2026 XML missing table-wrap[@id='Tab1']")
-    head = [[_xml_text(c) for c in tr] for tr in tw1.findall(".//thead/tr")]
-    body = [[_xml_text(c) for c in tr] for tr in tw1.findall(".//tbody/tr")]
-    total_cells = sum(len(r) for r in head) + sum(len(r) for r in body)
+    head_trs, body_trs, _ = _get_jats_table_trs(tw1, "Schubert 2026 Table 1")
+    total_cells = sum(len(list(tr)) for tr in head_trs) + sum(len(list(tr)) for tr in body_trs)
     full_text = _xml_text(root)
     return raw, {
         "table1_total_cells": total_cells,
-        "table1_body_rows": len(body),
+        "table1_body_rows": len(body_trs),
         "flow_unit_typo_45p4_at_190_mmHg_confirmed": "culminating in 45.4 mmHg pressure loss at 190 mmHg" in full_text,
         "text_ot_targets_55p96_59p19_confirmed": "55.96 mLO2/Lblood" in full_text and "59.19 mLO2/Lblood" in full_text,
         "single_test_no_stats_confirmed": "no statistical analysis was conducted" in full_text,
@@ -699,8 +732,9 @@ def analyze_opt_in_heyer2025_xml(xml_path: Path) -> tuple[bytes, dict[str, objec
     tw1 = root.find('.//table-wrap[@id="T1"]')
     if tw1 is None:
         raise InputError("Heyer 2025 XML missing table-wrap[@id='T1']")
-    t1_body = [[_xml_text(c) for c in tr.findall("./*")] for tr in tw1.findall(".//tbody/tr")]
-    cells = sum(len(tr.findall("./*")) for tr in tw1.findall(".//tr"))
+    head_trs, body_trs, other_trs = _get_jats_table_trs(tw1, "Heyer 2025 Table 1")
+    cells = sum(len(list(tr)) for tr in (head_trs + body_trs + other_trs))
+    t1_col1_vals = [_xml_text(tr[1]).lower() for tr in body_trs if len(tr) >= 2]
     full_text = _xml_text(root)
     eq1 = root.find('.//disp-formula[@id="disp-formula1"]')
     if eq1 is None:
@@ -727,11 +761,6 @@ def analyze_opt_in_heyer2025_xml(xml_path: Path) -> tuple[bytes, dict[str, objec
         rf"for porcine and ({num_pat}) mg dl[-−]1 \(SD ({num_pat})\) for neonatal blood",
         full_text,
     )
-    por_count_m = re.search(
-        r"(\d+) experiments with porcine blood have been performed, from which (\d+) were excluded.{0,400}?"
-        r"resulted in n = (\d+) experiments",
-        full_text,
-    )
     prime_m = re.search(rf"priming volume of ({num_pat})\s*ml", full_text, re.I)
     sample_m = re.search(
         rf"Samples of ({num_pat})\s*ml were taken at (0 min, 60 min, 90 min, 120 min and 240 min)",
@@ -743,7 +772,6 @@ def analyze_opt_in_heyer2025_xml(xml_path: Path) -> tuple[bytes, dict[str, objec
             ("neonatal_nih", neo_m),
             ("porcine_nih", por_m),
             ("dpfhb", dpf_m),
-            ("porcine_experiment_count", por_count_m),
             ("priming_volume", prime_m),
             ("sample_times", sample_m),
         )
@@ -754,6 +782,17 @@ def analyze_opt_in_heyer2025_xml(xml_path: Path) -> tuple[bytes, dict[str, objec
             "Heyer 2025 XML missing expected published summary fields: "
             + ", ".join(missing_fields)
         )
+    por_count_m = re.search(
+        r"\b(\d{1,6})\s+experiments?\s+with\s+porcine\s+blood[^.]{0,120}?"
+        r"from\s+which\s+(\d{1,6})\s+were\s+excluded.{0,160}?"
+        r"resulted\s+in\s+n\s*=\s*(\d{1,6})\b",
+        full_text,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if not por_count_m:
+        raise InputError(
+            "Heyer 2025 XML missing expected published summary fields: porcine_experiment_count"
+        )
 
     m1 = parse_finite_float(neo_m.group(1), "Heyer 2025 neonatal NIH mean")
     s1 = parse_finite_float(neo_m.group(2), "Heyer 2025 neonatal NIH SD")
@@ -761,7 +800,7 @@ def analyze_opt_in_heyer2025_xml(xml_path: Path) -> tuple[bytes, dict[str, objec
     s2 = parse_finite_float(por_m.group(2), "Heyer 2025 porcine NIH SD")
     por_dpf_mean = parse_finite_float(dpf_m.group(1), "Heyer 2025 porcine dpfHb")
     neo_dpf_mean = parse_finite_float(dpf_m.group(3), "Heyer 2025 neonatal dpfHb")
-    n1 = sum(1 for r in t1_body if len(r) >= 2 and r[1].lower() != "excluded")
+    n1 = sum(1 for val in t1_col1_vals if val != "excluded")
     _parse_int_cell(por_count_m.group(1), "Heyer 2025 porcine total experiments")
     _parse_int_cell(por_count_m.group(2), "Heyer 2025 porcine excluded experiments")
     n2 = _parse_int_cell(por_count_m.group(3), "Heyer 2025 porcine n")
@@ -856,14 +895,14 @@ def analyze_opt_in_heyer2026_xml(xml_path: Path) -> tuple[bytes, dict[str, objec
     tw1 = root.find('.//table-wrap[@id="T1"]')
     if tw1 is None:
         raise InputError("Heyer 2026 XML missing table-wrap[@id='T1']")
-    head = [[_xml_text(c) for c in tr] for tr in tw1.findall(".//thead/tr")]
-    body = [[_xml_text(c) for c in tr] for tr in tw1.findall(".//tbody/tr")]
-    if not body or len(body[0]) < 6:
-        raise InputError("Heyer 2026 XML Table 1 missing expected Pearson r columns")
+    head_trs, body_trs, _ = _get_jats_table_trs(tw1, "Heyer 2026 Table 1")
+    first_cells = list(body_trs[0]) if body_trs else []
+    if len(first_cells) != 6:
+        raise InputError(f"Heyer 2026 XML Table 1 expected exactly 6 columns, got {len(first_cells)}")
     r_vals: list[float] = []
-    for idx, v in enumerate(body[0][1:], start=1):
+    for idx, cell in enumerate(first_cells[1:], start=1):
         r_val = parse_finite_float(
-            v.replace("\u2212", "-"),
+            _xml_text(cell).replace("\u2212", "-"),
             f"Heyer 2026 Table 1 r[{idx}]",
             allow_negative=True,
             max_abs=1.0,
@@ -875,7 +914,7 @@ def analyze_opt_in_heyer2026_xml(xml_path: Path) -> tuple[bytes, dict[str, objec
     crit_r = round(critical_pearson_r(5, 0.05), 4)
     full_text = _xml_text(root)
     return raw, {
-        "table1_cells": sum(len(r) for r in head) + sum(len(r) for r in body),
+        "table1_cells": sum(len(list(tr)) for tr in head_trs) + sum(len(list(tr)) for tr in body_trs),
         "n_hemolysis_cords": 5,
         "df": 3,
         "pearson_r_values": r_vals,
@@ -906,10 +945,7 @@ def ap_oxygenator_benchmark(
     out_path = Path(output).absolute()
     if out_path.exists() or out_path.is_symlink():
         raise InputError(f"Output already exists: {out_path}")
-    raw_root = Path(repo_root) if repo_root is not None else None
-    root = resolve_repo_root(raw_root)
-    if root.is_symlink() or not root.is_dir():
-        raise InputError(f"Repository root must be a non-symlink directory: {repo_root}")
+    raw_root, root = resolve_validated_repo_root(repo_root)
 
     # Fast fail-closed preflight of all tracked and opt-in files before expensive sweeps
     tracked_specs = (
@@ -936,60 +972,7 @@ def ap_oxygenator_benchmark(
         if p is not None:
             preflight_regular_file(Path(p), f"opt-in {name}", max_bytes=cap)
 
-    # 1. Compute 24-wk Pareto sweep once and pass into pinned 6-check verification suite
-    #    (diagnostic bundle is always published before raising on any gate failure).
-    pareto_24wk = ap.run_ap_design_pareto_sweep(
-        blood_flow_mL_min=66.6,
-        cannulation_mode="VAA",
-        arterial_cannula_id_mm=1.0,
-        venous_cannula_id_mm=1.4,
-        cannula_length_mm=35.0,
-    )
-    verification_suite = ap.run_ap_engineering_verification_suite(pareto_24wk_sweep=pareto_24wk)
-
-    # 2. Load & analyze tracked clean-checkout anchors
-    sch_raw, sch_ds = read_bounded_json_object(
-        root / SCHUBERT_REL, "schubert_2026_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
-    )
-    ome_raw, ome_ds = read_bounded_json_object(
-        root / OMECINSKI_REL, "omecinski_2023_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
-    )
-    ass_raw, ass_ds = read_bounded_json_object(
-        root / ASSALI_REL, "assali_1960_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
-    )
-    bon_raw, bon_ds = read_bounded_json_object(
-        root / BONDS_REL, "bonds_1986_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
-    )
-    wei_raw, wei_ds = read_bounded_json_object(
-        root / WEINER_REL, "weiner_1992_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
-    )
-
-    tracked_anchors = {
-        "schubert_2026_amazeox": analyze_tracked_schubert_anchor(sch_ds),
-        "omecinski_2023_preemieox": analyze_tracked_omecinski_anchor(ome_ds),
-        "assali_1960_early_human_fick": analyze_tracked_assali_anchor(ass_ds),
-        **analyze_tracked_bonds_and_weiner_guards(bon_ds, wei_ds),
-    }
-
-    # 3. Mechanistic engineering analyses
-    species_rows = build_species_sensitivity_table()
-    scaling_wall = ap.term_vs_periviable_scaling_wall()
-    va_vs_vaa_24wk = ap.circuit_hydraulics_va_vs_vaa(
-        blood_flow_mL_min=66.6,
-        arterial_cannula_id_mm=1.0,
-        arterial_cannula_length_mm=35.0,
-        venous_cannula_id_mm=1.4,
-        venous_cannula_length_mm=35.0,
-    )
-    pareto_28wk = ap.run_ap_design_pareto_sweep(
-        blood_flow_mL_min=110.4,
-        cannulation_mode="VAA",
-        arterial_cannula_id_mm=1.15,
-        venous_cannula_id_mm=1.6,
-        cannula_length_mm=35.0,
-    )
-
-    # 4. Optional local forensic extensions
+    # 1. Parse and validate opt-in XML/DOCX inputs up front so malformed opt-in files fail fast
     opt_in_extensions: dict[str, object] = {}
     opt_in_manifest: dict[str, dict[str, object]] = {}
     artifacts_consulted = False
@@ -1030,6 +1013,59 @@ def ap_oxygenator_benchmark(
         h26_raw, h26_res = analyze_opt_in_heyer2026_xml(Path(heyer2026_xml))
         _record_opt_in("heyer2026_xml", Path(heyer2026_xml), h26_raw)
         opt_in_extensions["heyer_2026_umbilical_hemolysis"] = h26_res
+
+    # 2. Compute 24-wk Pareto sweep once and pass into pinned 6-check verification suite
+    #    (diagnostic bundle is always published before raising on any gate failure).
+    pareto_24wk = ap.run_ap_design_pareto_sweep(
+        blood_flow_mL_min=66.6,
+        cannulation_mode="VAA",
+        arterial_cannula_id_mm=1.0,
+        venous_cannula_id_mm=1.4,
+        cannula_length_mm=35.0,
+    )
+    verification_suite = ap.run_ap_engineering_verification_suite(pareto_24wk_sweep=pareto_24wk)
+
+    # 3. Load & analyze tracked clean-checkout anchors
+    sch_raw, sch_ds = read_bounded_json_object(
+        root / SCHUBERT_REL, "schubert_2026_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
+    )
+    ome_raw, ome_ds = read_bounded_json_object(
+        root / OMECINSKI_REL, "omecinski_2023_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
+    )
+    ass_raw, ass_ds = read_bounded_json_object(
+        root / ASSALI_REL, "assali_1960_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
+    )
+    bon_raw, bon_ds = read_bounded_json_object(
+        root / BONDS_REL, "bonds_1986_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
+    )
+    wei_raw, wei_ds = read_bounded_json_object(
+        root / WEINER_REL, "weiner_1992_candidate", max_bytes=MAX_JSON_BYTES, repo_root=root, root_hint=True
+    )
+
+    tracked_anchors = {
+        "schubert_2026_amazeox": analyze_tracked_schubert_anchor(sch_ds),
+        "omecinski_2023_preemieox": analyze_tracked_omecinski_anchor(ome_ds),
+        "assali_1960_early_human_fick": analyze_tracked_assali_anchor(ass_ds),
+        **analyze_tracked_bonds_and_weiner_guards(bon_ds, wei_ds),
+    }
+
+    # 4. Mechanistic engineering analyses
+    species_rows = build_species_sensitivity_table()
+    scaling_wall = ap.term_vs_periviable_scaling_wall()
+    va_vs_vaa_24wk = ap.circuit_hydraulics_va_vs_vaa(
+        blood_flow_mL_min=66.6,
+        arterial_cannula_id_mm=1.0,
+        arterial_cannula_length_mm=35.0,
+        venous_cannula_id_mm=1.4,
+        venous_cannula_length_mm=35.0,
+    )
+    pareto_28wk = ap.run_ap_design_pareto_sweep(
+        blood_flow_mL_min=110.4,
+        cannulation_mode="VAA",
+        arterial_cannula_id_mm=1.15,
+        venous_cannula_id_mm=1.6,
+        cannula_length_mm=35.0,
+    )
 
     any_opt_in = bool(opt_in_manifest)
     execution_mode = "opt_in_local_empirical" if any_opt_in else "clean_checkout_tracked_anchors"
@@ -1090,6 +1126,7 @@ def ap_oxygenator_benchmark(
         "tracked_empirical_anchors": tracked_anchors,
         "species_blood_gas_sensitivity": {
             "n_rows": len(species_rows),
+            "n_stiffness_auto_refined": sum(1 for r in species_rows if r["stiffness_auto_refined"]),
             "cross_species_pooling": False,
             "rows": species_rows,
         },
@@ -1180,9 +1217,9 @@ def ap_oxygenator_benchmark(
         z_sat = sum(1 for c in cands if c.get("hemolysis_loop_saturated_zhang"))
         g_sat = sum(1 for c in cands if c.get("hemolysis_loop_saturated_giersiepen"))
         return (
-            f"  - Hemolysis envelope ({label}): Zhang single-pass HI `{min(z_hi):.2e}`-`{max(z_hi):.2e}` "
-            f"(`{z_sat}/{len(cands)}` loop-saturated); Giersiepen single-pass HI `{min(g_hi):.2e}`-`{max(g_hi):.2e}` "
-            f"(`{g_sat}/{len(cands)}` loop-saturated)."
+            f"  - Hemolysis envelope ({label}, `human_fetal_hbf`, `240-min` recirculating multi-pass loop vs single-pass HI): "
+            f"Zhang single-pass HI `{min(z_hi):.2e}`-`{max(z_hi):.2e}` (`240-min` loop `HI>=1.0` saturated: `{z_sat}/{len(cands)}`); "
+            f"Giersiepen single-pass HI `{min(g_hi):.2e}`-`{max(g_hi):.2e}` (`240-min` loop `HI>=1.0` saturated: `{g_sat}/{len(cands)}`)."
         )
 
     sp_ref = [r for r in species_rows if r["blood_flow_mL_min"] == 66.6]
@@ -1225,10 +1262,11 @@ def ap_oxygenator_benchmark(
         "",
         f"- **Minimize objectives:** `{', '.join(pareto_24wk['minimize_objectives'])}`",
         f"- **Maximize objectives:** `{', '.join(pareto_24wk['maximize_objectives'])}`",
-        f"- `24-wk` reference flow (`66.6 mL/min`, `VAA`): `{pareto_24wk['n_pareto_frontier']}/{pareto_24wk['n_candidates']}` non-dominated designs",
+        f"- `24-wk` reference flow (`66.6 mL/min`, `VAA`): `{pareto_24wk['n_pareto_frontier']}/{pareto_24wk['n_candidates']}` non-dominated designs (`stiffness_auto_refined`: `{pareto_24wk['n_stiffness_auto_refined']}/{pareto_24wk['n_candidates']}`)",
         _hemo_highlight("24-wk", pareto_24wk),
-        f"- `28-wk` reference flow (`110.4 mL/min`, `VAA`): `{pareto_28wk['n_pareto_frontier']}/{pareto_28wk['n_candidates']}` non-dominated designs",
+        f"- `28-wk` reference flow (`110.4 mL/min`, `VAA`): `{pareto_28wk['n_pareto_frontier']}/{pareto_28wk['n_candidates']}` non-dominated designs (`stiffness_auto_refined`: `{pareto_28wk['n_stiffness_auto_refined']}/{pareto_28wk['n_candidates']}`)",
         _hemo_highlight("28-wk", pareto_28wk),
+        f"- Species blood-gas sensitivity grid: `{len(species_rows)}` runs (`stiffness_auto_refined`: `{report['species_blood_gas_sensitivity']['n_stiffness_auto_refined']}/{len(species_rows)}`).",
     ])
     for mode_label in ("SC_0p065m2", "DC_0p130m2"):
         grp = sp_by_mode.get(mode_label, {})
@@ -1257,11 +1295,12 @@ def ap_oxygenator_benchmark(
         )
     if "blauvelt_roy_2025" in opt_in_extensions:
         bl = opt_in_extensions["blauvelt_roy_2025"]
-        detail = (
-            f"DOCX `{bl['docx_literal_cell_count']}` cells, `{bl['docx_matlab_m_file_count']}` `.m` files"
-            if "docx_literal_cell_count" in bl
-            else f"XML `{bl.get('xml_table_wrap_count', 0)}` table-wraps"
-        )
+        parts: list[str] = []
+        if "xml_table_wrap_count" in bl:
+            parts.append(f"XML `{bl['xml_table_wrap_count']}` table-wraps")
+        if "docx_literal_cell_count" in bl:
+            parts.append(f"DOCX `{bl['docx_literal_cell_count']}` cells, `{bl['docx_matlab_m_file_count']}` `.m` files")
+        detail = "; ".join(parts) if parts else "present"
         md_lines.append(f"  - **Blauvelt/Roy 2025:** {detail}.")
     if "schubert_2026_jats_xml" in opt_in_extensions:
         sx = opt_in_extensions["schubert_2026_jats_xml"]
@@ -1313,7 +1352,7 @@ def ap_oxygenator_benchmark(
         metadata=metadata,
     )
     if not verification_suite["all_passed"]:
-        raise InputError(
+        raise VerificationGateError(
             "Module 3A AP engineering verification gate(s) failed: "
             + ", ".join(verification_suite["failed_cases"])
             + f" (bundle published for diagnosis at {out_path})"
