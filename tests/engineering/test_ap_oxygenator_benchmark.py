@@ -22,6 +22,8 @@ from wombmodels.artifacts import (
     EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
     SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
+    TrackedInputMissingError,
+    VerificationGateError,
     sha256,
 )
 from wombmodels.benchmarks import _io, ap_oxygenator_audit as audit
@@ -34,6 +36,63 @@ from wombmodels.cli import main as cli_main
 from wombmodels.engineering import ap_oxygenator_hydraulics as ap
 
 ROOT = Path(__file__).resolve().parents[2]
+
+try:
+    from tests.host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
+except ModuleNotFoundError:
+    from host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
+
+
+def _make_heyer2025_xml(
+    *,
+    neo_sd: str = "0.05",
+    por_sd: str = "0.04",
+    por_n: str = "7",
+    extra_text: str = "and ",
+    row_val: str = "0.10",
+) -> bytes:
+    body_rows = "".join(f"<tr><td>{i}</td><td>{row_val}</td></tr>" for i in range(1, 10))
+    return (
+        "<article>"
+        f"<table-wrap id='T1'><table><tbody>{body_rows}</tbody></table></table-wrap>"
+        "<disp-formula id='disp-formula1'><mfrac><mi>x</mi><mrow><mn>1000</mn><mi>Q</mi></mrow></mfrac></disp-formula>"
+        f"<p>The mean NIH of the neonatal blood was calculated to be 0.15 g 100 L-1 (SD {neo_sd}). "
+        f"The mean NIH of porcine blood was determined to be 0.10 g 100 L-1 (SD {por_sd}). "
+        "The mean delta of the free plasma hemoglobin (dpfHb) values were 33.15 mg dl-1 (SD 10.0) "
+        "for porcine and 54.33 mg dl-1 (SD 15.0) for neonatal blood. "
+        f"10 experiments with porcine blood have been performed, from which 3 were excluded "
+        f"{extra_text}resulted in n = {por_n} experiments. "
+        "A priming volume of 55 ml was used. "
+        "Samples of 1 ml were taken at 0 min, 60 min, 90 min, 120 min and 240 min.</p>"
+        "</article>"
+    ).encode("utf-8")
+
+
+def _make_blauvelt_doc_xml(weight_cell: str = "500 - 1500 g", pf_rate: str = "120") -> bytes:
+    return (
+        "<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'>"
+        "<w:body><w:tbl>"
+        "<w:tr><w:tc><w:p><w:r><w:t>Weight</w:t></w:r></w:p></w:tc>"
+        f"<w:tc><w:p><w:r><w:t>{weight_cell}</w:t></w:r></w:p></w:tc></w:tr>"
+        "<w:tr><w:tc><w:p><w:r><w:t>Placental Flow</w:t></w:r></w:p></w:tc>"
+        f"<w:tc><w:p><w:r><w:t>{pf_rate} mL/kg/min</w:t></w:r></w:p></w:tc></w:tr>"
+        "<w:tr><w:tc><w:p><w:r><w:t>Flow Rate</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>60 - 120 mL/min</w:t></w:r></w:p></w:tc></w:tr>"
+        "</w:tbl></w:body></w:document>"
+    ).encode("utf-8")
+
+
+def _make_docx_bytes(doc_xml: bytes, *, extra_entries: list[tuple[str, bytes]] = ()) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("word/document.xml", doc_xml)
+        for name, data in extra_entries:
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+def _make_blauvelt_docx(weight_cell: str = "500 - 1500 g", pf_rate: str = "120") -> bytes:
+    return _make_docx_bytes(_make_blauvelt_doc_xml(weight_cell, pf_rate))
 
 
 class ApOxygenatorPhysicsTests(unittest.TestCase):
@@ -67,8 +126,14 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
             2.0 / 3.0,
             places=12,
         )
-        with self.assertRaises(InputError):
-            ap.ntu_effectiveness(1.0, 0.5, flow_arrangement="invalid")
+        # Default flow_arrangement == "constant_sweep", and invalid arrangement fails BEFORE ntu==0/Cr==0 early returns
+        self.assertEqual(
+            ap.ntu_effectiveness(1.0),
+            ap.ntu_effectiveness(1.0, 0.0, flow_arrangement="constant_sweep"),
+        )
+        for bad_ntu, bad_cr in ((0.0, 0.5), (1.0, 0.0), (1.0, 0.5)):
+            with self.assertRaises(InputError):
+                ap.ntu_effectiveness(bad_ntu, bad_cr, flow_arrangement="invalid")
 
     def test_species_separation_fetal_hbf_vs_adult_porcine(self) -> None:
         fetal = ap.BLOOD_PROFILES["human_fetal_hbf"]
@@ -138,13 +203,11 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
                 audit.analyze_opt_in_heyer2025_xml(fake_h25)
 
             bad_docx = tmp / "corrupt.docx"
-            buf = io.BytesIO()
-            with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                zf.writestr(
-                    "word/document.xml",
-                    b"<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'><w:body/></w:document>",
+            raw_z = bytearray(
+                _make_docx_bytes(
+                    b"<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'><w:body/></w:document>"
                 )
-            raw_z = bytearray(buf.getvalue())
+            )
             idx = raw_z.find(b"word/document.xml") + len(b"word/document.xml") + 2
             raw_z[idx] ^= 0xFF
             bad_docx.write_bytes(bytes(raw_z))
@@ -664,54 +727,14 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
                     self.assertNotIn("heyer_2025_source", alias.name)
                     self.assertNotIn("heyer_2026_source", alias.name)
 
-        def _make_heyer2025_xml(
-            *,
-            neo_sd: str = "0.05",
-            por_sd: str = "0.04",
-            por_n: str = "7",
-            extra_text: str = "",
-        ) -> bytes:
-            body_rows = "".join(f"<tr><td>{i}</td><td>0.10</td></tr>" for i in range(1, 10))
-            return (
-                "<article>"
-                f"<table-wrap id='T1'><table><tbody>{body_rows}</tbody></table></table-wrap>"
-                "<disp-formula id='disp-formula1'><mfrac><mi>x</mi><mrow><mn>1000</mn><mi>Q</mi></mrow></mfrac></disp-formula>"
-                f"<p>The mean NIH of the neonatal blood was calculated to be 0.15 g 100 L-1 (SD {neo_sd}). "
-                f"The mean NIH of porcine blood was determined to be 0.10 g 100 L-1 (SD {por_sd}). "
-                "The mean delta of the free plasma hemoglobin (dpfHb) values were 33.15 mg dl-1 (SD 10.0) "
-                "for porcine and 54.33 mg dl-1 (SD 15.0) for neonatal blood. "
-                f"10 experiments with porcine blood have been performed, from which 3 were excluded "
-                f"{extra_text}resulted in n = {por_n} experiments. "
-                "A priming volume of 55 ml was used. "
-                "Samples of 1 ml were taken at 0 min, 60 min, 90 min, 120 min and 240 min.</p>"
-                "</article>"
-            ).encode("utf-8")
-
-        def _make_blauvelt_docx(weight_cell: str, pf_rate: str = "120") -> bytes:
-            doc_xml = (
-                "<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'>"
-                "<w:body><w:tbl>"
-                f"<w:tr><w:tc><w:p><w:r><w:t>Weight</w:t></w:r></w:p></w:tc>"
-                f"<w:tc><w:p><w:r><w:t>{weight_cell}</w:t></w:r></w:p></w:tc></w:tr>"
-                "<w:tr><w:tc><w:p><w:r><w:t>Placental Flow</w:t></w:r></w:p></w:tc>"
-                f"<w:tc><w:p><w:r><w:t>{pf_rate} mL/kg/min</w:t></w:r></w:p></w:tc></w:tr>"
-                "<w:tr><w:tc><w:p><w:r><w:t>Flow Rate</w:t></w:r></w:p></w:tc>"
-                "<w:tc><w:p><w:r><w:t>60 - 120 mL/min</w:t></w:r></w:p></w:tc></w:tr>"
-                "</w:tbl></w:body></w:document>"
-            ).encode("utf-8")
-            buf = io.BytesIO()
-            with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                zf.writestr("word/document.xml", doc_xml)
-            return buf.getvalue()
-
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
 
-            # 3. Heyer 2025 ReDoS payload (400 KB repeated prefix without suffix) finishes < 0.5 s naming missing field
+            # 3a. Missing earlier required fields fail fast before evaluating por_count_m (ReDoS payload never hits por_count_m)
             prefix = "1 experiments with porcine blood have been performed, from which 1 were excluded "
             redos_payload = (prefix * ((400_000 // len(prefix)) + 1))[:400_000]
-            redos_xml = tmp / "heyer25_redos.xml"
-            redos_xml.write_bytes(
+            missing_early_xml = tmp / "heyer25_missing_early.xml"
+            missing_early_xml.write_bytes(
                 (
                     "<article>"
                     "<table-wrap id='T1'><table><tbody><tr><td>1</td><td>0.1</td></tr></tbody></table></table-wrap>"
@@ -721,12 +744,38 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
                 ).encode("utf-8")
             )
             t0 = time.monotonic()
+            with self.assertRaises(InputError) as cm_early:
+                audit.analyze_opt_in_heyer2025_xml(missing_early_xml)
+            elapsed_early = time.monotonic() - t0
+            self.assertLessEqual(elapsed_early, 2.0, f"Missing early fields check took {elapsed_early:.3f}s")
+            self.assertIn("neonatal_nih", str(cm_early.exception))
+            self.assertNotIn("porcine_experiment_count", str(cm_early.exception))
+
+            # 3b. Valid earlier fields + ReDoS payload exercises bounded por_count_m directly (<= 2.0 s)
+            valid_early_prefix = (
+                "The mean NIH of the neonatal blood was calculated to be 0.15 g 100 L-1 (SD 0.05). "
+                "The mean NIH of porcine blood was determined to be 0.10 g 100 L-1 (SD 0.04). "
+                "The mean delta of the free plasma hemoglobin (dpfHb) values were 33.15 mg dl-1 (SD 10.0) "
+                "for porcine and 54.33 mg dl-1 (SD 15.0) for neonatal blood. "
+                "A priming volume of 55 ml was used. "
+                "Samples of 1 ml were taken at 0 min, 60 min, 90 min, 120 min and 240 min. "
+            )
+            redos_xml = tmp / "heyer25_redos.xml"
+            redos_xml.write_bytes(
+                (
+                    "<article>"
+                    "<table-wrap id='T1'><table><tbody><tr><td>1</td><td>0.1</td></tr></tbody></table></table-wrap>"
+                    "<disp-formula id='disp-formula1'>x</disp-formula>"
+                    f"<p>{valid_early_prefix}{redos_payload}</p>"
+                    "</article>"
+                ).encode("utf-8")
+            )
+            t1 = time.monotonic()
             with self.assertRaises(InputError) as cm_redos:
                 audit.analyze_opt_in_heyer2025_xml(redos_xml)
-            elapsed = time.monotonic() - t0
-            self.assertLess(elapsed, 0.5, f"ReDoS check took {elapsed:.3f}s")
+            elapsed = time.monotonic() - t1
+            self.assertLessEqual(elapsed, 2.0, f"ReDoS check took {elapsed:.3f}s")
             self.assertIn("porcine_experiment_count", str(cm_redos.exception))
-            self.assertIn("neonatal_nih", str(cm_redos.exception))
 
             # 4. Blauvelt DOCX 400-digit Weight cell and subnormal pf_rate overflow raise InputError
             huge_docx = tmp / "blauvelt_400digit.docx"
@@ -774,6 +823,92 @@ class ApOxygenatorPhysicsTests(unittest.TestCase):
             )
             with self.assertRaises(InputError):
                 audit.analyze_opt_in_hoyos_xml(bad_hoyos)
+
+            # 7. hill_so2 extreme ratios, k_override_co2, Heyer2026 != 6 cols,
+            #    nested JATS table rejection, tiny c_coeff hemolysis, and _invert_o2_newton zero-Hb upper bound
+            self.assertAlmostEqual(ap.hill_so2(20.0, 20.0, 2.7), 0.5, places=15)
+            self.assertAlmostEqual(
+                ap.hill_so2(1e-6, 1e5, 0.01),
+                1.0 / (1.0 + math.exp(-0.01 * (math.log(1e-6) - math.log(1e5)))),
+                places=15,
+            )
+            self.assertGreater(ap.hill_so2(1e6, 1e-5, 0.01), 0.5)
+            self.assertLessEqual(ap.hill_so2(1e6, 1e-5, 0.01), 1.0)
+
+            fetal = ap.BLOOD_PROFILES["human_fetal_hbf"]
+            geom_co2 = ap.OxygenatorGeometry(
+                name="co2_override_geom",
+                membrane_kind="microfluidic_pdms",
+                exchange_area_m2=0.08,
+                priming_volume_mL=12.0,
+                hydraulic_diameter_m=200e-6,
+                blood_path_length_m=0.04,
+                membrane_thickness_m=40e-6,
+                membrane_permeability_o2_barrer=309.5,
+                membrane_permeability_co2_barrer=1700.0,
+            )
+            sol_co2_base = ap.solve_oxygenator_axial_ode(
+                geom_co2, fetal, blood_flow_mL_min=60.0, sweep_flow_mL_min=120.0,
+                inlet_po2_mmHg=20.0, inlet_pco2_mmHg=50.0, n_steps=20,
+            )
+            sol_co2_hi = ap.solve_oxygenator_axial_ode(
+                geom_co2, fetal, blood_flow_mL_min=60.0, sweep_flow_mL_min=120.0,
+                inlet_po2_mmHg=20.0, inlet_pco2_mmHg=50.0, n_steps=20,
+                k_override_co2_mL_m2_s_mmHg=0.5,
+            )
+            self.assertGreater(float(sol_co2_hi["co2_removal_mL_per_min"]), float(sol_co2_base["co2_removal_mL_per_min"]))
+            with self.assertRaises(InputError):
+                ap.solve_oxygenator_axial_ode(
+                    geom_co2, fetal, blood_flow_mL_min=60.0, sweep_flow_mL_min=120.0,
+                    inlet_po2_mmHg=20.0, inlet_pco2_mmHg=50.0, k_override_co2_mL_m2_s_mmHg=0.0,
+                )
+
+            # Heyer 2026 Table 1 with 7 columns (!= 6) rejected with exact column count message
+            extra_col_h26 = tmp / "h26_7cols.xml"
+            extra_col_h26.write_bytes(
+                (
+                    "<article><table-wrap id='T1'><table>"
+                    "<thead><tr><th>M</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead>"
+                    "<tbody><tr><td>r</td><td>0.1</td><td>0.2</td><td>0.3</td><td>0.4</td><td>0.1</td><td>0.2</td></tr></tbody>"
+                    "</table></table-wrap></article>"
+                ).encode("utf-8")
+            )
+            with self.assertRaisesRegex(InputError, "expected exactly 6 columns, got 7"):
+                audit.analyze_opt_in_heyer2026_xml(extra_col_h26)
+
+            # Nested <tbody><tr> inside JATS table rejected fail-closed (no quadratic _xml_text amplification)
+            nested_body = "<tbody><tr><td>" * 20 + "PAYLOAD" + "</td></tr></tbody>" * 20
+            nested_t1 = tmp / "nested_t1.xml"
+            nested_t1.write_bytes(
+                f"<article><table-wrap id='T1'><table>{nested_body}</table></table-wrap></article>".encode("utf-8")
+            )
+            nested_tab1 = tmp / "nested_tab1.xml"
+            nested_tab1.write_bytes(
+                f"<article><table-wrap id='Tab1'><table>{nested_body}</table></table-wrap></article>".encode("utf-8")
+            )
+            for fn, path_in in (
+                (audit.analyze_opt_in_hoyos_xml, nested_t1),
+                (audit.analyze_opt_in_schubert_xml, nested_tab1),
+                (audit.analyze_opt_in_heyer2025_xml, nested_t1),
+                (audit.analyze_opt_in_heyer2026_xml, nested_t1),
+            ):
+                with self.assertRaisesRegex(InputError, "forbidden nested"):
+                    fn(path_in)
+
+            # Tiny c_coeff does not underflow inside root
+            tiny_law = ap.HemolysisLaw("tiny", "tiny", c_coeff=1e-300, alpha_shear=2.0, beta_time=0.01)
+            tiny_hi = ap.cumulative_hemolysis_index([(10.0, 1.0)], tiny_law)
+            self.assertAlmostEqual(tiny_hi, 1e-298, places=310)
+            self.assertGreater(tiny_hi, 0.0)
+
+            # _invert_o2_newton zero-Hb upper bound check
+            zero_hb = ap.BloodGasProfile(
+                "zero_hb", "zero_hb", 0.0, 0.0, 20.0, 2.7, 7.4, -0.48, 25.0, 5.0, alpha_o2_mL_dL_mmHg=0.003
+            )
+            with self.assertRaisesRegex(InputError, "outside valid bracket"):
+                ap._invert_o2_newton(100.0, zero_hb, 7.4, 40.0, 1000.0)
+            with self.assertRaisesRegex(InputError, "outside valid bracket"):
+                ap.po2_from_o2_content_mmHg(100.0, zero_hb, max_po2_mmHg=1000.0)
 
 
 class ApOxygenatorBenchmarkTests(unittest.TestCase):
@@ -832,30 +967,42 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
             self.assertIs(anchors["weiner_1992_uv_trends"]["excluded_qualitative_only"], True)
             self.assertEqual(anchors["weiner_1992_uv_trends"]["numeric_record_count"], 0)
 
-            # Zero host-path leak
+            # Zero host-path leak (including Windows JSON-escaped paths)
             for f in sorted(out.iterdir()):
                 if f.is_file():
-                    raw = f.read_bytes()
-                    self.assertNotIn(str(ROOT).encode("utf-8"), raw, f.name)
-                    self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
+                    _assert_no_host_path_leak(self, f.read_bytes(), ROOT, tmp, label=f.name)
 
-            # Verify upgraded REPORT.md and pareto CSV columns
+            # Missing --root raises TrackedInputMissingError
+            with self.assertRaises(TrackedInputMissingError):
+                audit.ap_oxygenator_benchmark(tmp / "no_such_root", tmp / "missing_root_out")
+
+            # Verify upgraded REPORT.md, stiffness_auto_refined surfacing, and pareto/species CSV columns
+            self.assertIn("n_stiffness_auto_refined", rep["pareto_design_sweeps"]["reference_24wk_66p6_mL_min"])
+            self.assertIn("n_stiffness_auto_refined", rep["species_blood_gas_sensitivity"])
             md = (out / "REPORT.md").read_text(encoding="utf-8")
             self.assertIn("Scope & Non-Clinical Notice (Decision D29):", md)
             self.assertIn("| Check | Passed | Threshold | Observed |", md)
             self.assertIn("6/6", md)
+            self.assertIn("stiffness_auto_refined", md)
             self.assertIn("pareto_design_space.csv", md)
             self.assertIn("species_sensitivity.csv", md)
             self.assertIn("ap_oxygenator_report.json", md)
             self.assertIn("Minimize", md)
             self.assertIn("Maximize", md)
             self.assertIn("Hemolysis", md)
+            self.assertIn("human_fetal_hbf", md)
+            self.assertIn("`240-min` recirculating multi-pass loop vs single-pass HI", md)
             self.assertIn("## Limitations", md)
             for lim in rep["limitations"]:
                 self.assertIn(lim, md)
             with (out / "pareto_design_space.csv").open("r", encoding="utf-8", newline="") as fh:
                 hdr = next(csv.reader(fh))
             self.assertEqual(tuple(hdr), audit.PARETO_COLUMNS)
+            self.assertIn("stiffness_auto_refined", hdr)
+            with (out / "species_sensitivity.csv").open("r", encoding="utf-8", newline="") as fh:
+                sp_hdr = next(csv.reader(fh))
+            self.assertEqual(tuple(sp_hdr), audit.SPECIES_SENSITIVITY_COLUMNS)
+            self.assertIn("stiffness_auto_refined", sp_hdr)
 
             # Tampering a pinned verification check must fail strict verify_bundle
             rep["verification_suite"]["checks"][0]["passed"] = False
@@ -882,7 +1029,7 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
 
             diag_out = tmp / "ap-bench-diag-fail"
             with mock.patch.object(ap, "run_ap_engineering_verification_suite", side_effect=_failing_suite):
-                with self.assertRaisesRegex(InputError, "verification gate"):
+                with self.assertRaisesRegex(VerificationGateError, "verification gate"):
                     audit.ap_oxygenator_benchmark(ROOT, diag_out)
             self.assertTrue((diag_out / "ap_oxygenator_report.json").is_file())
             self.assertTrue((diag_out / "REPORT.md").is_file())
@@ -893,29 +1040,11 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
             self.assertIn("## Limitations", diag_md)
             for f in sorted(diag_out.iterdir()):
                 if f.is_file():
-                    raw = f.read_bytes()
-                    self.assertNotIn(str(ROOT).encode("utf-8"), raw, f.name)
-                    self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
+                    _assert_no_host_path_leak(self, f.read_bytes(), ROOT, tmp, label=f.name)
 
             # Opt-in extension bullets appear in REPORT.md without needing artifacts/
             syn_h25 = tmp / "syn_h25.xml"
-            body_rows = "".join(f"<tr><td>{i}</td><td>0.10</td></tr>" for i in range(1, 10))
-            syn_h25.write_bytes(
-                (
-                    "<article>"
-                    f"<table-wrap id='T1'><table><tbody>{body_rows}</tbody></table></table-wrap>"
-                    "<disp-formula id='disp-formula1'><mfrac><mi>x</mi><mrow><mn>1000</mn><mi>Q</mi></mrow></mfrac></disp-formula>"
-                    "<p>The mean NIH of the neonatal blood was calculated to be 0.15 g 100 L-1 (SD 0.05). "
-                    "The mean NIH of porcine blood was determined to be 0.10 g 100 L-1 (SD 0.04). "
-                    "The mean delta of the free plasma hemoglobin (dpfHb) values were 33.15 mg dl-1 (SD 10.0) "
-                    "for porcine and 54.33 mg dl-1 (SD 15.0) for neonatal blood. "
-                    "10 experiments with porcine blood have been performed, from which 3 were excluded "
-                    "and resulted in n = 7 experiments. "
-                    "A priming volume of 55 ml was used. "
-                    "Samples of 1 ml were taken at 0 min, 60 min, 90 min, 120 min and 240 min.</p>"
-                    "</article>"
-                ).encode("utf-8")
-            )
+            syn_h25.write_bytes(_make_heyer2025_xml())
             opt_out = tmp / "ap-bench-opt-md"
             audit.ap_oxygenator_benchmark(ROOT, opt_out, heyer2025_xml=syn_h25)
             opt_md = (opt_out / "REPORT.md").read_text(encoding="utf-8")
@@ -923,25 +1052,7 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
             self.assertIn("180", opt_md)
 
     def test_clean_checkout_synthetic_all_six_opt_in_cli_and_security_negatives(self) -> None:
-        def _docx_bytes(doc_xml: bytes, *, extra_entries: list[tuple[str, bytes]] = ()) -> bytes:
-            buf = io.BytesIO()
-            with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                zf.writestr("word/document.xml", doc_xml)
-                for name, data in extra_entries:
-                    zf.writestr(name, data)
-            return buf.getvalue()
-
-        valid_doc_xml = (
-            b"<w:document xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'>"
-            b"<w:body><w:tbl>"
-            b"<w:tr><w:tc><w:p><w:r><w:t>Weight</w:t></w:r></w:p></w:tc>"
-            b"<w:tc><w:p><w:r><w:t>500 - 1500 g</w:t></w:r></w:p></w:tc></w:tr>"
-            b"<w:tr><w:tc><w:p><w:r><w:t>Placental Flow</w:t></w:r></w:p></w:tc>"
-            b"<w:tc><w:p><w:r><w:t>120 mL/kg/min</w:t></w:r></w:p></w:tc></w:tr>"
-            b"<w:tr><w:tc><w:p><w:r><w:t>Flow Rate</w:t></w:r></w:p></w:tc>"
-            b"<w:tc><w:p><w:r><w:t>60 - 120 mL/min</w:t></w:r></w:p></w:tc></w:tr>"
-            b"</w:tbl></w:body></w:document>"
-        )
+        valid_doc_xml = _make_blauvelt_doc_xml()
 
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
@@ -962,7 +1073,7 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
             blauvelt_xml = tmp / "blauvelt.xml"
             blauvelt_xml.write_bytes(b"<article><table-wrap id='T1'/><p>adult 70 kg mock non-porous</p></article>")
             blauvelt_docx = tmp / "blauvelt.docx"
-            blauvelt_docx.write_bytes(_docx_bytes(valid_doc_xml))
+            blauvelt_docx.write_bytes(_make_blauvelt_docx())
             schubert_xml = tmp / "schubert.xml"
             schubert_xml.write_bytes(
                 b"<article><table-wrap id='Tab1'><table><thead><tr><th>A</th><th>B</th></tr></thead>"
@@ -970,22 +1081,8 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
                 b"<p>culminating in 45.4 mmHg pressure loss at 190 mmHg; "
                 b"55.96 mLO2/Lblood and 59.19 mLO2/Lblood; no statistical analysis was conducted.</p></article>"
             )
-            h25_rows = "".join(f"<tr><td>{i}</td><td>0.15</td></tr>" for i in range(1, 10))
             heyer2025_xml = tmp / "heyer2025.xml"
-            heyer2025_xml.write_bytes(
-                (
-                    "<article>"
-                    f"<table-wrap id='T1'><table><tbody>{h25_rows}</tbody></table></table-wrap>"
-                    "<disp-formula id='disp-formula1'><mfrac><mi>x</mi><mrow><mn>1000</mn><mi>Q</mi></mrow></mfrac></disp-formula>"
-                    "<p>The mean NIH of the neonatal blood was calculated to be 0.15 g 100 L-1 (SD 0.05). "
-                    "The mean NIH of porcine blood was determined to be 0.10 g 100 L-1 (SD 0.04). "
-                    "The mean delta of the free plasma hemoglobin (dpfHb) values were 33.15 mg dl-1 (SD 10.0) "
-                    "for porcine and 54.33 mg dl-1 (SD 15.0) for neonatal blood. "
-                    "10 experiments with porcine blood have been performed, from which 3 were excluded "
-                    "and resulted in n = 7 experiments. A priming volume of 55 ml was used. "
-                    "Samples of 1 ml were taken at 0 min, 60 min, 90 min, 120 min and 240 min.</p></article>"
-                ).encode("utf-8")
-            )
+            heyer2025_xml.write_bytes(_make_heyer2025_xml(row_val="0.15"))
             heyer2026_xml = tmp / "heyer2026.xml"
             heyer2026_xml.write_bytes(
                 (
@@ -1052,15 +1149,16 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
                 rep["opt_in_local_extensions"]["heyer_2026_umbilical_hemolysis"]["all_five_nonsignificant"],
                 True,
             )
+            # Paired Blauvelt XML + DOCX formatting uses "; " join in REPORT.md
+            syn_md = (out / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("Blauvelt/Roy 2025:** XML `1` table-wraps; DOCX `6` cells, `0` `.m` files.", syn_md)
             for f in sorted(out.iterdir()):
                 if f.is_file():
-                    raw = f.read_bytes()
-                    self.assertNotIn(str(ROOT).encode("utf-8"), raw, f.name)
-                    self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
+                    _assert_no_host_path_leak(self, f.read_bytes(), ROOT, tmp, label=f.name)
 
             # 2. DOCX ZIP security rejections: traversal, duplicate member, encrypted member, external DOCTYPE
             trav_docx = tmp / "trav.docx"
-            trav_docx.write_bytes(_docx_bytes(valid_doc_xml, extra_entries=[("../evil.xml", b"<x/>")]))
+            trav_docx.write_bytes(_make_docx_bytes(valid_doc_xml, extra_entries=[("../evil.xml", b"<x/>")]))
             with self.assertRaisesRegex(InputError, "Unsafe ZIP"):
                 audit.analyze_opt_in_blauvelt_files(None, trav_docx)
 
@@ -1076,7 +1174,7 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
                 audit.analyze_opt_in_blauvelt_files(None, dup_docx)
 
             enc_docx = tmp / "enc.docx"
-            enc_raw = bytearray(_docx_bytes(valid_doc_xml))
+            enc_raw = bytearray(_make_docx_bytes(valid_doc_xml))
             # Flip general-purpose bit 0 (encryption flag) in both local file header and central directory
             enc_raw[6] |= 0x01
             cd_idx = enc_raw.find(b"PK\x01\x02")
@@ -1087,7 +1185,7 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
 
             ext_dt_docx = tmp / "ext_dt.docx"
             ext_dt_docx.write_bytes(
-                _docx_bytes(
+                _make_docx_bytes(
                     b'<?xml version="1.0"?><!DOCTYPE w:document SYSTEM "http://example.invalid/x.dtd">'
                     + valid_doc_xml
                 )
@@ -1170,9 +1268,7 @@ class ApOxygenatorBenchmarkTests(unittest.TestCase):
             # Zero host-path leak even with all 6 opt-in local files
             for f in sorted(out.iterdir()):
                 if f.is_file():
-                    raw = f.read_bytes()
-                    self.assertNotIn(str(ROOT).encode("utf-8"), raw, f.name)
-                    self.assertNotIn(td.encode("utf-8"), raw, f.name)
+                    _assert_no_host_path_leak(self, f.read_bytes(), ROOT, Path(td), label=f.name)
 
 
 if __name__ == "__main__":

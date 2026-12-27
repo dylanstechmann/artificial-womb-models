@@ -12,11 +12,25 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from wombmodels.artifacts import InputError, implementation_hashes, json_bytes, reproduction_plan, sha256
+from wombmodels import artifacts
+from wombmodels.artifacts import (
+    InputError,
+    TrackedInputMissingError,
+    VerificationGateError,
+    implementation_hashes,
+    json_bytes,
+    reproduction_plan,
+    sha256,
+)
 from wombmodels.benchmarks import _io as bench_io
 from wombmodels.bundle_verification import verify_bundle
 from wombmodels.cli import main as cli_main
 from wombmodels.reproduction import RERUN_ENTRY_POINTS, _execute_entry_point, _runner_main, rerun_bundle
+
+try:
+    from tests.host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
+except ModuleNotFoundError:
+    from host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
 
 
 class D29BenchmarkRerunParityTests(unittest.TestCase):
@@ -305,6 +319,25 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                 "wombmodels niche-relaxation-benchmark --out <new-dir>",
             ),
             (
+                "niche-relaxation-benchmark",
+                "dimensional_niche_relaxation_benchmark",
+                "niche_relaxation_report.json",
+                {
+                    "decision_authorization": "D29",
+                    "species_and_material_scope": "synthetic_viscoelastic_poroelastic_hydrogel_and_mouse_decidual_niche_comparator",
+                    "biological_validation_claim": False,
+                    "clinical_setpoints": False,
+                    "procurement_authorized": False,
+                    "protocol_instruction": False,
+                    "author_contacted": False,
+                    "artifacts_directory_consulted": False,
+                    "opt_in_guo_profile_supplied": False,
+                    "scientific_review": "not_established_by_this_tool",
+                },
+                True,
+                "wombmodels niche-relaxation-benchmark --out <new-dir>",
+            ),
+            (
                 "avascular-diffusion-benchmark",
                 "dimensional_avascular_diffusion_benchmark",
                 "avascular_diffusion_report.json",
@@ -334,12 +367,20 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                 False,
                 None,
             ),
+            (
+                "ap-oxygenator-benchmark",
+                "dimensional_ap_oxygenator_benchmark",
+                "ap_oxygenator_report.json",
+                None,
+                False,
+                None,
+            ),
         )
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            for cmd, kind, report_name, legacy_meta, strip_gate_fields, legacy_cmd in legacy_cases:
-                with self.subTest(kind=kind):
-                    bundle = tmp / f"legacy-{cmd}"
+            for idx, (cmd, kind, report_name, legacy_meta, strip_gate_fields, legacy_cmd) in enumerate(legacy_cases):
+                with self.subTest(idx=idx, kind=kind):
+                    bundle = tmp / f"legacy-{cmd}-{idx}"
                     with contextlib.redirect_stdout(io.StringIO()):
                         self.assertEqual(cli_main([cmd, "--root", ".", "--out", str(bundle)]), 0)
                     rec = json.loads((bundle / "receipt.json").read_text(encoding="utf-8"))
@@ -369,7 +410,7 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                     rec["implementation_sha256"] = dict(legacy_impl)
                     (bundle / "receipt.json").write_bytes(json_bytes(rec))
 
-                    out_dir = tmp / f"rerun-legacy-{cmd}"
+                    out_dir = tmp / f"rerun-legacy-{cmd}-{idx}"
                     with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
                         rep = rerun_bundle(bundle, out_dir)
                     execute.assert_not_called()
@@ -377,16 +418,18 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                     self.assertFalse(rep["implementation_match"])
                     self.assertEqual(rep["execution"]["outcome"], "not_attempted_implementation_mismatch")
                     self.assertTrue(verify_bundle(out_dir, strict=True)["bytes_verified"])
+                    md_text = (out_dir / "REPORT.md").read_text(encoding="utf-8")
+                    self.assertIn("`not_attempted_implementation_mismatch`", md_text)
 
                     # Forged bundle claiming CURRENT implementation_sha256 MUST still fail closed!
-                    forged = tmp / f"forged-{cmd}"
+                    forged = tmp / f"forged-{cmd}-{idx}"
                     shutil.copytree(bundle, forged)
                     frec = json.loads((forged / "receipt.json").read_text(encoding="utf-8"))
                     frec["implementation_sha256"] = implementation_hashes()
                     (forged / "receipt.json").write_bytes(json_bytes(frec))
                     with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
                         with self.assertRaises(InputError):
-                            rerun_bundle(forged, tmp / f"rerun-forged-{cmd}")
+                            rerun_bundle(forged, tmp / f"rerun-forged-{cmd}-{idx}")
                     execute.assert_not_called()
 
     def test_wheel_safe_repo_root_and_no_host_path_leakage(self) -> None:
@@ -399,34 +442,159 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                     cli_main(["placental-transport-benchmark", "--root", ".", "--out", str(src_dir)]),
                     0,
                 )
+            empty_cwd = tmp / "empty_cwd"
+            empty_cwd.mkdir()
+            fake_wheel_artifacts = tmp / "site-packages" / "wombmodels" / "artifacts.py"
             fake_wheel_io = tmp / "site-packages" / "wombmodels" / "benchmarks" / "_io.py"
-            captured_cmds: list[list[str]] = []
-            real_popen = subprocess.Popen
+            fake_wheel_artifacts.parent.mkdir(parents=True, exist_ok=True)
+            fake_wheel_io.parent.mkdir(parents=True, exist_ok=True)
+            fake_wheel_artifacts.write_text("# wheel stub\n", encoding="utf-8")
+            fake_wheel_io.write_text("# wheel stub\n", encoding="utf-8")
 
-            def observing_popen(command, **kwargs):
-                captured_cmds.append(list(command))
-                return real_popen(command, **kwargs)
+            # Direct shallow __file__ guard tests in resolve_repo_root (never raise IndexError)
+            for anchor, levels in (("/pkg/artifacts.py", 2), ("C:/a.py", 2), ("/a/b/_io.py", 3)):
+                with self.subTest(shallow_anchor=anchor):
+                    orig_cwd = Path.cwd()
+                    try:
+                        os.chdir(empty_cwd)
+                        self.assertEqual(
+                            artifacts.resolve_repo_root(None, anchor=anchor, parent_levels=levels),
+                            Path("."),
+                        )
+                        self.assertEqual(
+                            artifacts.resolve_repo_root(Path("."), anchor=anchor, parent_levels=levels),
+                            Path("."),
+                        )
+                    finally:
+                        os.chdir(orig_cwd)
 
             orig_cwd = Path.cwd()
             try:
-                os.chdir(repo_root)
+                os.chdir(empty_cwd)
+                with (
+                    mock.patch.object(artifacts, "__file__", "/artifacts.py"),
+                    mock.patch.object(bench_io, "__file__", "/_io.py"),
+                ):
+                    self.assertEqual(artifacts.resolve_repo_root(None), Path("."))
+                    self.assertEqual(bench_io.resolve_repo_root(Path(".")), Path("."))
+
+                # In-process _runner_main under wheel-simulated site-packages layout from empty CWD
+                staged = tmp / "staged-runner"
+                staged.mkdir()
+                (staged / "input_manifest.json").write_bytes((src_dir / "input_manifest.json").read_bytes())
+                runner_ok = tmp / "runner-wheel-ok"
+                runner_fail = tmp / "runner-wheel-fail"
+                with (
+                    mock.patch.object(artifacts, "__file__", str(fake_wheel_artifacts)),
+                    mock.patch.object(bench_io, "__file__", str(fake_wheel_io)),
+                    contextlib.redirect_stdout(io.StringIO()),
+                    contextlib.redirect_stderr(io.StringIO()) as err_buf,
+                ):
+                    rc_ok = _runner_main([
+                        "--entry-point", "placental-transport-benchmark/1",
+                        "--staged", str(staged),
+                        "--out", str(runner_ok),
+                        "--repo-root", str(repo_root),
+                    ])
+                    rc_fail = _runner_main([
+                        "--entry-point", "placental-transport-benchmark/1",
+                        "--staged", str(staged),
+                        "--out", str(runner_fail),
+                    ])
+                self.assertEqual(rc_ok, 0)
+                self.assertTrue(verify_bundle(runner_ok, strict=True)["bytes_verified"])
+                self.assertEqual(rc_fail, 3)
+                self.assertFalse(runner_fail.exists())
+                self.assertIn("tracked", err_buf.getvalue().lower())
+                _assert_no_host_path_leak(
+                    self, err_buf.getvalue().encode("utf-8"), repo_root, tmp, label="runner_stderr"
+                )
+
+                # CLI `wombmodels rerun-bundle --root` and `rerun_bundle(..., repo_root=...)` in wheel layout
+                # (resolve_repo_root anchored in fake site-packages so child subprocess still uses real package hashes)
+                def _wheel_resolve(r=None, *, anchor=None, parent_levels=2):
+                    return orig_resolve(r, anchor=str(fake_wheel_artifacts), parent_levels=parent_levels)
+
+                orig_resolve = artifacts.resolve_repo_root
+                orig_popen = subprocess.Popen
+                captured_commands: list[list[str]] = []
+
+                def _recording_popen(cmd, *args, **kwargs):
+                    captured_commands.append(list(cmd))
+                    return orig_popen(cmd, *args, **kwargs)
+
                 with (
                     mock.patch.object(bench_io, "__file__", str(fake_wheel_io)),
-                    mock.patch("wombmodels.reproduction.subprocess.Popen", side_effect=observing_popen),
+                    mock.patch.object(artifacts, "resolve_repo_root", side_effect=_wheel_resolve),
+                    mock.patch("wombmodels.reproduction.subprocess.Popen", side_effect=_recording_popen),
                 ):
-                    rep_dir = tmp / "wheel-rerun"
-                    rep = rerun_bundle(src_dir, rep_dir)
+                    with self.assertRaises(TrackedInputMissingError):
+                        rerun_bundle(src_dir, tmp / "wheel-rerun-missing-root")
+                    rep_dir = tmp / "wheel-rerun-api"
+                    rep = rerun_bundle(src_dir, rep_dir, repo_root=repo_root)
+                    self.assertEqual(rep["reproduction_status"], "reproduced_exact", rep)
+                    self.assertTrue(verify_bundle(rep_dir, strict=True)["bytes_verified"])
+                    self.assertTrue(captured_commands)
+                    self.assertIn("--repo-root", captured_commands[-1])
+
+                    cli_rep_dir = tmp / "wheel-rerun-cli"
+                    cli_stdout = io.StringIO()
+                    with contextlib.redirect_stdout(cli_stdout):
+                        rc_cli = cli_main([
+                            "rerun-bundle",
+                            "--bundle", str(src_dir),
+                            "--out", str(cli_rep_dir),
+                            "--root", str(repo_root),
+                        ])
+                    self.assertEqual(rc_cli, 0)
+                    cli_payload = json.loads(cli_stdout.getvalue())
+                    self.assertEqual(cli_payload["execution_outcome"], "completed")
+                    self.assertTrue(verify_bundle(cli_rep_dir, strict=True)["bytes_verified"])
+                    cli_rep = json.loads((cli_rep_dir / "reproduction_report.json").read_text(encoding="utf-8"))
+                    self.assertEqual(cli_rep["reproduction_status"], "reproduced_exact")
+                    self.assertIn("--repo-root", captured_commands[-1])
+
+                for published in ("reproduction_report.json", "rerun_input_manifest.json", "receipt.json", "REPORT.md"):
+                    raw = (rep_dir / published).read_bytes()
+                    _assert_no_host_path_leak(self, raw, repo_root, tmp, label=published)
+
+                # Zero-tracked-input benchmarks (niche_relaxation, carbon_partitioning) succeed in wheel layout WITHOUT --root
+                for cmd, out_prefix in (
+                    ("niche-relaxation-benchmark", "wheel-niche"),
+                    ("carbon-partitioning-benchmark", "wheel-carbon"),
+                ):
+                    with self.subTest(wheel_zero_tracked=cmd):
+                        zero_src = tmp / f"{out_prefix}-src"
+                        zero_rep_dir = tmp / f"{out_prefix}-rerun"
+                        captured_commands.clear()
+                        with (
+                            mock.patch.object(bench_io, "__file__", str(fake_wheel_io)),
+                            mock.patch.object(artifacts, "resolve_repo_root", side_effect=_wheel_resolve),
+                            mock.patch("wombmodels.reproduction.subprocess.Popen", side_effect=_recording_popen),
+                            contextlib.redirect_stdout(io.StringIO()),
+                        ):
+                            self.assertEqual(cli_main([cmd, "--out", str(zero_src)]), 0)
+                            zero_rep = rerun_bundle(zero_src, zero_rep_dir)
+                        self.assertEqual(zero_rep["reproduction_status"], "reproduced_exact", zero_rep)
+                        self.assertTrue(verify_bundle(zero_rep_dir, strict=True)["bytes_verified"])
+                        self.assertTrue(captured_commands)
+                        self.assertNotIn("--repo-root", captured_commands[-1])
+
+                # In-process _runner_main for zero-tracked-input niche benchmark succeeds without --repo-root
+                niche_runner_out = tmp / "wheel-niche-runner-direct"
+                with (
+                    mock.patch.object(bench_io, "__file__", str(fake_wheel_io)),
+                    mock.patch.object(artifacts, "resolve_repo_root", side_effect=_wheel_resolve),
+                ):
+                    rc_niche_direct = _runner_main([
+                        "--entry-point", "niche-relaxation-benchmark/1",
+                        "--staged", str(staged),
+                        "--out", str(niche_runner_out),
+                    ])
+                self.assertEqual(rc_niche_direct, 0)
+                self.assertTrue(verify_bundle(niche_runner_out, strict=True)["bytes_verified"])
             finally:
                 os.chdir(orig_cwd)
-
-            self.assertEqual(rep["reproduction_status"], "reproduced_exact", rep)
-            self.assertEqual(len(captured_cmds), 1)
-            cmd = captured_cmds[0]
-            self.assertIn("--repo-root", cmd)
-            self.assertEqual(cmd[cmd.index("--repo-root") + 1], str(repo_root))
-            for published in ("reproduction_report.json", "rerun_input_manifest.json", "receipt.json"):
-                text = (rep_dir / published).read_text(encoding="utf-8")
-                self.assertNotIn(str(repo_root), text, f"host path leaked in {published}")
 
     def test_ambient_tracked_input_hash_drift_rejected_pre_spawn(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
@@ -454,12 +622,187 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                     (drifted_root / "pyproject.toml").write_bytes((repo_root / "pyproject.toml").read_bytes())
                     target.write_bytes(target.read_bytes() + b"\n")
                     with (
-                        mock.patch("wombmodels.benchmarks._io.resolve_repo_root", return_value=drifted_root),
+                        mock.patch("wombmodels.artifacts.resolve_repo_root", return_value=drifted_root),
                         mock.patch("wombmodels.reproduction._execute_entry_point") as execute,
                     ):
                         with self.assertRaisesRegex(InputError, "SHA-256 mismatch"):
                             rerun_bundle(src_dir, tmp / f"rerun-drift-{cmd}")
                     execute.assert_not_called()
+
+    def test_adversarial_tracked_inputs_manifest_rejected_pre_spawn(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            bundles: dict[str, Path] = {}
+            for cmd in (
+                "niche-relaxation-benchmark",
+                "carbon-partitioning-benchmark",
+                "placental-transport-benchmark",
+                "avascular-diffusion-benchmark",
+                "causal-state-estimation-benchmark",
+            ):
+                bdir = tmp / f"base-{cmd}"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(cli_main([cmd, "--root", ".", "--out", str(bdir)]), 0)
+                bundles[cmd] = bdir
+
+            def _resign_manifest(mut_dir: Path, mutator) -> None:
+                man = json.loads((mut_dir / "input_manifest.json").read_text(encoding="utf-8"))
+                mutator(man)
+                raw = json_bytes(man)
+                (mut_dir / "input_manifest.json").write_bytes(raw)
+                rec = json.loads((mut_dir / "receipt.json").read_text(encoding="utf-8"))
+                rec["input_sha256"] = sha256(raw)
+                rec["outputs"]["input_manifest.json"] = {"sha256": sha256(raw), "size_bytes": len(raw)}
+                (mut_dir / "receipt.json").write_bytes(json_bytes(rec))
+
+            dummy_entry = {"path": "config/evidence.json", "sha256": "0" * 64, "size_bytes": 1}
+
+            def _drop_one_key(man: dict) -> None:
+                ti = man["tracked_inputs"]
+                first = next(iter(ti))
+                del ti[first]
+
+            def _duplicate_placental_rel(man: dict) -> None:
+                ti = man["tracked_inputs"]
+                first, second = list(ti.keys())[:2]
+                first_digest = ti[first]
+                del ti[first]
+                del ti[second]
+                ti["dup_a"] = {"path": first, "sha256": first_digest}
+                ti["dup_b"] = {"path": first, "sha256": first_digest}
+
+            def _replace_placental_with_readme(man: dict) -> None:
+                ti = man["tracked_inputs"]
+                first = next(iter(ti))
+                digest = ti.pop(first)
+                ti["README.md"] = digest
+
+            def _duplicate_se_rel(man: dict) -> None:
+                ti = man["tracked_inputs"]
+                cards = ti["cross_sectional_eligibility_cards"]
+                first, second = list(cards.keys())[:2]
+                cards[second]["path"] = cards[first]["path"]
+
+            def _unlisted_se_rel(man: dict) -> None:
+                ti = man["tracked_inputs"]
+                ti["eliesen_2024_table_s3"]["path"] = "README.md"
+
+            def _extra_se_card(man: dict) -> None:
+                ti = man["tracked_inputs"]
+                ti["cross_sectional_eligibility_cards"]["extra_card"] = dict(dummy_entry)
+
+            adversarial_cases = (
+                (
+                    "niche_nonempty_tracked",
+                    "niche-relaxation-benchmark",
+                    lambda m: m.__setitem__("tracked_inputs", {"x": dict(dummy_entry)}),
+                ),
+                (
+                    "carbon_nonempty_tracked",
+                    "carbon-partitioning-benchmark",
+                    lambda m: m.__setitem__("tracked_inputs", {"x": dict(dummy_entry)}),
+                ),
+                (
+                    "niche_nondict_tracked",
+                    "niche-relaxation-benchmark",
+                    lambda m: m.__setitem__("tracked_inputs", ["config/evidence.json"]),
+                ),
+                (
+                    "placental_null_tracked",
+                    "placental-transport-benchmark",
+                    lambda m: m.__setitem__("tracked_inputs", None),
+                ),
+                (
+                    "avascular_missing_tracked",
+                    "avascular-diffusion-benchmark",
+                    lambda m: m.pop("tracked_inputs", None),
+                ),
+                (
+                    "avascular_unlisted_evidence",
+                    "avascular-diffusion-benchmark",
+                    lambda m: m.__setitem__("tracked_inputs", {"config/evidence.json": "0" * 64}),
+                ),
+                (
+                    "placental_unlisted_readme",
+                    "placental-transport-benchmark",
+                    _replace_placental_with_readme,
+                ),
+                (
+                    "placental_count_exceeds_allowed",
+                    "placental-transport-benchmark",
+                    lambda m: m["tracked_inputs"].__setitem__("extra_key", dict(dummy_entry)),
+                ),
+                (
+                    "placental_duplicate_rel",
+                    "placental-transport-benchmark",
+                    _duplicate_placental_rel,
+                ),
+                (
+                    "placental_missing_expected_tracked",
+                    "placental-transport-benchmark",
+                    _drop_one_key,
+                ),
+                (
+                    "state_est_unlisted_readme",
+                    "causal-state-estimation-benchmark",
+                    _unlisted_se_rel,
+                ),
+                (
+                    "state_est_count_exceeds_allowed",
+                    "causal-state-estimation-benchmark",
+                    _extra_se_card,
+                ),
+                (
+                    "state_est_duplicate_rel",
+                    "causal-state-estimation-benchmark",
+                    _duplicate_se_rel,
+                ),
+                (
+                    "state_est_unexpected_top_key",
+                    "causal-state-estimation-benchmark",
+                    lambda m: m["tracked_inputs"].__setitem__("unexpected_top", dict(dummy_entry)),
+                ),
+                (
+                    "state_est_nondict_cards",
+                    "causal-state-estimation-benchmark",
+                    lambda m: m["tracked_inputs"].__setitem__("cross_sectional_eligibility_cards", ["bad"]),
+                ),
+            )
+            for label, cmd, mutator in adversarial_cases:
+                with self.subTest(case=label):
+                    mut_dir = tmp / f"adv-{label}"
+                    shutil.copytree(bundles[cmd], mut_dir)
+                    _resign_manifest(mut_dir, mutator)
+                    with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                        with self.assertRaises(InputError):
+                            rerun_bundle(mut_dir, tmp / f"rerun-adv-{label}")
+                    execute.assert_not_called()
+
+            # implementation_match=False (require_complete=False) allows subset of allowed paths
+            # to report could_not_run, while still rejecting unlisted paths fail-closed.
+            def _make_mismatched(mut_dir: Path, mutator) -> None:
+                _resign_manifest(mut_dir, mutator)
+                rec = json.loads((mut_dir / "receipt.json").read_text(encoding="utf-8"))
+                first_impl = next(iter(rec["implementation_sha256"]))
+                rec["implementation_sha256"][first_impl] = "0" * 64
+                (mut_dir / "receipt.json").write_bytes(json_bytes(rec))
+
+            subset_dir = tmp / "mismatch-subset"
+            shutil.copytree(bundles["placental-transport-benchmark"], subset_dir)
+            _make_mismatched(subset_dir, _drop_one_key)
+            with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                rep_sub = rerun_bundle(subset_dir, tmp / "rerun-mismatch-subset")
+            execute.assert_not_called()
+            self.assertEqual(rep_sub["reproduction_status"], "could_not_run")
+            self.assertEqual(rep_sub["execution"]["outcome"], "not_attempted_implementation_mismatch")
+
+            unlisted_mm_dir = tmp / "mismatch-unlisted"
+            shutil.copytree(bundles["placental-transport-benchmark"], unlisted_mm_dir)
+            _make_mismatched(unlisted_mm_dir, _replace_placental_with_readme)
+            with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                with self.assertRaises(InputError):
+                    rerun_bundle(unlisted_mm_dir, tmp / "rerun-mismatch-unlisted")
+            execute.assert_not_called()
 
     def test_runner_main_exit_codes_and_failure_categories(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -468,12 +811,14 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
             staged.mkdir()
             cases = (
                 (2, "input_or_staging_error", InputError("bad staged input")),
-                (3, "tracked_repo_input_missing", InputError("Missing tracked file (verify --root points to a repository checkout)")),
-                (4, "benchmark_verification_gate_failed", InputError("Module 3A AP engineering verification gate(s) failed: x")),
+                # Prose-decoupled: bare InputError containing gate/missing wording still classifies as exit 2
+                (2, "input_or_staging_error", InputError("verification gate missing tracked prose decoy")),
+                (3, "tracked_repo_input_missing", TrackedInputMissingError("missing tracked repo checkout")),
+                (4, "benchmark_verification_gate_failed", VerificationGateError("gate failed")),
                 (5, "os_error", OSError("disk full")),
             )
-            for expected_code, expected_category, exc in cases:
-                with self.subTest(exit_code=expected_code):
+            for idx, (expected_code, expected_category, exc) in enumerate(cases):
+                with self.subTest(idx=idx, exit_code=expected_code, category=expected_category):
                     stderr = io.StringIO()
                     with (
                         mock.patch("wombmodels.benchmarks.placental_transport.placental_transport_benchmark", side_effect=exc),
@@ -482,11 +827,13 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                         rc = _runner_main([
                             "--entry-point", "placental-transport-benchmark/1",
                             "--staged", str(staged),
-                            "--out", str(tmp / f"out-{expected_code}"),
+                            "--out", str(tmp / f"out-{idx}-{expected_code}"),
                             "--repo-root", str(tmp),
                         ])
                     self.assertEqual(rc, expected_code)
-                    self.assertNotIn(str(tmp), stderr.getvalue())
+                    _assert_no_host_path_leak(
+                        self, stderr.getvalue().encode("utf-8"), tmp, label=f"stderr_{idx}"
+                    )
 
                     class FixedExitProcess:
                         def __init__(self, code: int):
@@ -504,7 +851,7 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                         exec_res = _execute_entry_point(
                             "placental-transport-benchmark/1",
                             staged,
-                            tmp / f"out2-{expected_code}",
+                            tmp / f"out2-{idx}-{expected_code}",
                             timeout=10,
                             repo_root=tmp,
                         )
@@ -512,6 +859,194 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                     self.assertEqual(exec_res["returncode"], expected_code)
                     self.assertEqual(exec_res["failure_category"], expected_category)
                     self.assertNotIn("secret /tmp/path", json.dumps(exec_res))
+
+            # Verify REPORT.md surfaces path-free execution.outcome and execution.failure_category on nonzero_exit
+            src_bundle = tmp / "src-niche-fail"
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cli_main(["niche-relaxation-benchmark", "--out", str(src_bundle)]), 0)
+            rep_fail_dir = tmp / "rerun-fail-report"
+            with mock.patch(
+                "wombmodels.reproduction._execute_entry_point",
+                return_value={
+                    "outcome": "nonzero_exit",
+                    "returncode": 4,
+                    "failure_category": "benchmark_verification_gate_failed",
+                    "stdout": {"captured_sha256": sha256(b""), "captured_size_bytes": 0, "total_bytes_observed": 0, "truncated": False},
+                    "stderr": {"captured_sha256": sha256(b""), "captured_size_bytes": 0, "total_bytes_observed": 0, "truncated": False},
+                },
+            ):
+                rep_fail = rerun_bundle(src_bundle, rep_fail_dir)
+            self.assertEqual(rep_fail["reproduction_status"], "could_not_run")
+            md_fail = (rep_fail_dir / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("`nonzero_exit`", md_fail)
+            self.assertIn("`benchmark_verification_gate_failed`", md_fail)
+            _assert_no_host_path_leak(self, md_fail.encode("utf-8"), tmp, label="fail_report_md")
+
+            # Verify CLI stdout JSON surfaces execution_outcome & execution_failure_category
+            cli_fail_out = io.StringIO()
+            with (
+                mock.patch(
+                    "wombmodels.reproduction._execute_entry_point",
+                    return_value={
+                        "outcome": "nonzero_exit",
+                        "returncode": 4,
+                        "failure_category": "benchmark_verification_gate_failed",
+                        "stdout": {"captured_sha256": sha256(b""), "captured_size_bytes": 0, "total_bytes_observed": 0, "truncated": False},
+                        "stderr": {"captured_sha256": sha256(b""), "captured_size_bytes": 0, "total_bytes_observed": 0, "truncated": False},
+                    },
+                ),
+                contextlib.redirect_stdout(cli_fail_out),
+            ):
+                rc_cli_fail = cli_main([
+                    "rerun-bundle",
+                    "--bundle", str(src_bundle),
+                    "--out", str(tmp / "rerun-cli-fail-summary"),
+                ])
+            self.assertEqual(rc_cli_fail, 1)
+            fail_payload = json.loads(cli_fail_out.getvalue())
+            self.assertEqual(fail_payload["execution_outcome"], "nonzero_exit")
+            self.assertEqual(fail_payload["execution_failure_category"], "benchmark_verification_gate_failed")
+
+            # Verify REPORT.md & CLI stdout surface generated_bundle_error when generated bundle fails strict verification
+            gen_err_dir = tmp / "rerun-gen-err"
+            gen_err_stdout = io.StringIO()
+            with (
+                mock.patch(
+                    "wombmodels.reproduction._execute_entry_point",
+                    return_value={
+                        "outcome": "completed",
+                        "returncode": 0,
+                        "stdout": {"captured_sha256": sha256(b""), "captured_size_bytes": 0, "total_bytes_observed": 0, "truncated": False},
+                        "stderr": {"captured_sha256": sha256(b""), "captured_size_bytes": 0, "total_bytes_observed": 0, "truncated": False},
+                    },
+                ),
+                contextlib.redirect_stdout(gen_err_stdout),
+            ):
+                rc_gen_err = cli_main([
+                    "rerun-bundle",
+                    "--bundle", str(src_bundle),
+                    "--out", str(gen_err_dir),
+                ])
+            self.assertEqual(rc_gen_err, 1)
+            gen_err_payload = json.loads(gen_err_stdout.getvalue())
+            self.assertEqual(gen_err_payload["generated_bundle_error"], "strict_verification_failed")
+            gen_err_md = (gen_err_dir / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("- Generated bundle error: `strict_verification_failed`", gen_err_md)
+
+    def test_execute_entry_point_cleans_up_process_pipes_and_threads_on_midrun_exception(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            staged = tmp / "staged"
+            staged.mkdir()
+
+            class HangingProcess:
+                def __init__(self, *, escalate_to_kill: bool = False) -> None:
+                    self.stdout = io.BytesIO(b"out")
+                    self.stderr = io.BytesIO(b"err")
+                    self.terminated = False
+                    self.killed = False
+                    self.wait_calls = 0
+                    self.escalate_to_kill = escalate_to_kill
+
+                def poll(self):
+                    if self.killed:
+                        return -9
+                    if self.terminated and not self.escalate_to_kill:
+                        return -15
+                    return None
+
+                def terminate(self):
+                    self.terminated = True
+
+                def kill(self):
+                    self.killed = True
+
+                def wait(self, timeout=None):
+                    self.wait_calls += 1
+                    if self.wait_calls == 1:
+                        raise RuntimeError("mid-run failure")
+                    if self.escalate_to_kill and self.wait_calls == 2:
+                        raise subprocess.TimeoutExpired(cmd="fake", timeout=timeout or 2.0)
+                    return -9 if self.killed else -15
+
+            proc = HangingProcess()
+            with mock.patch("wombmodels.reproduction.subprocess.Popen", return_value=proc):
+                with self.assertRaisesRegex(RuntimeError, "mid-run failure"):
+                    _execute_entry_point(
+                        "placental-transport-benchmark/1",
+                        staged,
+                        tmp / "out-clean",
+                        timeout=10,
+                        repo_root=tmp,
+                    )
+            self.assertTrue(proc.terminated)
+            self.assertGreaterEqual(proc.wait_calls, 2)
+            self.assertTrue(proc.stdout.closed)
+            self.assertTrue(proc.stderr.closed)
+
+            # SIGTERM timeout escalates to SIGKILL and still closes pipes cleanly
+            proc_kill = HangingProcess(escalate_to_kill=True)
+            with mock.patch("wombmodels.reproduction.subprocess.Popen", return_value=proc_kill):
+                with self.assertRaisesRegex(RuntimeError, "mid-run failure"):
+                    _execute_entry_point(
+                        "placental-transport-benchmark/1",
+                        staged,
+                        tmp / "out-kill",
+                        timeout=10,
+                        repo_root=tmp,
+                    )
+            self.assertTrue(proc_kill.terminated)
+            self.assertTrue(proc_kill.killed)
+            self.assertTrue(proc_kill.stdout.closed)
+            self.assertTrue(proc_kill.stderr.closed)
+
+            # ProcessLookupError on kill() during timeout does not escape as start_error
+            class RacedExitProcess:
+                def __init__(self) -> None:
+                    self.stdout = io.BytesIO(b"")
+                    self.stderr = io.BytesIO(b"")
+                    self.kill_calls = 0
+
+                def poll(self):
+                    return 0
+
+                def kill(self):
+                    self.kill_calls += 1
+                    raise ProcessLookupError("already exited")
+
+                def wait(self, timeout=None):
+                    return 0
+
+            raced = RacedExitProcess()
+            with mock.patch("wombmodels.reproduction.subprocess.Popen", return_value=raced):
+                res_raced = _execute_entry_point(
+                    "placental-transport-benchmark/1",
+                    staged,
+                    tmp / "out-raced",
+                    timeout=0.0,
+                    repo_root=tmp,
+                )
+            self.assertEqual(res_raced["outcome"], "timeout")
+            self.assertEqual(raced.kill_calls, 1)
+            self.assertTrue(raced.stdout.closed)
+            self.assertTrue(raced.stderr.closed)
+
+            # Pipe left unstarted when Thread.start raises is still closed in finally
+            proc_unstarted = HangingProcess()
+            with (
+                mock.patch("wombmodels.reproduction.subprocess.Popen", return_value=proc_unstarted),
+                mock.patch("wombmodels.reproduction.threading.Thread.start", side_effect=RuntimeError("thread fail")),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "thread fail"):
+                    _execute_entry_point(
+                        "placental-transport-benchmark/1",
+                        staged,
+                        tmp / "out-unstarted",
+                        timeout=10,
+                        repo_root=tmp,
+                    )
+            self.assertTrue(proc_unstarted.stdout.closed)
+            self.assertTrue(proc_unstarted.stderr.closed)
 
 
 if __name__ == "__main__":

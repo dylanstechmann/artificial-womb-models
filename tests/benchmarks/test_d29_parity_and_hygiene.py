@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import ast
 import contextlib
+from dataclasses import FrozenInstanceError
+import inspect
 import io
 import json
 import math
@@ -14,13 +16,18 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from wombmodels.artifacts import EMPIRICAL_BENCHMARK_BUNDLE_KINDS, InputError, sha256
+from wombmodels.artifacts import EMPIRICAL_BENCHMARK_BUNDLE_KINDS, InputError, TrackedInputMissingError, sha256
 from wombmodels.benchmarks import _io
 from wombmodels.bundle_verification import verification_receipt, verification_receipt_bytes, verify_bundle
 from wombmodels.cli import main as cli_main
 from wombmodels.physics import _fitting, _stats, metabolic_partitioning as mp
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+try:
+    from tests.host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
+except ModuleNotFoundError:
+    from host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
 
 COMMON_PROVENANCE_KEYS = (
     "decision_authorization",
@@ -157,6 +164,15 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                         man = json.loads((out_dir / "input_manifest.json").read_text(encoding="utf-8"))
                         self.assertIn("mode", man)
                         self.assertEqual(man["mode"], rep["execution_mode"])
+                        for pub in sorted(out_dir.iterdir()):
+                            if pub.is_file():
+                                _assert_no_host_path_leak(
+                                    self,
+                                    pub.read_bytes(),
+                                    REPO_ROOT,
+                                    external_cwd,
+                                    label=f"{cmd}/{pub.name}",
+                                )
 
                 # Explicit empty --root must fail closed (exit 2) for benchmarks loading tracked files.
                 for cmd in (
@@ -466,8 +482,11 @@ class D29ParityAndHygieneTests(unittest.TestCase):
             self.assertIsNone(_io.validate_explicit_repo_root(None))
             self.assertIsNone(_io.validate_explicit_repo_root(Path(".")))
             self.assertEqual(_io.validate_explicit_repo_root(td_path), td_path)
-            with self.assertRaises(InputError):
+            with self.assertRaises(TrackedInputMissingError):
                 _io.validate_explicit_repo_root(td_path / "does_not_exist")
+            with self.assertRaises(InputError) as cm_file:
+                _io.validate_explicit_repo_root(obj_path)
+            self.assertNotIsInstance(cm_file.exception, TrackedInputMissingError)
 
     def test_physics_stats_reference_values_and_guards(self) -> None:
         from wombmodels.physics import _stats
@@ -488,9 +507,19 @@ class D29ParityAndHygieneTests(unittest.TestCase):
         with self.assertRaises(InputError):
             _stats.two_tailed_t_pvalue(True, 5.0)
         with self.assertRaises(InputError):
+            _stats.two_tailed_t_pvalue(1.0, True)
+        with self.assertRaises(InputError):
             _stats.pearson_r_two_tailed_p(1.0, 5)
         with self.assertRaises(InputError):
+            _stats.pearson_r_two_tailed_p(True, 5)
+        with self.assertRaises(InputError):
+            _stats.pearson_r_two_tailed_p(0.2, True)  # type: ignore[arg-type]
+        with self.assertRaises(InputError):
             _stats.critical_pearson_r(2, alpha=0.05)
+        with self.assertRaises(InputError):
+            _stats.critical_pearson_r(True, alpha=0.05)  # type: ignore[arg-type]
+        with self.assertRaises(InputError):
+            _stats.critical_pearson_r(5, alpha=True)
 
     def test_solve_davenport_buffer_ph_zero_co2_and_adaptive_bracketing(self) -> None:
         from wombmodels.physics import reaction_diffusion as rd
@@ -530,38 +559,170 @@ class D29ParityAndHygieneTests(unittest.TestCase):
     def test_perfusion_io_strict_loaders_and_safe_unicode_bigint_sort(self) -> None:
         from wombmodels.benchmarks import _perfusion_io
 
-        # Tracked Eliesen & Mandelbrot loaders return expected counts.
-        _, el_series, el_ctrl = _perfusion_io.load_eliesen_perfusion_csv(REPO_ROOT)
-        self.assertEqual(len(el_series), 3)
-        self.assertGreaterEqual(el_ctrl["n_points"], 3)
-        _, mb_series = _perfusion_io.load_mandelbrot_perfusion_csv(REPO_ROOT)
-        self.assertEqual(len(mb_series), 5)
+        # Tracked Eliesen & Mandelbrot explicit-path loaders return frozen dataclasses with expected counts.
+        el_data = _perfusion_io.load_eliesen_perfusion_csv(
+            REPO_ROOT / _perfusion_io.ELIESEN_REL, repo_root=REPO_ROOT, root_hint=True
+        )
+        self.assertIsInstance(el_data, _perfusion_io.EliesenPerfusionData)
+        self.assertEqual(len(el_data.series), 3)
+        self.assertGreaterEqual(el_data.control_summary["n_points"], 3)
+        with self.assertRaises(FrozenInstanceError):
+            el_data.series = []  # type: ignore[misc]
 
-        def _math_csv(pids_and_antags: list[tuple[str, str]], *, extra_rows: str = "") -> str:
+        mb_data = _perfusion_io.load_mandelbrot_perfusion_csv(
+            REPO_ROOT / _perfusion_io.MANDELBROT_REL,
+            repo_root=REPO_ROOT,
+            root_hint=True,
+            require_antipyrine=True,
+            allow_optional_dtg_status=True,
+        )
+        self.assertIsInstance(mb_data, _perfusion_io.MandelbrotPerfusionData)
+        self.assertEqual(len(mb_data.series), 5)
+        with self.assertRaises(FrozenInstanceError):
+            mb_data.series = []  # type: ignore[misc]
+
+        def _math_csv(
+            pids_and_antags: list[tuple[str, str]],
+            *,
+            extra_rows: str = "",
+            maternal_lbl: str = "maternal",
+            fetal_lbl: str = "fetal",
+        ) -> str:
             lines = ["analyte,compartment,time_min,perfusion_id,antagonist,window_status,value_nM"]
             for pid, antag in pids_and_antags:
                 for t in (0, 10, 20, 30, 40):
-                    lines.append(f"Cortisol,maternal,{t},{pid},{antag},within_source_reported_ok_duration,100.0")
-                    lines.append(f"Cortisol,fetal,{t},{pid},{antag},within_source_reported_ok_duration,10.0")
+                    lines.append(f"Cortisol,{maternal_lbl},{t},{pid},{antag},within_source_reported_ok_duration,100.0")
+                    lines.append(f"Cortisol,{fetal_lbl},{t},{pid},{antag},within_source_reported_ok_duration,10.0")
             if extra_rows:
                 lines.append(extra_rows)
             return "\n".join(lines) + "\n"
 
         with tempfile.TemporaryDirectory() as td:
             td_path = Path(td)
-            # Without source_ok_hours + non-ASCII digit "²" + 5000-digit ID + numeric ASCII order ("2" before "10").
+            # Without source_ok_hours + non-ASCII digit "²" + 5000-digit ID + numeric ASCII order ("2" before "10")
+            # + mixed-case/whitespace compartment normalization + short run excluded with n_paired_points.
             big_id = "9" * 5000
+            short_rows = (
+                "Cortisol, Maternal ,0,short_run,none,within_source_reported_ok_duration,100.0\n"
+                "Cortisol, FETAL ,0,short_run,none,within_source_reported_ok_duration,10.0\n"
+                "Cortisol, Maternal ,10,short_run,none,within_source_reported_ok_duration,90.0\n"
+                "Cortisol, FETAL ,10,short_run,none,within_source_reported_ok_duration,20.0"
+            )
             valid_path = td_path / "math_ids.csv"
             valid_path.write_text(
-                _math_csv([("10", "none"), ("²", "none"), (big_id, "carbenoxolone"), ("2", "none")]),
+                _math_csv(
+                    [("10", "none"), ("²", "none"), (big_id, "carbenoxolone"), ("2", "none")],
+                    extra_rows=short_rows,
+                    maternal_lbl=" Maternal ",
+                    fetal_lbl=" FETAL ",
+                ),
                 encoding="utf-8",
             )
-            _, runs_by_an, excluded, filter_counts = _perfusion_io.load_mathiesen_perfusion_csv(valid_path)
-            got_order = [r["perfusion_id"] for r in runs_by_an["Cortisol"]]
+            math_data = _perfusion_io.load_mathiesen_perfusion_csv(valid_path)
+            self.assertIsInstance(math_data, _perfusion_io.MathiesenPerfusionData)
+            with self.assertRaises(FrozenInstanceError):
+                math_data.excluded_runs = []  # type: ignore[misc]
+            got_order = [r["perfusion_id"] for r in math_data.runs_by_analyte["Cortisol"]]
             self.assertEqual(got_order, ["2", "10", big_id, "²"])
-            self.assertEqual(excluded, [])
-            self.assertEqual(filter_counts["total_csv_rows"], 40)
-            self.assertEqual(filter_counts["fitted_paired_cells"], 40)
+            self.assertEqual(len(math_data.excluded_runs), 1)
+            self.assertEqual(math_data.excluded_runs[0]["perfusion_id"], "short_run")
+            self.assertEqual(math_data.excluded_runs[0]["n_paired_points"], 2)
+            self.assertEqual(math_data.excluded_runs[0]["n_paired_timepoints"], 2)
+            self.assertEqual(math_data.row_filter_counts["total_csv_rows"], 44)
+            self.assertEqual(math_data.row_filter_counts["fitted_paired_cells"], 40)
+            self.assertEqual(math_data.window_status_counts["within_source_reported_ok_duration"], 44)
+            self.assertEqual(math_data.unmodeled_analyte_counts, {})
+
+            # Tighter Mandelbrot defaults: allow_optional_dtg_status decoupled from require_antipyrine
+            mb_opt_status = td_path / "mb_opt_status.csv"
+            mb_opt_status.write_text(
+                "perfusion_label,measurement_time_min_numeric,dtg_maternal_ng_ml_value_numeric,"
+                "dtg_fetal_ng_ml_value_numeric,dtg_maternal_ng_ml_measurement_status,"
+                "dtg_fetal_ng_ml_measurement_status,"
+                "antipyrine_maternal_mg_l_value_numeric,antipyrine_fetal_mg_l_value_numeric\n"
+                "P1,0,100.0,0.0,reported_numeric,reported_numeric,50.0,0.0\n"
+                "P1,60,80.0,15.0,reported_numeric,reported_numeric,30.0,20.0\n"
+                "P1,180,,,source_blank,source_blank,20.0,30.0\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "allow_optional_dtg_status|status|blank|Nonfinite|numeric"):
+                _perfusion_io.load_mandelbrot_perfusion_csv(
+                    mb_opt_status, require_antipyrine=True, allow_optional_dtg_status=False
+                )
+            mb_ok_decoupled = _perfusion_io.load_mandelbrot_perfusion_csv(
+                mb_opt_status, require_antipyrine=False, allow_optional_dtg_status=True
+            )
+            self.assertEqual(len(mb_ok_decoupled.series), 1)
+
+            # Minimal 6-column Mandelbrot CSV (omitting status columns) succeeds under
+            # require_antipyrine=True, allow_optional_dtg_status=False, while present status
+            # columns with invalid/blank/optional values still fail closed.
+            mb_6col = td_path / "mb_6col.csv"
+            mb_6col.write_text(
+                "perfusion_label,measurement_time_min_numeric,dtg_maternal_ng_ml_value_numeric,"
+                "dtg_fetal_ng_ml_value_numeric,antipyrine_maternal_mg_l_value_numeric,"
+                "antipyrine_fetal_mg_l_value_numeric\n"
+                "P1,0,100.0,0.0,50.0,0.0\n"
+                "P1,60,80.0,15.0,30.0,20.0\n"
+                "P1,180,60.0,25.0,20.0,30.0\n",
+                encoding="utf-8",
+            )
+            mb_6col_data = _perfusion_io.load_mandelbrot_perfusion_csv(
+                mb_6col, require_antipyrine=True, allow_optional_dtg_status=False
+            )
+            self.assertEqual(len(mb_6col_data.series), 1)
+
+            for bad_status in ("source_blank", ""):
+                with self.subTest(bad_status=bad_status):
+                    mb_bad_status = td_path / f"mb_bad_status_{bad_status or 'empty'}.csv"
+                    mb_bad_status.write_text(
+                        "perfusion_label,measurement_time_min_numeric,dtg_maternal_ng_ml_value_numeric,"
+                        "dtg_fetal_ng_ml_value_numeric,dtg_maternal_ng_ml_measurement_status,"
+                        "dtg_fetal_ng_ml_measurement_status,"
+                        "antipyrine_maternal_mg_l_value_numeric,antipyrine_fetal_mg_l_value_numeric\n"
+                        f"P1,0,100.0,0.0,{bad_status},reported_numeric,50.0,0.0\n",
+                        encoding="utf-8",
+                    )
+                    with self.assertRaises(InputError):
+                        _perfusion_io.load_mandelbrot_perfusion_csv(
+                            mb_bad_status, require_antipyrine=True, allow_optional_dtg_status=False
+                        )
+
+            mb_empty = td_path / "mb_empty.csv"
+            mb_empty.write_text(
+                "perfusion_label,measurement_time_min_numeric,dtg_maternal_ng_ml_value_numeric,"
+                "dtg_fetal_ng_ml_value_numeric,dtg_maternal_ng_ml_measurement_status,"
+                "dtg_fetal_ng_ml_measurement_status\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "has no data rows|no placenta series"):
+                _perfusion_io.load_mandelbrot_perfusion_csv(mb_empty, allow_optional_dtg_status=True)
+
+            # Eliesen loader requires >= 3 numeric system-control points and >= 1 placenta_perfusion series
+            el_2ctrl = td_path / "el_2ctrl.csv"
+            el_2ctrl.write_text(
+                "perfusion_label,unit_role,compartment,measurement_time,value_numeric,measurement_status\n"
+                "Ctrl,no_placenta_system_control,maternal,0,100.0,reported_numeric\n"
+                "Ctrl,no_placenta_system_control,maternal,60,95.0,reported_numeric\n"
+                "P1,placenta_perfusion,maternal,0,100.0,reported_numeric\n"
+                "P1,placenta_perfusion,fetal,0,0.0,reported_numeric\n"
+                "P1,placenta_perfusion,maternal,60,70.0,reported_numeric\n"
+                "P1,placenta_perfusion,fetal,60,20.0,reported_numeric\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "Insufficient numeric no-placenta system-control points"):
+                _perfusion_io.load_eliesen_perfusion_csv(el_2ctrl)
+
+            el_noseries = td_path / "el_noseries.csv"
+            el_noseries.write_text(
+                "perfusion_label,unit_role,compartment,measurement_time,value_numeric,measurement_status\n"
+                "Ctrl,no_placenta_system_control,maternal,0,100.0,reported_numeric\n"
+                "Ctrl,no_placenta_system_control,maternal,30,98.0,reported_numeric\n"
+                "Ctrl,no_placenta_system_control,maternal,60,95.0,reported_numeric\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "no placenta_perfusion series"):
+                _perfusion_io.load_eliesen_perfusion_csv(el_noseries)
 
             # Duplicate timestamp rejected
             dup_path = td_path / "math_dup.csv"
@@ -601,20 +762,159 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                 _perfusion_io.load_mathiesen_perfusion_csv(empty_path)
 
     def test_stats_large_df_normal_limit_and_davenport_high_beta_ulp_floor(self) -> None:
+        from wombmodels.physics import reaction_diffusion as rd
+
         expected_p = math.erfc(2.0 / math.sqrt(2.0))
-        for df in (1e14, 1e16):
+        for df, tol in (
+            (9.99e11, 1e-11),
+            (1e10, 1e-7),
+            (1e12, 1e-10),
+            (1e14, 1e-10),
+            (1e16, 1e-10),
+        ):
             with self.subTest(df=df):
                 p_val = _stats.two_tailed_t_pvalue(2.0, df)
-                self.assertLess(abs(p_val - expected_p), 1e-10)
+                self.assertLess(abs(p_val - expected_p), tol)
+
+        # Continuity across Stirling crossover at a = 100 (df = 200) and asymptotic crossover at df = 1e8
+        p_below = _stats.two_tailed_t_pvalue(2.0, 200.0 - 1e-9)
+        p_exact = _stats.two_tailed_t_pvalue(2.0, 200.0)
+        p_above = _stats.two_tailed_t_pvalue(2.0, 200.0 + 1e-9)
+        self.assertLess(abs(p_below - p_exact), 1e-13)
+        self.assertLess(abs(p_above - p_exact), 1e-13)
+
+        p_1e8_below = _stats.two_tailed_t_pvalue(2.0, 1e8 - 1.0)
+        p_1e8_exact = _stats.two_tailed_t_pvalue(2.0, 1e8)
+        p_1e8_above = _stats.two_tailed_t_pvalue(2.0, 1e8 + 1.0)
+        self.assertLess(abs(p_1e8_below - p_1e8_exact), 1e-9)
+        self.assertLess(abs(p_1e8_above - p_1e8_exact), 1e-12)
+
+        # High-tail relative continuity across df=1e8 (verifying exact Fisher tail polynomials g2/g3)
+        for t_tail in (10.0, 20.0, 30.0, 35.0):
+            with self.subTest(t_tail=t_tail):
+                p_lo = _stats.two_tailed_t_pvalue(t_tail, 1e8 - 1.0)
+                p_hi = _stats.two_tailed_t_pvalue(t_tail, 1e8)
+                self.assertGreater(p_lo, 0.0)
+                self.assertGreater(p_hi, 0.0)
+                self.assertLess(abs(p_hi - p_lo) / p_lo, 1e-8)
+        p_t45 = _stats.two_tailed_t_pvalue(45.0, 1e9)
+        self.assertTrue(math.isfinite(p_t45) and 0.0 <= p_t45 < 1e-100)
+        p_huge_t = _stats.two_tailed_t_pvalue(1e150, 1e9)
+        self.assertEqual(p_huge_t, 0.0)
+
+        # Complemented-branch precision at t = 1.0, df = 9.99e7 (catches one_minus_x=x cancellation)
+        phi_1 = math.exp(-0.5) / math.sqrt(2.0 * math.pi)
+        ref_1 = math.erfc(1.0 / math.sqrt(2.0)) + 2.0 * phi_1 * (0.5 / 9.99e7)
+        self.assertLess(abs(_stats.two_tailed_t_pvalue(1.0, 9.99e7) - ref_1), 1e-13)
 
         ph_hi, hco3_hi = _fitting.solve_davenport_buffer_ph(1.2, 24.0, 7.4, 1e6)
         self.assertTrue(math.isfinite(ph_hi) and 1.0 <= ph_hi <= 13.0)
         self.assertTrue(math.isfinite(hco3_hi) and hco3_hi >= 0.0)
+        resid_hi = abs(hco3_hi + 1e6 * (ph_hi - 7.4) - 24.0)
+        self.assertLess(resid_hi, 1e-7)
 
-        ph_phys, hco3_phys = _fitting.solve_davenport_buffer_ph(1.2, 24.0, 7.4, 25.0)
-        resid_phys = 1.2 * (10.0 ** (ph_phys - 6.10)) + 25.0 * (ph_phys - 7.4) - 24.0
-        self.assertLess(abs(resid_phys), 1e-11)
-        self.assertTrue(math.isfinite(hco3_phys) and hco3_phys >= 0.0)
+        # Public solve_davenport_buffer_ph has no validate bypass and matches _solve_davenport_buffer_ph_core
+        self.assertNotIn("validate", inspect.signature(_fitting.solve_davenport_buffer_ph).parameters)
+        for c_co2, target, ph_b, beta in (
+            (1e-8, 1e-7, 7.4, 1e-6),
+            (1.2, 24.0, 7.4, 25.0),
+            (10.0, 30.0, 7.4, 1e4),
+        ):
+            with self.subTest(c_co2=c_co2, beta=beta):
+                ph_val, hco3_val = _fitting.solve_davenport_buffer_ph(c_co2, target, ph_b, beta)
+                ph_fast, hco3_fast = _fitting._solve_davenport_buffer_ph_core(c_co2, target, ph_b, beta, 6.10)
+                self.assertEqual(ph_val, ph_fast)
+                self.assertEqual(hco3_val, hco3_fast)
+                ph_rd, resid_rd = rd.solve_davenport_ph(
+                    c_co2, 0.0, hco3_bath_mM=target, ph_bath=ph_b, beta_nb_mM_per_pH=beta
+                )
+                self.assertAlmostEqual(ph_rd, ph_val, places=13)
+                self.assertLessEqual(resid_rd, 1e-12 * max(1.0, abs(target), beta * 100.0))
+
+        # Unbounded root contract preserved in reaction_diffusion.solve_davenport_ph
+        for c_co2_u, dlac_u, beta_u in (
+            (1.2, 24.0, 1.0),
+            (1.2, 20.0, 2.0),
+            (0.0, -200.0, 20.0),
+            (1.2, -1e6, 20.0),
+        ):
+            with self.subTest(unbounded_c_co2=c_co2_u, dlac=dlac_u, beta=beta_u):
+                ph_u, resid_u = rd.solve_davenport_ph(c_co2_u, dlac_u, beta_nb_mM_per_pH=beta_u)
+                self.assertTrue(math.isfinite(ph_u))
+                self.assertLessEqual(resid_u, 1e-9 * max(1.0, abs(rd.DEFAULT_HCO3_BATH_MM - dlac_u)))
+        ph_zero_unbounded, resid_zero_unbounded = rd.solve_davenport_ph(0.0, -200.0, beta_nb_mM_per_pH=20.0)
+        self.assertGreater(ph_zero_unbounded, 13.0)
+        self.assertLessEqual(resid_zero_unbounded, 1e-10)
+
+    def test_csv_column_cap_projection_formula_neutralization_and_shallow_artifacts_guard(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+
+            # 1. Pre-row MAX_CSV_COLS cap rejects wide header even with 0 data rows
+            too_wide_cols = [f"c{i}" for i in range(_io.MAX_CSV_COLS + 1)]
+            too_wide = tmp / "too_wide.csv"
+            too_wide.write_text(",".join(too_wide_cols) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(InputError, "maximum column limit"):
+                _io.read_bounded_csv_rows(too_wide, "too_wide", {"c0"})
+
+            # 1b. Data row exceeding MAX_CSV_COLS rejected fail-closed even with narrow header
+            wide_row_csv = tmp / "wide_data_row.csv"
+            wide_row_csv.write_text(
+                "c0,c1\n" + ",".join(["1"] * (_io.MAX_CSV_COLS + 1)) + "\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(InputError, "row 2 exceeds maximum column limit"):
+                _io.read_bounded_csv_rows(wide_row_csv, "wide_data_row", {"c0"})
+
+            # 2. Wide CSV within MAX_CSV_COLS projects rows strictly to required_cols & optional_cols
+            wide_ok = tmp / "wide_ok.csv"
+            wide_ok.write_text(
+                "c0,c1,c2,c3,c4\n10,ignore1,20,ignore3,30\n",
+                encoding="utf-8",
+            )
+            _, rows = _io.read_bounded_csv_rows(wide_ok, "wide_ok", {"c0", "c2"})
+            self.assertEqual(rows, [{"c0": "10", "c2": "20"}])
+            _, rows_opt = _io.read_bounded_csv_rows(
+                wide_ok, "wide_ok", {"c0"}, optional_cols={"c2", "missing_opt"}
+            )
+            self.assertEqual(rows_opt, [{"c0": "10", "c2": "20"}])
+
+            trunc_wide = tmp / "trunc_wide.csv"
+            trunc_wide.write_text("c0,c1,c2\n10,20\n", encoding="utf-8")
+            with self.assertRaisesRegex(InputError, "Truncated CSV row"):
+                _io.read_bounded_csv_rows(trunc_wide, "trunc_wide", {"c0", "c2"})
+            with self.assertRaisesRegex(InputError, "Truncated CSV row"):
+                _io.read_bounded_csv_rows(trunc_wide, "trunc_wide", {"c0"}, optional_cols={"c2"})
+
+            dup_req = tmp / "dup_req.csv"
+            dup_req.write_text("c0,c0,c1\n1,2,3\n", encoding="utf-8")
+            with self.assertRaisesRegex(InputError, "duplicate required column"):
+                _io.read_bounded_csv_rows(dup_req, "dup_req", {"c0"})
+            dup_opt = tmp / "dup_opt.csv"
+            dup_opt.write_text("c0,opt,opt\n1,2,3\n", encoding="utf-8")
+            with self.assertRaisesRegex(InputError, "duplicate optional column"):
+                _io.read_bounded_csv_rows(dup_opt, "dup_opt", {"c0"}, optional_cols={"opt"})
+
+            # 3. neutralize_csv_formula handles leading \n, \v, \f, and whitespace combinations
+            for payload in ("\n=CMD", "\n+1", " \t\r\n=SUM(A1)", "\t@foo", "\r-bar", "\v=1+1", "\f+CMD"):
+                with self.subTest(formula_payload=repr(payload)):
+                    self.assertEqual(_io.neutralize_csv_formula(payload), "'" + payload)
+
+            # 3b. parse_finite_float rejects bool inputs fail-closed
+            for bool_val in (True, False):
+                with self.assertRaises(InputError):
+                    _io.parse_finite_float(bool_val, "test")
+
+            # 4. Shallow __file__ guard in is_under_artifacts_dir never raises IndexError
+            with mock.patch.object(_io, "__file__", "/_io.py"):
+                self.assertFalse(_io.is_under_artifacts_dir(Path("/foo.csv"), repo_root=Path(".")))
+                self.assertTrue(_io.is_under_artifacts_dir(Path("/artifacts/foo.csv"), repo_root=Path(".")))
+
+            # 5. Windows backslash JSON-escaped path leak check self-test
+            win_path = Path(r"C:\Users\dev\repo")
+            leaked_json = json.dumps({"p": str(win_path)}).encode("utf-8")
+            with self.assertRaises(AssertionError):
+                _assert_no_host_path_leak(self, leaked_json, win_path, label="win_escape_probe")
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ from wombmodels.artifacts import (
     EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
     InputError,
     SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
+    VerificationGateError,
 )
 from wombmodels.benchmarks import _io
 from wombmodels.benchmarks import carbon_partitioning_audit as cpa
@@ -43,6 +44,11 @@ from wombmodels.physics import metabolic_partitioning as mp
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIG2_XLSX = REPO_ROOT / "artifacts" / "midgestation-frontier-2026-10-09" / "solmonson-source-fig2.xlsx"
 EDFIG5_XLSX = REPO_ROOT / "artifacts" / "midgestation-frontier-2026-10-09" / "solmonson-source-edfig5.xlsx"
+
+try:
+    from tests.host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
+except ModuleNotFoundError:
+    from host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
 
 
 def _build_synthetic_xlsx_bytes(
@@ -1903,11 +1909,12 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
         ):
             self.assertIs(g[key], False, f"Guardrail {key} must be literal False")
 
-        # Zero host-path leakage across published bundle files
+        # Zero host-path leakage across published bundle files (including Windows JSON-escaped paths)
         for fpath in sorted(self._bundle_dir.iterdir()):
-            raw = fpath.read_bytes()
-            self.assertNotIn(str(REPO_ROOT).encode("utf-8"), raw, fpath.name)
-            self.assertNotIn(self._tmp_dir.name.encode("utf-8"), raw, fpath.name)
+            if fpath.is_file():
+                _assert_no_host_path_leak(
+                    self, fpath.read_bytes(), REPO_ROOT, Path(self._tmp_dir.name), label=fpath.name
+                )
 
         suite = rep["clean_checkout_identifiability_suite"]
         self.assertTrue(suite["all_passed"])
@@ -1970,7 +1977,7 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "failed_gate"
             with mock.patch.object(mp, "run_clean_checkout_identifiability_suite", return_value=suite):
-                with self.assertRaises(InputError) as ctx:
+                with self.assertRaises(VerificationGateError) as ctx:
                     cpa.carbon_partitioning_benchmark(out)
             self.assertIn("T5_synthetic_recovery_and_nuisance_bands", str(ctx.exception))
             # The bundle remains published for diagnosis, but its receipt records the failure
@@ -2611,9 +2618,8 @@ class CarbonPartitioningBenchmarkTests(unittest.TestCase):
             for key in (*opt_in_false_keys, "formulas_executed"):
                 self.assertIs(g1[key], False, f"Opt-in guardrail {key} must be literal False")
             for fpath in sorted(out1.iterdir()):
-                raw = fpath.read_bytes()
-                self.assertNotIn(str(REPO_ROOT).encode("utf-8"), raw, fpath.name)
-                self.assertNotIn(td.encode("utf-8"), raw, fpath.name)
+                if fpath.is_file():
+                    _assert_no_host_path_leak(self, fpath.read_bytes(), REPO_ROOT, Path(td), label=fpath.name)
 
             # Figure 2 assertions
             f2 = rep["opt_in_solmonson_fig2"]

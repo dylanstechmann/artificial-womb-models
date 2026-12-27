@@ -19,6 +19,8 @@ from wombmodels.artifacts import (
     EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
     SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
+    TrackedInputMissingError,
+    VerificationGateError,
 )
 from wombmodels import bundle_verification as bv
 from wombmodels.benchmarks import avascular_diffusion_audit as ada
@@ -33,6 +35,11 @@ from wombmodels.physics import _fitting
 from wombmodels.physics import reaction_diffusion as rd
 
 ROOT = Path(__file__).resolve().parents[1]
+
+try:
+    from tests.host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
+except ModuleNotFoundError:
+    from host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
 
 
 class SharedLinearAlgebraTests(unittest.TestCase):
@@ -568,18 +575,18 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
         self.assertTrue(reflected)
         self.assertEqual({row["passed"] for row in reflected}, {"true"})
 
-        # Zero host path leakage
+        # Zero host path leakage (including Windows JSON-escaped paths)
         for path in sorted(self.out.iterdir()):
             if path.is_file():
-                raw = path.read_bytes()
-                self.assertNotIn(str(ROOT).encode("utf-8"), raw, path.name)
-                self.assertNotIn(self.temp.name.encode("utf-8"), raw, path.name)
+                _assert_no_host_path_leak(
+                    self, path.read_bytes(), ROOT, Path(self.temp.name), label=path.name
+                )
 
     def test_forced_analytic_verification_failure_gates_publish_and_strict_verify(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "forced_analytic_failure"
             with mock.patch.dict(ada.ANALYTIC_VERIFICATION_THRESHOLDS, {"zeroth_order_max_abs_error_mM": 0.0}):
-                with self.assertRaises(InputError) as ctx:
+                with self.assertRaises(VerificationGateError) as ctx:
                     ada.avascular_diffusion_benchmark(ROOT, out)
             self.assertIn("zeroth_order:", str(ctx.exception))
             rep = json.loads((out / "avascular_diffusion_report.json").read_bytes())
@@ -861,6 +868,11 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
             ada.avascular_diffusion_benchmark(ROOT, self.out)
 
         with tempfile.TemporaryDirectory() as tmp:
+            missing_root_out = Path(tmp) / "missing_root_out"
+            with self.assertRaises(TrackedInputMissingError):
+                ada.avascular_diffusion_benchmark(Path(tmp) / "does_not_exist", missing_root_out)
+            self.assertFalse(missing_root_out.exists())
+
             bad_out = Path(tmp) / "bad_out"
             with self.assertRaisesRegex(InputError, "Missing"):
                 ada.avascular_diffusion_benchmark(Path(tmp), bad_out)
@@ -925,7 +937,7 @@ class AvascularDiffusionBenchmarkTests(unittest.TestCase):
 
             for path in sorted(out1.iterdir()):
                 if path.is_file():
-                    self.assertNotIn(str(ROOT).encode("utf-8"), path.read_bytes(), path.name)
+                    _assert_no_host_path_leak(self, path.read_bytes(), ROOT, Path(tmp), label=path.name)
 
 
 if __name__ == "__main__":

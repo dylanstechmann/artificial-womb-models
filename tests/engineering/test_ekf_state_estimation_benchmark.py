@@ -2,19 +2,27 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import csv
 import inspect
 import io
 import json
 import math
 import os
+import shutil
 import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
 
 from local_evidence import requires_local_evidence
-from wombmodels.artifacts import EMPIRICAL_BENCHMARK_BUNDLE_KINDS, InputError, sha256
+from wombmodels.artifacts import (
+    EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
+    InputError,
+    TrackedInputMissingError,
+    VerificationGateError,
+    sha256,
+)
 from wombmodels.benchmarks import state_estimation_audit as se_audit
 from wombmodels.benchmarks.state_estimation_audit import (
     CROSS_SECTIONAL_CARD_RELS,
@@ -28,6 +36,46 @@ from wombmodels.engineering import causal_state_estimation as cse
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MATHIESEN_LOCAL = REPO_ROOT / "artifacts/mathiesen-perfusion-audit-2026-10-10-v5/cell_observations.csv"
 VILLANUEVA_S2_LOCAL = REPO_ROOT / "artifacts/villanueva-2025-fetal-coa-doppler-2026-12-08/Dataset_S2.csv"
+
+try:
+    from tests.host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
+except ModuleNotFoundError:
+    from host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
+
+
+def _make_filter_stub(
+    *,
+    param_std: float = 0.1,
+    normalized_latent_rmse: float = 0.5,
+    **overrides: object,
+) -> dict[str, object]:
+    stub: dict[str, object] = {
+        "all_cov_psd": True,
+        "min_cov_eigenvalue": 1e-4,
+        "mean_nis_per_dof": 1.0,
+        "mean_nees_per_dof": 1.0,
+        "normalized_latent_rmse": normalized_latent_rmse,
+        "final_param_posterior_std": {p: param_std for p in cse.LATENT_PARAM_NAMES},
+    }
+    stub.update(overrides)
+    return stub
+
+
+def _make_bench_stub(
+    full_filter: dict[str, object],
+    *,
+    bulk_filter: dict[str, object] | None = None,
+    dropout_filter: dict[str, object] | None = None,
+) -> dict[str, object]:
+    bulk = full_filter if bulk_filter is None else bulk_filter
+    drop = full_filter if dropout_filter is None else dropout_filter
+    return {
+        "scenarios": {
+            "bulk_only": {"ekf": bulk, "ukf": bulk},
+            "full_combined": {"ekf": full_filter, "ukf": full_filter},
+            "full_combined_50pct_dropout": {"ekf": drop, "ukf": drop},
+        }
+    }
 
 
 class CausalStateEstimationUnitTests(unittest.TestCase):
@@ -488,22 +536,8 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
         fim_full_none = json.loads(json.dumps(fim_full))
         fim_full_none["regimes"]["full_combined"]["crlb_std"] = {p: None for p in cse.LATENT_PARAM_NAMES}
         # Supply minimal synthetic bench matching keys read by Gates 3 & 4
-        stub_params = {p: 0.1 for p in cse.LATENT_PARAM_NAMES}
-        stub_filter = {
-            "all_cov_psd": True,
-            "min_cov_eigenvalue": 1e-4,
-            "mean_nis_per_dof": 1.0,
-            "mean_nees_per_dof": 1.0,
-            "normalized_latent_rmse": 0.5,
-            "final_param_posterior_std": stub_params,
-        }
-        stub_bench = {
-            "scenarios": {
-                "bulk_only": {"ekf": stub_filter, "ukf": stub_filter},
-                "full_combined": {"ekf": stub_filter, "ukf": stub_filter},
-                "full_combined_50pct_dropout": {"ekf": stub_filter, "ukf": stub_filter},
-            }
-        }
+        stub_filter = _make_filter_stub()
+        stub_bench = _make_bench_stub(stub_filter)
         suite = cse.run_state_estimation_verification_suite(
             t38_cfg,
             cross_sectional_payloads={},
@@ -511,6 +545,8 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
             fim_full_result=fim_full_none,
             fim_dropout_result=fim_drop,
             ekf_ukf_benchmark=stub_bench,
+            min_cross_sectional_cards=0,
+            min_tracked_perfusion_series=0,
         )
         by_case = {c["case"]: c for c in suite["checks"]}
         g4 = by_case["sensor_dropout_crlb_and_rmse_degradation"]
@@ -524,60 +560,39 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
 
         for field in ("min_cov_eigenvalue", "mean_nis_per_dof", "mean_nees_per_dof"):
             with self.subTest(gate3_none_field=field):
-                stub_params = {p: 0.1 for p in cse.LATENT_PARAM_NAMES}
-                bad_filter = {
-                    "all_cov_psd": True,
-                    "min_cov_eigenvalue": 1e-4,
-                    "mean_nis_per_dof": 1.0,
-                    "mean_nees_per_dof": 1.0,
-                    "normalized_latent_rmse": 0.5,
-                    "final_param_posterior_std": stub_params,
-                }
-                bad_filter[field] = None
-                good_filter = {**bad_filter, field: 1.0 if "dof" in field else 1e-4, "normalized_latent_rmse": 1.0}
+                bad_filter = _make_filter_stub(**{field: None})
+                good_filter = _make_filter_stub(
+                    normalized_latent_rmse=1.0,
+                    **{field: 1.0 if "dof" in field else 1e-4},
+                )
                 suite = cse.run_state_estimation_verification_suite(
                     t38_cfg,
                     cross_sectional_payloads={},
                     tracked_perfusion_series=[],
                     fim_full_result=fim_full,
                     fim_dropout_result=fim_drop,
-                    ekf_ukf_benchmark={
-                        "scenarios": {
-                            "bulk_only": {"ekf": good_filter, "ukf": good_filter},
-                            "full_combined": {"ekf": bad_filter, "ukf": bad_filter},
-                            "full_combined_50pct_dropout": {"ekf": good_filter, "ukf": good_filter},
-                        }
-                    },
+                    ekf_ukf_benchmark=_make_bench_stub(
+                        bad_filter, bulk_filter=good_filter, dropout_filter=good_filter
+                    ),
+                    min_cross_sectional_cards=0,
+                    min_tracked_perfusion_series=0,
                 )
                 g3 = {c["case"]: c for c in suite["checks"]}["ekf_ukf_covariance_psd_and_calibration"]
                 self.assertFalse(g3["passed"])
 
         fim_drop_zero = json.loads(json.dumps(fim_drop))
         fim_drop_zero["regimes"]["full_combined"]["crlb_std"] = {p: 0.0 for p in cse.LATENT_PARAM_NAMES}
-        neg_params = {p: -0.1 for p in cse.LATENT_PARAM_NAMES}
-        pos_params = {p: 0.1 for p in cse.LATENT_PARAM_NAMES}
-        full_f = {
-            "all_cov_psd": True,
-            "min_cov_eigenvalue": 1e-4,
-            "mean_nis_per_dof": 1.0,
-            "mean_nees_per_dof": 1.0,
-            "normalized_latent_rmse": 0.5,
-            "final_param_posterior_std": pos_params,
-        }
-        drop_f = {**full_f, "final_param_posterior_std": neg_params}
+        full_f = _make_filter_stub(param_std=0.1)
+        drop_f = _make_filter_stub(param_std=-0.1)
         suite_g4 = cse.run_state_estimation_verification_suite(
             t38_cfg,
             cross_sectional_payloads={},
             tracked_perfusion_series=[],
             fim_full_result=fim_full,
             fim_dropout_result=fim_drop_zero,
-            ekf_ukf_benchmark={
-                "scenarios": {
-                    "bulk_only": {"ekf": full_f, "ukf": full_f},
-                    "full_combined": {"ekf": full_f, "ukf": full_f},
-                    "full_combined_50pct_dropout": {"ekf": drop_f, "ukf": drop_f},
-                }
-            },
+            ekf_ukf_benchmark=_make_bench_stub(full_f, dropout_filter=drop_f),
+            min_cross_sectional_cards=0,
+            min_tracked_perfusion_series=0,
         )
         g4 = {c["case"]: c for c in suite_g4["checks"]}["sensor_dropout_crlb_and_rmse_degradation"]
         self.assertFalse(g4["passed"])
@@ -609,11 +624,120 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
             "ovine_augmented_observe",
             "simulate_ovine_fault_trajectory",
             "ALL_OVINE_OBS_CHANNELS",
-            "OVINE_OBS_SIGMAS",
+            "AUGMENTED_OVINE_STATE_NAMES",
+            "LATENT_PARAM_NAMES",
             "SENSOR_REGIME_CHANNELS",
-            "EXPECTED_FIM_RANKS",
         ):
             self.assertIs(getattr(cse, sym), getattr(adapter, sym))
+
+        # Clean one-way ownership split: adapter holds T37/T38 state/channel constants without cyclic import;
+        # OVINE_OBS_SIGMAS & EXPECTED_FIM_RANKS live exclusively on cse; KNOWN_CROSS_SECTIONAL_CARDS lives on audit.
+        self.assertIn("AUGMENTED_OVINE_STATE_NAMES", adapter.__dict__)
+        self.assertIn("LATENT_PARAM_NAMES", adapter.__dict__)
+        self.assertIn("OVINE_OBS_SIGMAS", cse.__dict__)
+        self.assertIn("EXPECTED_FIM_RANKS", cse.__dict__)
+        self.assertFalse(hasattr(adapter, "OVINE_OBS_SIGMAS"))
+        self.assertFalse(hasattr(adapter, "EXPECTED_FIM_RANKS"))
+        self.assertFalse(hasattr(cse, "KNOWN_CROSS_SECTIONAL_CARDS"))
+        self.assertIn("KNOWN_CROSS_SECTIONAL_CARDS", se_audit.__dict__)
+        with self.assertRaises(AttributeError):
+            getattr(adapter, "NONEXISTENT_ADAPTER_SYMBOL")
+
+        # No stale "Merwe" wording in causal_state_estimation docstrings
+        self.assertNotIn("Merwe", cse.__doc__ or "")
+        self.assertNotIn("Merwe", cse.run_continuous_discrete_ukf.__doc__ or "")
+
+        # known_cross_sectional_ids (incl. str/bytes rejection) & threshold customization
+        custom_payload = {"dataset_id": "custom-xs-card", "observations": []}
+        for bad_ids in ("custom-xs-card", b"custom-xs-card"):
+            with self.assertRaises(InputError):
+                cse.validate_timeseries_dataset_eligibility(
+                    custom_payload, known_cross_sectional_ids=bad_ids  # type: ignore[arg-type]
+                )
+        with self.assertRaisesRegex(InputError, "custom-xs-card"):
+            cse.validate_timeseries_dataset_eligibility(
+                custom_payload, known_cross_sectional_ids=["custom-xs-card"]
+            )
+        with self.assertRaisesRegex(InputError, "custom-reason-xyz"):
+            cse.validate_timeseries_dataset_eligibility(
+                custom_payload, known_cross_sectional_ids={"custom-xs-card": "custom-reason-xyz"}
+            )
+
+        t38_cfg = json.loads((REPO_ROOT / T38_FIXTURE_REL).read_bytes())
+        fim_full = cse.compute_ovine_fim_and_crlb(t38_cfg, dropout_step_stride=None)
+        fim_drop = cse.compute_ovine_fim_and_crlb(t38_cfg, dropout_step_stride=2)
+        custom_bench = _make_bench_stub(_make_filter_stub())
+        for bad_thresh_kw in (
+            {"min_cross_sectional_cards": True},
+            {"min_cross_sectional_cards": -1},
+            {"min_tracked_perfusion_series": True},
+            {"min_tracked_perfusion_series": -1},
+        ):
+            with self.assertRaises(InputError):
+                cse.run_state_estimation_verification_suite(
+                    t38_cfg,
+                    cross_sectional_payloads={},
+                    tracked_perfusion_series=[],
+                    fim_full_result=fim_full,
+                    fim_dropout_result=fim_drop,
+                    ekf_ukf_benchmark=custom_bench,
+                    **bad_thresh_kw,  # type: ignore[arg-type]
+                )
+        longitudinal_payload = {
+            "dataset_id": "eligible-longitudinal",
+            "observations": [
+                {
+                    "independent_unit": {"id": "unit-1"},
+                    "developmental_interval": {"start": 0.0, "end": 60.0},
+                    "observation": {"measurement_time": t_val, "value": 1.0 - 0.01 * t_val},
+                }
+                for t_val in (0.0, 15.0, 30.0)
+            ],
+        }
+        for bad_ids in ("not-a-collection", b"bytes", bytearray(b"abc"), 123):
+            with self.subTest(bad_known_cross_sectional_ids=repr(bad_ids)):
+                with self.assertRaises(InputError):
+                    cse.run_state_estimation_verification_suite(
+                        t38_cfg,
+                        cross_sectional_payloads={"eligible": longitudinal_payload},
+                        tracked_perfusion_series=[],
+                        fim_full_result=fim_full,
+                        fim_dropout_result=fim_drop,
+                        ekf_ukf_benchmark=custom_bench,
+                        known_cross_sectional_ids=bad_ids,  # type: ignore[arg-type]
+                        min_cross_sectional_cards=1,
+                        min_tracked_perfusion_series=0,
+                    )
+                with self.assertRaises(InputError):
+                    cse.run_state_estimation_verification_suite(
+                        t38_cfg,
+                        cross_sectional_payloads={},
+                        tracked_perfusion_series=[],
+                        fim_full_result=fim_full,
+                        fim_dropout_result=fim_drop,
+                        ekf_ukf_benchmark=custom_bench,
+                        known_cross_sectional_ids=bad_ids,  # type: ignore[arg-type]
+                        min_cross_sectional_cards=0,
+                        min_tracked_perfusion_series=0,
+                    )
+        custom_suite = cse.run_state_estimation_verification_suite(
+            t38_cfg,
+            cross_sectional_payloads={"card1": custom_payload},
+            tracked_perfusion_series=[],
+            fim_full_result=fim_full,
+            fim_dropout_result=fim_drop,
+            ekf_ukf_benchmark=custom_bench,
+            known_cross_sectional_ids={"custom-xs-card": "custom-reason-xyz"},
+            min_cross_sectional_cards=1,
+            min_tracked_perfusion_series=1,
+        )
+        custom_by_case = {c["case"]: c for c in custom_suite["checks"]}
+        self.assertTrue(custom_by_case["cross_sectional_dataset_eligibility_rejection"]["passed"])
+        self.assertIn(
+            "custom-reason-xyz",
+            custom_by_case["cross_sectional_dataset_eligibility_rejection"]["rejection_reasons"]["card1"],
+        )
+        self.assertFalse(custom_by_case["real_tracked_perfusion_ekf_ukf_convergence"]["passed"])
 
         for fn in (cse.run_continuous_discrete_ekf, cse.run_continuous_discrete_ukf):
             self.assertNotIn("update_at_t0", inspect.signature(fn).parameters)
@@ -791,54 +915,291 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
                 kappa=0.0,
             )
 
+    def test_wave_d_r4_cse_hardening_signatures_validation_counters_and_memo_parity(self) -> None:
+        # 1. Private _pred_cache omitted from public EKF/UKF signatures, exact parity with _impl
+        for fn in (cse.run_continuous_discrete_ekf, cse.run_continuous_discrete_ukf):
+            self.assertNotIn("_pred_cache", inspect.signature(fn).parameters)
+            self.assertNotIn("_step1_pred_cache", inspect.signature(fn).parameters)
+
+        t_lin = [0.0, 1.0, 2.0]
+        obs_lin = [[0.0], [0.8], [1.5]]
+        kw_lin = dict(
+            times=t_lin,
+            observations=obs_lin,
+            x0=[0.2],
+            p0=[[0.5]],
+            q_cov=[[0.01]],
+            r_cov=[[0.05]],
+            f_step=lambda s, _dt, _k: [0.95 * s[0]],
+            h_obs=lambda s, _k: [s[0]],
+        )
+        ekf_pub = cse.run_continuous_discrete_ekf(**kw_lin)
+        ekf_impl = cse._run_continuous_discrete_ekf_impl(**kw_lin, _pred_cache={})
+        self.assertEqual(ekf_pub["states"], ekf_impl["states"])
+        self.assertEqual(ekf_pub["covariances"], ekf_impl["covariances"])
+        ukf_pub = cse.run_continuous_discrete_ukf(**kw_lin)
+        ukf_impl = cse._run_continuous_discrete_ukf_impl(**kw_lin, _pred_cache={})
+        self.assertEqual(ukf_pub["states"], ukf_impl["states"])
+        self.assertEqual(ukf_pub["covariances"], ukf_impl["covariances"])
+
+        # 2. sens_full OvineSensitivityTrajectories provenance & reuse parity in compute_ovine_fim_and_crlb
+        t38_cfg = json.loads((REPO_ROOT / T38_FIXTURE_REL).read_bytes())
+        sens_full = cse.compute_ovine_sensitivity_trajectories(t38_cfg)
+        self.assertIsInstance(sens_full, cse.OvineSensitivityTrajectories)
+        fim_direct = cse.compute_ovine_fim_and_crlb(t38_cfg, dropout_step_stride=2)
+        fim_reused = cse.compute_ovine_fim_and_crlb(t38_cfg, dropout_step_stride=2, sens_full=sens_full)
+        self.assertEqual(fim_direct, fim_reused)
+        with self.assertRaises(InputError):
+            cse.compute_ovine_fim_and_crlb(t38_cfg, sens_full=sens_full.sensitivities[:3])
+        with self.assertRaisesRegex(InputError, "provenance"):
+            cse.compute_ovine_fim_and_crlb(
+                t38_cfg,
+                theta_nominal=(0.20, 0.75, 0.35, 3.0),
+                sens_full=sens_full,
+            )
+
+        # 3. Q(dt) memoization parity in filter_doppler_waveform across repeated & mixed dt intervals
+        dop_rep = cse.filter_doppler_waveform(
+            times_s=[0.0, 0.1, 0.2, 0.25, 0.35, 0.45, 0.5, 0.6, 0.7],
+            velocities=[0.0, 12.0, 24.0, 22.0, 20.0, 14.0, 8.0, 3.0, 0.0],
+            case_id="memo",
+            doppler_label="MCA",
+            dropout_stride=3,
+        )
+        # Doppler 3-filter PSD flags, UKF dropout NIS, EKF/UKF parity, and UKF jitter counter (no ukf_full)
+        self.assertIs(dop_rep["ekf_full_all_cov_psd"], True)
+        self.assertIs(dop_rep["ekf_dropout_all_cov_psd"], True)
+        self.assertIs(dop_rep["ukf_dropout_all_cov_psd"], True)
+        self.assertNotIn("ukf_full_all_cov_psd", dop_rep)
+        self.assertIsInstance(dop_rep["ukf_dropout_mean_nis_per_dof"], float)
+        self.assertTrue(
+            math.isfinite(dop_rep["ukf_dropout_mean_nis_per_dof"])
+            and dop_rep["ukf_dropout_mean_nis_per_dof"] > 0.0
+        )
+        self.assertLess(dop_rep["dropout_ekf_vs_ukf_max_abs_diff"], 1e-10)
+        self.assertIsInstance(dop_rep["ukf_dropout_cholesky_jitter_fallbacks"], int)
+
+        # Extreme dt0 producing overflowable v1_init rejected fail-closed
+        with self.assertRaisesRegex(InputError, "velocity derivative"):
+            cse.filter_doppler_waveform(
+                times_s=[0.0, 1e-20, 0.1, 0.2, 0.3, 0.4],
+                velocities=[0.0, 100.0, 50.0, 20.0, 10.0, 0.0],
+                case_id="extreme_dt",
+                doppler_label="MCA",
+            )
+
+        # 4. 4 diagnostic counters forwarded for all 4 perfusion modes
+        perf = cse.filter_closed_circuit_perfusion_series(
+            times_min=[0.0, 10.0, 20.0, 30.0, 40.0, 50.0],
+            c_maternal=[100.0, 82.0, 68.0, 56.0, 47.0, 39.0],
+            c_fetal=[0.0, 8.0, 14.0, 19.0, 23.0, 26.0],
+            label="counters",
+            unit="nM",
+        )
+        for mode_key in ("paired_ekf", "paired_ukf", "fetal_dropout_ekf", "fetal_dropout_ukf"):
+            for ck in (
+                "state_bound_clamps",
+                "cholesky_jitter_fallbacks",
+                "sigma_ray_secant_evals",
+                "sigma_degenerate_fallbacks",
+            ):
+                self.assertIn(ck, perf[mode_key])
+                self.assertIsInstance(perf[mode_key][ck], int)
+
+        # 5. Jacobian finiteness, eps_rel/eps_abs bounds, _min_eigenvalue_fast NaN/Inf, _finalize_filter_result non-finite eig
+        j_abs_only = cse.central_diff_jacobian(lambda s: [s[0] * s[0]], [3.0], eps_rel=0.0, eps_abs=1e-6)
+        self.assertAlmostEqual(j_abs_only[0][0], 6.0, places=6)
+        j_rel_only = cse.central_diff_jacobian(lambda s: [s[0] * s[0]], [3.0], eps_rel=1e-6, eps_abs=0.0)
+        self.assertAlmostEqual(j_rel_only[0][0], 6.0, places=6)
+        with self.assertRaises(InputError):
+            cse.central_diff_jacobian(lambda s: [s[0]], [1.0], eps_rel=0.0, eps_abs=0.0)
+        with self.assertRaises(InputError):
+            cse.central_diff_jacobian(lambda s: [s[0]], [0.0], eps_rel=1e-6, eps_abs=0.0)
+        for bad_mat in ([[float("nan")]], [[1.0, float("inf")], [float("inf"), 1.0]], [[1.0, 0.0, 0.0], [0.0, float("nan"), 0.0], [0.0, 0.0, 1.0]]):
+            with self.assertRaises(InputError):
+                cse._min_eigenvalue_fast(bad_mat)
+        with self.assertRaises(InputError):
+            cse.central_diff_jacobian(lambda s: [s[0]] if s[0] >= 0.5 else [s[0], 1.0], [0.5], y0=[0.5])
+        with self.assertRaises(InputError):
+            cse.central_diff_jacobian(lambda s: [float("nan")] if s[0] > 0.5 else [s[0]], [0.5], y0=[0.5])
+        for bad_f_jac in (
+            lambda s, dt, k: [[1.0]],  # wrong row count
+            lambda s, dt, k: [[1.0, 0.0], [0.0]],  # ragged row
+            lambda s, dt, k: [[1.0, float("nan")], [0.0, 1.0]],  # non-finite
+        ):
+            with self.assertRaises(InputError):
+                cse.run_continuous_discrete_ekf(
+                    times=[0.0, 1.0],
+                    observations=[None, [0.1]],
+                    x0=[0.1, 0.2],
+                    p0=[[0.1, 0.0], [0.0, 0.1]],
+                    q_cov=[[0.01, 0.0], [0.0, 0.01]],
+                    r_cov=[[0.1]],
+                    f_step=lambda s, _dt, _k: list(s),
+                    h_obs=lambda s, _k: [s[0]],
+                    f_jac=bad_f_jac,
+                )
+        for bad_h_jac in (
+            lambda s, k: [[1.0, 0.0], [0.0, 1.0]],  # wrong row count (expected 1x2)
+            lambda s, k: [[float("inf"), 0.0]],  # non-finite
+        ):
+            with self.assertRaises(InputError):
+                cse.run_continuous_discrete_ekf(
+                    times=[0.0, 1.0],
+                    observations=[None, [0.1]],
+                    x0=[0.1, 0.2],
+                    p0=[[0.1, 0.0], [0.0, 0.1]],
+                    q_cov=[[0.01, 0.0], [0.0, 0.01]],
+                    r_cov=[[0.1]],
+                    f_step=lambda s, _dt, _k: list(s),
+                    h_obs=lambda s, _k: [s[0]],
+                    h_jac=bad_h_jac,
+                )
+        with self.assertRaises(InputError):
+            cse._finalize_filter_result(
+                filter_kind="ekf",
+                n=1,
+                states_est=[[0.0]],
+                covs_est=[[[1.0]]],
+                nis_values=[None],
+                nis_dofs=[],
+                nees_values=[],
+                has_true_states=False,
+                all_cov_psd=True,
+                min_eigs=[float("nan")],
+                compute_min_eigenvalue=True,
+                zero_dt_count=0,
+                dropout_steps=0,
+                state_bound_clamps=0,
+                cholesky_jitter_fallbacks=0,
+                sigma_ray_secant_evals=0,
+                sigma_degenerate_fallbacks=0,
+            )
+
+        # 6. Public entrypoint domain/shape validations (including boundary f_shunt == 0.0 one-sided FD)
+        with self.assertRaises(InputError):
+            cse.symmetrize([])
+        with self.assertRaises(InputError):
+            cse.symmetrize([[1.0, 2.0]])
+        with self.assertRaises(InputError):
+            cse.invert_symmetric_matrix([[1.0]], pivot_tol=0.0)
+        with self.assertRaises(InputError):
+            cse.min_eigenvalue_symmetric([[1.0, float("nan")], [float("nan"), 1.0]])
+        with self.assertRaises(InputError):
+            cse.quadratic_form_inv([[1.0, 0.0], [0.0, 1.0]], [1.0])
+        with self.assertRaises(InputError):
+            cse.fim_spectral_crlb([[1.0]], ["a"], rtol=0.0)
+        with self.assertRaises(InputError):
+            cse.fim_spectral_crlb([[1.0]], ["a", "b"])
+        with self.assertRaises(InputError):
+            cse.run_exact_linear_kalman(
+                a_mat=[[1.0]],
+                c_mat=[[1.0, 0.0]],  # wrong col count
+                q_cov=[[0.1]],
+                r_cov=[[0.1]],
+                x0=[0.0],
+                p0=[[1.0]],
+                observations=[[0.0]],
+            )
+        # f_shunt == 0.0 is valid (one-sided FD fallback in compute_ovine_fim_and_crlb), f_shunt < 0 or >= 1.0 is rejected
+        zero_shunt_bench = cse.run_ovine_ekf_ukf_benchmark(
+            t38_cfg, theta_true=(0.0, 0.75, 0.35, 3.0), times=(0.0, 5.0), n_seeds=1
+        )
+        self.assertIn("scenarios", zero_shunt_bench)
+        fim_zero_shunt = cse.compute_ovine_fim_and_crlb(
+            t38_cfg, theta_nominal=(0.0, 0.75, 0.35, 3.0), dropout_step_stride=2
+        )
+        self.assertTrue(fim_zero_shunt["regimes"]["full_combined"]["full_rank"])
+        fim_near_zero_shunt = cse.compute_ovine_fim_and_crlb(
+            t38_cfg, theta_nominal=(0.001, 0.75, 0.35, 3.0), dropout_step_stride=2
+        )
+        self.assertIn("regimes", fim_near_zero_shunt)
+        for bad_theta in ((-0.01, 0.75, 0.35, 3.0), (1.0, 0.75, 0.35, 3.0), (0.25, 0.0, 0.35, 3.0)):
+            with self.assertRaises(InputError):
+                cse.compute_ovine_fim_and_crlb(t38_cfg, theta_nominal=bad_theta)
+        with self.assertRaises(InputError):
+            cse.compute_ovine_fim_and_crlb(t38_cfg, dropout_step_stride=True)  # type: ignore[arg-type]
+        with self.assertRaises(InputError):
+            cse.compute_ovine_fim_and_crlb(t38_cfg, times=(0.0, 0.0))
+        with self.assertRaises(InputError):
+            cse.run_ovine_ekf_ukf_benchmark(t38_cfg, n_seeds=0)
+        with self.assertRaises(InputError):
+            cse.filter_closed_circuit_perfusion_series(
+                times_min=[0.0, 20.0, 10.0, 30.0],
+                c_maternal=[100.0, 80.0, 90.0, 70.0],
+                c_fetal=[0.0, 10.0, 5.0, 15.0],
+            )
+
 
 class CausalStateEstimationBenchmarkTests(unittest.TestCase):
+    _shared_tmp: tempfile.TemporaryDirectory[str]
+    _ext_cwd: Path
+    _clean_out: Path
+    _clean_rc: int
+    _clean_receipt: dict
+    _clean_report: dict
+    _clean_manifest: dict
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._shared_tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls._shared_tmp.cleanup)
+        tmp_root = Path(cls._shared_tmp.name)
+        cls._ext_cwd = tmp_root / "ext_cwd"
+        cls._ext_cwd.mkdir()
+        cls._clean_out = tmp_root / "state-est-bundle"
+        old_cwd = Path.cwd()
+        try:
+            os.chdir(cls._ext_cwd)
+            with contextlib.redirect_stdout(io.StringIO()):
+                cls._clean_rc = cli_main(
+                    ["causal-state-estimation-benchmark", "--root", ".", "--out", str(cls._clean_out)]
+                )
+        finally:
+            os.chdir(old_cwd)
+        cls._clean_receipt = json.loads((cls._clean_out / "receipt.json").read_bytes())
+        cls._clean_report = json.loads((cls._clean_out / "state_estimation_report.json").read_bytes())
+        cls._clean_manifest = json.loads((cls._clean_out / "input_manifest.json").read_bytes())
+
     def test_clean_checkout_cli_external_cwd_provenance_and_gate_tampering(self) -> None:
+        out_dir = self._clean_out
+        self.assertEqual(self._clean_rc, 0)
+
+        ver = verify_bundle(out_dir, strict=True)
+        self.assertTrue(ver["bytes_verified"], ver)
+        ver_rec = verification_receipt(out_dir, strict=True)
+        self.assertLess(len(json.dumps(ver_rec).encode("utf-8")), 6_000)
+        receipt_bytes = (out_dir / "receipt.json").read_bytes()
+        self.assertLess(len(receipt_bytes), 25_000)
+
+        receipt = self._clean_receipt
+        report = self._clean_report
+        manifest = self._clean_manifest
+        self.assertEqual(receipt["bundle_kind"], RESULT_KIND)
+        self.assertEqual(report["bundle_kind"], RESULT_KIND)
+        self.assertEqual(manifest["mode"], "clean_checkout_tracked_anchors")
+        self.assertEqual(report["execution_mode"], "clean_checkout_tracked_anchors")
+        self.assertFalse(report["artifacts_directory_consulted"])
+        self.assertFalse(report["guardrails"]["artifacts_directory_consulted"])
+        self.assertFalse(report["oracle_ground_truth_available_in_deployment"])
+        self.assertEqual(report["guardrails"]["biological_gates_advanced"], 0)
+        self.assertTrue(report["verification_suite"]["all_passed"])
+        self.assertEqual(report["verification_suite"]["failed_cases"], [])
+
+        # Verify ray-secant UKF preserves prior uncertainty on unobservable r_cer_share (no boundary collapse)
+        mc_scens = report["ovine_ekf_ukf_monte_carlo"]["scenarios"]
+        self.assertAlmostEqual(
+            mc_scens["bulk_only"]["ukf"]["final_param_posterior_std"]["r_cer_share"], 0.15, places=3
+        )
+        self.assertAlmostEqual(
+            mc_scens["bulk_plus_pre_remixing"]["ukf"]["final_param_posterior_std"]["r_cer_share"], 0.15, places=3
+        )
+        self.assertGreater(
+            mc_scens["bulk_only"]["ukf"]["final_param_posterior_std"]["f_shunt"], 0.11
+        )
+
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            out_dir = tmp / "state-est-bundle"
-            old_cwd = Path.cwd()
-            try:
-                os.chdir(tmp)
-                with contextlib.redirect_stdout(io.StringIO()):
-                    rc = cli_main(["causal-state-estimation-benchmark", "--root", ".", "--out", str(out_dir)])
-            finally:
-                os.chdir(old_cwd)
-            self.assertEqual(rc, 0)
-
-            ver = verify_bundle(out_dir, strict=True)
-            self.assertTrue(ver["bytes_verified"], ver)
-            ver_rec = verification_receipt(out_dir, strict=True)
-            self.assertLess(len(json.dumps(ver_rec).encode("utf-8")), 6_000)
-            receipt_bytes = (out_dir / "receipt.json").read_bytes()
-            self.assertLess(len(receipt_bytes), 25_000)
-
-            receipt = json.loads(receipt_bytes)
-            report = json.loads((out_dir / "state_estimation_report.json").read_bytes())
-            manifest = json.loads((out_dir / "input_manifest.json").read_bytes())
-            self.assertEqual(receipt["bundle_kind"], RESULT_KIND)
-            self.assertEqual(report["bundle_kind"], RESULT_KIND)
-            self.assertEqual(manifest["mode"], "clean_checkout_tracked_anchors")
-            self.assertEqual(report["execution_mode"], "clean_checkout_tracked_anchors")
-            self.assertFalse(report["artifacts_directory_consulted"])
-            self.assertFalse(report["guardrails"]["artifacts_directory_consulted"])
-            self.assertFalse(report["oracle_ground_truth_available_in_deployment"])
-            self.assertEqual(report["guardrails"]["biological_gates_advanced"], 0)
-            self.assertTrue(report["verification_suite"]["all_passed"])
-            self.assertEqual(report["verification_suite"]["failed_cases"], [])
-
-            # Verify ray-secant UKF preserves prior uncertainty on unobservable r_cer_share (no boundary collapse)
-            mc_scens = report["ovine_ekf_ukf_monte_carlo"]["scenarios"]
-            self.assertAlmostEqual(
-                mc_scens["bulk_only"]["ukf"]["final_param_posterior_std"]["r_cer_share"], 0.15, places=3
-            )
-            self.assertAlmostEqual(
-                mc_scens["bulk_plus_pre_remixing"]["ukf"]["final_param_posterior_std"]["r_cer_share"], 0.15, places=3
-            )
-            self.assertGreater(
-                mc_scens["bulk_only"]["ukf"]["final_param_posterior_std"]["f_shunt"], 0.11
-            )
-
             # Fast fail-closed preflight on dangling symlink --out and nonexistent --root
             dangling = tmp / "dangling_se_out"
             try:
@@ -849,6 +1210,8 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
                 with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm_d:
                     cli_main(["causal-state-estimation-benchmark", "--root", ".", "--out", str(dangling)])
                 self.assertEqual(cm_d.exception.code, 2)
+            with self.assertRaises(TrackedInputMissingError):
+                se_audit.causal_state_estimation_benchmark(tmp / "no_such_root", tmp / "bad_se_api")
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm_r:
                 cli_main([
                     "causal-state-estimation-benchmark",
@@ -857,76 +1220,133 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
                 ])
             self.assertEqual(cm_r.exception.code, 2)
 
-            meta = receipt["metadata"]
-            for key in (
-                "decision_authorization",
-                "species_and_material_scope",
-                "developmental_stage",
-                "execution_mode",
-                "scientific_review",
-                "biological_gates_advanced",
-                "biological_validation_claim",
-                "clinical_setpoints",
-                "procurement_authorized",
-                "protocol_instruction",
-                "cross_species_pooling",
-                "author_contacted",
-                "artifacts_directory_consulted",
-                "oracle_ground_truth_available_in_deployment",
-            ):
-                self.assertEqual(type(report[key]), type(meta[key]))
-                self.assertEqual(report[key], meta[key])
-
-            # Zero host-path leak check
-            for f in sorted(out_dir.iterdir()):
-                if f.is_file():
-                    raw = f.read_bytes()
-                    self.assertNotIn(str(REPO_ROOT).encode("utf-8"), raw, f.name)
-                    self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
-
-            # Verify upgraded REPORT.md and filter_benchmark_summary.csv schema
-            md = (out_dir / "REPORT.md").read_text(encoding="utf-8")
-            self.assertIn("Scope & Non-Clinical Notice (Decision D29):", md)
-            self.assertIn("CRLB `delta_r_u` (mmHg*s/mL)", md)
-            self.assertIn("state_bound_clamps", md)
-            self.assertIn("sigma_ray_secant_evals", md)
-            self.assertIn("filter_benchmark_summary.csv", md)
-            self.assertIn("fim_crlb_summary.csv", md)
-            self.assertIn("verification_suite.csv", md)
-            self.assertIn("## Limitations", md)
-            self.assertIn("limitations", report)
-            for lim in report["limitations"]:
-                self.assertIn(lim, md)
-            with (out_dir / "filter_benchmark_summary.csv").open("r", encoding="utf-8", newline="") as fh:
-                hdr = next(csv.reader(fh))
-            self.assertEqual(tuple(hdr), se_audit.FILTER_CSV_COLUMNS)
-            self.assertIn("specimen_or_seed_label", hdr)
-            self.assertIn("rmse_unit", hdr)
-            self.assertNotIn("unit_label", hdr)
-
-            # Gate-tampering test: flipping one pinned gate and re-signing receipt must fail strict verification
+            # Gate-tampering test on a relocated copy: flipping one pinned gate and re-signing receipt must fail strict verification
+            tamper_dir = tmp / "tamper-bundle"
+            shutil.copytree(out_dir, tamper_dir)
             tampered_report = json.loads(json.dumps(report))
             tampered_report["verification_suite"]["checks"][1]["passed"] = False
             tampered_bytes = json.dumps(tampered_report, indent=2, sort_keys=True).encode("utf-8") + b"\n"
-            (out_dir / "state_estimation_report.json").write_bytes(tampered_bytes)
-            receipt["outputs"]["state_estimation_report.json"]["sha256"] = sha256(tampered_bytes)
-            receipt["outputs"]["state_estimation_report.json"]["size_bytes"] = len(tampered_bytes)
-            (out_dir / "receipt.json").write_bytes(json.dumps(receipt, indent=2, sort_keys=True).encode("utf-8") + b"\n")
-            tampered = verify_bundle(out_dir, strict=True)
+            (tamper_dir / "state_estimation_report.json").write_bytes(tampered_bytes)
+            tamper_rec = json.loads(json.dumps(receipt))
+            tamper_rec["outputs"]["state_estimation_report.json"]["sha256"] = sha256(tampered_bytes)
+            tamper_rec["outputs"]["state_estimation_report.json"]["size_bytes"] = len(tampered_bytes)
+            (tamper_dir / "receipt.json").write_bytes(
+                json.dumps(tamper_rec, indent=2, sort_keys=True).encode("utf-8") + b"\n"
+            )
+            tampered = verify_bundle(tamper_dir, strict=True)
             self.assertFalse(tampered["bytes_verified"])
             self.assertTrue(tampered["errors"])
+
+        meta = receipt["metadata"]
+        for key in (
+            "decision_authorization",
+            "species_and_material_scope",
+            "developmental_stage",
+            "execution_mode",
+            "scientific_review",
+            "biological_gates_advanced",
+            "biological_validation_claim",
+            "clinical_setpoints",
+            "procurement_authorized",
+            "protocol_instruction",
+            "cross_species_pooling",
+            "author_contacted",
+            "artifacts_directory_consulted",
+            "oracle_ground_truth_available_in_deployment",
+        ):
+            self.assertEqual(type(report[key]), type(meta[key]))
+            self.assertEqual(report[key], meta[key])
+
+        # Zero host-path leak check (including Windows JSON-escaped paths)
+        for f in sorted(out_dir.iterdir()):
+            if f.is_file():
+                _assert_no_host_path_leak(
+                    self, f.read_bytes(), REPO_ROOT, Path(self._shared_tmp.name), label=f.name
+                )
+
+        # Verify upgraded REPORT.md, filter_benchmark_summary.csv, and numeric CSV empty-cell fallback ("")
+        md = (out_dir / "REPORT.md").read_text(encoding="utf-8")
+        self.assertIn("Scope & Non-Clinical Notice (Decision D29):", md)
+        self.assertIn("CRLB `delta_r_u` (mmHg*s/mL)", md)
+        self.assertIn("n_seeds=2", md)
+        self.assertIn("normalized_prior_std", md)
+        self.assertIn("cumulative sums across all", md)
+        self.assertIn("state_bound_clamps", md)
+        self.assertIn("sigma_ray_secant_evals", md)
+        self.assertIn("filter_benchmark_summary.csv", md)
+        self.assertIn("fim_crlb_summary.csv", md)
+        self.assertIn("verification_suite.csv", md)
+        self.assertIn("## Limitations", md)
+        with (out_dir / "verification_suite.csv").open("r", encoding="utf-8", newline="") as fh:
+            v_rows = {r["check_id"]: r for r in csv.DictReader(fh)}
+        fim_metric = v_rows["fim_rank_progression_2_3_3_4_and_crlb"]["summary_metric"]
+        self.assertIn(
+            "ranks=(bulk_only=2, bulk_plus_regional_do2=3, bulk_plus_pre_remixing=3, full_combined=4)",
+            fim_metric,
+        )
+        self.assertNotIn("{", fim_metric)
+        self.assertIn("limitations", report)
+        for lim in report["limitations"]:
+            self.assertIn(lim, md)
+        with (out_dir / "filter_benchmark_summary.csv").open("r", encoding="utf-8", newline="") as fh:
+            f_rows = list(csv.reader(fh))
+        self.assertEqual(tuple(f_rows[0]), se_audit.FILTER_CSV_COLUMNS)
+        self.assertIn("specimen_or_seed_label", f_rows[0])
+        self.assertIn("rmse_unit", f_rows[0])
+        self.assertNotIn("unit_label", f_rows[0])
+        for row in f_rows[1:]:
+            for col_name, cell in zip(f_rows[0], row):
+                if col_name in {
+                    "min_cov_eigenvalue",
+                    "mean_nis_per_dof",
+                    "mean_nees_per_dof",
+                    "primary_rmse",
+                    "heldout_dropout_rmse",
+                }:
+                    self.assertNotEqual(cell, "n/a", f"unexpected 'n/a' in numeric CSV column {col_name}")
+        with (out_dir / "fim_crlb_summary.csv").open("r", encoding="utf-8", newline="") as fh:
+            fim_rows = list(csv.reader(fh))
+        for row in fim_rows[1:]:
+            for col_name, cell in zip(fim_rows[0], row):
+                if col_name.startswith("crlb_") or col_name == "condition_number":
+                    self.assertNotEqual(cell, "n/a", f"unexpected 'n/a' in FIM numeric CSV column {col_name}")
+
+    def _cached_ovine_bench(self) -> dict:
+        bench = copy.deepcopy(self._clean_report["ovine_ekf_ukf_monte_carlo"])
+        order = (
+            "bulk_only",
+            "bulk_plus_regional_do2",
+            "bulk_plus_pre_remixing",
+            "full_combined",
+            "full_combined_50pct_dropout",
+        )
+        bench["scenarios"] = {k: bench["scenarios"][k] for k in order}
+        return bench
 
     def test_wave_d_r4_entry_points_opt_in_limits_and_gate_failure_bundle(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
 
-            # 1. Canonical entry point and compatibility wrapper accepting repo_root=None
-            out_canon = tmp / "canon"
-            rec_canon = se_audit.causal_state_estimation_benchmark(REPO_ROOT, out_canon)
-            self.assertEqual(rec_canon["bundle_kind"], RESULT_KIND)
+            # 1. Compatibility wrapper accepting repo_root=None matches shared canonical output bytes
             out_compat = tmp / "compat_none"
-            rec_compat = se_audit.run_state_estimation_benchmark(out_compat, repo_root=None)
+            with (
+                mock.patch.object(cse, "compute_ovine_sensitivity_trajectories", return_value=None),
+                mock.patch.object(
+                    cse,
+                    "compute_ovine_fim_and_crlb",
+                    side_effect=lambda _cfg, dropout_step_stride=None, **_kw: copy.deepcopy(
+                        self._clean_report["ovine_fim_crlb_50pct_dropout" if dropout_step_stride else "ovine_fim_crlb_full"]
+                    ),
+                ),
+                mock.patch.object(
+                    cse,
+                    "run_ovine_ekf_ukf_benchmark",
+                    side_effect=lambda _cfg: self._cached_ovine_bench(),
+                ),
+            ):
+                rec_compat = se_audit.run_state_estimation_benchmark(out_compat, repo_root=None)
             self.assertEqual(rec_compat["bundle_kind"], RESULT_KIND)
+            self.assertEqual(rec_compat["outputs"], self._clean_receipt["outputs"])
 
             # 2. Villanueva S2 cumulative sample budget (> 50_000 across rows, each <= 5_000) raises InputError
             t_seq = ",".join(f"{i * 0.001:.3f}" for i in range(4_800))
@@ -968,38 +1388,64 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
             # 5. Synthetic opt-in Villanueva + Mathiesen populate filter_benchmark_summary.csv & REPORT.md
             vill_syn = tmp / "vill_syn.csv"
             t_sm = ",".join(f"{i * 0.05:.2f}" for i in range(12))
-            v_sm = ",".join(f"{10.0 + i:.2f}" for i in range(12))
+            v_sm = ",".join(f"{25.0 * math.sin(math.pi * i / 11.0):.2f}" for i in range(12))
             vill_syn.write_text(
                 "Case,Doppler Label,Time,Velocity\n"
                 f'Case1,MCA,"{t_sm}","{v_sm}"\n',
                 encoding="utf-8",
             )
             out_opt = tmp / "opt_syn"
-            se_audit.causal_state_estimation_benchmark(
-                REPO_ROOT, out_opt, mathiesen_csv=math_syn, villanueva_s2_csv=vill_syn
-            )
+            with (
+                mock.patch.object(cse, "compute_ovine_sensitivity_trajectories", return_value=None),
+                mock.patch.object(
+                    cse,
+                    "compute_ovine_fim_and_crlb",
+                    side_effect=lambda _cfg, dropout_step_stride=None, **_kw: copy.deepcopy(
+                        self._clean_report["ovine_fim_crlb_50pct_dropout" if dropout_step_stride else "ovine_fim_crlb_full"]
+                    ),
+                ),
+                mock.patch.object(
+                    cse,
+                    "run_ovine_ekf_ukf_benchmark",
+                    side_effect=lambda _cfg: self._cached_ovine_bench(),
+                ),
+            ):
+                se_audit.causal_state_estimation_benchmark(
+                    REPO_ROOT, out_opt, mathiesen_csv=math_syn, villanueva_s2_csv=vill_syn
+                )
             with (out_opt / "filter_benchmark_summary.csv").open("r", encoding="utf-8", newline="") as fh:
                 rows = list(csv.DictReader(fh))
             domains = {r["domain"] for r in rows}
             self.assertIn("opt_in_mathiesen_2020_perfusion", domains)
             self.assertIn("opt_in_villanueva_2025_doppler_s2", domains)
+            # Doppler UKF row carries finite mean_nis_per_dof and empty primary_rmse/min_cov_eigenvalue
+            dop_ukf = next(
+                r for r in rows
+                if r["domain"] == "opt_in_villanueva_2025_doppler_s2" and r["filter_kind"] == "ukf"
+            )
+            self.assertNotEqual(dop_ukf["mean_nis_per_dof"], "")
+            self.assertGreater(float(dop_ukf["mean_nis_per_dof"]), 0.0)
+            self.assertEqual(dop_ukf["primary_rmse"], "")
+            self.assertEqual(dop_ukf["min_cov_eigenvalue"], "")
             opt_md = (out_opt / "REPORT.md").read_text(encoding="utf-8")
             self.assertIn("stride-3 (~33%)", opt_md)
             self.assertNotIn("30%-dropout", opt_md)
+            self.assertIn("traces", opt_md)
+            self.assertNotIn("valve traces", opt_md)
+            self.assertIn("cm/s", opt_md)
 
             # 6. Gate 2/3/4 failures with None CRLB / condition_number / NIS still publish diagnostic bundle
-            real_fim = cse.compute_ovine_fim_and_crlb
-            real_bench = cse.run_ovine_ekf_ukf_benchmark
-
-            def _fim_with_none(cfg, dropout_step_stride=None):
-                res = real_fim(cfg, dropout_step_stride=dropout_step_stride)
+            def _fim_with_none(_cfg, dropout_step_stride=None, sens_full=None, **_kwargs):
+                res = copy.deepcopy(
+                    self._clean_report["ovine_fim_crlb_50pct_dropout" if dropout_step_stride else "ovine_fim_crlb_full"]
+                )
                 res["regimes"]["full_combined"]["full_rank"] = False
                 res["regimes"]["full_combined"]["condition_number"] = None
                 res["regimes"]["full_combined"]["crlb_std"] = {p: None for p in cse.LATENT_PARAM_NAMES}
                 return res
 
-            def _bench_with_bad_nis(cfg):
-                res = real_bench(cfg)
+            def _bench_with_bad_nis(_cfg):
+                res = self._cached_ovine_bench()
                 res["scenarios"]["full_combined"]["ekf"]["mean_nis_per_dof"] = 10.0
                 res["scenarios"]["full_combined"]["ukf"]["mean_nis_per_dof"] = 10.0
                 res["scenarios"]["full_combined"]["ekf"]["mean_nees_per_dof"] = 10.0
@@ -1008,10 +1454,11 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
 
             diag_out = tmp / "diag_none_gate_fail"
             with (
+                mock.patch.object(cse, "compute_ovine_sensitivity_trajectories", return_value=None),
                 mock.patch.object(cse, "compute_ovine_fim_and_crlb", side_effect=_fim_with_none),
                 mock.patch.object(cse, "run_ovine_ekf_ukf_benchmark", side_effect=_bench_with_bad_nis),
             ):
-                with self.assertRaisesRegex(InputError, "verification gate"):
+                with self.assertRaisesRegex(VerificationGateError, "verification gate"):
                     se_audit.causal_state_estimation_benchmark(REPO_ROOT, diag_out)
             self.assertTrue((diag_out / "state_estimation_report.json").is_file())
             self.assertTrue((diag_out / "verification_suite.csv").is_file())
@@ -1023,9 +1470,7 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
             self.assertIn("3/6", diag_md)
             for f in sorted(diag_out.iterdir()):
                 if f.is_file():
-                    raw = f.read_bytes()
-                    self.assertNotIn(str(REPO_ROOT).encode("utf-8"), raw, f.name)
-                    self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
+                    _assert_no_host_path_leak(self, f.read_bytes(), REPO_ROOT, tmp, label=f.name)
 
     def test_clean_checkout_synthetic_opt_in_cli_and_malformed_s2_rejection(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -1062,7 +1507,22 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
             )
 
             out_dir = tmp / "se-opt-cli"
-            with contextlib.redirect_stdout(io.StringIO()):
+            with (
+                mock.patch.object(cse, "compute_ovine_sensitivity_trajectories", return_value=None),
+                mock.patch.object(
+                    cse,
+                    "compute_ovine_fim_and_crlb",
+                    side_effect=lambda _cfg, dropout_step_stride=None, **_kw: copy.deepcopy(
+                        self._clean_report["ovine_fim_crlb_50pct_dropout" if dropout_step_stride else "ovine_fim_crlb_full"]
+                    ),
+                ),
+                mock.patch.object(
+                    cse,
+                    "run_ovine_ekf_ukf_benchmark",
+                    side_effect=lambda _cfg: self._cached_ovine_bench(),
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
                 rc = cli_main([
                     "causal-state-estimation-benchmark",
                     "--root", str(REPO_ROOT),
@@ -1093,6 +1553,7 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
             m20 = rep["opt_in_local_extensions"]["mathiesen_2020_perfusion"]
             self.assertEqual(m20["n_skipped_runs"], 1)
             self.assertEqual(m20["skipped_runs"][0]["perfusion_id"], "3")
+            self.assertEqual(m20["skipped_runs"][0]["n_paired_points"], 3)
             self.assertEqual(m20["cortisol"]["n_runs_filtered"], 2)
             self.assertGreater(
                 m20["cortisol"]["median_none_k_loss_per_min"],
@@ -1104,9 +1565,7 @@ class CausalStateEstimationBenchmarkTests(unittest.TestCase):
             self.assertIs(vs2["all_cov_psd"], True)
             for f in sorted(out_dir.iterdir()):
                 if f.is_file():
-                    raw = f.read_bytes()
-                    self.assertNotIn(str(REPO_ROOT).encode("utf-8"), raw, f.name)
-                    self.assertNotIn(str(tmp).encode("utf-8"), raw, f.name)
+                    _assert_no_host_path_leak(self, f.read_bytes(), REPO_ROOT, tmp, label=f.name)
 
             # Malformed Dataset_S2.csv cases rejected fail-closed
             malformed_cases = (

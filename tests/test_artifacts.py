@@ -1,6 +1,8 @@
+import argparse
 import io
 import json
 import os
+import shlex
 import tempfile
 import time
 import unittest
@@ -8,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from wombmodels import artifacts as artifacts_mod
+from wombmodels import cli
 from wombmodels.artifacts import (D29_OPT_IN_METADATA_FLAGS, D29_RERUN_ENTRY_POINTS,
                                  EMPIRICAL_BENCHMARK_BUNDLE_KINDS, MAX_JSON_BYTES, MAX_JSON_DEPTH,
                                  MAX_JSON_INTEGER_DIGITS, InputError, _python_implementation_hashes,
@@ -206,8 +209,6 @@ class ArtifactTests(unittest.TestCase):
             self.assertIn("external opt-in local CSV (not bundled)", plan_std["inputs"])
 
         # Module 3A/3B opt_in_external_input_supplied commands parse cleanly through live CLI parser
-        import argparse, shlex
-        from wombmodels import cli
         captured = {}
 
         def _capture_parser(parser_self, args=None, namespace=None):
@@ -376,6 +377,45 @@ class ArtifactTests(unittest.TestCase):
             else:
                 with self.assertRaisesRegex(InputError, "symlinked parent"):
                     publish_bundle(link_dir / "out", kind="fixture", input_raw=b"{}", files={"a.json": b"{}"}, metadata={})
+
+    def test_implementation_hashes_shallow_file_guard_and_containment_hardening(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            # Shallow __file__ guard in implementation_hashes must not raise IndexError
+            with (
+                patch.object(artifacts_mod, "__file__", "/artifacts.py"),
+                patch.object(artifacts_mod, "_python_implementation_hashes", return_value={"src/wombmodels/a.py": "0" * 64}) as mock_walk,
+            ):
+                hashes = implementation_hashes()
+            self.assertEqual(hashes, {"src/wombmodels/a.py": "0" * 64})
+            mock_walk.assert_called_once()
+
+            # check_tracked_containment rejects leaf symlinks and symlink loops as InputError without leaking host path
+            sub = root / "sub"
+            sub.mkdir()
+            real = sub / "data.json"
+            real.write_text("{}\n", encoding="utf-8")
+            leaf_link = sub / "leaf.json"
+            loop_a = sub / "loop_a"
+            loop_b = sub / "loop_b"
+            try:
+                leaf_link.symlink_to(real)
+                loop_a.symlink_to(loop_b)
+                loop_b.symlink_to(loop_a)
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                with self.assertRaisesRegex(InputError, "non-symlink"):
+                    artifacts_mod.check_tracked_containment(leaf_link, root, "leaf_fixture")
+                with self.assertRaises(InputError) as cm:
+                    artifacts_mod.check_tracked_containment(loop_a, root, "loop_fixture")
+                self.assertNotIn(str(root), str(cm.exception))
+
+        # Every tracked_inputs entry in D29_BENCHMARK_SPECS resolves from canonical D29_TRACKED_INPUT_PATHS
+        canonical_values = set(artifacts_mod.D29_TRACKED_INPUT_PATHS.values())
+        for kind, spec in artifacts_mod.D29_BENCHMARK_SPECS.items():
+            for rel in spec.tracked_inputs:
+                self.assertIn(rel, canonical_values, f"unregistered tracked input {rel} on {kind}")
 
 
 if __name__ == "__main__":
