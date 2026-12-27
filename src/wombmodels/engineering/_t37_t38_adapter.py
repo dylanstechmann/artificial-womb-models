@@ -32,35 +32,26 @@ ALL_OVINE_OBS_CHANNELS: tuple[str, ...] = (
     "effective_umbilical_o2_mL_per_dL",
 )
 
-# Synthetic measurement noise standard deviations scaled to T38 synthetic fixture
-# channel magnitudes (explicitly non-physiological engineering noise assumptions).
-OVINE_OBS_SIGMAS: dict[str, float] = {
-    "arterial_pressure_mmHg": 0.25,
-    "venous_pressure_mmHg": 0.15,
-    "umbilical_mL_per_s": 0.025,
-    "arterial_po2_mmHg": 0.40,
-    "venous_po2_mmHg": 0.30,
-    "arterial_pco2_mmHg": 0.30,
-    "umbilical_o2_mL_per_dL": 0.025,
-    "oxygenator_o2_mL_per_s": 1.5e-4,
-    "cerebral_mL_per_s": 0.020,
-    "cerebral_do2_mL_per_s": 6.0e-4,
-    "effective_exchange_umbilical_mL_per_s": 0.020,
-    "effective_umbilical_o2_mL_per_dL": 0.025,
-}
+AUGMENTED_OVINE_STATE_NAMES: tuple[str, ...] = (
+    "arterial_volume_mL",
+    "venous_volume_mL",
+    "arterial_o2_inventory_mL",
+    "venous_o2_inventory_mL",
+    "arterial_co2_inventory_mL",
+    "venous_co2_inventory_mL",
+    "f_shunt",
+    "fouling_scale",
+    "r_cer_share",
+    "delta_r_u_mmHg_s_per_mL",
+)
+
+LATENT_PARAM_NAMES: tuple[str, ...] = AUGMENTED_OVINE_STATE_NAMES[6:]
 
 SENSOR_REGIME_CHANNELS: dict[str, tuple[str, ...]] = {
     "bulk_only": ALL_OVINE_OBS_CHANNELS[0:8],
     "bulk_plus_regional_do2": ALL_OVINE_OBS_CHANNELS[0:10],
     "bulk_plus_pre_remixing": ALL_OVINE_OBS_CHANNELS[0:8] + ALL_OVINE_OBS_CHANNELS[10:12],
     "full_combined": ALL_OVINE_OBS_CHANNELS[0:12],
-}
-
-EXPECTED_FIM_RANKS: dict[str, int] = {
-    "bulk_only": 2,
-    "bulk_plus_regional_do2": 3,
-    "bulk_plus_pre_remixing": 3,
-    "full_combined": 4,
 }
 
 

@@ -9,9 +9,10 @@ Implements:
 1. Pure-stdlib dense linear algebra, exact SPD Cholesky decomposition, symmetric
    Jacobi spectral rank/CRLB analysis, and Joseph-form covariance stabilization;
 2. Continuous-discrete Extended Kalman Filter (EKF, central-difference or analytic
-   Jacobians + Joseph covariance update) and Wan-van der Merwe scaled Unscented
-   Kalman Filter (UKF) with per-step sensor-dropout masks, zero-dt seam handling,
-   and exact Normalized Innovation Squared (NIS) / synthetic-only NEES tracking;
+   Jacobians + Joseph covariance update) and positive-weight box-corner secant scaled
+   Unscented Kalman Filter (UKF; negative wc rejected fail-closed) with per-step
+   sensor-dropout masks, zero-dt seam handling, and exact Normalized Innovation
+   Squared (NIS) / synthetic-only NEES tracking;
 3. 10-state augmented read-only T37/T38 ovine partial-support dynamics
    ``(Va, Vv, O2_a, O2_v, CO2_a, CO2_v, f_shunt, fouling_scale, r_cer_share, delta_r_u)``
    proving exact 4-regime Fisher Information Matrix (FIM) rank progression
@@ -38,7 +39,8 @@ from __future__ import annotations
 import math
 import random
 import statistics
-from typing import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
 
 from ..artifacts import InputError
 from ..physics._fitting import (
@@ -48,8 +50,8 @@ from ..physics._fitting import (
 )
 from ._t37_t38_adapter import (
     ALL_OVINE_OBS_CHANNELS,
-    EXPECTED_FIM_RANKS,
-    OVINE_OBS_SIGMAS,
+    AUGMENTED_OVINE_STATE_NAMES,
+    LATENT_PARAM_NAMES,
     SENSOR_REGIME_CHANNELS,
     build_t37_params_from_augmented_state,
     ovine_augmented_observe,
@@ -67,43 +69,28 @@ STATE_ESTIMATION_CHECK_IDS: tuple[str, ...] = (
     "real_tracked_perfusion_ekf_ukf_convergence",
 )
 
-AUGMENTED_OVINE_STATE_NAMES: tuple[str, ...] = (
-    "arterial_volume_mL",
-    "venous_volume_mL",
-    "arterial_o2_inventory_mL",
-    "venous_o2_inventory_mL",
-    "arterial_co2_inventory_mL",
-    "venous_co2_inventory_mL",
-    "f_shunt",
-    "fouling_scale",
-    "r_cer_share",
-    "delta_r_u_mmHg_s_per_mL",
-)
+# Synthetic measurement noise standard deviations scaled to T38 synthetic fixture
+# channel magnitudes (explicitly non-physiological engineering noise assumptions).
+OVINE_OBS_SIGMAS: dict[str, float] = {
+    "arterial_pressure_mmHg": 0.25,
+    "venous_pressure_mmHg": 0.15,
+    "umbilical_mL_per_s": 0.025,
+    "arterial_po2_mmHg": 0.40,
+    "venous_po2_mmHg": 0.30,
+    "arterial_pco2_mmHg": 0.30,
+    "umbilical_o2_mL_per_dL": 0.025,
+    "oxygenator_o2_mL_per_s": 1.5e-4,
+    "cerebral_mL_per_s": 0.020,
+    "cerebral_do2_mL_per_s": 6.0e-4,
+    "effective_exchange_umbilical_mL_per_s": 0.020,
+    "effective_umbilical_o2_mL_per_dL": 0.025,
+}
 
-LATENT_PARAM_NAMES: tuple[str, ...] = AUGMENTED_OVINE_STATE_NAMES[6:]
-
-# Known cross-sectional / endpoint-only observation cards tracked in config/observations/
-# that must never be fed into longitudinal state estimation.
-KNOWN_CROSS_SECTIONAL_CARDS: dict[str, str] = {
-    "peers2024-extend-table2-candidate": (
-        "Cross-sectional animal-level EXTEND Table 2 summary (baseline/terminal endpoints only; "
-        "no within-animal longitudinal time series)."
-    ),
-    "peers2024-iugr-table2-pilot-candidate": (
-        "Cross-sectional IUGR EXTEND pilot Table 2 summary (no longitudinal time series)."
-    ),
-    "usuda2023-case-table-candidate": (
-        "Cross-sectional per-case APT survival/endpoint Table 4 summary (no longitudinal time series)."
-    ),
-    "usuda2023-terminal-group-candidate": (
-        "Terminal group-summary table only (no individual longitudinal time series)."
-    ),
-    "church2018-ap-lamb3-transition-candidate": (
-        "Single-interval support duration and outcome Table 1 summary (no longitudinal time series)."
-    ),
-    "ollivier2026-aciclovir-antipyrine-perfusion-candidate": (
-        "Endpoint-only Table S1 aciclovir/antipyrine ratio table (no longitudinal concentration trajectory)."
-    ),
+EXPECTED_FIM_RANKS: dict[str, int] = {
+    "bulk_only": 2,
+    "bulk_plus_regional_do2": 3,
+    "bulk_plus_pre_remixing": 3,
+    "full_combined": 4,
 }
 
 
@@ -174,22 +161,53 @@ def mat_vec(a: Sequence[Sequence[float]], x: Sequence[float]) -> list[float]:
     return [math.fsum(row[j] * x[j] for j in range(cols)) for row in a]
 
 
-def symmetrize(a: Sequence[Sequence[float]]) -> list[list[float]]:
-    n = len(a)
-    return [[0.5 * (a[i][j] + a[j][i]) for j in range(n)] for i in range(n)]
-
-
-def cholesky_spd(a: Sequence[Sequence[float]], *, jitter: float = 0.0) -> list[list[float]]:
-    """Lower-triangular Cholesky factor ``L`` such that ``L @ L.T == A`` (fail-closed on non-SPD)."""
+def _validate_square_finite(a: Sequence[Sequence[float]], label: str) -> list[list[float]]:
     if not a:
-        raise InputError("cholesky_spd requires a non-empty square matrix")
+        raise InputError(f"{label} must be a non-empty square matrix")
     n = len(a)
+    cleaned: list[list[float]] = []
     for i, row in enumerate(a):
         if len(row) != n:
-            raise InputError(f"cholesky_spd requires square matrix; row {i} has length {len(row)}")
-    sym = symmetrize(a)
-    if jitter < 0.0 or not math.isfinite(jitter):
-        raise InputError(f"jitter must be non-negative finite: {jitter!r}")
+            raise InputError(f"{label} row {i} has length {len(row)} != expected {n}")
+        cleaned.append([_validate_finite_float(v, f"{label}[{i}][{j}]") for j, v in enumerate(row)])
+    return cleaned
+
+
+def _validate_rect_finite(
+    a: Sequence[Sequence[float]],
+    expected_rows: int,
+    expected_cols: int,
+    label: str,
+) -> list[list[float]]:
+    if len(a) != expected_rows:
+        raise InputError(f"{label} has {len(a)} rows != expected {expected_rows}")
+    cleaned: list[list[float]] = []
+    for i, row in enumerate(a):
+        if len(row) != expected_cols:
+            raise InputError(f"{label} row {i} has length {len(row)} != expected {expected_cols}")
+        cleaned.append([_validate_finite_float(v, f"{label}[{i}][{j}]") for j, v in enumerate(row)])
+    return cleaned
+
+
+def _symmetrize_fast(a: Sequence[Sequence[float]], label: str = "matrix") -> list[list[float]]:
+    """Symmetrize an already square numeric matrix while still rejecting NaN/Inf fail-closed."""
+    n = len(a)
+    out: list[list[float]] = []
+    for i in range(n):
+        row_i = a[i]
+        res_row = [0.0] * n
+        for j in range(n):
+            v = 0.5 * (row_i[j] + a[j][i])
+            if not math.isfinite(v):
+                raise InputError(f"{label}[{i}][{j}] must be finite, got {v!r}")
+            res_row[j] = v
+        out.append(res_row)
+    return out
+
+
+def _cholesky_spd_sym(sym: Sequence[Sequence[float]], *, jitter: float = 0.0) -> list[list[float]]:
+    """Lower-triangular Cholesky factor ``L`` on an already-validated symmetric finite matrix."""
+    n = len(sym)
     low = [[0.0] * n for _ in range(n)]
     for i in range(n):
         for j in range(i + 1):
@@ -204,6 +222,18 @@ def cholesky_spd(a: Sequence[Sequence[float]], *, jitter: float = 0.0) -> list[l
             else:
                 low[i][j] = (sym[i][j] - acc) / low[j][j]
     return low
+
+
+def symmetrize(a: Sequence[Sequence[float]]) -> list[list[float]]:
+    cleaned = _validate_square_finite(a, "symmetrize")
+    return _symmetrize_fast(cleaned, "symmetrize")
+
+
+def cholesky_spd(a: Sequence[Sequence[float]], *, jitter: float = 0.0) -> list[list[float]]:
+    """Lower-triangular Cholesky factor ``L`` such that ``L @ L.T == A`` (fail-closed on non-SPD)."""
+    jitter_f = _validate_finite_float(jitter, "jitter", nonneg=True)
+    sym = _symmetrize_fast(_validate_square_finite(a, "cholesky_spd"), "cholesky_spd")
+    return _cholesky_spd_sym(sym, jitter=jitter_f)
 
 
 def _solve_from_cholesky(low: Sequence[Sequence[float]], b: Sequence[float]) -> list[float]:
@@ -229,21 +259,28 @@ def solve_spd_linear(a: Sequence[Sequence[float]], b: Sequence[float]) -> list[f
 
 
 def invert_symmetric_matrix(a: Sequence[Sequence[float]], *, pivot_tol: float = 1e-14) -> list[list[float]]:
-    n = len(a)
+    pivot_tol_f = _validate_finite_float(pivot_tol, "pivot_tol", positive=True)
+    sym = symmetrize(a)
+    n = len(sym)
     cols: list[list[float]] = []
     for j in range(n):
         e_j = [1.0 if i == j else 0.0 for i in range(n)]
-        cols.append(solve_dense_linear(a, e_j, pivot_tol=pivot_tol))
+        cols.append(solve_dense_linear(sym, e_j, pivot_tol=pivot_tol_f))
     return symmetrize([[cols[j][i] for j in range(n)] for i in range(n)])
 
 
 def quadratic_form_inv(s_mat: Sequence[Sequence[float]], vec: Sequence[float]) -> float:
     """Compute ``v^T S^{-1} v`` via SPD Cholesky solve (falling back to dense linear if near-singular)."""
+    sym = symmetrize(s_mat)
+    n = len(sym)
+    if len(vec) != n:
+        raise InputError(f"quadratic_form_inv vector length {len(vec)} != matrix dimension {n}")
+    vec_f = [_validate_finite_float(v, f"vec[{i}]") for i, v in enumerate(vec)]
     try:
-        sol = solve_spd_linear(s_mat, vec)
+        sol = solve_spd_linear(sym, vec_f)
     except InputError:
-        sol = solve_dense_linear(s_mat, list(vec))
-    val = math.fsum(v * w for v, w in zip(vec, sol))
+        sol = solve_dense_linear(sym, list(vec_f))
+    val = math.fsum(v * w for v, w in zip(vec_f, sol))
     return max(0.0, val) if val > -1e-12 else val
 
 
@@ -252,8 +289,8 @@ def min_eigenvalue_symmetric(a: Sequence[Sequence[float]]) -> float:
     return min(eigvals)
 
 
-def _min_eigenvalue_fast(sym: Sequence[Sequence[float]]) -> float:
-    """Exact closed-form minimum eigenvalue for ``n <= 2``, Jacobi eigensolve for ``n > 2``."""
+def _min_eigenvalue_sym_fast(sym: Sequence[Sequence[float]]) -> float:
+    """Exact closed-form minimum eigenvalue for already-validated symmetric ``n <= 2``, else Jacobi."""
     n = len(sym)
     if n == 1:
         return sym[0][0]
@@ -264,24 +301,24 @@ def _min_eigenvalue_fast(sym: Sequence[Sequence[float]]) -> float:
     return min(eigvals)
 
 
+def _min_eigenvalue_fast(sym: Sequence[Sequence[float]]) -> float:
+    """Exact closed-form minimum eigenvalue for ``n <= 2``, Jacobi eigensolve for ``n > 2``."""
+    cleaned = _validate_square_finite(sym, "_min_eigenvalue_fast")
+    return _min_eigenvalue_sym_fast(cleaned)
+
+
 def _validate_spd_matrix(
     mat: Sequence[Sequence[float]],
     expected_dim: int | None,
     label: str,
 ) -> list[list[float]]:
     """Validate row count, every row length, and finiteness *before* symmetrizing and Cholesky."""
-    if not mat:
-        raise InputError(f"{label} must be a non-empty square matrix")
-    n = len(mat)
+    cleaned = _validate_square_finite(mat, label)
+    n = len(cleaned)
     if expected_dim is not None and n != expected_dim:
         raise InputError(f"{label} must be {expected_dim}x{expected_dim}; got {n} rows")
-    cleaned: list[list[float]] = []
-    for i, row in enumerate(mat):
-        if len(row) != n:
-            raise InputError(f"{label} row {i} has length {len(row)} != expected {n}")
-        cleaned.append([_validate_finite_float(v, f"{label}[{i}][{j}]") for j, v in enumerate(row)])
-    sym = symmetrize(cleaned)
-    cholesky_spd(sym)
+    sym = _symmetrize_fast(cleaned, label)
+    _cholesky_spd_sym(sym)
     return sym
 
 
@@ -293,25 +330,22 @@ def _validate_psd_matrix(
     """Validate square shape, finiteness, and PSDness without redundant Jacobi eigensolves."""
     if len(mat) != n:
         raise InputError(f"{label} must be {n}x{n}; got {len(mat)} rows")
-    cleaned: list[list[float]] = []
-    for i, row in enumerate(mat):
-        if len(row) != n:
-            raise InputError(f"{label} row {i} has length {len(row)} != expected {n}")
-        cleaned.append([_validate_finite_float(v, f"{label}[{i}][{j}]") for j, v in enumerate(row)])
-    sym = symmetrize(cleaned)
+    cleaned = _validate_square_finite(mat, label)
+    sym = _symmetrize_fast(cleaned, label)
     is_diag = all(sym[i][j] == 0.0 for i in range(n) for j in range(n) if i != j)
     if is_diag:
         if min(sym[i][i] for i in range(n)) < -1e-12:
             raise InputError(f"{label} must be symmetric positive semidefinite")
         return sym
     if n <= 2:
-        if _min_eigenvalue_fast(sym) < -1e-12:
+        if _min_eigenvalue_sym_fast(sym) < -1e-12:
             raise InputError(f"{label} must be symmetric positive semidefinite")
         return sym
     try:
-        cholesky_spd(sym)
+        _cholesky_spd_sym(sym)
     except InputError:
-        if min_eigenvalue_symmetric(sym) < -1e-12:
+        eigvals, _ = symmetric_jacobi_eigen(sym)
+        if min(eigvals) < -1e-12:
             raise InputError(f"{label} must be symmetric positive semidefinite")
     return sym
 
@@ -319,15 +353,16 @@ def _validate_psd_matrix(
 def _check_cov_psd_step(
     p: Sequence[Sequence[float]],
     compute_min_eigenvalue: bool,
-) -> tuple[bool, float | None]:
+) -> tuple[bool, float | None, list[list[float]] | None]:
     if compute_min_eigenvalue:
-        min_eig = _min_eigenvalue_fast(p)
-        return (min_eig >= -1e-12), min_eig
+        min_eig = _min_eigenvalue_sym_fast(p)
+        return (min_eig >= -1e-12), min_eig, None
     try:
-        cholesky_spd(p)
-        return True, None
+        low = _cholesky_spd_sym(p)
+        return True, None, low
     except InputError:
-        return (min_eigenvalue_symmetric(p) >= -1e-12), None
+        eigvals, _ = symmetric_jacobi_eigen(p)
+        return (min(eigvals) >= -1e-12), None, None
 
 
 def fim_spectral_crlb(
@@ -337,13 +372,14 @@ def fim_spectral_crlb(
     rtol: float = 1e-9,
 ) -> dict[str, object]:
     """Spectral rank, condition number, nullspace directions, and exact CRLB for symmetric PSD FIM."""
-    n = len(fim)
+    rtol_f = _validate_finite_float(rtol, "rtol", positive=True)
+    sym = symmetrize(fim)
+    n = len(sym)
     if len(param_names) != n:
         raise InputError("param_names length must match FIM dimension")
-    sym = symmetrize(fim)
     eigvals, eigvecs = symmetric_jacobi_eigen(sym)
     max_eig = max(eigvals) if eigvals else 0.0
-    threshold = rtol * max(max_eig, 1.0)
+    threshold = rtol_f * max(max_eig, 1.0)
     rank = sum(1 for lam in eigvals if lam > threshold)
     full_rank = rank == n
     min_eig = min(eigvals)
@@ -389,17 +425,32 @@ def central_diff_jacobian(
     y0: Sequence[float] | None = None,
 ) -> list[list[float]]:
     """Central-difference Jacobian ``J = df/dx`` with lazy base eval and boundary fallback."""
-    x_list = list(x)
+    x_list = [_validate_finite_float(v, f"x[{i}]") for i, v in enumerate(x)]
+    eps_rel_f = _validate_finite_float(eps_rel, "eps_rel", nonneg=True)
+    eps_abs_f = _validate_finite_float(eps_abs, "eps_abs", nonneg=True)
+    if eps_rel_f == 0.0 and eps_abs_f == 0.0:
+        raise InputError("central_diff_jacobian requires eps_rel > 0 or eps_abs > 0")
     n = len(x_list)
-    y0_val: list[float] | None = list(y0) if y0 is not None else None
+    _validate_state_bounds(bounds, n)
+
+    def _checked_vec(vec: Sequence[float], expected_len: int | None, vec_label: str) -> list[float]:
+        if expected_len is not None and len(vec) != expected_len:
+            raise InputError(f"{vec_label} length {len(vec)} != expected {expected_len}")
+        return [_validate_finite_float(v, f"{vec_label}[{i}]") for i, v in enumerate(vec)]
+
+    y0_val: list[float] | None = _checked_vec(y0, None, "y0") if y0 is not None else None
     m: int | None = len(y0_val) if y0_val is not None else None
     jac: list[list[float]] | None = [[0.0] * n for _ in range(m)] if m is not None else None
     if n == 0:
         if y0_val is None:
-            y0_val = fn(x_list)
+            y0_val = _checked_vec(fn(x_list), None, "y0")
         return [[] for _ in range(len(y0_val))]
     for j in range(n):
-        h = max(eps_abs, eps_rel * abs(x_list[j]))
+        h = max(eps_abs_f, eps_rel_f * abs(x_list[j]))
+        if not math.isfinite(h) or h <= 0.0:
+            raise InputError(
+                f"central_diff_jacobian step h must be positive finite at coordinate {j}, got {h!r}"
+            )
         lo = bounds[j][0] if bounds is not None else None
         hi = bounds[j][1] if bounds is not None else None
         xp = x_list[j] + h
@@ -411,35 +462,35 @@ def central_diff_jacobian(
             x_plus[j] = xp
             x_minus = list(x_list)
             x_minus[j] = xm
-            yp = fn(x_plus)
-            ym = fn(x_minus)
-            if jac is None:
+            yp = _checked_vec(fn(x_plus), m, "yp")
+            if m is None:
                 m = len(yp)
                 jac = [[0.0] * n for _ in range(m)]
+            ym = _checked_vec(fn(x_minus), m, "ym")
             inv_2h = 1.0 / (xp - xm)
             for i in range(m):
                 jac[i][j] = (yp[i] - ym[i]) * inv_2h
         elif can_plus:
             if y0_val is None:
-                y0_val = fn(x_list)
-            if jac is None:
-                m = len(y0_val)
-                jac = [[0.0] * n for _ in range(m)]
+                y0_val = _checked_vec(fn(x_list), m, "y0")
+                if m is None:
+                    m = len(y0_val)
+                    jac = [[0.0] * n for _ in range(m)]
             x_plus = list(x_list)
             x_plus[j] = xp
-            yp = fn(x_plus)
+            yp = _checked_vec(fn(x_plus), m, "yp")
             inv_h = 1.0 / (xp - x_list[j])
             for i in range(m):
                 jac[i][j] = (yp[i] - y0_val[i]) * inv_h
         elif can_minus:
             if y0_val is None:
-                y0_val = fn(x_list)
-            if jac is None:
-                m = len(y0_val)
-                jac = [[0.0] * n for _ in range(m)]
+                y0_val = _checked_vec(fn(x_list), m, "y0")
+                if m is None:
+                    m = len(y0_val)
+                    jac = [[0.0] * n for _ in range(m)]
             x_minus = list(x_list)
             x_minus[j] = xm
-            ym = fn(x_minus)
+            ym = _checked_vec(fn(x_minus), m, "ym")
             inv_h = 1.0 / (x_list[j] - xm)
             for i in range(m):
                 jac[i][j] = (y0_val[i] - ym[i]) * inv_h
@@ -449,7 +500,7 @@ def central_diff_jacobian(
 
 
 # ---------------------------------------------------------------------------
-# Continuous-Discrete EKF & Merwe Scaled UKF with Sensor Dropout Masks
+# Continuous-Discrete EKF & positive-weight box-corner secant scaled UKF (negative wc rejected fail-closed) with Sensor Dropout Masks
 # ---------------------------------------------------------------------------
 
 
@@ -650,15 +701,28 @@ def _submatrix(mat: Sequence[Sequence[float]], rows: Sequence[int], cols: Sequen
 
 
 def _resolve_q(
-    q_spec: list[list[float]] | Callable[[float, int], list[list[float]]],
+    q_spec: Sequence[Sequence[float]] | Callable[[float, int], Sequence[Sequence[float]]],
     q_fixed: list[list[float]] | None,
     dt: float,
     step_idx: int,
     n: int,
+    q_validated_cache: dict[int, tuple[object, list[list[float]]]] | None = None,
 ) -> list[list[float]]:
     if q_fixed is not None:
         return q_fixed
-    return _validate_psd_matrix(q_spec(dt, step_idx), n, f"Process noise Q at step {step_idx}")
+    q_raw = q_spec(dt, step_idx)
+    if (
+        q_validated_cache is not None
+        and isinstance(q_raw, tuple)
+        and all(isinstance(row, tuple) for row in q_raw)
+    ):
+        cached = q_validated_cache.get(id(q_raw))
+        if cached is not None and cached[0] is q_raw:
+            return cached[1]
+        q_valid = _validate_psd_matrix(q_raw, n, f"Process noise Q at step {step_idx}")
+        q_validated_cache[id(q_raw)] = (q_raw, q_valid)
+        return q_valid
+    return _validate_psd_matrix(q_raw, n, f"Process noise Q at step {step_idx}")
 
 
 def _prepare_filter_inputs(
@@ -715,6 +779,11 @@ def _finalize_filter_result(
     total_nis = sum(v for v, _ in valid_nis)
     total_nis_dof = sum(d for _, d in valid_nis)
     valid_nees = [v for v in nees_values if v is not None]
+    min_cov_eig: float | None = None
+    if compute_min_eigenvalue and min_eigs:
+        if any(not math.isfinite(e) for e in min_eigs):
+            raise InputError("Non-finite covariance eigenvalue encountered in filter result")
+        min_cov_eig = min(min_eigs)
     return {
         "filter_kind": filter_kind,
         "oracle_ground_truth_available_in_deployment": False,
@@ -728,7 +797,7 @@ def _finalize_filter_result(
         "mean_nees": (sum(valid_nees) / len(valid_nees)) if valid_nees else None,
         "mean_nees_per_dof": (sum(valid_nees) / (len(valid_nees) * n)) if valid_nees else None,
         "all_cov_psd": all_cov_psd,
-        "min_cov_eigenvalue": min(min_eigs) if (compute_min_eigenvalue and min_eigs) else None,
+        "min_cov_eigenvalue": min_cov_eig,
         "zero_dt_steps": zero_dt_count,
         "dropout_or_partial_steps": dropout_steps,
         "state_bound_clamps": state_bound_clamps,
@@ -738,7 +807,7 @@ def _finalize_filter_result(
     }
 
 
-def run_continuous_discrete_ekf(
+def _run_continuous_discrete_ekf_impl(
     *,
     times: Sequence[float],
     observations: Sequence[Sequence[float | None] | None],
@@ -755,7 +824,7 @@ def run_continuous_discrete_ekf(
     state_bounds: Sequence[tuple[float | None, float | None]] | None = None,
     compute_min_eigenvalue: bool = True,
     store_cov_history: bool = True,
-    _step1_pred_cache: dict[tuple, tuple[list[float], list[list[float]], int]] | None = None,
+    _pred_cache: dict[tuple, tuple[list[float], list[list[float]], int]] | None = None,
 ) -> dict[str, object]:
     """Continuous-discrete EKF with Joseph-form covariance update and sensor-dropout masks."""
     n_steps, n, m_full, x, state_bound_clamps, p, r_mat, q_fixed = _prepare_filter_inputs(
@@ -771,6 +840,7 @@ def run_continuous_discrete_ekf(
     )
 
     eye_n = eye(n)
+    q_validated_cache: dict[int, tuple[object, list[list[float]]]] = {}
     states_est: list[list[float]] = []
     covs_est: list[list[list[float]]] = []
     nis_values: list[float | None] = []
@@ -791,14 +861,14 @@ def run_continuous_discrete_ekf(
             if dt == 0.0:
                 zero_dt_count += 1
             else:
-                # Single-call invariant: f_step, q_cov, and state_bounds are fixed within one call.
+                # Single-call invariant: f_step, q_cov, and state_bounds are time-invariant when _pred_cache is used.
                 cache_key = (
                     (n, tuple(x), tuple(tuple(row) for row in p), dt)
-                    if (k == 1 and _step1_pred_cache is not None)
+                    if _pred_cache is not None
                     else None
                 )
-                if cache_key is not None and cache_key in _step1_pred_cache:
-                    x_cached, p_cached, c_clamps = _step1_pred_cache[cache_key]
+                if cache_key is not None and cache_key in _pred_cache:
+                    x_cached, p_cached, c_clamps = _pred_cache[cache_key]
                     x = list(x_cached)
                     p = [list(row) for row in p_cached]
                     state_bound_clamps += c_clamps
@@ -808,7 +878,7 @@ def run_continuous_discrete_ekf(
                         raise InputError(f"f_step returned length {len(x_next_raw)} != {n}")
                     x_next = [_validate_finite_float(v, f"f_step[{i}]") for i, v in enumerate(x_next_raw)]
                     f_mat = (
-                        f_jac(x, dt, k)
+                        _validate_rect_finite(f_jac(x, dt, k), n, n, "f_jac")
                         if f_jac is not None
                         else central_diff_jacobian(
                             lambda s: f_step(s, dt, k), x, bounds=state_bounds, y0=x_next
@@ -816,10 +886,10 @@ def run_continuous_discrete_ekf(
                     )
                     x, pred_clamps = _apply_state_bounds_counted(x_next, state_bounds)
                     state_bound_clamps += pred_clamps
-                    q_k = _resolve_q(q_cov, q_fixed, dt, k, n)
-                    p = symmetrize(mat_add(mat_mul(mat_mul(f_mat, p), mat_t(f_mat)), q_k))
-                    if cache_key is not None and _step1_pred_cache is not None:
-                        _step1_pred_cache[cache_key] = (list(x), [list(row) for row in p], pred_clamps)
+                    q_k = _resolve_q(q_cov, q_fixed, dt, k, n, q_validated_cache)
+                    p = _symmetrize_fast(mat_add(mat_mul(mat_mul(f_mat, p), mat_t(f_mat)), q_k), "ekf_p_pred")
+                    if cache_key is not None and _pred_cache is not None:
+                        _pred_cache[cache_key] = (list(x), [list(row) for row in p], pred_clamps)
 
         do_update = k > 0
         mask_k = obs_masks[k] if obs_masks is not None else None
@@ -835,27 +905,28 @@ def run_continuous_discrete_ekf(
             innov = [ya - yp for ya, yp in zip(y_act, y_pred)]
             y0_hint = y_pred if len(active_idx) == m_full else None
             h_full = (
-                h_jac(x, k)
+                _validate_rect_finite(h_jac(x, k), m_full, n, "h_jac")
                 if h_jac is not None
                 else central_diff_jacobian(lambda s: h_obs(s, k), x, bounds=state_bounds, y0=y0_hint)
             )
             h_act = [h_full[i] for i in active_idx]
             r_act = _submatrix(r_mat, active_idx, active_idx)
             ph_t = mat_mul(p, mat_t(h_act))
-            s_mat = symmetrize(mat_add(mat_mul(h_act, ph_t), r_act))
+            s_mat = _symmetrize_fast(mat_add(mat_mul(h_act, ph_t), r_act), "ekf_s_mat")
             # Factorize S once per step for both Kalman gain K = P H^T S^{-1} and NIS
-            low_s = cholesky_spd(s_mat)
+            low_s = _cholesky_spd_sym(s_mat)
             k_gain = [_solve_from_cholesky(low_s, ph_t[row_i]) for row_i in range(n)]
             dx = mat_vec(k_gain, innov)
             x, upd_clamps = _apply_state_bounds_counted([xi + dxi for xi, dxi in zip(x, dx)], state_bounds)
             state_bound_clamps += upd_clamps
             # Joseph-form covariance stabilization: (I - K H) P (I - K H)^T + K R K^T
             i_kh = mat_sub(eye_n, mat_mul(k_gain, h_act))
-            p = symmetrize(
+            p = _symmetrize_fast(
                 mat_add(
                     mat_mul(mat_mul(i_kh, p), mat_t(i_kh)),
                     mat_mul(mat_mul(k_gain, r_act), mat_t(k_gain)),
-                )
+                ),
+                "ekf_p_post",
             )
             sol_innov = _solve_from_cholesky(low_s, innov)
             nis_raw = math.fsum(v * w for v, w in zip(innov, sol_innov))
@@ -866,7 +937,7 @@ def run_continuous_discrete_ekf(
             nis_values.append(None)
             nis_dofs.append(0)
 
-        step_psd, min_eig = _check_cov_psd_step(p, compute_min_eigenvalue)
+        step_psd, min_eig, _ = _check_cov_psd_step(p, compute_min_eigenvalue)
         all_cov_psd = all_cov_psd and step_psd
         if min_eig is not None:
             min_eigs.append(min_eig)
@@ -902,7 +973,45 @@ def run_continuous_discrete_ekf(
     )
 
 
-def run_continuous_discrete_ukf(
+def run_continuous_discrete_ekf(
+    *,
+    times: Sequence[float],
+    observations: Sequence[Sequence[float | None] | None],
+    x0: Sequence[float],
+    p0: Sequence[Sequence[float]],
+    q_cov: list[list[float]] | Callable[[float, int], list[list[float]]],
+    r_cov: Sequence[Sequence[float]],
+    f_step: Callable[[list[float], float, int], list[float]],
+    h_obs: Callable[[list[float], int], list[float]],
+    f_jac: Callable[[list[float], float, int], list[list[float]]] | None = None,
+    h_jac: Callable[[list[float], int], list[list[float]]] | None = None,
+    obs_masks: Sequence[Sequence[bool] | None] | None = None,
+    true_states: Sequence[Sequence[float]] | None = None,
+    state_bounds: Sequence[tuple[float | None, float | None]] | None = None,
+    compute_min_eigenvalue: bool = True,
+    store_cov_history: bool = True,
+) -> dict[str, object]:
+    """Continuous-discrete EKF with Joseph-form covariance update and sensor-dropout masks."""
+    return _run_continuous_discrete_ekf_impl(
+        times=times,
+        observations=observations,
+        x0=x0,
+        p0=p0,
+        q_cov=q_cov,
+        r_cov=r_cov,
+        f_step=f_step,
+        h_obs=h_obs,
+        f_jac=f_jac,
+        h_jac=h_jac,
+        obs_masks=obs_masks,
+        true_states=true_states,
+        state_bounds=state_bounds,
+        compute_min_eigenvalue=compute_min_eigenvalue,
+        store_cov_history=store_cov_history,
+    )
+
+
+def _run_continuous_discrete_ukf_impl(
     *,
     times: Sequence[float],
     observations: Sequence[Sequence[float | None] | None],
@@ -920,9 +1029,9 @@ def run_continuous_discrete_ukf(
     kappa: float = 1.0,
     compute_min_eigenvalue: bool = True,
     store_cov_history: bool = True,
-    _step1_pred_cache: dict[tuple, tuple[list[float], list[list[float]], int, int, int, int]] | None = None,
+    _pred_cache: dict[tuple, tuple[list[float], list[list[float]], int, int, int, int]] | None = None,
 ) -> dict[str, object]:
-    """Continuous-discrete positive-weight scaled UKF (Julier-Uhlmann / Merwe) with dropout masks.
+    """Continuous-discrete positive-weight box-corner secant scaled UKF (negative wc rejected fail-closed) with dropout masks.
 
     Default ``alpha=1.0, beta=0.0, kappa=1.0`` ensures ``W_m[s] == W_c[s] > 0`` for all
     ``2n + 1`` sigma points; negative ``W_c`` weights are rejected fail-closed so the
@@ -965,17 +1074,26 @@ def run_continuous_discrete_ukf(
     cholesky_jitter_fallbacks = 0
     sigma_ray_secant_evals = 0
     sigma_degenerate_fallbacks = 0
+    q_validated_cache: dict[int, tuple[object, list[list[float]]]] = {}
 
-    def _sigma_points_raw(mean: list[float], cov: list[list[float]]) -> list[list[float]]:
+    def _sigma_points_raw(
+        mean: list[float],
+        cov: list[list[float]],
+        *,
+        precomputed_low: list[list[float]] | None = None,
+    ) -> list[list[float]]:
         """Unclamped sigma points ``mean ± gamma * L_j`` preserving exact ``sum wc dx dx^T == cov``."""
         nonlocal cholesky_jitter_fallbacks
-        try:
-            low = cholesky_spd(cov)
-        except InputError:
-            # Tiny symmetric diagonal stabilization only if floating-point rounding dips <= 0
-            cholesky_jitter_fallbacks += 1
-            trace_scale = max(sum(cov[i][i] for i in range(n)) / n, 1.0)
-            low = cholesky_spd(cov, jitter=1e-12 * trace_scale)
+        if precomputed_low is not None:
+            low = precomputed_low
+        else:
+            try:
+                low = _cholesky_spd_sym(cov)
+            except InputError:
+                # Tiny symmetric diagonal stabilization only if floating-point rounding dips <= 0
+                cholesky_jitter_fallbacks += 1
+                trace_scale = max(sum(cov[i][i] for i in range(n)) / n, 1.0)
+                low = _cholesky_spd_sym(cov, jitter=1e-12 * trace_scale)
         pts: list[list[float]] = [list(mean)]
         for j in range(n):
             col = [gamma * low[i][j] for i in range(n)]
@@ -994,6 +1112,7 @@ def run_continuous_discrete_ukf(
     all_cov_psd = True
     zero_dt_count = 0
     dropout_steps = 0
+    cached_p_chol: list[list[float]] | None = None
 
     for k in range(n_steps):
         if k > 0:
@@ -1005,23 +1124,25 @@ def run_continuous_discrete_ukf(
             if dt == 0.0:
                 zero_dt_count += 1
             else:
-                # Single-call invariant: f_step, q_cov, state_bounds, and UKF weights are fixed within one call.
+                # Single-call invariant: f_step, q_cov, state_bounds, and UKF weights are time-invariant when _pred_cache is used.
                 cache_key = (
                     (n, tuple(x), tuple(tuple(row) for row in p), dt)
-                    if (k == 1 and _step1_pred_cache is not None)
+                    if _pred_cache is not None
                     else None
                 )
-                if cache_key is not None and cache_key in _step1_pred_cache:
-                    x_cached, p_cached, c_clamps, c_jitter, c_secant, c_degen = _step1_pred_cache[cache_key]
+                if cache_key is not None and cache_key in _pred_cache:
+                    x_cached, p_cached, c_clamps, c_jitter, c_secant, c_degen = _pred_cache[cache_key]
                     x = list(x_cached)
                     p = [list(row) for row in p_cached]
+                    cached_p_chol = None
                     state_bound_clamps += c_clamps
                     cholesky_jitter_fallbacks += c_jitter
                     sigma_ray_secant_evals += c_secant
                     sigma_degenerate_fallbacks += c_degen
                 else:
                     jitter_before = cholesky_jitter_fallbacks
-                    sigmas_raw = _sigma_points_raw(x, p)
+                    sigmas_raw = _sigma_points_raw(x, p, precomputed_low=cached_p_chol)
+                    cached_p_chol = None
                     prop, pred_secant, pred_degen = _eval_sigma_points_boundary_safe(
                         x,
                         sigmas_raw,
@@ -1033,7 +1154,7 @@ def run_continuous_discrete_ukf(
                     sigma_ray_secant_evals += pred_secant
                     sigma_degenerate_fallbacks += pred_degen
                     x_bar_raw = [math.fsum(wm[s] * prop[s][i] for s in range(n_sigma)) for i in range(n)]
-                    q_k = _resolve_q(q_cov, q_fixed, dt, k, n)
+                    q_k = _resolve_q(q_cov, q_fixed, dt, k, n, q_validated_cache)
                     p_bar = [[q_k[i][j] for j in range(n)] for i in range(n)]
                     for s in range(n_sigma):
                         dx_s = [prop[s][i] - x_bar_raw[i] for i in range(n)]
@@ -1044,9 +1165,9 @@ def run_continuous_discrete_ukf(
                                 p_bar[i][j] += w_dxi * dx_s[j]
                     x, pred_clamps = _apply_state_bounds_counted(x_bar_raw, state_bounds)
                     state_bound_clamps += pred_clamps
-                    p = symmetrize(p_bar)
-                    if cache_key is not None and _step1_pred_cache is not None:
-                        _step1_pred_cache[cache_key] = (
+                    p = _symmetrize_fast(p_bar, "ukf_p_pred")
+                    if cache_key is not None and _pred_cache is not None:
+                        _pred_cache[cache_key] = (
                             list(x),
                             [list(row) for row in p],
                             pred_clamps,
@@ -1063,7 +1184,8 @@ def run_continuous_discrete_ukf(
 
         if active_idx:
             m_act = len(active_idx)
-            sigmas_u = _sigma_points_raw(x, p)
+            sigmas_u = _sigma_points_raw(x, p, precomputed_low=cached_p_chol)
+            cached_p_chol = None
 
             def _h_active(pt: list[float]) -> list[float]:
                 y_full = h_obs(pt, k)
@@ -1097,8 +1219,8 @@ def run_continuous_discrete_ukf(
                     w_dxi = w_cs * dx_s[i]
                     for j in range(m_act):
                         p_xz[i][j] += w_dxi * dz_s[j]
-            s_mat = symmetrize(s_mat)
-            low_s = cholesky_spd(s_mat)
+            s_mat = _symmetrize_fast(s_mat, "ukf_s_mat")
+            low_s = _cholesky_spd_sym(s_mat)
             k_gain = [_solve_from_cholesky(low_s, p_xz[i]) for i in range(n)]
             innov = [ya - zb for ya, zb in zip(y_act, z_bar)]
             dx = mat_vec(k_gain, innov)
@@ -1117,7 +1239,7 @@ def run_continuous_discrete_ukf(
                     w_ri = w_cs * res_s[i]
                     for j in range(n):
                         p_post[i][j] += w_ri * res_s[j]
-            p = symmetrize(p_post)
+            p = _symmetrize_fast(p_post, "ukf_p_post")
             sol_innov = _solve_from_cholesky(low_s, innov)
             nis_raw = math.fsum(v * w for v, w in zip(innov, sol_innov))
             nis_k = max(0.0, nis_raw) if nis_raw > -1e-12 else nis_raw
@@ -1127,7 +1249,7 @@ def run_continuous_discrete_ukf(
             nis_values.append(None)
             nis_dofs.append(0)
 
-        step_psd, min_eig = _check_cov_psd_step(p, compute_min_eigenvalue)
+        step_psd, min_eig, cached_p_chol = _check_cov_psd_step(p, compute_min_eigenvalue)
         all_cov_psd = all_cov_psd and step_psd
         if min_eig is not None:
             min_eigs.append(min_eig)
@@ -1163,6 +1285,51 @@ def run_continuous_discrete_ukf(
     )
 
 
+def run_continuous_discrete_ukf(
+    *,
+    times: Sequence[float],
+    observations: Sequence[Sequence[float | None] | None],
+    x0: Sequence[float],
+    p0: Sequence[Sequence[float]],
+    q_cov: list[list[float]] | Callable[[float, int], list[list[float]]],
+    r_cov: Sequence[Sequence[float]],
+    f_step: Callable[[list[float], float, int], list[float]],
+    h_obs: Callable[[list[float], int], list[float]],
+    obs_masks: Sequence[Sequence[bool] | None] | None = None,
+    true_states: Sequence[Sequence[float]] | None = None,
+    state_bounds: Sequence[tuple[float | None, float | None]] | None = None,
+    alpha: float = 1.0,
+    beta: float = 0.0,
+    kappa: float = 1.0,
+    compute_min_eigenvalue: bool = True,
+    store_cov_history: bool = True,
+) -> dict[str, object]:
+    """Continuous-discrete positive-weight box-corner secant scaled UKF (negative wc rejected fail-closed) with dropout masks.
+
+    Default ``alpha=1.0, beta=0.0, kappa=1.0`` ensures ``W_m[s] == W_c[s] > 0`` for all
+    ``2n + 1`` sigma points; negative ``W_c`` weights are rejected fail-closed so the
+    positive-weighted joint-covariance Schur complement guarantees strictly SPD updates.
+    """
+    return _run_continuous_discrete_ukf_impl(
+        times=times,
+        observations=observations,
+        x0=x0,
+        p0=p0,
+        q_cov=q_cov,
+        r_cov=r_cov,
+        f_step=f_step,
+        h_obs=h_obs,
+        obs_masks=obs_masks,
+        true_states=true_states,
+        state_bounds=state_bounds,
+        alpha=alpha,
+        beta=beta,
+        kappa=kappa,
+        compute_min_eigenvalue=compute_min_eigenvalue,
+        store_cov_history=store_cov_history,
+    )
+
+
 def run_exact_linear_kalman(
     *,
     a_mat: Sequence[Sequence[float]],
@@ -1176,11 +1343,26 @@ def run_exact_linear_kalman(
     true_states: Sequence[Sequence[float]] | None = None,
 ) -> dict[str, object]:
     """Exact analytic discrete linear-Gaussian Kalman filter reference."""
-    n = len(x0)
+    x = [_validate_finite_float(v, f"x0[{i}]") for i, v in enumerate(x0)]
+    n = len(x)
+    if n < 1:
+        raise InputError("x0 must be non-empty")
+    a_clean = _validate_rect_finite(a_mat, n, n, "a_mat")
     m_full = len(c_mat)
+    if m_full < 1:
+        raise InputError("c_mat must have at least 1 observation row")
+    c_clean = _validate_rect_finite(c_mat, m_full, n, "c_mat")
+    q_clean = _validate_psd_matrix(q_cov, n, "q_cov")
+    r_clean = _validate_spd_matrix(r_cov, m_full, "r_cov")
+    p = _validate_psd_matrix(p0, n, "p0")
+    n_steps = len(observations)
+    if n_steps < 1:
+        raise InputError("observations must be non-empty")
+    if obs_masks is not None and len(obs_masks) != n_steps:
+        raise InputError("obs_masks length must match observations")
+    if true_states is not None and len(true_states) != n_steps:
+        raise InputError("true_states length must match observations")
     eye_n = eye(n)
-    x = [float(v) for v in x0]
-    p = symmetrize(p0)
     states_est: list[list[float]] = []
     covs_est: list[list[list[float]]] = []
     nis_values: list[float | None] = []
@@ -1188,13 +1370,13 @@ def run_exact_linear_kalman(
 
     for k, obs in enumerate(observations):
         if k > 0:
-            x = mat_vec(a_mat, x)
-            p = symmetrize(mat_add(mat_mul(mat_mul(a_mat, p), mat_t(a_mat)), q_cov))
+            x = mat_vec(a_clean, x)
+            p = symmetrize(mat_add(mat_mul(mat_mul(a_clean, p), mat_t(a_clean)), q_clean))
         mask_k = obs_masks[k] if obs_masks is not None else None
         active_idx, y_act = _resolve_active_indices(obs, mask_k, m_full) if k > 0 else ([], [])
         if active_idx:
-            c_act = [c_mat[i] for i in active_idx]
-            r_act = _submatrix(r_cov, active_idx, active_idx)
+            c_act = [c_clean[i] for i in active_idx]
+            r_act = _submatrix(r_clean, active_idx, active_idx)
             y_pred = mat_vec(c_act, x)
             innov = [ya - yp for ya, yp in zip(y_act, y_pred)]
             pc_t = mat_mul(p, mat_t(c_act))
@@ -1215,7 +1397,12 @@ def run_exact_linear_kalman(
         states_est.append(list(x))
         covs_est.append([list(row) for row in p])
         if true_states is not None:
-            err = [xi - ti for xi, ti in zip(x, true_states[k])]
+            if len(true_states[k]) != n:
+                raise InputError(f"true_states[{k}] length {len(true_states[k])} != {n}")
+            err = [
+                xi - _validate_finite_float(ti, f"true_states[{k}][{i}]")
+                for i, (xi, ti) in enumerate(zip(x, true_states[k]))
+            ]
             nees_values.append(quadratic_form_inv(p, err))
     return {
         "states": states_est,
@@ -1231,6 +1418,137 @@ def run_exact_linear_kalman(
 # (Low-level T37/T38 helpers live in ._t37_t38_adapter and are re-exported above.)
 
 
+def _validate_ovine_theta(theta: Sequence[float], label: str) -> tuple[float, float, float, float]:
+    if len(theta) != 4:
+        raise InputError(f"{label} must have length 4, got {len(theta)}")
+    f_shunt = _validate_finite_float(theta[0], f"{label}.f_shunt", nonneg=True)
+    if f_shunt >= 1.0:
+        raise InputError(f"{label}.f_shunt must be < 1.0, got {f_shunt}")
+    fouling = _validate_finite_float(theta[1], f"{label}.fouling_scale", positive=True)
+    r_cer = _validate_finite_float(theta[2], f"{label}.r_cer_share", positive=True)
+    if r_cer >= 1.0:
+        raise InputError(f"{label}.r_cer_share must be < 1.0, got {r_cer}")
+    delta_r_u = _validate_finite_float(theta[3], f"{label}.delta_r_u", nonneg=True)
+    return (f_shunt, fouling, r_cer, delta_r_u)
+
+
+def _validate_ovine_times(times: Sequence[float], label: str = "times") -> tuple[float, ...]:
+    if len(times) < 2:
+        raise InputError(f"{label} must have length >= 2, got {len(times)}")
+    out: list[float] = []
+    for i, t in enumerate(times):
+        t_val = _validate_finite_float(t, f"{label}[{i}]", nonneg=True)
+        if i > 0 and t_val <= out[-1]:
+            raise InputError(f"{label} must be strictly increasing at index {i}: {out[-1]} >= {t_val}")
+        out.append(t_val)
+    return tuple(out)
+
+
+_OVINE_THETA_FD_BOUNDS: tuple[tuple[float | None, float | None], ...] = (
+    (0.0, 1.0 - 1e-12),
+    (1e-12, None),
+    (1e-12, 1.0 - 1e-12),
+    (0.0, None),
+)
+
+
+@dataclass(frozen=True)
+class OvineSensitivityTrajectories:
+    """Validated sensitivity trajectories ``dY_full(t_k) / dtheta_j`` with provenance.
+
+    ``sensitivities`` has shape ``(4, len(times), len(ALL_OVINE_OBS_CHANNELS))``
+    indexed as ``sensitivities[param_idx][time_idx][channel_idx]``.
+    """
+
+    theta_nominal: tuple[float, float, float, float]
+    times: tuple[float, ...]
+    eps_fd: float
+    sensitivities: tuple[tuple[tuple[float, ...], ...], ...]
+
+
+def _compute_ovine_sensitivity_trajectories(
+    base_params: dict,
+    *,
+    theta_nominal: tuple[float, float, float, float],
+    times: tuple[float, ...],
+    eps_fd: float,
+) -> list[list[list[float]]]:
+    """Build boundary-safe central/one-sided finite-difference sensitivity trajectories ``dY_full(t_k)/dtheta_j``."""
+    p = len(theta_nominal)
+    n_t = len(times)
+    n_ch = len(ALL_OVINE_OBS_CHANNELS)
+    sens_full: list[list[list[float]]] = []  # [j][k][ch_idx]
+    y0_nom: list[list[float]] | None = None
+    for j in range(p):
+        h = eps_fd * max(1.0, abs(theta_nominal[j]))
+        lo, hi = _OVINE_THETA_FD_BOUNDS[j]
+        can_plus = hi is None or (theta_nominal[j] + h) <= hi
+        can_minus = lo is None or (theta_nominal[j] - h) >= lo
+        if can_plus and can_minus:
+            tp = list(theta_nominal)
+            tm = list(theta_nominal)
+            tp[j] += h
+            tm[j] -= h
+            _, yp = simulate_ovine_fault_trajectory(base_params, theta_true=tp, times=times, substeps=2)
+            _, ym = simulate_ovine_fault_trajectory(base_params, theta_true=tm, times=times, substeps=2)
+            inv_2h = 1.0 / (2.0 * h)
+            sens_j = [
+                [(yp[k][c] - ym[k][c]) * inv_2h for c in range(n_ch)]
+                for k in range(n_t)
+            ]
+        elif can_plus or can_minus:
+            if y0_nom is None:
+                _, y0_nom = simulate_ovine_fault_trajectory(
+                    base_params, theta_true=theta_nominal, times=times, substeps=2
+                )
+            step_dir = 1.0 if can_plus else -1.0
+            ts = list(theta_nominal)
+            ts[j] += step_dir * h
+            _, ys = simulate_ovine_fault_trajectory(base_params, theta_true=ts, times=times, substeps=2)
+            inv_h = step_dir / h
+            sens_j = [
+                [(ys[k][c] - y0_nom[k][c]) * inv_h for c in range(n_ch)]
+                for k in range(n_t)
+            ]
+        else:
+            raise InputError(
+                f"Finite-difference step h={h} does not fit inside valid domain for theta[{j}]={theta_nominal[j]}"
+            )
+        sens_full.append(sens_j)
+    return sens_full
+
+
+def compute_ovine_sensitivity_trajectories(
+    t38_config: dict,
+    *,
+    theta_nominal: tuple[float, float, float, float] = (0.25, 0.75, 0.35, 3.0),
+    times: tuple[float, ...] = (0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0),
+    eps_fd: float = 1e-5,
+) -> OvineSensitivityTrajectories:
+    """Compute boundary-safe sensitivity trajectories ``dY_full(t_k)/dtheta_j`` for T38 config.
+
+    Returns an ``OvineSensitivityTrajectories`` bundle carrying ``theta_nominal``,
+    ``times``, ``eps_fd``, and immutable ``sensitivities`` of shape
+    ``(4, len(times), len(ALL_OVINE_OBS_CHANNELS))``.
+    """
+    theta_valid = _validate_ovine_theta(theta_nominal, "theta_nominal")
+    times_valid = _validate_ovine_times(times, "times")
+    eps_valid = _validate_finite_float(eps_fd, "eps_fd", positive=True)
+    base_params = validate_t38_base_params(t38_config)
+    raw = _compute_ovine_sensitivity_trajectories(
+        base_params,
+        theta_nominal=theta_valid,
+        times=times_valid,
+        eps_fd=eps_valid,
+    )
+    return OvineSensitivityTrajectories(
+        theta_nominal=theta_valid,
+        times=times_valid,
+        eps_fd=eps_valid,
+        sensitivities=tuple(tuple(tuple(row) for row in param_traj) for param_traj in raw),
+    )
+
+
 def compute_ovine_fim_and_crlb(
     t38_config: dict,
     *,
@@ -1238,27 +1556,52 @@ def compute_ovine_fim_and_crlb(
     times: tuple[float, ...] = (0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0),
     dropout_step_stride: int | None = None,
     eps_fd: float = 1e-5,
+    sens_full: OvineSensitivityTrajectories | Sequence[Sequence[Sequence[float]]] | None = None,
 ) -> dict[str, object]:
-    """Compute exact 4x4 trajectory Fisher Information Matrix & CRLB across all 4 T38 sensor regimes."""
+    """Compute exact 4x4 trajectory Fisher Information Matrix & CRLB across all 4 T38 sensor regimes.
+
+    Optional ``sens_full`` accepts either an ``OvineSensitivityTrajectories`` (whose
+    ``theta_nominal``, ``times``, and ``eps_fd`` provenance must match the arguments)
+    or a raw 3D sequence of shape ``(4, len(times), len(ALL_OVINE_OBS_CHANNELS))``.
+    """
+    theta_valid = _validate_ovine_theta(theta_nominal, "theta_nominal")
+    times_valid = _validate_ovine_times(times, "times")
+    eps_valid = _validate_finite_float(eps_fd, "eps_fd", positive=True)
+    if dropout_step_stride is not None:
+        if isinstance(dropout_step_stride, bool) or not isinstance(dropout_step_stride, int) or dropout_step_stride < 2:
+            raise InputError(f"dropout_step_stride must be None or an integer >= 2, got {dropout_step_stride!r}")
     base_params = validate_t38_base_params(t38_config)
-    p = len(theta_nominal)
-    n_t = len(times)
-    # Build sensitivity trajectories dY_full(t_k)/dtheta_j via central differences
-    sens_full: list[list[list[float]]] = []  # [j][k][ch_idx]
-    for j in range(p):
-        tp = list(theta_nominal)
-        tm = list(theta_nominal)
-        h = eps_fd * max(1.0, abs(theta_nominal[j]))
-        tp[j] += h
-        tm[j] -= h
-        _, yp = simulate_ovine_fault_trajectory(base_params, theta_true=tp, times=times, substeps=2)
-        _, ym = simulate_ovine_fault_trajectory(base_params, theta_true=tm, times=times, substeps=2)
-        inv_2h = 1.0 / (2.0 * h)
-        sens_j = [
-            [(yp[k][c] - ym[k][c]) * inv_2h for c in range(len(ALL_OVINE_OBS_CHANNELS))]
-            for k in range(n_t)
-        ]
-        sens_full.append(sens_j)
+    p = len(theta_valid)
+    n_t = len(times_valid)
+    n_ch = len(ALL_OVINE_OBS_CHANNELS)
+    if sens_full is None:
+        sens_mat = _compute_ovine_sensitivity_trajectories(
+            base_params,
+            theta_nominal=theta_valid,
+            times=times_valid,
+            eps_fd=eps_valid,
+        )
+    else:
+        if isinstance(sens_full, OvineSensitivityTrajectories):
+            if (
+                sens_full.theta_nominal != theta_valid
+                or sens_full.times != times_valid
+                or sens_full.eps_fd != eps_valid
+            ):
+                raise InputError(
+                    "OvineSensitivityTrajectories provenance (theta_nominal/times/eps_fd) "
+                    "does not match compute_ovine_fim_and_crlb arguments"
+                )
+            raw_sens: Sequence[Sequence[Sequence[float]]] = sens_full.sensitivities
+        else:
+            raw_sens = sens_full
+        if len(raw_sens) != p:
+            raise InputError(f"sens_full outer length {len(raw_sens)} != {p}")
+        sens_mat = []
+        for j, sj in enumerate(raw_sens):
+            if len(sj) != n_t:
+                raise InputError(f"sens_full[{j}] length {len(sj)} != {n_t}")
+            sens_mat.append(_validate_rect_finite(sj, n_t, n_ch, f"sens_full[{j}]"))
 
     ch_index = {name: i for i, name in enumerate(ALL_OVINE_OBS_CHANNELS)}
     regimes_out: dict[str, dict[str, object]] = {}
@@ -1274,9 +1617,9 @@ def compute_ovine_fim_and_crlb(
                 c_idx = ch_index[ch]
                 inv_var = 1.0 / (OVINE_OBS_SIGMAS[ch] ** 2)
                 for a in range(p):
-                    sa = sens_full[a][k][c_idx]
+                    sa = sens_mat[a][k][c_idx]
                     for b in range(a, p):
-                        fim[a][b] += sa * sens_full[b][k][c_idx] * inv_var
+                        fim[a][b] += sa * sens_mat[b][k][c_idx] * inv_var
         for a in range(p):
             for b in range(a):
                 fim[a][b] = fim[b][a]
@@ -1291,8 +1634,8 @@ def compute_ovine_fim_and_crlb(
         }
 
     return {
-        "theta_nominal": {name: val for name, val in zip(LATENT_PARAM_NAMES, theta_nominal)},
-        "times_s": list(times),
+        "theta_nominal": {name: val for name, val in zip(LATENT_PARAM_NAMES, theta_valid)},
+        "times_s": list(times_valid),
         "dropout_step_stride": dropout_step_stride,
         "regimes": regimes_out,
     }
@@ -1308,9 +1651,16 @@ def run_ovine_ekf_ukf_benchmark(
     base_seed: int = 20261213,
 ) -> dict[str, object]:
     """Run seeded Monte Carlo continuous-discrete EKF & UKF across T38 regimes & 50% dropout."""
+    theta_true_valid = _validate_ovine_theta(theta_true, "theta_true")
+    theta_prior_valid = _validate_ovine_theta(theta_prior, "theta_prior")
+    times_valid = _validate_ovine_times(times, "times")
+    if isinstance(n_seeds, bool) or not isinstance(n_seeds, int) or n_seeds < 1:
+        raise InputError(f"n_seeds must be an integer >= 1, got {n_seeds!r}")
+    if isinstance(base_seed, bool) or not isinstance(base_seed, int):
+        raise InputError(f"base_seed must be an integer, got {base_seed!r}")
     base_params = validate_t38_base_params(t38_config)
     true_states, clean_outputs = simulate_ovine_fault_trajectory(
-        base_params, theta_true=theta_true, times=times, substeps=2
+        base_params, theta_true=theta_true_valid, times=times_valid, substeps=2
     )
     init6 = true_states[0][:6]
     # Tight prior on known initial compartments, informative wide prior on 4 latent fault states
@@ -1321,10 +1671,10 @@ def run_ovine_ekf_ukf_benchmark(
         init6[3] - 0.02,
         init6[4] + 0.04,
         init6[5] - 0.04,
-        theta_prior[0],
-        theta_prior[1],
-        theta_prior[2],
-        theta_prior[3],
+        theta_prior_valid[0],
+        theta_prior_valid[1],
+        theta_prior_valid[2],
+        theta_prior_valid[3],
     ]
     p0_diag = [
         1.0,
@@ -1370,7 +1720,7 @@ def run_ovine_ekf_ukf_benchmark(
     for seed_idx in range(n_seeds):
         rng = random.Random(base_seed + seed_idx * 97)
         obs_seq: list[list[float]] = []
-        for k in range(len(times)):
+        for k in range(len(times_valid)):
             row = [
                 clean_outputs[k][c] + rng.gauss(0.0, OVINE_OBS_SIGMAS[ALL_OVINE_OBS_CHANNELS[c]])
                 for c in range(len(ALL_OVINE_OBS_CHANNELS))
@@ -1378,28 +1728,89 @@ def run_ovine_ekf_ukf_benchmark(
             obs_seq.append(row)
         noisy_datasets.append(obs_seq)
 
-    def _f_step(s: list[float], dt: float, _k: int) -> list[float]:
-        return ovine_augmented_step(s, dt, base_params, substeps=2)
+    f_step_cache: dict[tuple[float, ...], list[float]] = {}
+    obs_12_cache: dict[tuple[float, ...], list[float]] = {}
 
-    step1_caches: dict[str, dict] = {"ekf": {}, "ukf": {}}
+    def _f_step(s: list[float], dt: float, _k: int) -> list[float]:
+        key = (dt, *s)
+        cached = f_step_cache.get(key)
+        if cached is not None:
+            return cached
+        val = ovine_augmented_step(s, dt, base_params, substeps=2)
+        f_step_cache[key] = val
+        return val
+
+    def _f_jac(s: list[float], dt: float, k_idx: int) -> list[list[float]]:
+        """Exploit exact T37 invariance: r_cer_share (index 8) preserves R_s so df/dx_8 == e_8."""
+        n_state = len(s)
+        jac = [[0.0] * n_state for _ in range(n_state)]
+        for r in range(6, n_state):
+            jac[r][r] = 1.0
+        y0_val: list[float] | None = None
+        for j in range(n_state):
+            if j == 8:
+                continue
+            h = max(1e-7, 1e-6 * abs(s[j]))
+            lo, hi = bounds[j]
+            xp = s[j] + h
+            xm = s[j] - h
+            can_plus = hi is None or xp <= hi
+            can_minus = lo is None or xm >= lo
+            if can_plus and can_minus:
+                sp = list(s); sp[j] = xp
+                sm = list(s); sm[j] = xm
+                yp = _f_step(sp, dt, k_idx)
+                ym = _f_step(sm, dt, k_idx)
+                inv_2h = 1.0 / (2.0 * h)
+                for i in range(6):
+                    jac[i][j] = (yp[i] - ym[i]) * inv_2h
+            elif can_plus or can_minus:
+                if y0_val is None:
+                    y0_val = _f_step(s, dt, k_idx)
+                ss = list(s)
+                if can_plus:
+                    ss[j] = xp
+                    ys = _f_step(ss, dt, k_idx)
+                    inv_h = 1.0 / h
+                else:
+                    ss[j] = xm
+                    ys = _f_step(ss, dt, k_idx)
+                    inv_h = -1.0 / h
+                for i in range(6):
+                    jac[i][j] = (ys[i] - y0_val[i]) * inv_h
+            else:
+                raise InputError(f"State bound interval too narrow for Jacobian step at index {j}")
+        return jac
+
+    def _observe_all_12(s: list[float]) -> list[float]:
+        key = tuple(s)
+        cached = obs_12_cache.get(key)
+        if cached is not None:
+            return cached
+        val = ovine_augmented_observe(s, base_params, ALL_OVINE_OBS_CHANNELS)
+        obs_12_cache[key] = val
+        return val
+
+    pred_caches: dict[str, dict] = {"ekf": {}, "ukf": {}}
     scenario_results: dict[str, dict[str, object]] = {}
     for scen_name, channels, dropout_stride in scenarios:
-        indices = [ch_index[ch] for ch in channels]
+        indices = tuple(ch_index[ch] for ch in channels)
         r_mat = diag([OVINE_OBS_SIGMAS[ch] ** 2 for ch in channels])
         masks: list[tuple[bool, ...]] = []
-        for k in range(len(times)):
+        for k in range(len(times_valid)):
             if dropout_stride is not None and k > 0 and (k % dropout_stride == 0):
                 masks.append(tuple(False for _ in channels))
             else:
                 masks.append(tuple(True for _ in channels))
 
-        def _h_obs(s: list[float], _k: int, _ch: tuple[str, ...] = channels) -> list[float]:
-            return ovine_augmented_observe(s, base_params, _ch)
+        def _h_obs(s: list[float], _k: int, _idx: tuple[int, ...] = indices) -> list[float]:
+            full = _observe_all_12(s)
+            return [full[i] for i in _idx]
 
         filter_summaries: dict[str, dict[str, object]] = {}
         for f_name, f_fn in (
-            ("ekf", run_continuous_discrete_ekf),
-            ("ukf", run_continuous_discrete_ukf),
+            ("ekf", _run_continuous_discrete_ekf_impl),
+            ("ukf", _run_continuous_discrete_ukf_impl),
         ):
             final_param_sq_errs = {pname: [] for pname in LATENT_PARAM_NAMES}
             final_param_post_stds = {pname: [] for pname in LATENT_PARAM_NAMES}
@@ -1414,9 +1825,10 @@ def run_ovine_ekf_ukf_benchmark(
             last_est_params: dict[str, float] = {}
 
             for seed_idx in range(n_seeds):
-                obs_sub = [[noisy_datasets[seed_idx][k][c] for c in indices] for k in range(len(times))]
+                obs_sub = [[noisy_datasets[seed_idx][k][c] for c in indices] for k in range(len(times_valid))]
+                extra_kw = {"f_jac": _f_jac} if f_name == "ekf" else {}
                 res = f_fn(
-                    times=times,
+                    times=times_valid,
                     observations=obs_sub,
                     x0=x0_mean,
                     p0=p0,
@@ -1428,7 +1840,8 @@ def run_ovine_ekf_ukf_benchmark(
                     true_states=true_states,
                     state_bounds=bounds,
                     store_cov_history=False,
-                    _step1_pred_cache=step1_caches[f_name],
+                    _pred_cache=pred_caches[f_name],
+                    **extra_kw,
                 )
                 all_psd = all_psd and bool(res["all_cov_psd"])
                 min_eig_all = min(min_eig_all, float(res["min_cov_eigenvalue"]))
@@ -1493,9 +1906,9 @@ def run_ovine_ekf_ukf_benchmark(
         }
 
     return {
-        "theta_true": {name: val for name, val in zip(LATENT_PARAM_NAMES, theta_true)},
-        "theta_prior": {name: val for name, val in zip(LATENT_PARAM_NAMES, theta_prior)},
-        "times_s": list(times),
+        "theta_true": {name: val for name, val in zip(LATENT_PARAM_NAMES, theta_true_valid)},
+        "theta_prior": {name: val for name, val in zip(LATENT_PARAM_NAMES, theta_prior_valid)},
+        "times_s": list(times_valid),
         "n_seeds": n_seeds,
         "base_seed": base_seed,
         "oracle_ground_truth_available_in_deployment": False,
@@ -1508,11 +1921,26 @@ def run_ovine_ekf_ukf_benchmark(
 # ---------------------------------------------------------------------------
 
 
+def _normalize_known_cross_sectional_ids(
+    known_cross_sectional_ids: Mapping[str, str] | Collection[str] | None,
+) -> Mapping[str, str] | Collection[str]:
+    if known_cross_sectional_ids is None:
+        return ()
+    if isinstance(known_cross_sectional_ids, (str, bytes, bytearray, memoryview)) or not isinstance(
+        known_cross_sectional_ids, (Mapping, Collection)
+    ):
+        raise InputError(
+            "known_cross_sectional_ids must be a Mapping or Collection of strings, not str/bytes"
+        )
+    return known_cross_sectional_ids
+
+
 def validate_timeseries_dataset_eligibility(
     payload: dict,
     *,
     label: str = "dataset",
     min_timepoints_per_unit: int = 3,
+    known_cross_sectional_ids: Mapping[str, str] | Collection[str] | None = None,
 ) -> dict[str, object]:
     """Fail-closed eligibility check rejecting cross-sectional/endpoint-only observation tables.
 
@@ -1525,11 +1953,20 @@ def validate_timeseries_dataset_eligibility(
     if not isinstance(payload, dict):
         raise InputError(f"Dataset eligibility check ({label}): payload must be a JSON object")
 
+    cross_sectional_ids = _normalize_known_cross_sectional_ids(known_cross_sectional_ids)
+
     dataset_id = str(payload.get("dataset_id", "")).strip()
-    if dataset_id in KNOWN_CROSS_SECTIONAL_CARDS:
+    if dataset_id in cross_sectional_ids:
+        if isinstance(cross_sectional_ids, Mapping):
+            reason = cross_sectional_ids[dataset_id]
+        else:
+            reason = (
+                "Listed as a known cross-sectional / endpoint-only observation card "
+                "(no longitudinal time series)."
+            )
         raise InputError(
             f"Dataset {dataset_id!r} ({label}) is ineligible for causal state estimation: "
-            f"{KNOWN_CROSS_SECTIONAL_CARDS[dataset_id]}"
+            f"{reason}"
         )
 
     observations = payload.get("observations")
@@ -1666,6 +2103,14 @@ def filter_closed_circuit_perfusion_series(
     n_t = len(times_min)
     if n_t < 4 or len(c_maternal) != n_t or len(c_fetal) != n_t:
         raise InputError(f"Perfusion series {label!r} requires >= 4 aligned timepoints")
+    t_vals: list[float] = []
+    for i, t in enumerate(times_min):
+        t_val = _validate_finite_float(t, f"{label}.times_min[{i}]", nonneg=True)
+        if i > 0 and t_val < t_vals[-1]:
+            raise InputError(
+                f"Perfusion series {label!r} has non-monotonic time at index {i}: {t_vals[-1]} > {t_val}"
+            )
+        t_vals.append(t_val)
 
     # Normalize concentration scale internally to O(1) for scale-invariant covariance conditioning
     obs_m_vals = [_validate_finite_float(v, f"{label}.c_maternal[{i}]") for i, v in enumerate(c_maternal) if v is not None]
@@ -1732,7 +2177,7 @@ def filter_closed_circuit_perfusion_series(
     def _eval_mode(filter_kind: str, masks: list[tuple[bool, bool]] | None) -> dict[str, object]:
         if filter_kind == "ekf":
             res = run_continuous_discrete_ekf(
-                times=times_min,
+                times=t_vals,
                 observations=obs_norm,
                 x0=x0,
                 p0=p0,
@@ -1747,7 +2192,7 @@ def filter_closed_circuit_perfusion_series(
             )
         else:
             res = run_continuous_discrete_ukf(
-                times=times_min,
+                times=t_vals,
                 observations=obs_norm,
                 x0=x0,
                 p0=p0,
@@ -1785,6 +2230,10 @@ def filter_closed_circuit_perfusion_series(
             "n_heldout_fetal": len(sq_heldout_f),
             "final_k_mf_per_min": math.exp(final_s[2]),
             "final_k_loss_per_min": math.exp(final_s[3]),
+            "state_bound_clamps": res["state_bound_clamps"],
+            "cholesky_jitter_fallbacks": res["cholesky_jitter_fallbacks"],
+            "sigma_ray_secant_evals": res["sigma_ray_secant_evals"],
+            "sigma_degenerate_fallbacks": res["sigma_degenerate_fallbacks"],
         }
 
     return {
@@ -1863,16 +2312,23 @@ def filter_doppler_waveform(
             [0.0, 0.0, 1.0],
         ]
 
-    def _q_step(dt: float, _k: int) -> list[list[float]]:
+    q_cache: dict[float, tuple[tuple[float, ...], ...]] = {}
+
+    def _q_step(dt: float, _k: int) -> tuple[tuple[float, ...], ...]:
+        cached = q_cache.get(dt)
+        if cached is not None:
+            return cached
         dt2 = dt * dt
         dt3 = dt2 * dt
         dt4 = dt3 * dt
         dt5 = dt4 * dt
-        return [
-            [q_jerk * dt5 / 20.0, q_jerk * dt4 / 8.0, q_jerk * dt3 / 6.0],
-            [q_jerk * dt4 / 8.0, q_jerk * dt3 / 3.0, q_jerk * dt2 / 2.0],
-            [q_jerk * dt3 / 6.0, q_jerk * dt2 / 2.0, q_jerk * dt + 1e-9],
-        ]
+        q_mat = (
+            (q_jerk * dt5 / 20.0, q_jerk * dt4 / 8.0, q_jerk * dt3 / 6.0),
+            (q_jerk * dt4 / 8.0, q_jerk * dt3 / 3.0, q_jerk * dt2 / 2.0),
+            (q_jerk * dt3 / 6.0, q_jerk * dt2 / 2.0, q_jerk * dt + 1e-9),
+        )
+        q_cache[dt] = q_mat
+        return q_mat
 
     def _h_obs(s: list[float], _k: int) -> list[float]:
         return [s[0]]
@@ -1882,6 +2338,10 @@ def filter_doppler_waveform(
 
     dt0 = pos_dts[0] if pos_dts else 0.002
     v1_init = (v_vals[1] - v_vals[0]) / dt0 if t_vals[1] > t_vals[0] else 0.0
+    if not math.isfinite(v1_init) or abs(v1_init) > 1e12:
+        raise InputError(
+            f"Initial Doppler velocity derivative exceeds finite bound in {case_id}/{doppler_label}: {v1_init!r}"
+        )
     x0 = [v_vals[0], v1_init, 0.0]
     p0 = diag([sigma_v * sigma_v, (v_peak / cycle_t) ** 2 + 1.0, (v_peak / (cycle_t ** 2)) ** 2 + 1.0])
     obs_seq = [[v] for v in v_vals]
@@ -1938,22 +2398,43 @@ def filter_doppler_waveform(
         store_cov_history=False,
     )
 
-    full_rmse = math.sqrt(
-        statistics.fmean((ekf_full["states"][k][0] - v_vals[k]) ** 2 for k in range(1, n_t))
+    def _safe_rmse(diffs: list[float], metric_label: str) -> float:
+        try:
+            sq = [d * d for d in diffs]
+            if any(not math.isfinite(val) for val in sq):
+                raise InputError(f"Non-finite squared residual in {metric_label} ({case_id}/{doppler_label})")
+            rmse_val = math.sqrt(statistics.fmean(sq))
+        except (OverflowError, ValueError) as exc:
+            raise InputError(f"Numeric overflow computing {metric_label} ({case_id}/{doppler_label})") from exc
+        if not math.isfinite(rmse_val):
+            raise InputError(f"Non-finite {metric_label} ({case_id}/{doppler_label})")
+        return rmse_val
+
+    full_rmse = _safe_rmse(
+        [ekf_full["states"][k][0] - v_vals[k] for k in range(1, n_t)],
+        "full_ekf_rmse",
     )
     heldout_ekf_rmse = (
-        math.sqrt(statistics.fmean((ekf_drop["states"][k][0] - v_vals[k]) ** 2 for k in heldout_idx))
+        _safe_rmse(
+            [ekf_drop["states"][k][0] - v_vals[k] for k in heldout_idx],
+            "dropout_heldout_ekf_rmse",
+        )
         if heldout_idx
         else None
     )
     heldout_ukf_rmse = (
-        math.sqrt(statistics.fmean((ukf_drop["states"][k][0] - v_vals[k]) ** 2 for k in heldout_idx))
+        _safe_rmse(
+            [ukf_drop["states"][k][0] - v_vals[k] for k in heldout_idx],
+            "dropout_heldout_ukf_rmse",
+        )
         if heldout_idx
         else None
     )
     ekf_vs_ukf_max_diff = max(
         abs(ekf_drop["states"][k][0] - ukf_drop["states"][k][0]) for k in range(n_t)
     )
+    if not math.isfinite(ekf_vs_ukf_max_diff):
+        raise InputError(f"Non-finite EKF/UKF divergence in {case_id}/{doppler_label}")
     return {
         "case_id": case_id,
         "doppler_label": doppler_label,
@@ -1968,6 +2449,11 @@ def filter_doppler_waveform(
         "dropout_ekf_vs_ukf_max_abs_diff": ekf_vs_ukf_max_diff,
         "full_ekf_mean_nis_per_dof": ekf_full["mean_nis_per_dof"],
         "dropout_ekf_mean_nis_per_dof": ekf_drop["mean_nis_per_dof"],
+        "ukf_dropout_mean_nis_per_dof": ukf_drop["mean_nis_per_dof"],
+        "ekf_full_all_cov_psd": bool(ekf_full["all_cov_psd"]),
+        "ekf_dropout_all_cov_psd": bool(ekf_drop["all_cov_psd"]),
+        "ukf_dropout_all_cov_psd": bool(ukf_drop["all_cov_psd"]),
+        "ukf_dropout_cholesky_jitter_fallbacks": ukf_drop["cholesky_jitter_fallbacks"],
         "all_cov_psd": bool(ekf_full["all_cov_psd"] and ekf_drop["all_cov_psd"] and ukf_drop["all_cov_psd"]),
     }
 
@@ -1985,8 +2471,28 @@ def run_state_estimation_verification_suite(
     fim_full_result: dict[str, object] | None = None,
     fim_dropout_result: dict[str, object] | None = None,
     ekf_ukf_benchmark: dict[str, object] | None = None,
+    known_cross_sectional_ids: Mapping[str, str] | Collection[str] | None = None,
+    min_cross_sectional_cards: int = 6,
+    min_tracked_perfusion_series: int = 8,
 ) -> dict[str, object]:
     """Run all 6 pinned Module 3B verification gates and return structured pass/fail metrics."""
+    if (
+        isinstance(min_cross_sectional_cards, bool)
+        or not isinstance(min_cross_sectional_cards, int)
+        or min_cross_sectional_cards < 0
+    ):
+        raise InputError(
+            f"min_cross_sectional_cards must be a non-negative integer, got {min_cross_sectional_cards!r}"
+        )
+    if (
+        isinstance(min_tracked_perfusion_series, bool)
+        or not isinstance(min_tracked_perfusion_series, int)
+        or min_tracked_perfusion_series < 0
+    ):
+        raise InputError(
+            f"min_tracked_perfusion_series must be a non-negative integer, got {min_tracked_perfusion_series!r}"
+        )
+    cross_sectional_ids = _normalize_known_cross_sectional_ids(known_cross_sectional_ids)
     checks: dict[str, dict[str, object]] = {}
 
     # Gate 1: Linear-Gaussian exact Kalman equivalence (with full & partial dropout steps)
@@ -2254,11 +2760,18 @@ def run_state_estimation_verification_suite(
     rejection_reasons: dict[str, str] = {}
     for card_name, card_payload in sorted(cross_sectional_payloads.items()):
         try:
-            validate_timeseries_dataset_eligibility(card_payload, label=card_name)
+            validate_timeseries_dataset_eligibility(
+                card_payload,
+                label=card_name,
+                known_cross_sectional_ids=cross_sectional_ids,
+            )
         except InputError as exc:
             rejected_count += 1
             rejection_reasons[card_name] = str(exc)
-    g5_pass = len(cross_sectional_payloads) >= 6 and rejected_count == len(cross_sectional_payloads)
+    g5_pass = (
+        len(cross_sectional_payloads) >= min_cross_sectional_cards
+        and rejected_count == len(cross_sectional_payloads)
+    )
     checks["cross_sectional_dataset_eligibility_rejection"] = {
         "passed": g5_pass,
         "cards_checked": len(cross_sectional_payloads),
@@ -2284,7 +2797,7 @@ def run_state_estimation_verification_suite(
         and math.isfinite(item["fetal_dropout_ekf"]["heldout_fetal_rmse"])
         for item in tracked_perfusion_series
     )
-    g6_pass = n_perf >= 8 and all_perf_psd and all_perf_finite
+    g6_pass = n_perf >= min_tracked_perfusion_series and all_perf_psd and all_perf_finite
     checks["real_tracked_perfusion_ekf_ukf_convergence"] = {
         "passed": g6_pass,
         "n_tracked_series": n_perf,

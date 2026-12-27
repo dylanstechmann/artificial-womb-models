@@ -7,13 +7,14 @@ from __future__ import annotations
 import math
 
 from ..artifacts import InputError
+from ._fitting import _validate_finite_float
 
 
-def _betacf(a: float, b: float, x: float) -> float:
+def _betacf(a: float, b: float, x: float, *, one_minus_x: float | None = None) -> float:
     """Evaluate the continued fraction for the regularized incomplete beta function."""
     qab, qap, qam = a + b, a + 1.0, a - 1.0
     c = 1.0
-    d = 1.0 - qab * x / qap
+    d = ((1.0 - b) + qab * one_minus_x) / qap if one_minus_x is not None else 1.0 - qab * x / qap
     if abs(d) < 1e-30:
         d = 1e-30
     d = 1.0 / d
@@ -41,42 +42,56 @@ def _betacf(a: float, b: float, x: float) -> float:
 
 def two_tailed_t_pvalue(t_stat: float, df: float) -> float:
     """Exact two-tailed Student-t p-value via regularized incomplete beta function."""
-    if (
-        isinstance(t_stat, bool)
-        or isinstance(df, bool)
-        or not isinstance(t_stat, (int, float))
-        or not isinstance(df, (int, float))
-        or not (math.isfinite(t_stat) and math.isfinite(df))
-        or df <= 0.0
-    ):
-        raise InputError(
-            f"two_tailed_t_pvalue requires finite t_stat and df > 0 (got t={t_stat!r}, df={df!r})"
-        )
-    abs_t = abs(float(t_stat))
-    df_f = float(df)
+    abs_t = abs(_validate_finite_float(t_stat, "t_stat"))
+    df_f = _validate_finite_float(df, "df", positive=True)
     if abs_t == 0.0:
         return 1.0
     if df_f >= 1e12:
         return min(1.0, max(0.0, math.erfc(abs_t / math.sqrt(2.0))))
+    if df_f >= 1e8 and abs_t <= 40.0:
+        phi = math.exp(-0.5 * abs_t * abs_t) / math.sqrt(2.0 * math.pi)
+        z2 = abs_t * abs_t
+        z4 = z2 * z2
+        z6 = z4 * z2
+        # Exact Fisher Student-t tail-probability expansion in 1/df
+        p1 = (z2 + 1.0) * abs_t / 4.0
+        p2 = (3.0 * z6 - 7.0 * z4 - 5.0 * z2 - 3.0) * abs_t / 96.0
+        p3 = (z6 * z4 - 11.0 * z4 * z4 + 14.0 * z6 + 6.0 * z4 - 3.0 * z2 - 15.0) * abs_t / 384.0
+        inv_df = 1.0 / df_f
+        inv_df2 = inv_df * inv_df
+        corr = 2.0 * phi * (p1 * inv_df + p2 * inv_df2 + p3 * inv_df * inv_df2)
+        return min(1.0, max(0.0, math.erfc(abs_t / math.sqrt(2.0)) + corr))
     scaled = abs_t / math.sqrt(df_f)
     if scaled >= 1e150:
         return 0.0
-    u = scaled * scaled
+    a, b = df_f / 2.0, 0.5
+    u = (0.5 * abs_t * abs_t) / a if abs_t < 1e150 else scaled * scaled
     x = 1.0 / (1.0 + u)
     one_minus_x = u / (1.0 + u)
     if one_minus_x == 0.0:
         return 1.0
     if x == 0.0:
         return 0.0
-    a, b = df_f / 2.0, 0.5
-    lbeta = math.lgamma(a) + math.lgamma(b) - math.lgamma(a + b)
-    log_x = math.log1p(-one_minus_x) if one_minus_x < 0.5 else math.log(x)
+    if a >= 100.0:
+        inv_a = 1.0 / a
+        inv_a2 = inv_a * inv_a
+        # log(B(a, 0.5)) = 0.5*log(pi) - 0.5*log(a) + 1/(8a) - 1/(192a^3) + 1/(640a^5)
+        lbeta = (
+            0.5 * math.log(math.pi)
+            - 0.5 * math.log(a)
+            + 0.125 * inv_a
+            - (1.0 / 192.0) * inv_a * inv_a2
+            + (1.0 / 640.0) * inv_a * inv_a2 * inv_a2
+        )
+    else:
+        lbeta = math.lgamma(a) + math.lgamma(b) - math.lgamma(a + b)
+    log_x = -math.log1p(u)
     log_bt = a * log_x + b * math.log(one_minus_x) - lbeta
     if log_bt < -745.0:
         return 0.0 if x < (a + 1.0) / (a + b + 2.0) else 1.0
     bt = math.exp(log_bt)
     if x < (a + 1.0) / (a + b + 2.0):
-        p_val = bt * _betacf(a, b, x) / a
+        p_val = bt * _betacf(a, b, x, one_minus_x=one_minus_x) / a
     else:
         p_val = 1.0 - bt * _betacf(b, a, one_minus_x) / b
     return min(1.0, max(0.0, p_val))
@@ -84,36 +99,28 @@ def two_tailed_t_pvalue(t_stat: float, df: float) -> float:
 
 def pearson_r_two_tailed_p(r_val: float, n: int) -> float:
     """Exact two-tailed Student-t p-value for Pearson r with ``df = n - 2``."""
-    if (
-        type(n) is not int
-        or n < 3
-        or isinstance(r_val, bool)
-        or not isinstance(r_val, (int, float))
-        or not math.isfinite(r_val)
-        or not -1.0 < r_val < 1.0
-    ):
+    if isinstance(n, bool) or not isinstance(n, int) or n < 3:
+        raise InputError(
+            f"pearson_r_two_tailed_p requires integer n >= 3 and |r| < 1 (got r={r_val!r}, n={n!r})"
+        )
+    r_f = _validate_finite_float(r_val, "r_val")
+    if not -1.0 < r_f < 1.0:
         raise InputError(
             f"pearson_r_two_tailed_p requires integer n >= 3 and |r| < 1 (got r={r_val!r}, n={n!r})"
         )
     df = float(n - 2)
-    r_f = float(r_val)
     t_stat = r_f * math.sqrt(df / (1.0 - r_f * r_f))
     return two_tailed_t_pvalue(t_stat, df)
 
 
 def critical_pearson_r(n: int, alpha: float = 0.05) -> float:
     """Two-tailed critical ``|r|`` at significance level ``alpha`` for ``df = n - 2``."""
-    if (
-        type(n) is not int
-        or n < 3
-        or isinstance(alpha, bool)
-        or not isinstance(alpha, (int, float))
-        or not math.isfinite(alpha)
-        or not 0.0 < alpha < 1.0
-    ):
+    if isinstance(n, bool) or not isinstance(n, int) or n < 3:
+        raise InputError("critical_pearson_r requires n >= 3 and 0 < alpha < 1")
+    alpha_f = _validate_finite_float(alpha, "alpha", positive=True)
+    if not 0.0 < alpha_f < 1.0:
         raise InputError("critical_pearson_r requires n >= 3 and 0 < alpha < 1")
     lo, hi = 0.0, 1.0 - 1e-12
-    alpha_f = float(alpha)
     for _ in range(80):
         mid = (lo + hi) / 2.0
         if pearson_r_two_tailed_p(mid, n) > alpha_f:

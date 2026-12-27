@@ -6,6 +6,7 @@ SHA-256 pins remain untouched.
 from __future__ import annotations
 
 import math
+import sys
 from typing import Callable
 
 from ..artifacts import InputError
@@ -38,39 +39,59 @@ def _solve_davenport_buffer_ph_core(
     pk1: float,
     tol: float = 1e-13,
     max_iter: int = 80,
-    min_ph: float = 1.0,
-    max_ph: float = 13.0,
+    min_ph: float | None = 1.0,
+    max_ph: float | None = 13.0,
 ) -> tuple[float, float]:
-    """Unvalidated inner Davenport buffer solver kernel (callers validate inputs first)."""
-    if c_co2 == 0.0:
-        return _clamp(ph_r + target / beta, min_ph, max_ph), 0.0
+    """Unvalidated inner Davenport buffer solver kernel (callers validate inputs first).
 
-    lo = max(min_ph, min(ph_r, max_ph) - 2.0)
-    hi = min(max_ph, max(ph_r, min_ph) + 1.0)
+    When ``min_ph`` or ``max_ph`` is ``None``, that side of the search bracket is
+    unbounded (matching the globally monotone ``F'(pH) >= beta > 0`` contract).
+    """
+    if c_co2 == 0.0:
+        ph0 = ph_r + target / beta
+        if min_ph is not None and ph0 < min_ph:
+            ph0 = min_ph
+        if max_ph is not None and ph0 > max_ph:
+            ph0 = max_ph
+        return ph0, 0.0
+
+    lo = ph_r - 2.0
+    hi = ph_r + 1.0
+    if min_ph is not None:
+        lo = max(min_ph, min(ph_r, max_ph if max_ph is not None else ph_r) - 2.0)
+    if max_ph is not None:
+        hi = min(max_ph, max(ph_r, min_ph if min_ph is not None else ph_r) + 1.0)
     if lo >= hi:
-        lo, hi = min_ph, max_ph
+        if min_ph is not None and max_ph is not None:
+            lo, hi = min_ph, max_ph
+        else:
+            lo, hi = ph_r - 2.0, ph_r + 1.0
 
     t_lo, _ = _davenport_term_and_deriv(lo, c_co2, pk1)
     f_lo = t_lo + beta * (lo - ph_r) - target
     for _ in range(40):
-        if f_lo <= 0.0 or lo <= min_ph:
+        if f_lo <= 0.0 or (min_ph is not None and lo <= min_ph):
             break
-        lo = max(min_ph, lo - max(2.0, abs(f_lo) / beta))
+        step_lo = max(2.0, abs(f_lo) / beta)
+        lo = max(min_ph, lo - step_lo) if min_ph is not None else lo - step_lo
         t_lo, _ = _davenport_term_and_deriv(lo, c_co2, pk1)
         f_lo = t_lo + beta * (lo - ph_r) - target
 
     t_hi, _ = _davenport_term_and_deriv(hi, c_co2, pk1)
     f_hi = t_hi + beta * (hi - ph_r) - target
     for _ in range(40):
-        if f_hi >= 0.0 or hi >= max_ph:
+        if f_hi >= 0.0 or (max_ph is not None and hi >= max_ph):
             break
-        hi = min(max_ph, hi + max(1.0, abs(f_hi) / beta))
+        step_hi = max(1.0, abs(f_hi) / beta)
+        hi = min(max_ph, hi + step_hi) if max_ph is not None else hi + step_hi
         t_hi, _ = _davenport_term_and_deriv(hi, c_co2, pk1)
         f_hi = t_hi + beta * (hi - ph_r) - target
 
     if f_lo > 0.0 or f_hi < 0.0:
+        lo_str = "-inf" if min_ph is None else str(min_ph)
+        hi_str = "+inf" if max_ph is None else str(max_ph)
         raise InputError(
-            f"Failed to bracket Davenport pH root within [{min_ph}, {max_ph}] at c_co2={c_co2}"
+            f"Failed to bracket Davenport pH root within [{lo_str}, {hi_str}] at c_co2={c_co2}"
         )
 
     ph = _clamp(ph_r, lo, hi)
@@ -89,18 +110,18 @@ def _solve_davenport_buffer_ph_core(
         if cand <= lo or cand >= hi or not math.isfinite(cand):
             cand = 0.5 * (lo + hi)
         if abs(cand - ph) <= 1e-14 * max(1.0, abs(ph)):
-            term_c, _ = _davenport_term_and_deriv(cand, c_co2, pk1)
+            term_c, dterm_c = _davenport_term_and_deriv(cand, c_co2, pk1)
             f_c = term_c + beta * (cand - ph_r) - target
-            ulp_floor_c = 8.0 * abs(beta) * 2.220446049250313e-16 * max(1.0, abs(cand))
+            ulp_floor_c = 8.0 * abs(dterm_c + beta) * sys.float_info.epsilon * max(1.0, abs(cand))
             if abs(f_c) <= max(resid_scale, ulp_floor_c):
                 return cand, max(0.0, term_c)
         ph = cand
 
-    term_f, _ = _davenport_term_and_deriv(ph, c_co2, pk1)
+    term_f, dterm_f = _davenport_term_and_deriv(ph, c_co2, pk1)
     f_final = term_f + beta * (ph - ph_r) - target
     final_tol = max(
         1e-11 * max(1.0, abs(target)),
-        8.0 * abs(beta) * 2.220446049250313e-16 * max(1.0, abs(ph)),
+        8.0 * abs(dterm_f + beta) * sys.float_info.epsilon * max(1.0, abs(ph)),
     )
     if abs(f_final) > final_tol:
         raise InputError(f"Davenport pH Newton failed to converge (residual={f_final:.3e})")
@@ -116,26 +137,27 @@ def solve_davenport_buffer_ph(
     *,
     tol: float = 1e-13,
     max_iter: int = 80,
-    min_ph: float = 1.0,
-    max_ph: float = 13.0,
+    min_ph: float | None = 1.0,
+    max_ph: float | None = 13.0,
 ) -> tuple[float, float]:
     """Solve the strictly monotone Davenport buffer equation for ``(pH, hco3_mM)``.
 
     Residual:
         F(pH) = c_CO2 * 10^(pH - pK1') + beta * (pH - pH_ref) - target_hco3_mM = 0
 
-    Uses adaptive bracketing clamped to ``[min_ph, max_ph]`` and safeguarded
-    Newton-bisection with zero per-call closure overhead.
+    Always validates inputs fail-closed. Uses adaptive bracketing optionally clamped
+    to ``[min_ph, max_ph]`` (pass ``None`` on either side for unbounded global root
+    finding) and safeguarded Newton-bisection.
     """
     c_co2 = _validate_finite_float(c_co2_mM, "c_co2_mM", nonneg=True, max_abs=1e6)
-    target = _validate_finite_float(target_hco3_mM, "target_hco3_mM", max_abs=1e6)
+    target = _validate_finite_float(target_hco3_mM, "target_hco3_mM", max_abs=2e6)
     ph_r = _validate_finite_float(ph_ref, "ph_ref", positive=True, max_abs=14.0)
     beta = _validate_finite_float(beta_mM_per_pH, "beta_mM_per_pH", positive=True, max_abs=1e6)
     pk1 = _validate_finite_float(pk1_prime, "pk1_prime", positive=True, max_abs=14.0)
     tol_f = _validate_finite_float(tol, "tol", positive=True, max_abs=1e-2)
-    min_p = _validate_finite_float(min_ph, "min_ph", max_abs=14.0)
-    max_p = _validate_finite_float(max_ph, "max_ph", max_abs=14.0)
-    if max_p <= min_p:
+    min_p = None if min_ph is None else _validate_finite_float(min_ph, "min_ph", max_abs=14.0)
+    max_p = None if max_ph is None else _validate_finite_float(max_ph, "max_ph", max_abs=14.0)
+    if min_p is not None and max_p is not None and max_p <= min_p:
         raise InputError(f"max_ph ({max_p}) must exceed min_ph ({min_p})")
     if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 1:
         raise InputError(f"max_iter must be a positive integer: {max_iter!r}")

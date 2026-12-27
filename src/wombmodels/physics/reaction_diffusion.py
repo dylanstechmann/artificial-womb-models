@@ -52,7 +52,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from ..artifacts import InputError
-from ._fitting import _validate_finite_float
+from ._fitting import _validate_finite_float, solve_davenport_buffer_ph
 
 # Gas-to-bath equilibrium constants at 37 C
 ALPHA_O2_MM_PER_MMHG = 1.35e-3
@@ -335,71 +335,20 @@ def solve_davenport_ph(
     hco3_b = _validate_finite_float(hco3_bath_mM, "hco3_bath_mM", positive=True, max_abs=1e6)
     ph_b = _validate_finite_float(ph_bath, "ph_bath", positive=True, max_abs=14.0)
     beta_nb = _validate_finite_float(beta_nb_mM_per_pH, "beta_nb_mM_per_pH", positive=True, max_abs=1e6)
-    pk1 = _validate_finite_float(pk1_prime, "pk1_prime", positive=True, max_abs=14.0)
-    tol_f = _validate_finite_float(tol, "tol", positive=True, max_abs=1e-2)
-    if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 1:
-        raise InputError(f"max_iter must be a positive integer: {max_iter!r}")
-
     target = hco3_b - dlac
-    ln10 = math.log(10.0)
-
-    def _eval(ph: float) -> tuple[float, float]:
-        exp_arg = ph - pk1
-        # Guard against overflow in 10**(ph - pk1) during bracketing
-        if exp_arg > 12.0:
-            term = c_co2 * (10.0 ** 12.0) * (1.0 + ln10 * (exp_arg - 12.0))
-            dterm = c_co2 * (10.0 ** 12.0) * ln10
-        elif exp_arg < -30.0:
-            term = 0.0
-            dterm = 0.0
-        else:
-            term = c_co2 * (10.0 ** exp_arg)
-            dterm = ln10 * term
-        f_val = term + beta_nb * (ph - ph_b) - target
-        df_val = dterm + beta_nb
-        return f_val, df_val
-
-    # Bracket the unique root safely
-    lo = ph_b - 2.0
-    hi = ph_b + 1.0
-    f_lo, _ = _eval(lo)
-    for _ in range(40):
-        if f_lo <= 0.0:
-            break
-        lo -= max(2.0, abs(f_lo) / beta_nb)
-        f_lo, _ = _eval(lo)
-    f_hi, _ = _eval(hi)
-    for _ in range(40):
-        if f_hi >= 0.0:
-            break
-        hi += max(1.0, abs(f_hi) / beta_nb)
-        f_hi, _ = _eval(hi)
-    if f_lo > 0.0 or f_hi < 0.0:
-        raise InputError("Failed to bracket Davenport pH root")
-
-    ph = min(max(ph_b, lo), hi)
-    for _ in range(max_iter):
-        f_val, df_val = _eval(ph)
-        if abs(f_val) <= tol_f:
-            return ph, abs(f_val)
-        if f_val < 0.0:
-            lo = ph
-        else:
-            hi = ph
-        # Safeguarded Newton step inside [lo, hi]
-        cand = ph - f_val / df_val
-        if cand <= lo or cand >= hi or not math.isfinite(cand):
-            cand = 0.5 * (lo + hi)
-        if abs(cand - ph) <= 1e-14 * max(1.0, abs(ph)):
-            f_c, _ = _eval(cand)
-            if abs(f_c) <= max(tol_f, 1e-12 * max(1.0, abs(target))):
-                return cand, abs(f_c)
-        ph = cand
-
-    f_final, _ = _eval(ph)
-    if abs(f_final) > 1e-11 * max(1.0, abs(target)):
-        raise InputError(f"Davenport pH Newton failed to converge (residual={f_final:.3e})")
-    return ph, abs(f_final)
+    ph, hco3_mM = solve_davenport_buffer_ph(
+        c_co2,
+        target,
+        ph_b,
+        beta_nb,
+        pk1_prime,
+        tol=tol,
+        max_iter=max_iter,
+        min_ph=None,
+        max_ph=None,
+    )
+    abs_residual = abs(hco3_mM + beta_nb * (ph - ph_b) - target)
+    return ph, abs_residual
 
 
 def _reaction_rates_and_jacobian(
