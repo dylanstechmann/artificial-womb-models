@@ -95,6 +95,14 @@ class ArtifactTests(unittest.TestCase):
         digits = "9" * (MAX_JSON_INTEGER_DIGITS + 1)
         self.assertEqual(decode_json(json.dumps({"text": digits}).encode()), {"text": digits})
 
+    def test_json_rejects_lone_surrogates_without_rejecting_pairs_or_literal_text(self):
+        for raw in (br'{"text":["\ud800"]}', br'{"nested":{"\udfff":0}}'):
+            with self.subTest(raw=raw):
+                with self.assertRaisesRegex(InputError, "unpaired Unicode surrogate"):
+                    decode_json(raw)
+        raw = br'{"\ud83d\ude00":"\ud83d\ude03","literal":"\\ud800"}'
+        self.assertEqual(decode_json(raw), {"\U0001f600": "\U0001f603", "literal": r"\ud800"})
+
     def test_partial_publication_has_no_receipt_and_cannot_overwrite(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "bundle"

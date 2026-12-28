@@ -220,8 +220,24 @@ def csv_bytes(columns: list[str], rows: list[dict]) -> bytes:
     return stream.getvalue().encode("utf-8")
 
 
+def _validate_json_unicode(value: object) -> None:
+    """Reject escaped surrogates that survived JSON decoding as lone code points."""
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            raise InputError("Input JSON contains an unpaired Unicode surrogate") from None
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _validate_json_unicode(key)
+            _validate_json_unicode(item)
+    elif isinstance(value, list):
+        for item in value:
+            _validate_json_unicode(item)
+
+
 def decode_json(raw: bytes):
-    """Decode bounded UTF-8 JSON without duplicate keys or nonfinite numbers."""
+    """Decode bounded UTF-8 JSON without duplicate keys, nonfinite numbers, or lone surrogates."""
     if len(raw) > MAX_JSON_BYTES:
         raise InputError("Input JSON exceeds the 16 MB limit")
     try:
@@ -270,9 +286,14 @@ def decode_json(raw: bytes):
                 result[key] = value
             return result
 
-        return json.loads(decoded, parse_constant=reject_constant,
-                          parse_float=finite_float, parse_int=bounded_integer,
-                          object_pairs_hook=unique_object)
+        value = json.loads(decoded, parse_constant=reject_constant,
+                           parse_float=finite_float, parse_int=bounded_integer,
+                           object_pairs_hook=unique_object)
+        # Strict UTF-8 decoding already rules out literal surrogates. Only JSON
+        # Unicode escapes can introduce one (ordinary paired escapes still work).
+        if "\\u" in decoded:
+            _validate_json_unicode(value)
+        return value
     except InputError:
         raise
     except (ValueError, RecursionError, OverflowError) as exc:

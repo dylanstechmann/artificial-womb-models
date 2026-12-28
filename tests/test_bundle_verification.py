@@ -4,13 +4,14 @@ import ast
 import contextlib
 import io
 import json
+import os
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from wombmodels.artifacts import InputError, read_json, reproduction_plan, sha256
+from wombmodels.artifacts import InputError, decode_json, json_bytes, read_json, reproduction_plan, sha256
 from wombmodels.bundle_verification import (
     KNOWN_BUNDLE_KINDS,
     MAX_FILES,
@@ -20,6 +21,7 @@ from wombmodels.bundle_verification import (
     _preview_value,
     main as receipt_main,
     verification_receipt,
+    verification_receipt_bytes,
     verify_bundle,
 )
 from wombmodels.cli import main
@@ -152,17 +154,18 @@ class BundleVerificationTests(unittest.TestCase):
         self.assertIsNone(published["verification"]["rerun_command"])
         self.assertIsNone(published["verification"]["declared_dependencies"])
 
-    def test_non_object_reproduction_plan_fails_even_when_its_bytes_match(self):
+    def test_malformed_reproduction_plan_fails_even_when_its_bytes_match(self):
         target = self.bundle / "reproduction_plan.json"
-        raw = b"[]\n"
-        target.write_bytes(raw)
-        receipt = self.receipt(self.bundle)
-        receipt["outputs"][target.name] = {"sha256": sha256(raw), "size_bytes": len(raw)}
-        (self.bundle / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
-        report = verify_bundle(self.bundle)
-        self.assertFalse(report["bytes_verified"])
-        self.assertIn("reproduction_plan.json is not readable bounded JSON", report["errors"])
-        self.assertIsNone(report["rerun_command"])
+        for raw in (b"[]\n", br'{"command":"\ud800"}'):
+            with self.subTest(raw=raw):
+                target.write_bytes(raw)
+                receipt = self.receipt(self.bundle)
+                receipt["outputs"][target.name] = {"sha256": sha256(raw), "size_bytes": len(raw)}
+                (self.bundle / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+                report = verify_bundle(self.bundle)
+                self.assertFalse(report["bytes_verified"])
+                self.assertIn("reproduction_plan.json is not readable bounded JSON", report["errors"])
+                self.assertIsNone(report["rerun_command"])
 
     def test_removed_parent_receipt_leaves_ancestry_unresolved(self):
         (self.bundle / "source_receipt.json").unlink()
@@ -219,6 +222,73 @@ class BundleVerificationTests(unittest.TestCase):
         self.assertEqual(lenient["inventory"]["undeclared_files"], ["notes.txt"])
         self.assertTrue(any("does not declare" in warning for warning in lenient["warnings"]))
         self.assertFalse(verify_bundle(self.bundle, strict=True)["bytes_verified"])
+
+    def test_inventory_scan_limit_fails_in_both_modes(self):
+        limit = len(list(self.bundle.iterdir()))
+        with mock.patch("wombmodels.bundle_verification._MAX_DIRECTORY_ENTRIES", limit):
+            self.assertTrue(verify_bundle(self.bundle, strict=True)["bytes_verified"])
+            (self.bundle / "review.txt").write_text("local notes\n", encoding="utf-8")
+            for strict in (False, True):
+                with self.subTest(strict=strict):
+                    with mock.patch("wombmodels.bundle_verification._hash_bundle_output_stream") as hash_file:
+                        result = verify_bundle(self.bundle, strict=strict)
+                    hash_file.assert_not_called()
+                    self.assertFalse(result["bytes_verified"])
+                    self.assertIn(f"bundle directory exceeds the {limit} entry limit", result["errors"])
+                    self.assertEqual(result["inventory"]["verified_outputs"], 0)
+                    self.assertEqual(result["ancestry_resolved"], "unresolved")
+
+    def test_uninspectable_inventory_entry_is_reported_without_raising(self):
+        class Entry:
+            def __init__(self, path: Path, *, fail: bool = False):
+                self.name = path.name
+                self._path = path
+                self._fail = fail
+
+            def is_file(self, *, follow_symlinks: bool = True) -> bool:
+                if self._fail:
+                    raise PermissionError("simulated uninspectable entry")
+                return self._path.is_file()
+
+        class Scan:
+            def __init__(self, entries):
+                self._entries = entries
+
+            def __enter__(self):
+                return iter(self._entries)
+
+            def __exit__(self, *exc_info):
+                return False
+
+        entries = [Entry(path) for path in self.bundle.iterdir()]
+        entries.append(Entry(self.bundle / "vanished", fail=True))
+        with mock.patch("wombmodels.bundle_verification.os.scandir", return_value=Scan(entries)):
+            lenient = verify_bundle(self.bundle)
+            strict = verify_bundle(self.bundle, strict=True)
+        self.assertTrue(lenient["bytes_verified"], lenient["errors"])
+        self.assertEqual(lenient["inventory"]["undeclared_other_entries"], ["vanished"])
+        self.assertTrue(any("does not declare: vanished" in warning
+                            for warning in lenient["warnings"]), lenient["warnings"])
+        self.assertFalse(strict["bytes_verified"])
+        self.assertEqual(strict["inventory"]["undeclared_other_entries"], ["vanished"])
+        self.assertTrue(any("does not declare: vanished" in error
+                            for error in strict["errors"]), strict["errors"])
+
+    def test_undecodable_filename_is_replaced_in_json_safe_report(self):
+        raw_name = b"non-utf8-\xff.txt"
+        try:
+            with open(os.path.join(os.fsencode(self.bundle), raw_name), "wb") as stream:
+                stream.write(b"x")
+        except (OSError, ValueError, UnicodeError):
+            self.skipTest("this platform does not permit non-UTF-8 filenames")
+        for strict in (False, True):
+            with self.subTest(strict=strict):
+                report = verify_bundle(self.bundle, strict=strict)
+                self.assertEqual(report["inventory"]["undeclared_files"], ["non-utf8-\ufffd.txt"])
+                self.assertEqual(report["bytes_verified"], not strict)
+                self.assertEqual(decode_json(json_bytes(report)), report)
+                published = decode_json(verification_receipt_bytes({"verification": report}))
+                self.assertEqual(published["verification"], report)
 
     def test_strict_inventory_reports_undeclared_directory(self):
         (self.bundle / "unlisted").mkdir()

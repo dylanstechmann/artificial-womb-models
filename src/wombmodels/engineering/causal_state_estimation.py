@@ -42,7 +42,7 @@ import statistics
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 
-from ..artifacts import InputError
+from ..artifacts import InputError, json_bytes, sha256
 from ..physics._fitting import (
     _validate_finite_float,
     solve_dense_linear,
@@ -1463,6 +1463,7 @@ class OvineSensitivityTrajectories:
     theta_nominal: tuple[float, float, float, float]
     times: tuple[float, ...]
     eps_fd: float
+    base_parameters_sha256: str
     sensitivities: tuple[tuple[tuple[float, ...], ...], ...]
 
 
@@ -1528,7 +1529,7 @@ def compute_ovine_sensitivity_trajectories(
     """Compute boundary-safe sensitivity trajectories ``dY_full(t_k)/dtheta_j`` for T38 config.
 
     Returns an ``OvineSensitivityTrajectories`` bundle carrying ``theta_nominal``,
-    ``times``, ``eps_fd``, and immutable ``sensitivities`` of shape
+    ``times``, ``eps_fd``, a digest of validated base parameters, and immutable ``sensitivities`` of shape
     ``(4, len(times), len(ALL_OVINE_OBS_CHANNELS))``.
     """
     theta_valid = _validate_ovine_theta(theta_nominal, "theta_nominal")
@@ -1545,6 +1546,7 @@ def compute_ovine_sensitivity_trajectories(
         theta_nominal=theta_valid,
         times=times_valid,
         eps_fd=eps_valid,
+        base_parameters_sha256=sha256(json_bytes(base_params)),
         sensitivities=tuple(tuple(tuple(row) for row in param_traj) for param_traj in raw),
     )
 
@@ -1561,8 +1563,9 @@ def compute_ovine_fim_and_crlb(
     """Compute exact 4x4 trajectory Fisher Information Matrix & CRLB across all 4 T38 sensor regimes.
 
     Optional ``sens_full`` accepts either an ``OvineSensitivityTrajectories`` (whose
-    ``theta_nominal``, ``times``, and ``eps_fd`` provenance must match the arguments)
-    or a raw 3D sequence of shape ``(4, len(times), len(ALL_OVINE_OBS_CHANNELS))``.
+    base-parameter digest, ``theta_nominal``, ``times``, and ``eps_fd`` must match
+    the arguments) or a caller-owned raw 3D sequence of shape
+    ``(4, len(times), len(ALL_OVINE_OBS_CHANNELS))`` without built-in provenance.
     """
     theta_valid = _validate_ovine_theta(theta_nominal, "theta_nominal")
     times_valid = _validate_ovine_times(times, "times")
@@ -1587,9 +1590,10 @@ def compute_ovine_fim_and_crlb(
                 sens_full.theta_nominal != theta_valid
                 or sens_full.times != times_valid
                 or sens_full.eps_fd != eps_valid
+                or sens_full.base_parameters_sha256 != sha256(json_bytes(base_params))
             ):
                 raise InputError(
-                    "OvineSensitivityTrajectories provenance (theta_nominal/times/eps_fd) "
+                    "OvineSensitivityTrajectories provenance (base parameters/theta_nominal/times/eps_fd) "
                     "does not match compute_ovine_fim_and_crlb arguments"
                 )
             raw_sens: Sequence[Sequence[Sequence[float]]] = sens_full.sensitivities

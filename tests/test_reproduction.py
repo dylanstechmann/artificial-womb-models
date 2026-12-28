@@ -82,6 +82,22 @@ class ReproductionTests(unittest.TestCase):
         execute.assert_not_called()
         self.assertFalse(output.exists(), "invalid preflight metadata must not publish a report")
 
+    def test_rerun_requires_the_same_receipt_snapshot_as_strict_verification(self):
+        receipt_raw = (self.simulation / "receipt.json").read_bytes()
+        with mock.patch("wombmodels.reproduction.read_json", return_value=(
+            self.receipt(self.simulation), receipt_raw + b"\n",
+        )):
+            self.assert_rerun_rejected_without_child(self.simulation, self.root / "receipt-changed")
+
+    def test_rerun_requires_exact_plan_bytes_after_strict_verification(self):
+        verified = verify_bundle(self.simulation, strict=True)
+        plan = self.simulation / "reproduction_plan.json"
+        raw = plan.read_bytes()
+        self.assertTrue(raw.endswith(b"\n"))
+        plan.write_bytes(raw[:-1] + b" ")
+        with mock.patch("wombmodels.reproduction.verify_bundle", return_value=verified):
+            self.assert_rerun_rejected_without_child(self.simulation, self.root / "plan-changed")
+
     def assert_subprocess_cli_input_error(self, source: Path, output: Path, marker: Path):
         script = (
             'import sys\n'

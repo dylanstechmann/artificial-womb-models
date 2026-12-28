@@ -465,7 +465,8 @@ validation. `--strict` also fails on undeclared top-level entries, on bundle kin
 package does not publish, and on legacy pre-Wave-D placental/niche bundles that
 omit Wave D verification gate fields (Python callers may pass
 `allow_legacy_pre_wave_d_gates=True` to downgrade only that pre-Wave-D omission
-to a warning while retaining all other strict checks).
+to a warning while retaining all other strict checks). Both modes fail a bundle
+directory with more than 1,001 entries.
 The GitHub Actions workflow runs `verify-bundle --strict` on its simulation and
 identifiability bundles, then reruns fresh and renamed copies after the original
 bundles are deleted. It strictly verifies every reproduction report and compares
@@ -573,7 +574,7 @@ python -W error::ResourceWarning -m unittest discover -s tests -v
 
 `artifacts/` is gitignored. It holds the published source files that the source audits pin by SHA-256 (not redistributed here) and the bundles built from them, so a fresh clone lacks it. Tests that audit those files carry `requires_local_evidence` ([tests/local_evidence.py](tests/local_evidence.py)) and are reported as **skipped**, never as passed. With the full local `artifacts/` tree nothing is skipped, and a missing or changed file inside a directory that is present still fails. Everything else runs in a clean clone, which is what GitHub Actions executes on Python 3.10, 3.12 and 3.13.
 
-Before pushing, run `python3 -B -W error::ResourceWarning scripts/fast_tests.py` for the fast unit, physics, benchmark, engineering, and governance-contract inner loop (auto-discovering `tests/physics/`, `tests/benchmarks/`, and `tests/engineering/`), followed by `python3 -B scripts/clean_checkout_tests.py`. The clean-checkout runner exports the working tree as a clean clone would receive it (tracked and new files, `.gitattributes` applied, no `artifacts/`) into a temporary directory and runs the complete suite there, so a test that only passes beside the local evidence is caught. `.gitattributes` keeps the curated data under `config/observations`, `config/perfusion_observations` and `config/source_inventories` byte-exact, because tests, source inventories and the program register pin those files by SHA-256 and byte size.
+Before pushing, run `python3 -B -W error::ResourceWarning scripts/fast_tests.py` for the fast unit, physics, benchmark, engineering, and governance-contract inner loop (auto-discovering `tests/physics/`, `tests/benchmarks/`, and `tests/engineering/`), followed by `python3 -B scripts/clean_checkout_tests.py`. The clean-checkout runner exports tracked files with their current working-tree edits and `.gitattributes` applied, then runs the full suite in that temporary checkout. Stage new files to include them in this check; untracked notes and local `artifacts/` stay out. `.gitattributes` keeps the curated data under `config/observations`, `config/perfusion_observations` and `config/source_inventories` byte-exact, because tests, source inventories and the program register pin those files by SHA-256 and byte size.
 
 The sensitivity and identifiability diagnostic asks whether scheduled measurements from this dimensionless fixture separate powered input from conversion. High parameter correlation, a poorly conditioned design, or weak later-interval fit expose ambiguity. These are diagnostics of software equations, not biological measurement design. [METHODS.md](METHODS.md) describes estimation and limits; [ROADMAP.md](ROADMAP.md) describes the research path.
 

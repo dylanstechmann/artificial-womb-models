@@ -9,6 +9,7 @@ security sandbox for untrusted code.
 from __future__ import annotations
 
 import argparse
+import os
 import platform
 import re
 import subprocess
@@ -46,7 +47,7 @@ from wombmodels.artifacts import (
     sha256,
     validate_explicit_repo_root,
 )
-from wombmodels.bundle_verification import verify_bundle
+from wombmodels.bundle_verification import MAX_FILE_BYTES, verify_bundle
 
 
 RERUN_ENTRY_POINTS = {
@@ -1003,22 +1004,27 @@ def _validate_destination(output: Path, source: Path) -> Path:
 
 def _require_exact_root_inventory(root: Path, receipt: dict):
     outputs = _validated_output_inventory(receipt, "Bundle receipt")
-    expected = set(outputs) | {"receipt.json"}
-    observed = {path.name for path in root.iterdir()}
-    if observed != expected:
+    remaining = set(outputs) | {"receipt.json"}
+    with os.scandir(root) as entries:
+        for entry in entries:
+            if entry.name not in remaining:
+                raise InputError("Bundle directory inventory contains unsafe or undeclared entries")
+            remaining.remove(entry.name)
+    if remaining:
         raise InputError("Bundle directory inventory contains unsafe or undeclared entries")
 
 
 def _read_declared_input(root: Path, receipt: dict, name: str) -> bytes:
-    path = root / name
-    try:
-        raw = path.read_bytes()
-    except OSError:
-        raise InputError("A declared rerun input could not be read") from None
     outputs = _validated_output_inventory(receipt, "Source receipt")
     entry = outputs.get(name)
     if entry is None:
         raise InputError("A declared rerun input has no receipt entry")
+    try:
+        raw = read_bounded_regular_file(
+            root / name, "declared rerun input", max_bytes=min(entry["size_bytes"], MAX_FILE_BYTES),
+        )
+    except (InputError, OSError):
+        raise InputError("A declared rerun input could not be read as a bounded regular file") from None
     if entry["sha256"] != sha256(raw) or entry["size_bytes"] != len(raw):
         raise InputError("A declared rerun input changed during preflight")
     return raw
@@ -1532,6 +1538,8 @@ def _load_rerun_source(bundle: Path, *, repo_root: Path | None = None) -> dict:
     )
     if not verification["bytes_verified"]:
         raise InputError("Source bundle failed strict verification")
+    if verification["receipt_sha256"] != sha256(receipt_raw):
+        raise InputError("Source bundle receipt changed during preflight")
     kind = receipt.get("bundle_kind")
     if not isinstance(kind, str) or kind not in RERUN_ENTRY_POINTS:
         raise InputError(f"Bundle kind is not supported for rerun: {kind}")
@@ -1584,10 +1592,7 @@ def _load_rerun_source(bundle: Path, *, repo_root: Path | None = None) -> dict:
     if verification["ancestry_resolved"] != required_ancestry:
         raise InputError("Source bundle ancestry does not meet the rerun contract")
     _require_exact_root_inventory(root, receipt)
-    plan_path = root / "reproduction_plan.json"
-    if not plan_path.is_file() or plan_path.is_symlink():
-        raise InputError("Source bundle has no safe reproduction plan")
-    plan, plan_raw = read_json(plan_path)
+    plan, plan_raw = read_json_from_bytes(_read_declared_input(root, receipt, "reproduction_plan.json"))
     _validate_version_metadata(plan, "Source reproduction plan")
     if kind == "mouse_embryo_length_split_audit":
         if metadata.get("workbook_verification") != {"status": "not_supplied"}:

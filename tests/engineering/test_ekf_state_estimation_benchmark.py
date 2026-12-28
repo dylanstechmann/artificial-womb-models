@@ -957,6 +957,10 @@ class CausalStateEstimationUnitTests(unittest.TestCase):
                 theta_nominal=(0.20, 0.75, 0.35, 3.0),
                 sens_full=sens_full,
             )
+        changed_cfg = copy.deepcopy(t38_cfg)
+        changed_cfg["hemodynamics"]["arterial"]["reference_volume_mL"] *= 1.01
+        with self.assertRaisesRegex(InputError, "provenance.*base parameters"):
+            cse.compute_ovine_fim_and_crlb(changed_cfg, sens_full=sens_full)
 
         # 3. Q(dt) memoization parity in filter_doppler_waveform across repeated & mixed dt intervals
         dop_rep = cse.filter_doppler_waveform(

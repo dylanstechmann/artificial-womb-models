@@ -5,6 +5,7 @@ Decouples living benchmarks from archived ``heyer_*_source.py`` forensic scripts
 from __future__ import annotations
 
 import math
+import sys
 
 from ..artifacts import InputError
 from ._fitting import _validate_finite_float
@@ -41,10 +42,13 @@ def _betacf(a: float, b: float, x: float, *, one_minus_x: float | None = None) -
 
 
 def two_tailed_t_pvalue(t_stat: float, df: float) -> float:
-    """Exact two-tailed Student-t p-value via regularized incomplete beta function."""
+    """Two-tailed Student-t probability via incomplete beta and stable limit formulas."""
     abs_t = abs(_validate_finite_float(t_stat, "t_stat"))
     df_f = _validate_finite_float(df, "df", positive=True)
     if abs_t == 0.0:
+        return 1.0
+    if df_f <= sys.float_info.min:
+        # For subnormal degrees of freedom the finite-t tail rounds to one.
         return 1.0
     if df_f >= 1e12:
         return min(1.0, max(0.0, math.erfc(abs_t / math.sqrt(2.0))))
@@ -62,9 +66,15 @@ def two_tailed_t_pvalue(t_stat: float, df: float) -> float:
         corr = 2.0 * phi * (p1 * inv_df + p2 * inv_df2 + p3 * inv_df * inv_df2)
         return min(1.0, max(0.0, math.erfc(abs_t / math.sqrt(2.0)) + corr))
     scaled = abs_t / math.sqrt(df_f)
-    if scaled >= 1e150:
-        return 0.0
     a, b = df_f / 2.0, 0.5
+    if scaled >= 1e150:
+        # x = df/(df+t²) is at most 1e-300, but I_x(a,b) can still be
+        # representable for small a. Evaluate its leading term in log space.
+        if a >= 100.0:
+            return 0.0
+        log_x = math.log(df_f) - 2.0 * math.log(abs_t)
+        log_normalizer = math.lgamma(a + 1.0) + math.lgamma(b) - math.lgamma(a + b)
+        return min(1.0, math.exp(a * log_x - log_normalizer))
     u = (0.5 * abs_t * abs_t) / a if abs_t < 1e150 else scaled * scaled
     x = 1.0 / (1.0 + u)
     one_minus_x = u / (1.0 + u)

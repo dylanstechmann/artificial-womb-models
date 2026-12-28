@@ -53,6 +53,8 @@ def _solve_davenport_buffer_ph_core(
             ph0 = min_ph
         if max_ph is not None and ph0 > max_ph:
             ph0 = max_ph
+        if not math.isfinite(ph0):
+            raise InputError("Davenport pH root is outside the finite float range")
         return ph0, 0.0
 
     lo = ph_r - 2.0
@@ -62,10 +64,10 @@ def _solve_davenport_buffer_ph_core(
     if max_ph is not None:
         hi = min(max_ph, max(ph_r, min_ph if min_ph is not None else ph_r) + 1.0)
     if lo >= hi:
-        if min_ph is not None and max_ph is not None:
-            lo, hi = min_ph, max_ph
-        else:
-            lo, hi = ph_r - 2.0, ph_r + 1.0
+        if min_ph is not None:
+            lo, hi = min_ph, max_ph if max_ph is not None else min_ph + 1.0
+        elif max_ph is not None:
+            lo, hi = max_ph - 2.0, max_ph
 
     t_lo, _ = _davenport_term_and_deriv(lo, c_co2, pk1)
     f_lo = t_lo + beta * (lo - ph_r) - target
@@ -73,9 +75,16 @@ def _solve_davenport_buffer_ph_core(
         if f_lo <= 0.0 or (min_ph is not None and lo <= min_ph):
             break
         step_lo = max(2.0, abs(f_lo) / beta)
-        lo = max(min_ph, lo - step_lo) if min_ph is not None else lo - step_lo
-        t_lo, _ = _davenport_term_and_deriv(lo, c_co2, pk1)
-        f_lo = t_lo + beta * (lo - ph_r) - target
+        trial = max(min_ph, lo - step_lo) if min_ph is not None else lo - step_lo
+        term, _ = _davenport_term_and_deriv(trial, c_co2, pk1)
+        value = term + beta * (trial - ph_r) - target
+        if min_ph is None and not math.isfinite(value):
+            # A very small linear slope can overestimate the necessary step.
+            # Try geometric growth rather than discarding a finite root.
+            trial = lo - max(2.0, abs(lo - ph_r))
+            term, _ = _davenport_term_and_deriv(trial, c_co2, pk1)
+            value = term + beta * (trial - ph_r) - target
+        lo, f_lo = trial, value
 
     t_hi, _ = _davenport_term_and_deriv(hi, c_co2, pk1)
     f_hi = t_hi + beta * (hi - ph_r) - target
@@ -83,11 +92,16 @@ def _solve_davenport_buffer_ph_core(
         if f_hi >= 0.0 or (max_ph is not None and hi >= max_ph):
             break
         step_hi = max(1.0, abs(f_hi) / beta)
-        hi = min(max_ph, hi + step_hi) if max_ph is not None else hi + step_hi
-        t_hi, _ = _davenport_term_and_deriv(hi, c_co2, pk1)
-        f_hi = t_hi + beta * (hi - ph_r) - target
+        trial = min(max_ph, hi + step_hi) if max_ph is not None else hi + step_hi
+        term, _ = _davenport_term_and_deriv(trial, c_co2, pk1)
+        value = term + beta * (trial - ph_r) - target
+        if max_ph is None and not math.isfinite(value):
+            trial = hi + max(1.0, abs(hi - ph_r))
+            term, _ = _davenport_term_and_deriv(trial, c_co2, pk1)
+            value = term + beta * (trial - ph_r) - target
+        hi, f_hi = trial, value
 
-    if f_lo > 0.0 or f_hi < 0.0:
+    if not all(map(math.isfinite, (lo, hi, f_lo, f_hi))) or f_lo > 0.0 or f_hi < 0.0:
         lo_str = "-inf" if min_ph is None else str(min_ph)
         hi_str = "+inf" if max_ph is None else str(max_ph)
         raise InputError(
@@ -107,6 +121,11 @@ def _solve_davenport_buffer_ph_core(
             hi = ph
         df_val = dterm + beta
         cand = ph - f_val / df_val
+        if cand == ph:
+            # The Newton step is below one ulp of pH, so this is the root. ``ph`` is
+            # also the bracket end just moved, and bisecting from here would jump
+            # back toward the far end and discard a converged result.
+            return ph, max(0.0, term)
         if cand <= lo or cand >= hi or not math.isfinite(cand):
             cand = 0.5 * (lo + hi)
         if abs(cand - ph) <= 1e-14 * max(1.0, abs(ph)):
@@ -123,7 +142,7 @@ def _solve_davenport_buffer_ph_core(
         1e-11 * max(1.0, abs(target)),
         8.0 * abs(dterm_f + beta) * sys.float_info.epsilon * max(1.0, abs(ph)),
     )
-    if abs(f_final) > final_tol:
+    if not math.isfinite(f_final) or abs(f_final) > final_tol:
         raise InputError(f"Davenport pH Newton failed to converge (residual={f_final:.3e})")
     return ph, max(0.0, term_f)
 
@@ -147,7 +166,8 @@ def solve_davenport_buffer_ph(
 
     Always validates inputs fail-closed. Uses adaptive bracketing optionally clamped
     to ``[min_ph, max_ph]`` (pass ``None`` on either side for unbounded global root
-    finding) and safeguarded Newton-bisection.
+    finding) and safeguarded Newton-bisection. The zero-CO2 limit retains the
+    existing convention of clipping the closed-form result to supplied bounds.
     """
     c_co2 = _validate_finite_float(c_co2_mM, "c_co2_mM", nonneg=True, max_abs=1e6)
     target = _validate_finite_float(target_hco3_mM, "target_hco3_mM", max_abs=2e6)

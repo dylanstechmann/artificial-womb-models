@@ -128,7 +128,7 @@ def read_bounded_csv_rows(
     if "\x00" in text:
         raise InputError(f"Malformed CSV syntax in {label}: embedded NUL byte")
     try:
-        reader = csv.reader(io.StringIO(text, newline=""))
+        reader = csv.reader(io.StringIO(text, newline=""), strict=True)
         header = next(reader, None)
         if header is None:
             raise InputError(f"{label} missing required columns: {', '.join(sorted(required_cols))}")

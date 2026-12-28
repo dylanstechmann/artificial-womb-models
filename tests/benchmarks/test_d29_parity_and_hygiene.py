@@ -521,6 +521,25 @@ class D29ParityAndHygieneTests(unittest.TestCase):
         with self.assertRaises(InputError):
             _stats.critical_pearson_r(5, alpha=True)
 
+    def test_student_t_retains_representable_extreme_tails(self) -> None:
+        # With one degree of freedom Student-t has the Cauchy tail.
+        for statistic in (1e150, 1e160, 1e300):
+            with self.subTest(statistic=statistic):
+                expected = 2.0 * math.atan(1.0 / statistic) / math.pi
+                observed = _stats.two_tailed_t_pvalue(statistic, 1.0)
+                self.assertTrue(math.isclose(observed, expected, rel_tol=2e-13))
+        # With two degrees of freedom the two-tailed tail is 2 / (r * (r + t)),
+        # where r = hypot(t, sqrt(2)); this checks the log-space leading term.
+        root_two = math.sqrt(2.0)
+        for statistic in (1e150, 1e151, 1e152):
+            with self.subTest(statistic=statistic, df=2.0):
+                radius = math.hypot(statistic, root_two)
+                expected = 2.0 / (radius * (radius + statistic))
+                observed = _stats.two_tailed_t_pvalue(statistic, 2.0)
+                self.assertTrue(math.isclose(observed, expected, rel_tol=2e-13))
+        smallest = math.nextafter(0.0, 1.0)
+        self.assertEqual(_stats.two_tailed_t_pvalue(1e-162, smallest), 1.0)
+
     def test_solve_davenport_buffer_ph_zero_co2_and_adaptive_bracketing(self) -> None:
         from wombmodels.physics import reaction_diffusion as rd
 
@@ -555,6 +574,58 @@ class D29ParityAndHygieneTests(unittest.TestCase):
         self.assertLess(ph_low, 5.0)
         with self.assertRaises(InputError):
             _fitting.solve_davenport_buffer_ph(1.2, -100.0, 7.4, 20.0, min_ph=6.5, max_ph=8.5)
+
+    def test_davenport_one_sided_brackets_and_finite_root_requirement(self) -> None:
+        for low, high, root, allowed in (
+            (9.0, None, 10.0, True), (9.0, None, 8.0, False),
+            (None, 4.0, 3.0, True), (None, 4.0, 5.0, False),
+        ):
+            with self.subTest(low=low, high=high, root=root):
+                target = 10.0 ** (root - 6.10) + 2.0 * (root - 7.0)
+                if allowed:
+                    actual, _ = _fitting.solve_davenport_buffer_ph(
+                        1.0, target, 7.0, 2.0, min_ph=low, max_ph=high,
+                    )
+                    self.assertAlmostEqual(actual, root, places=10)
+                else:
+                    with self.assertRaisesRegex(InputError, "Failed to bracket"):
+                        _fitting.solve_davenport_buffer_ph(
+                            1.0, target, 7.0, 2.0, min_ph=low, max_ph=high,
+                        )
+        with self.assertRaisesRegex(InputError, "finite float range"):
+            _fitting.solve_davenport_buffer_ph(
+                0.0, 1.0, 7.0, math.nextafter(0.0, 1.0), min_ph=None, max_ph=None,
+            )
+
+    def test_unbounded_davenport_brackets_keep_finite_roots_when_fast_steps_overflow(self) -> None:
+        for ref, beta, root in ((2.0, 1e-300, 4.25), (5.0, math.nextafter(0.0, 1.0), 1.0)):
+            with self.subTest(reference=ref, beta=beta, root=root):
+                target = 10.0 ** (root - 2.0) + beta * (root - ref)
+                actual, term = _fitting.solve_davenport_buffer_ph(
+                    1.0, target, ref, beta, 2.0, min_ph=None, max_ph=None,
+                )
+                self.assertAlmostEqual(actual, root, places=10)
+                self.assertAlmostEqual(term + beta * (actual - ref), target, places=10)
+
+    def test_unbounded_davenport_keeps_a_converged_root_with_a_far_bracket_end(self) -> None:
+        # Roots are 60-digit bisection references. Each start sits far above its root,
+        # so the lower bracket end is remote. Bisecting toward that end after Newton
+        # had already converged used up the iteration budget and rejected the input.
+        for args, high, root in (
+            ((157.34443507301847, 0.02791398431699373, 11.73511463712413, 4584.309510097656, 2.326196117693077),
+             None, 4.64148739754038),
+            ((2205.0386175119484, 34713.77659060858, 10.488778833575143, 1.042054951073552, 2.2180194576825456),
+             None, 3.41519732952234),
+            ((95818.50176638842, 38029.479292535216, 11.854993997232096, 9.876909494253755e-07, 5.838420455710653),
+             13.328063391448289, 5.43709145890941),
+        ):
+            with self.subTest(args=args):
+                actual, term = _fitting.solve_davenport_buffer_ph(*args, min_ph=None, max_ph=high)
+                self.assertAlmostEqual(actual, root, places=12)
+                _, target, ref, beta, _ = args
+                buffer_term = beta * (actual - ref)
+                scale = abs(term) + abs(buffer_term) + abs(target)
+                self.assertLessEqual(abs(term + buffer_term - target), 1e-14 * scale)
 
     def test_perfusion_io_strict_loaders_and_safe_unicode_bigint_sort(self) -> None:
         from wombmodels.benchmarks import _perfusion_io
@@ -845,6 +916,20 @@ class D29ParityAndHygieneTests(unittest.TestCase):
         ph_zero_unbounded, resid_zero_unbounded = rd.solve_davenport_ph(0.0, -200.0, beta_nb_mM_per_pH=20.0)
         self.assertGreater(ph_zero_unbounded, 13.0)
         self.assertLessEqual(resid_zero_unbounded, 1e-10)
+
+    def test_csv_rejects_malformed_quoting_but_preserves_valid_multiline_values(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "values.csv"
+            for raw in (b'id,label\n1,"unfinished\n', b'id,label\n1,"closed"extra\n'):
+                with self.subTest(raw=raw):
+                    path.write_bytes(raw)
+                    with self.assertRaisesRegex(InputError, "Malformed CSV syntax"):
+                        _io.read_bounded_csv_rows(path, "values", {"id"})
+            raw = b'id,label\r\n1,"first\r\nsecond ""quoted"""\r\n'
+            path.write_bytes(raw)
+            observed, rows = _io.read_bounded_csv_rows(path, "values", {"id", "label"})
+            self.assertEqual(observed, raw)
+            self.assertEqual(rows, [{"id": "1", "label": 'first\r\nsecond "quoted"'}])
 
     def test_csv_column_cap_projection_formula_neutralization_and_shallow_artifacts_guard(self) -> None:
         with tempfile.TemporaryDirectory() as td:

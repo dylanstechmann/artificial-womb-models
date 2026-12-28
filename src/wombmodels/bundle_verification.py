@@ -26,6 +26,7 @@ import reprlib
 import stat
 import tempfile
 from collections.abc import Sequence
+from itertools import islice
 from pathlib import Path
 
 from .artifacts import (
@@ -41,6 +42,7 @@ from .artifacts import (
 
 MAX_FILE_BYTES = 50_000_000
 MAX_FILES = 500
+_MAX_DIRECTORY_ENTRIES = 2 * MAX_FILES + 1
 _MAX_OUTPUT_NAME_LEN = 255
 _MAX_UNDECLARED_MESSAGES = 50
 _HASH_CHUNK_BYTES = 65_536
@@ -328,11 +330,19 @@ def _preview_value(value: object, *, max_len: int = 80) -> str:
     return rendered
 
 
+def _report_safe_text(value: str) -> str:
+    """Replace lone surrogate code points, such as undecodable filesystem bytes."""
+    return "".join(
+        "\ufffd" if 0xD800 <= ord(ch) <= 0xDFFF else ch
+        for ch in value
+    )
+
+
 def _preview_text(value: object, *, max_len: int = 64) -> str:
     if isinstance(value, str):
         sample_limit = max(max_len * 4, max_len + 1)
         pre_truncated = len(value) > sample_limit
-        raw = value[:sample_limit]
+        raw = _report_safe_text(value[:sample_limit])
     else:
         pre_truncated = False
         raw = _BOUNDED_REPR.repr(value)
@@ -866,7 +876,15 @@ def verify_bundle(
     files: dict[str, dict] = {}
     decoded_reports: dict[str, dict] = {}
     plan = {}
-    if len(outputs) <= MAX_FILES:
+    # A directory outside the inventory budget cannot be verified in either
+    # mode. Check the budget before opening any receipt-listed outputs.
+    with os.scandir(root) as iterator:
+        entries = list(islice(iterator, _MAX_DIRECTORY_ENTRIES + 1))
+    inventory_over_limit = len(entries) > _MAX_DIRECTORY_ENTRIES
+    if inventory_over_limit:
+        errors.append(f"bundle directory exceeds the {_MAX_DIRECTORY_ENTRIES} entry limit")
+        entries = []
+    if not inventory_over_limit and len(outputs) <= MAX_FILES:
         for name, entry in sorted(outputs.items()):
             if not _is_valid_output_name(name):
                 continue
@@ -930,12 +948,19 @@ def verify_bundle(
     undeclared_other_entries: list[str] = []
     undeclared_msg_count = 0
     undeclared_msg_omitted = 0
-    for path in sorted(root.iterdir()):
-        name = path.name
-        if name == "receipt.json" or name in outputs:
+    for path in sorted(entries, key=lambda entry: entry.name):
+        raw_name = path.name
+        if raw_name == "receipt.json" or raw_name in outputs:
             continue
-        safe_name = _preview_text(name, max_len=_MAX_OUTPUT_NAME_LEN)
-        if not path.is_symlink() and path.is_file():
+        name = _report_safe_text(raw_name)
+        safe_name = _preview_text(raw_name, max_len=_MAX_OUTPUT_NAME_LEN)
+        try:
+            regular_file = path.is_file(follow_symlinks=False)
+        except OSError:
+            # Match Path.is_file() fail-closed behavior for entries that disappear
+            # or cannot be inspected during the scan.
+            regular_file = False
+        if regular_file:
             if len(undeclared_files) < MAX_FILES:
                 undeclared_files.append(name)
             message = f"bundle holds a file the receipt does not declare: {safe_name}"
@@ -954,19 +979,20 @@ def verify_bundle(
         )
 
     metadata = receipt.get("metadata") if isinstance(receipt.get("metadata"), dict) else {}
-    errors.extend(
-        _published_gate_errors(
-            kind,
-            metadata,
-            outputs,
-            files,
-            warnings,
-            strict=strict,
-            allow_legacy_pre_wave_d_gates=allow_legacy_pre_wave_d_gates,
-            decoded_reports=decoded_reports,
-            implementation_sha256=receipt.get("implementation_sha256"),
+    if not inventory_over_limit:
+        errors.extend(
+            _published_gate_errors(
+                kind,
+                metadata,
+                outputs,
+                files,
+                warnings,
+                strict=strict,
+                allow_legacy_pre_wave_d_gates=allow_legacy_pre_wave_d_gates,
+                decoded_reports=decoded_reports,
+                implementation_sha256=receipt.get("implementation_sha256"),
+            )
         )
-    )
     parent_file = metadata.get("parent_receipt_file")
     parent_hash = metadata.get("parent_receipt_sha256")
     ancestry_parent = (
@@ -982,6 +1008,8 @@ def verify_bundle(
     ancestry = {"declared_parent_receipt": ancestry_parent, "declared_parent_sha256": ancestry_hash}
     if parent_file is None and parent_hash is None:
         ancestry_status = "no_parent_declared"
+    elif inventory_over_limit:
+        ancestry_status = "unresolved"
     elif not isinstance(parent_file, str) or not isinstance(parent_hash, str):
         errors.append("bundle declares a parent receipt without both a filename and a hash")
         ancestry_status = "unresolved"
@@ -1003,7 +1031,8 @@ def verify_bundle(
             ancestry_status = "resolved"
             ancestry["observed_parent_sha256"] = result["sha256"]
 
-    if ("reproduction_plan.json" not in outputs
+    if (not inventory_over_limit
+            and "reproduction_plan.json" not in outputs
             and "reproduction_plan.json" not in undeclared_files
             and "reproduction_plan.json" not in undeclared_other_entries):
         warnings.append("bundle has no reproduction_plan.json; it predates recorded plans")
