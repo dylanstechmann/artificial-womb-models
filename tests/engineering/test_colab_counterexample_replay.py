@@ -4,6 +4,8 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +15,7 @@ from tests.host_path_helpers import assert_no_host_path_leak
 
 ROOT = Path(__file__).resolve().parents[2]
 HELPER_PATH = ROOT / "scripts" / "colab" / "generate_parity_reference.py"
+STUDY_34_PATH = ROOT / "scripts" / "colab" / "study_3_4_pareto_and_control_sweep.py"
 
 FORBIDDEN_THIRD_PARTY_MODULES = frozenset({
     "jax",
@@ -178,6 +181,33 @@ class ColabParityHelperUnitTests(unittest.TestCase):
                         if top in FORBIDDEN_THIRD_PARTY_MODULES:
                             offenders.append((rel, top))
         self.assertEqual(offenders, [], f"Forbidden third-party imports found: {offenders}")
+
+    def test_study_3_4_script_parses_cleanly_and_declares_required_entry_points(self):
+        self.assertTrue(STUDY_34_PATH.is_file(), f"Missing {STUDY_34_PATH}")
+        source = STUDY_34_PATH.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(STUDY_34_PATH))
+        fn_names = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+        for req in (
+            "assert_stage0_parity",
+            "run_study_3_4a_pareto",
+            "run_study_3_4b_control_sweep",
+            "run_ar1_persistence_sweep",
+            "main",
+        ):
+            self.assertIn(req, fn_names, f"Missing required function {req} in Study 3.4 script")
+        self.assertIn("jax_enable_x64", source)
+        self.assertIn("oracle_ground_truth_available_in_deployment", source)
+
+        proc = subprocess.run(
+            [sys.executable, "-B", str(STUDY_34_PATH), "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, f"--help failed: {proc.stderr}")
+        self.assertIn("--parity-ref", proc.stdout)
+        self.assertIn("--out-summary", proc.stdout)
+        self.assertIn("--out-candidates", proc.stdout)
 
 
 if __name__ == "__main__":
