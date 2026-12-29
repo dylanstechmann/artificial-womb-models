@@ -8,14 +8,17 @@ from __future__ import annotations
 
 from typing import Sequence
 
+from ..artifacts import InputError
 from ..ovine_observability import _validate as t38_validate
 from ..ovine_support_extensions import (
+    _conservation_residuals as t37_conservation_residuals,
     _evaluate as t37_evaluate,
     _initial_state as t37_initial_state,
     _rk4_step as t37_rk4_step,
     _validate as t37_validate,
     effective_systemic_resistance,
 )
+from ..physics._fitting import _validate_finite_float
 
 ALL_OVINE_OBS_CHANNELS: tuple[str, ...] = (
     "arterial_pressure_mmHg",
@@ -167,3 +170,121 @@ def simulate_ovine_fault_trajectory(
         states.append(list(x))
         outputs.append(ovine_augmented_observe(x, base_params, ALL_OVINE_OBS_CHANNELS))
     return states, outputs
+
+
+def build_t37_actuated_params(
+    base_params: dict,
+    aug_state: Sequence[float],
+    *,
+    u_gas_mmHg: float = 0.0,
+    u_pump_mmHg: float = 0.0,
+    r_u_override_mmHg_s_per_mL: float | None = None,
+) -> tuple[dict, float]:
+    """Construct read-only actuated T37 parameter view without mutating ``base_params``.
+
+    ``u_pump_mmHg`` adds to ``hemodynamics.device_pressure_mmHg`` (boosting umbilical
+    flow ``Q_u = (Pa - Pv + P_dev_eff) / R_u`` while unloading ``Pa - Pv``).
+    ``u_gas_mmHg`` adds to ``device.po2_mmHg`` while transfer coefficients/caps stay
+    scaled by latent ``fouling_scale``.
+    """
+    u_gas = _validate_finite_float(u_gas_mmHg, "u_gas_mmHg", max_abs=1e4)
+    u_pump = _validate_finite_float(u_pump_mmHg, "u_pump_mmHg", max_abs=1e4)
+    params, ru_eff = build_t37_params_from_augmented_state(base_params, aug_state)
+
+    if r_u_override_mmHg_s_per_mL is not None:
+        ru_eff = _validate_finite_float(
+            r_u_override_mmHg_s_per_mL,
+            "r_u_override_mmHg_s_per_mL",
+            positive=True,
+            max_abs=1e5,
+        )
+    elif ru_eff <= 0.0:
+        raise InputError(f"Effective umbilical resistance must be positive, got {ru_eff}")
+
+    if u_pump != 0.0:
+        base_hemo = params["hemodynamics"]
+        params = {
+            **params,
+            "hemodynamics": {
+                **base_hemo,
+                "device_pressure_mmHg": float(base_hemo["device_pressure_mmHg"]) + u_pump,
+            },
+        }
+    if u_gas != 0.0:
+        base_dev = params["device"]
+        po2_eff = float(base_dev["po2_mmHg"]) + u_gas
+        if po2_eff < 0.0:
+            raise InputError(f"Effective device PO2 must be nonnegative, got {po2_eff}")
+        params = {
+            **params,
+            "device": {
+                **base_dev,
+                "po2_mmHg": po2_eff,
+            },
+        }
+    return params, ru_eff
+
+
+def ovine_actuated_step(
+    phys_state6: Sequence[float],
+    latent4: Sequence[float],
+    dt_s: float,
+    base_params: dict,
+    *,
+    u_gas_mmHg: float = 0.0,
+    u_pump_mmHg: float = 0.0,
+    r_u_override_mmHg_s_per_mL: float | None = None,
+    substeps: int = 2,
+) -> tuple[list[float], dict[str, float]]:
+    """Propagate 6 T37 physical states by RK4 under constant step controls and return conservation residuals."""
+    if len(phys_state6) != 6:
+        raise InputError(f"phys_state6 must have length 6, got {len(phys_state6)}")
+    if len(latent4) != 4:
+        raise InputError(f"latent4 must have length 4, got {len(latent4)}")
+    dt = _validate_finite_float(dt_s, "dt_s", nonneg=True, max_abs=1e4)
+    if isinstance(substeps, bool) or not isinstance(substeps, int) or substeps < 1 or substeps > 256:
+        raise InputError(f"substeps must be an integer in [1, 256], got {substeps!r}")
+    aug_state = [float(v) for v in phys_state6] + [float(v) for v in latent4]
+    params, ru_eff = build_t37_actuated_params(
+        base_params,
+        aug_state,
+        u_gas_mmHg=u_gas_mmHg,
+        u_pump_mmHg=u_pump_mmHg,
+        r_u_override_mmHg_s_per_mL=r_u_override_mmHg_s_per_mL,
+    )
+    initial19 = list(aug_state[:6]) + [0.0] * 13
+    full19 = list(initial19)
+    if dt > 0.0:
+        h = dt / substeps
+        for _ in range(substeps):
+            full19 = t37_rk4_step(full19, h, params, umbilical_resistance_mmHg_s_per_mL=ru_eff)
+    residuals = t37_conservation_residuals(full19, initial19)
+    return list(full19[:6]), residuals
+
+
+def ovine_actuated_observe(
+    phys_state6: Sequence[float],
+    latent4: Sequence[float],
+    base_params: dict,
+    channels: Sequence[str],
+    *,
+    u_gas_mmHg: float = 0.0,
+    u_pump_mmHg: float = 0.0,
+    r_u_override_mmHg_s_per_mL: float | None = None,
+) -> list[float]:
+    """Evaluate exact T37 instantaneous channels under explicit step controls."""
+    if len(phys_state6) != 6:
+        raise InputError(f"phys_state6 must have length 6, got {len(phys_state6)}")
+    if len(latent4) != 4:
+        raise InputError(f"latent4 must have length 4, got {len(latent4)}")
+    aug_state = [float(v) for v in phys_state6] + [float(v) for v in latent4]
+    params, ru_eff = build_t37_actuated_params(
+        base_params,
+        aug_state,
+        u_gas_mmHg=u_gas_mmHg,
+        u_pump_mmHg=u_pump_mmHg,
+        r_u_override_mmHg_s_per_mL=r_u_override_mmHg_s_per_mL,
+    )
+    full19 = list(aug_state[:6]) + [0.0] * 13
+    _, details = t37_evaluate(full19, params, umbilical_resistance_mmHg_s_per_mL=ru_eff)
+    return _extract_ovine_channels(details, channels)
