@@ -137,5 +137,168 @@ class ActuatedT37AdapterTests(unittest.TestCase):
         self.assertEqual(self.base_params, snapshot)
 
 
+class ClosedLoopPlantHemolysisEKFTests(unittest.TestCase):
+    """Task 2: Subdivision-invariant ovine hemolysis, T37 collapse capture, and online EKF."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.t38_cfg = json.loads(T38_FIXTURE.read_text(encoding="utf-8"))
+        cls.t39_cfg = json.loads(T39_FIXTURE.read_text(encoding="utf-8"))
+        cls.base_params = adapter.validate_t38_base_params(cls.t38_cfg)
+
+    def test_hemolysis_envelope_subdivision_invariance_and_ovine_parameters(self) -> None:
+        from wombmodels.engineering import closed_loop_ap_control as cl
+
+        ctx = cl.SYNTHETIC_OVINE_HEMOLYSIS_CONTEXT
+        self.assertEqual(ctx["species"], "Ovis aries")
+        self.assertEqual(ctx["loop_volume_mL"], 25.0)
+        self.assertEqual(ctx["hemoglobin_g_per_dL"], 4.0)
+        self.assertEqual(ctx["synthetic_ovine_reference_hct_pct"], 30.0)
+        self.assertFalse(ctx["cross_species_borrowing"])
+
+        # Uniform vs 4x subdivided steps + irregular T39-style intervals
+        coarse = cl.compute_closed_loop_hemolysis_envelope(
+            step_dt_s=[2.5, 2.5, 0.5, 2.0],
+            step_qu_mL_per_s=[0.95, 0.95, 0.80, 0.80],
+            step_u_pump_mmHg=[0.0, 0.0, 8.0, 8.0],
+        )
+        fine_dt: list[float] = []
+        fine_qu: list[float] = []
+        fine_up: list[float] = []
+        for dt, qu, up in zip([2.5, 2.5, 0.5, 2.0], [0.95, 0.95, 0.80, 0.80], [0.0, 0.0, 8.0, 8.0]):
+            for _ in range(4):
+                fine_dt.append(dt / 4.0)
+                fine_qu.append(qu)
+                fine_up.append(up)
+        fine = cl.compute_closed_loop_hemolysis_envelope(fine_dt, fine_qu, fine_up)
+
+        for law_id in ("giersiepen_1990", "heuser_opitz_1980", "zhang_2011"):
+            c_hi = coarse["laws"][law_id]["hi"]
+            f_hi = fine["laws"][law_id]["hi"]
+            self.assertAlmostEqual(c_hi, f_hi, delta=1e-14)
+            self.assertGreater(c_hi, 0.0)
+
+        # Pumpless mode carries strictly zero rotor shear
+        pumpless = cl.compute_closed_loop_hemolysis_envelope([2.5, 2.5], [1.0, 1.0], [0.0, 0.0])
+        pumped = cl.compute_closed_loop_hemolysis_envelope([2.5, 2.5], [1.0, 1.0], [10.0, 10.0])
+        self.assertEqual(pumpless["max_pump_shear_Pa"], 0.0)
+        self.assertGreater(pumped["max_pump_shear_Pa"], 0.0)
+        for law_id in ("giersiepen_1990", "heuser_opitz_1980", "zhang_2011"):
+            self.assertGreater(pumped["laws"][law_id]["hi"], pumpless["laws"][law_id]["hi"])
+
+    def test_simulate_zero_control_matches_t37_and_t39_staged_exact(self) -> None:
+        from wombmodels import ovine_handoff_compatibility as t39
+        from wombmodels.engineering import closed_loop_ap_control as cl
+
+        # 1. T37 constant-parameter exactness
+        times = (0.0, 2.5, 5.0, 7.5, 10.0, 12.5, 15.0)
+        theta = (0.20, 0.80, 0.35, 3.0)
+        ref_states, _ = adapter.simulate_ovine_fault_trajectory(
+            self.base_params, theta_true=theta, times=times, substeps=2
+        )
+        res = cl.simulate_closed_loop_ap(
+            self.base_params,
+            times=times,
+            theta_true=theta,
+            policy="open_loop_baseline",
+            substeps=2,
+        )
+        self.assertFalse(res["collapsed"])
+        self.assertTrue(res["survived_horizon"])
+        self.assertLess(res["max_conservation_residual_mL"], 1e-12)
+        for got, exp in zip(res["final_physical_state"], ref_states[-1][:6]):
+            self.assertAlmostEqual(got, exp, delta=1e-12)
+
+        # 2. Continuous T39 staged_change exactness
+        t39_grid = cl.t39_continuous_knot_grid(self.t39_cfg)
+        t39_sched = cl.t39_resistance_schedule("staged_change", self.t39_cfg)
+        t39_base, t39_exp = adapter.validate_t39_handoff_config(self.t39_cfg)
+        res_t39 = cl.simulate_closed_loop_ap(
+            t39_base,
+            times=t39_grid,
+            theta_true=(0.0, 1.0, 1.0 / 3.0, 0.0),
+            policy="open_loop_baseline",
+            r_u_schedule=t39_sched,
+            substeps=4,
+        )
+        p1 = t39._integrate_phase(
+            "staged_change",
+            t39_base,
+            t39_exp,
+            t39._phase_one_grid(t39_base, t39_exp),
+            adapter.t37_initial_state(t39_base),
+            "handoff",
+            t39.MAX_TOTAL_SUBSTEPS,
+        )
+        p2 = t39._integrate_phase(
+            "staged_change",
+            t39_base,
+            t39_exp,
+            t39._phase_two_grid(t39_base, t39_exp),
+            p1["final_state"],
+            "post_settle",
+            t39.MAX_TOTAL_SUBSTEPS - p1["work"],
+        )
+        ref_peak_pa = max(r["arterial_pressure_mmHg"] for r in (p1["rows"] + p2["rows"][1:]))
+        self.assertAlmostEqual(res_t39["peak_arterial_pressure_mmHg"], ref_peak_pa, delta=1e-12)
+        self.assertLess(res_t39["max_conservation_residual_mL"], 1e-12)
+
+    def test_simulate_captures_t37_collapse_without_raising_or_clipping(self) -> None:
+        import math
+        from wombmodels.engineering import closed_loop_ap_control as cl
+
+        times = tuple(2.5 * k for k in range(13))
+        res = cl.simulate_closed_loop_ap(
+            self.base_params,
+            times=times,
+            theta_true=(0.0, 1.0, 1.0 / 3.0, 0.0),
+            policy="open_loop_baseline",
+            direct_u_pump_target_mmHg=20.0,
+            actuator_bounds=cl.ActuatorBounds(u_pump_slew_mmHg_per_s=20.0),
+            substeps=2,
+        )
+        self.assertTrue(res["collapsed"])
+        self.assertFalse(res["survived_horizon"])
+        self.assertIsNotNone(res["collapse_time_s"])
+        self.assertTrue(math.isfinite(res["collapse_time_s"]))
+        self.assertTrue(isinstance(res["collapse_reason"], str) and len(res["collapse_reason"]) > 0)
+        self.assertTrue(math.isfinite(res["peak_arterial_pressure_mmHg"]))
+        self.assertTrue(math.isfinite(res["hemolysis"]["laws"]["giersiepen_1990"]["hi"]))
+
+    def test_online_ekf_domain_fallback_preserves_spd(self) -> None:
+        from wombmodels.engineering import closed_loop_ap_control as cl
+
+        # 1. Direct EKF domain-fallback test: x0 sits at r_cer_share=0.20, delta_r_u=-2.0
+        #    where u_pump=16.0 mmHg triggers T37 InputError inside predict & observe.
+        init6 = list(adapter.t37_initial_state(self.base_params)[:6])
+        ekf = cl._OnlineOvineEKF(
+            self.base_params,
+            adapter.SENSOR_REGIME_CHANNELS["bulk_only"],
+            init6 + [0.0, 1.0, 0.20, -2.0],
+        )
+        ekf.predict(2.5, u_gas_mmHg=0.0, u_pump_mmHg=16.0, substeps=2)
+        self.assertGreaterEqual(ekf.domain_fallback_count, 1)
+        self.assertTrue(ekf.all_spd)
+        self.assertGreater(ekf.min_eig, 0.0)
+
+        # 2. End-to-end closed-loop bulk_only rollout under mismatched prior stays SPD & finite.
+        times = tuple(2.5 * k for k in range(9))
+        res = cl.simulate_closed_loop_ap(
+            self.base_params,
+            times=times,
+            theta_true=(0.0, 1.0, 1.0 / 3.0, 12.0),
+            policy="observer_coupled_supervisory",
+            sensor_regime="bulk_only",
+            direct_u_pump_target_mmHg=14.0,
+            actuator_bounds=cl.ActuatorBounds(u_pump_slew_mmHg_per_s=20.0),
+            theta_prior=(0.0, 1.0, 0.20, -2.0),
+            noise_seed=20261229,
+            substeps=2,
+        )
+        self.assertFalse(res["collapsed"])
+        self.assertTrue(res["ekf_all_spd"])
+        self.assertGreater(res["ekf_min_eig"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

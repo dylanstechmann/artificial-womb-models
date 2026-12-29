@@ -9,6 +9,13 @@ from __future__ import annotations
 from typing import Sequence
 
 from ..artifacts import InputError
+from ..ovine_handoff_compatibility import (
+    WORLD_NAMES as T39_WORLD_NAMES,
+    _phase_one_grid as t39_phase_one_grid,
+    _phase_two_grid as t39_phase_two_grid,
+    _validate as t39_validate,
+    schedule_resistance as t39_schedule_resistance,
+)
 from ..ovine_observability import _validate as t38_validate
 from ..ovine_support_extensions import (
     _conservation_residuals as t37_conservation_residuals,
@@ -152,6 +159,30 @@ def ovine_augmented_observe(
     return _extract_ovine_channels(details, channels)
 
 
+def validate_t39_handoff_config(t39_config: dict) -> tuple[dict, dict]:
+    """Validate a T39 handoff compatibility config read-only, returning ``(t37_base_params, experiment)``."""
+    base_ext_cfg, experiment = t39_validate(t39_config)
+    return t37_validate(base_ext_cfg), experiment
+
+
+def t39_continuous_grid_and_schedule(
+    t39_config: dict,
+    world: str,
+) -> tuple[dict, dict, tuple[float, ...], object]:
+    """Return validated T39 ``(base_params, experiment, continuous_times, ru_at_time)``."""
+    base_params, experiment = validate_t39_handoff_config(t39_config)
+    if world not in T39_WORLD_NAMES:
+        raise InputError(f"Unknown T39 handoff world: {world!r}")
+    g1 = t39_phase_one_grid(base_params, experiment)
+    g2 = t39_phase_two_grid(base_params, experiment)
+    times = tuple(g1 + g2[1:])
+
+    def _ru_at(time_s: float) -> float:
+        return float(t39_schedule_resistance(world, time_s, base_params, experiment))
+
+    return base_params, experiment, times, _ru_at
+
+
 def simulate_ovine_fault_trajectory(
     base_params: dict,
     *,
@@ -288,3 +319,27 @@ def ovine_actuated_observe(
     full19 = list(aug_state[:6]) + [0.0] * 13
     _, details = t37_evaluate(full19, params, umbilical_resistance_mmHg_s_per_mL=ru_eff)
     return _extract_ovine_channels(details, channels)
+
+
+def validate_t39_handoff_config(t39_config: dict) -> tuple[dict, dict]:
+    """Validate a T39 handoff compatibility config read-only, returning ``(t37_base_params, experiment)``."""
+    base_ext_cfg, experiment = t39_validate(t39_config)
+    return t37_validate(base_ext_cfg), experiment
+
+
+def t39_continuous_grid_and_schedule(
+    t39_config: dict,
+    world: str,
+) -> tuple[dict, dict, tuple[float, ...], object]:
+    """Return validated T39 ``(base_params, experiment, continuous_times, ru_at_time)``."""
+    base_params, experiment = validate_t39_handoff_config(t39_config)
+    if world not in T39_WORLD_NAMES:
+        raise InputError(f"Unknown T39 handoff world: {world!r}")
+    g1 = t39_phase_one_grid(base_params, experiment)
+    g2 = t39_phase_two_grid(base_params, experiment)
+    times = tuple(g1 + g2[1:])
+
+    def _ru_at(time_s: float) -> float:
+        return float(t39_schedule_resistance(world, time_s, base_params, experiment))
+
+    return base_params, experiment, times, _ru_at
