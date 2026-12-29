@@ -635,6 +635,30 @@ jobs:
           assert cl_rep["artifacts_directory_consulted"] is False
           PY
           echo "CI_WAVE_E_SMOKE_OK"
+      - name: Wave F (D29) External Colab GPU parity & counterexample replay CI checks
+        run: |
+          python -W error::ResourceWarning -m unittest tests.engineering.test_colab_counterexample_replay -v
+          wombmodels closed-loop-ap-control-benchmark --root . --scenario-config examples/colab_counterexamples/02_stealth_flow_bias_reactive_pi_collapse.json --out artifacts/wave-f-counterexample-ci
+          wombmodels verify-bundle --bundle artifacts/wave-f-counterexample-ci --strict --receipt-out artifacts/wave-f-counterexample-ver.json
+          python - <<'PY'
+          import json, pathlib
+
+          ver_raw = pathlib.Path("artifacts/wave-f-counterexample-ver.json").read_bytes()
+          assert len(ver_raw) < 6000, f"verification receipt bloated ({len(ver_raw)} B)"
+          assert b'"_decoded"' not in ver_raw, "_decoded leaked into Wave F verification receipt"
+
+          rep = json.loads(pathlib.Path("artifacts/wave-f-counterexample-ci/closed_loop_ap_control_report.json").read_bytes())
+          assert rep["all_verification_gates_passed"] is True
+          assert rep["oracle_ground_truth_available_in_deployment"] is False
+          assert rep["guardrails"]["biological_gates_advanced"] == 0
+          opt_in = rep["opt_in_scenario_replay"]
+          assert opt_in["oracle_ground_truth_available_in_deployment"] is False
+          pols = opt_in["policies"]
+          assert pols["failover_guarded_supervisory_full_combined"]["failover_tripped"] is True
+          assert pols["failover_guarded_supervisory_full_combined"]["composite_closed_loop_cost"] < 25.0
+          assert pols["reactive_bulk_pi"]["composite_closed_loop_cost"] > 1000.0
+          PY
+          echo "CI_WAVE_F_SMOKE_OK"
       - name: Comprehensive audit-inventory v5 governance CI checks
         run: |
           wombmodels audit-inventory --root . --out artifacts/inventory-audit-ci
@@ -695,7 +719,7 @@ jobs:
           assert gov["non_redistribution"]["clean"] is True and len(gov["non_redistribution"]["forbidden_extensions"]) >= 22, (
               f"non_redistribution failed: {gov['non_redistribution']}"
           )
-          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 124 and gov["markdown_links"]["checked_anchors"] >= 9, (
+          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 125 and gov["markdown_links"]["checked_anchors"] >= 9, (
               f"markdown_links failed: {gov['markdown_links']}"
           )
           parity = gov["cli_readme_parity"]
