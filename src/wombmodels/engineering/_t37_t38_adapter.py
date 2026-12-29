@@ -345,6 +345,21 @@ def ovine_actuated_rhs_and_observe(
     return [float(v) for v in deriv19[:6]], _extract_ovine_channels(details, channels)
 
 
+def _hill_sat_and_deriv(p: float, p50: float, hill_n: float) -> tuple[float, float]:
+    """Overflow-safe log-space Hill saturation s(p) and ds/dp."""
+    if p <= 0.0:
+        return 0.0, 0.0
+    log_r = hill_n * math.log(p / p50)
+    if log_r >= 700.0:
+        return 1.0, 0.0
+    if log_r <= -700.0:
+        return 0.0, 0.0
+    r = math.exp(log_r)
+    s = r / (1.0 + r)
+    ds_dp = (hill_n / p) * s * (1.0 - s)
+    return s, ds_dp
+
+
 def _fast_po2_from_o2_content(
     content: float,
     hb: float,
@@ -353,36 +368,36 @@ def _fast_po2_from_o2_content(
     alpha: float,
     max_po2: float,
 ) -> float:
-    """Fast safeguarded Newton O2 inversion matching pinned T37 bisection to < 1e-11 mmHg."""
-    if content < 0.0:
-        raise InputError("Negative O2 content")
+    """Fast safeguarded Newton O2 inversion matching pinned T37 bisection to < 1e-8 mmHg."""
+    if not math.isfinite(content) or content < 0.0:
+        raise InputError("Negative or non-finite O2 content")
     if content == 0.0:
         return 0.0
     cap = 1.34 * hb
     if cap == 0.0:
-        p = content / alpha if alpha > 0.0 else 0.0
-        if p > max_po2:
+        if alpha <= 0.0:
+            raise InputError("O2 inversion PO2 bracket exhausted")
+        p = content / alpha
+        if not math.isfinite(p) or p > max_po2:
             raise InputError("O2 inversion PO2 bracket exhausted")
         return p
-    hi_r = (max_po2 / p50) ** hill_n
-    c_hi = cap * (hi_r / (1.0 + hi_r)) + alpha * max_po2
-    if content > c_hi + 1e-12:
+    s_hi, _ = _hill_sat_and_deriv(max_po2, p50, hill_n)
+    c_hi = cap * s_hi + alpha * max_po2
+    if content > c_hi:
         raise InputError("O2 inversion PO2 bracket exhausted")
-    if content >= c_hi:
+    if content == c_hi:
         return max_po2
     # Analytic Hill initial guess (exact when alpha == 0)
     frac = content / cap
     if frac < 0.98:
-        p = p50 * ((frac / max(1e-12, 1.0 - frac)) ** (1.0 / hill_n))
+        log_guess = math.log(p50) + math.log(frac / max(1e-12, 1.0 - frac)) / hill_n
+        p = math.exp(min(700.0, max(-700.0, log_guess)))
         p = min(max_po2 * 0.999, max(1e-9, p))
     else:
         p = min(max_po2 * 0.95, max(p50, (content - cap) / max(alpha, 1e-9)))
     lo, hi = 0.0, max_po2
-    p50_n = p50 ** hill_n
-    for _ in range(25):
-        pn = p ** hill_n
-        denom = pn + p50_n
-        s = pn / denom
+    for _ in range(30):
+        s, ds_dp = _hill_sat_and_deriv(p, p50, hill_n)
         f_val = cap * s + alpha * p - content
         if abs(f_val) <= 1e-12:
             return p
@@ -390,7 +405,6 @@ def _fast_po2_from_o2_content(
             lo = p
         else:
             hi = p
-        ds_dp = hill_n * p50_n * (p ** (hill_n - 1.0)) / (denom * denom) if p > 0.0 else 0.0
         df = cap * ds_dp + alpha
         cand = p - f_val / df if df > 0.0 else 0.5 * (lo + hi)
         if cand <= lo or cand >= hi or not math.isfinite(cand):
@@ -408,19 +422,23 @@ def _fast_pco2_from_co2_content(
     k_b: float,
     max_pco2: float,
 ) -> float:
-    """Exact closed-form quadratic CO2 inversion matching pinned T37 bisection to < 1e-12 mmHg."""
-    if content < 0.0:
-        raise InputError("Negative CO2 content")
+    """Exact closed-form quadratic CO2 inversion matching pinned T37 bisection to < 1e-8 mmHg."""
+    if not math.isfinite(content) or content < 0.0:
+        raise InputError("Negative or non-finite CO2 content")
     if content == 0.0:
         return 0.0
     c_hi = k_co2 * max_pco2 + (b_max * max_pco2 / (max_pco2 + k_b) if b_max > 0.0 else 0.0)
-    if content > c_hi + 1e-12:
+    if content > c_hi:
         raise InputError("CO2 inversion PCO2 bracket exhausted")
-    if content >= c_hi:
+    if content == c_hi:
         return max_pco2
     if b_max == 0.0:
+        if k_co2 <= 0.0:
+            raise InputError("CO2 inversion PCO2 bracket exhausted")
         return content / k_co2
     if k_co2 == 0.0:
+        if b_max - content <= 0.0:
+            raise InputError("CO2 inversion PCO2 bracket exhausted")
         return content * k_b / (b_max - content)
     # k_co2 * P^2 + (k_co2 * k_b + b_max - content) * P - content * k_b = 0
     b_lin = k_co2 * k_b + b_max - content
@@ -440,13 +458,15 @@ def fast_t37_actuated_rhs_and_observe(
     u_pump_mmHg: float = 0.0,
     r_u_override_mmHg_s_per_mL: float | None = None,
 ) -> tuple[list[float], list[float]]:
-    """Fast analytic-inversion evaluator for online EKF linearization matching pinned T37 to < 1e-11."""
+    """Fast analytic-inversion evaluator for online EKF linearization matching pinned T37 within 1e-8."""
     va = float(phys_state6[0])
     vv = float(phys_state6[1])
     o2_a = float(phys_state6[2])
     o2_v = float(phys_state6[3])
     co2_a = float(phys_state6[4])
     co2_v = float(phys_state6[5])
+    if not all(math.isfinite(v) for v in (va, vv, o2_a, o2_v, co2_a, co2_v)):
+        raise InputError("Non-finite physical state in fast_t37_actuated_rhs_and_observe")
     if va <= 0.0 or vv <= 0.0 or o2_a < 0.0 or o2_v < 0.0 or co2_a < 0.0 or co2_v < 0.0:
         raise InputError("Non-physical state volume or gas inventory")
 
@@ -454,6 +474,18 @@ def fast_t37_actuated_rhs_and_observe(
     fouling = float(latent4[1])
     r_cer_share = float(latent4[2])
     delta_ru = float(latent4[3])
+    u_gas = float(u_gas_mmHg)
+    u_pump = float(u_pump_mmHg)
+    if not all(math.isfinite(v) for v in (f_shunt, fouling, r_cer_share, delta_ru, u_gas, u_pump)):
+        raise InputError("Non-finite latent parameter or control input")
+    if r_u_override_mmHg_s_per_mL is not None and not math.isfinite(float(r_u_override_mmHg_s_per_mL)):
+        raise InputError("Non-finite r_u_override_mmHg_s_per_mL")
+    if not (0.0 <= f_shunt <= 1.0):
+        raise InputError(f"f_shunt must lie in [0, 1], got {f_shunt}")
+    if fouling <= 0.0:
+        raise InputError(f"fouling_scale must be positive, got {fouling}")
+    if not (0.0 < r_cer_share < 1.0):
+        raise InputError(f"r_cer_share must lie in (0, 1), got {r_cer_share}")
 
     hemo = base_params["hemodynamics"]
     art = hemo["arterial"]
@@ -612,27 +644,3 @@ def fast_t37_actuated_step(
         k4, _ = fast_t37_actuated_rhs_and_observe(s4, latent4, base_params, (), u_gas_mmHg=u_gas_mmHg, u_pump_mmHg=u_pump_mmHg)
         s = [v + (h / 6.0) * (a + 2.0 * b + 2.0 * c + d) for v, a, b, c, d in zip(s, k1, k2, k3, k4)]
     return s
-
-
-def validate_t39_handoff_config(t39_config: dict) -> tuple[dict, dict]:
-    """Validate a T39 handoff compatibility config read-only, returning ``(t37_base_params, experiment)``."""
-    base_ext_cfg, experiment = t39_validate(t39_config)
-    return t37_validate(base_ext_cfg), experiment
-
-
-def t39_continuous_grid_and_schedule(
-    t39_config: dict,
-    world: str,
-) -> tuple[dict, dict, tuple[float, ...], object]:
-    """Return validated T39 ``(base_params, experiment, continuous_times, ru_at_time)``."""
-    base_params, experiment = validate_t39_handoff_config(t39_config)
-    if world not in T39_WORLD_NAMES:
-        raise InputError(f"Unknown T39 handoff world: {world!r}")
-    g1 = t39_phase_one_grid(base_params, experiment)
-    g2 = t39_phase_two_grid(base_params, experiment)
-    times = tuple(g1 + g2[1:])
-
-    def _ru_at(time_s: float) -> float:
-        return float(t39_schedule_resistance(world, time_s, base_params, experiment))
-
-    return base_params, experiment, times, _ru_at

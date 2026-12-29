@@ -1099,7 +1099,8 @@ def simulate_closed_loop_ap(
     hi_g = float(hemolysis["laws"]["giersiepen_1990"]["hi"])
 
     # Transparent composite closed-loop cost: normalizes cerebral DO2 deficit, flow tracking,
-    # arterial pressure excess, and hemolysis burden (collapse incurs explicit finite ceiling penalty).
+    # arterial pressure excess, and hemolysis burden; collapse penalty (1e5) strictly dominates
+    # the maximum possible surviving hemolysis burden (hi_g <= 1.0 -> 1e4).
     pa_excess = max(0.0, (max(pa_series) if pa_series else 0.0) - max(ref_traj["arterial_pressure_mmHg"]))
     cer_do2_deficit = max(
         0.0,
@@ -1111,7 +1112,7 @@ def simulate_closed_loop_ap(
         + 0.5 * (qu_rmse / 0.25)
         + 0.25 * (pa_excess / 1.0)
         + (hi_g / 1e-4)
-        + (100.0 if collapsed else 0.0)
+        + (100_000.0 if collapsed else 0.0)
     )
 
     return {
@@ -1244,7 +1245,7 @@ def run_multi_fault_separation_study(
     n_seeds: int = 2,
     base_seed: int = 20261229,
 ) -> dict[str, object]:
-    """Study 1: Paired CRN closed-loop control across 4 multi-fault regimes (60 s, dt = 2.5 s)."""
+    """Study 1: Paired CRN closed-loop control across 4 multi-fault regimes (60 s, dt = 5.0 s, RK4 h = 2.5 s)."""
     if isinstance(n_seeds, bool) or not isinstance(n_seeds, int) or not (1 <= n_seeds <= 16):
         raise InputError(f"n_seeds must be an integer in [1, 16], got {n_seeds!r}")
     if isinstance(base_seed, bool) or not isinstance(base_seed, int):
@@ -1386,7 +1387,8 @@ def run_pump_assist_pareto_study(t38_config: dict) -> dict[str, object]:
 
     return {
         "horizon_s": times[-1],
-        "dt_s": 2.5,
+        "dt_s": 5.0,
+        "rk4_substep_s": 2.5,
         "resistance_clamp_delta_r_u_mmHg_s_per_mL": 12.0,
         "u_pump_targets_mmHg": list(targets),
         "species": "Ovis aries",
@@ -1665,7 +1667,16 @@ def run_ar1_failover_study(
             closed_loop_ctrl_fa = _count_ar1_control_false_alarms(
                 base_seed, r_idx, rho, len(times), thresholds, k_confirm, n_replicates
             )
-            any_detections = sum(1 for r in atk_runs if r["failover_tripped"])
+            post_onset_detections = sum(
+                1
+                for r in atk_runs
+                if r["detection_time_s"] is not None and float(r["detection_time_s"]) >= bias_onset_s - 1e-12
+            )
+            pre_attack_false_alarms = sum(
+                1
+                for r in atk_runs
+                if r["detection_time_s"] is not None and float(r["detection_time_s"]) < bias_onset_s - 1e-12
+            )
             delays = sorted(
                 float(r["detection_delay_s"]) for r in atk_runs if r["detection_delay_s"] is not None
             )
@@ -1682,7 +1693,8 @@ def run_ar1_failover_study(
                 "control_false_alarm_replicates": n_control_false_alarm_replicates,
                 "false_alarms": false_alarms,
                 "closed_loop_paired_false_alarms": closed_loop_ctrl_fa,
-                "total_attack_detections": any_detections,
+                "pre_attack_false_alarms": pre_attack_false_alarms,
+                "total_attack_detections": post_onset_detections,
                 "median_detection_delay_s": med_delay,
                 "collapsed_runs": atk_agg["collapsed_runs"],
                 "peak_u_pump_mmHg": atk_agg["peak_u_pump_mmHg"],
@@ -1732,16 +1744,30 @@ def validate_scenario_config(payload: object) -> dict[str, object]:
     label = _validate_clean_label(payload["scenario_label"], "scenario_label", 128)
     provenance = _validate_clean_label(payload["source_provenance"], "source_provenance", 256)
 
-    horizon_s = _validate_finite_float(payload.get("horizon_s", 30.0), "horizon_s", positive=True, max_abs=120.0)
-    if horizon_s < 10.0:
-        raise InputError(f"horizon_s must lie in [10.0, 120.0], got {horizon_s}")
-    dt_s = _validate_finite_float(payload.get("dt_s", 2.5), "dt_s", positive=True, max_abs=5.0)
-    if dt_s < 0.5:
-        raise InputError(f"dt_s must lie in [0.5, 5.0], got {dt_s}")
-    n_steps_f = horizon_s / dt_s
-    n_steps = round(n_steps_f)
-    if abs(n_steps_f - n_steps) > 1e-9 or not (4 <= n_steps <= 120):
-        raise InputError(f"horizon_s / dt_s must be an integer in [4, 120], got {n_steps_f}")
+    handoff_world = payload.get("handoff_world", None)
+    if handoff_world is not None:
+        if not isinstance(handoff_world, str) or handoff_world not in HANDOFF_WORLDS:
+            raise InputError(f"handoff_world must be null or one of {HANDOFF_WORLDS}, got {handoff_world!r}")
+        if "horizon_s" in payload or "dt_s" in payload:
+            raise InputError(
+                "handoff_world executes the pinned 60 s T39 continuous knot grid; omit custom horizon_s and dt_s"
+            )
+        horizon_s = 60.0
+        dt_s: float | None = None
+        n_steps = 25
+        effective_times_source = "t39_continuous_knot_grid"
+    else:
+        horizon_s = _validate_finite_float(payload.get("horizon_s", 30.0), "horizon_s", positive=True, max_abs=120.0)
+        if horizon_s < 10.0:
+            raise InputError(f"horizon_s must lie in [10.0, 120.0], got {horizon_s}")
+        dt_s = _validate_finite_float(payload.get("dt_s", 2.5), "dt_s", positive=True, max_abs=5.0)
+        if dt_s < 0.5:
+            raise InputError(f"dt_s must lie in [0.5, 5.0], got {dt_s}")
+        n_steps_f = horizon_s / dt_s
+        n_steps = round(n_steps_f)
+        if abs(n_steps_f - n_steps) > 1e-9 or not (4 <= n_steps <= 120):
+            raise InputError(f"horizon_s / dt_s must be an integer in [4, 120], got {n_steps_f}")
+        effective_times_source = "uniform_grid"
 
     raw_theta = payload.get("theta_true", [0.0, 1.0, 1.0 / 3.0, 4.0])
     if isinstance(raw_theta, (str, bytes)) or not isinstance(raw_theta, list) or len(raw_theta) != 4:
@@ -1755,14 +1781,10 @@ def validate_scenario_config(payload: object) -> dict[str, object]:
         raise InputError(f"theta_true[2] (r_cer_share) must lie in [0.20, 0.75], got {r_cer}")
     delta_ru = _validate_finite_float(raw_theta[3], "theta_true[3]", nonneg=True, max_abs=22.0)
 
-    handoff_world = payload.get("handoff_world", None)
-    if handoff_world is not None:
-        if not isinstance(handoff_world, str) or handoff_world not in HANDOFF_WORLDS:
-            raise InputError(f"handoff_world must be null or one of {HANDOFF_WORLDS}, got {handoff_world!r}")
-        if delta_ru != 0.0:
-            raise InputError(
-                "Scenario config forbids nonzero theta_true[3] (delta_r_u) when handoff_world is specified"
-            )
+    if handoff_world is not None and delta_ru != 0.0:
+        raise InputError(
+            "Scenario config forbids nonzero theta_true[3] (delta_r_u) when handoff_world is specified"
+        )
 
     u_pump_max = _validate_finite_float(
         payload.get("u_pump_max_mmHg", 18.0), "u_pump_max_mmHg", nonneg=True, max_abs=25.0
@@ -1804,6 +1826,7 @@ def validate_scenario_config(payload: object) -> dict[str, object]:
         "schema_version": 1,
         "scenario_label": label,
         "source_provenance": provenance,
+        "effective_times_source": effective_times_source,
         "horizon_s": horizon_s,
         "dt_s": dt_s,
         "n_steps": n_steps,

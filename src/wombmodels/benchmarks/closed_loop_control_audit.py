@@ -410,11 +410,16 @@ def _render_report_md(report: dict) -> str:
         rep = report["opt_in_scenario_replay"]
         lbl = sanitize_md_inline(str(rep["scenario"]["scenario_label"]))
         prov = sanitize_md_inline(str(rep["scenario"]["source_provenance"]))
+        grid_desc = (
+            f"T39 knot grid ({rep['scenario']['horizon_s']} s, {rep['scenario']['n_steps']} steps)"
+            if rep["scenario"].get("dt_s") is None
+            else f"horizon_s = {rep['scenario']['horizon_s']}, dt_s = {rep['scenario']['dt_s']}"
+        )
         lines.extend([
             "",
             f"## Opt-In External Scenario Replay (`{lbl}`)",
             "",
-            f"- Source provenance: `{prov}` (`horizon_s = {rep['scenario']['horizon_s']}`, `dt_s = {rep['scenario']['dt_s']}`)",
+            f"- Source provenance: `{prov}` (`{grid_desc}`)",
             "",
             "| Policy | Collapsed | Peak `u_pump` (mmHg) | Giersiepen `HI` | Composite Cost |",
             "| --- | --- | ---: | ---: | ---: |",

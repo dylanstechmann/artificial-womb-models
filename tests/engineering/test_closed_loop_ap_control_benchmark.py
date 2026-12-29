@@ -682,5 +682,173 @@ class ClosedLoopBenchmarkRunnerTests(unittest.TestCase):
             self.assertFalse(res_dup["bytes_verified"])
 
 
+class WaveEReviewFixRegressionTests(unittest.TestCase):
+    """TDD regressions covering all 7 Important findings from the Wave E whole-branch review."""
+
+    def setUp(self) -> None:
+        self.t38_cfg = json.loads((REPO_ROOT / "examples/ovine_observability_fixture.json").read_text(encoding="utf-8"))
+        self.t39_cfg = json.loads((REPO_ROOT / "examples/ovine_handoff_compatibility_fixture.json").read_text(encoding="utf-8"))
+
+    def test_adapter_has_no_duplicate_top_level_definitions(self) -> None:
+        import ast
+
+        adapter_path = REPO_ROOT / "src/wombmodels/engineering/_t37_t38_adapter.py"
+        tree = ast.parse(adapter_path.read_text(encoding="utf-8"), filename=str(adapter_path))
+        top_defs = [node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+        duplicates = sorted({name for name in top_defs if top_defs.count(name) > 1})
+        self.assertEqual(duplicates, [], f"Duplicate top-level definitions found: {duplicates}")
+
+    def test_fast_t37_evaluator_enforces_finiteness_domain_strict_brackets_and_log_hill(self) -> None:
+        import math
+        from wombmodels.artifacts import InputError
+        from wombmodels.engineering import _t37_t38_adapter as adapter
+
+        base = adapter.validate_t38_base_params(self.t38_cfg)
+        init6 = adapter.t37_initial_state(base)[:6]
+        nom_lat = (0.0, 1.0, 1.0 / 3.0, 0.0)
+        ch = adapter.ALL_OVINE_OBS_CHANNELS
+
+        # NaN / Inf inputs must fail closed with InputError
+        for bad_state, bad_lat, kw in (
+            ([math.nan, *init6[1:]], nom_lat, {}),
+            ([init6[0], init6[1], math.nan, *init6[3:]], nom_lat, {}),
+            (init6, nom_lat, {"u_pump_mmHg": math.nan}),
+            (init6, nom_lat, {"u_gas_mmHg": math.inf}),
+            (init6, (0.0, 1.0, 0.0, 0.0), {}),
+            (init6, (0.0, 1.0, 1.0, 0.0), {}),
+            (init6, (-0.5, 1.0, 1.0 / 3.0, 0.0), {}),
+            (init6, (1.5, 1.0, 1.0 / 3.0, 0.0), {}),
+        ):
+            with self.subTest(bad_lat=bad_lat, kw=kw):
+                with self.assertRaises(InputError):
+                    adapter.fast_t37_actuated_rhs_and_observe(bad_state, bad_lat, base, ch, **kw)
+
+        # Strict bracket check: c_hi + 5e-13 must raise InputError matching pinned T37
+        ox = base["oxygen"]
+        cap = 1.34 * ox["hemoglobin_g_per_dL"]
+        hi_r = math.exp(ox["hill_exponent"] * math.log(ox["max_po2_mmHg"] / ox["p50_mmHg"]))
+        c_hi = cap * (hi_r / (1.0 + hi_r)) + ox["alpha_dissolved_mL_per_dL_per_mmHg"] * ox["max_po2_mmHg"]
+        with self.assertRaises(InputError):
+            adapter._fast_po2_from_o2_content(
+                c_hi + 5e-13, ox["hemoglobin_g_per_dL"], ox["p50_mmHg"],
+                ox["hill_exponent"], ox["alpha_dissolved_mL_per_dL_per_mmHg"], ox["max_po2_mmHg"],
+            )
+        # k_co2 == 0.0 at content == b_max must raise InputError, not ZeroDivisionError
+        with self.assertRaises(InputError):
+            adapter._fast_pco2_from_co2_content(50.0, 0.0, 50.0, 10.0, 200.0)
+        # Large p50 ** hill_n must not raise OverflowError when computed in log space
+        p_large = adapter._fast_po2_from_o2_content(2.0, 4.0, 1e15, 25.0, 0.003, 1e16)
+        self.assertTrue(math.isfinite(p_large) and p_large > 0.0)
+
+    def test_study2_reports_exact_5s_step_size(self) -> None:
+        from wombmodels.engineering import closed_loop_ap_control as cl
+
+        s2 = cl.run_pump_assist_pareto_study(self.t38_cfg)
+        self.assertEqual(s2["dt_s"], 5.0)
+        self.assertEqual(s2["rk4_substep_s"], 2.5)
+
+    def test_methods_doc_matches_actuator_bounds_slew_limits(self) -> None:
+        from wombmodels.engineering.closed_loop_ap_control import ActuatorBounds
+
+        bounds = ActuatorBounds()
+        methods_text = (REPO_ROOT / "METHODS.md").read_text(encoding="utf-8")
+        self.assertIn(f"slew `<= {int(bounds.u_gas_slew_mmHg_per_s)} mmHg/s`", methods_text)
+        self.assertIn(f"slew `<= {int(bounds.u_pump_slew_mmHg_per_s)} mmHg/s`", methods_text)
+
+    def test_handoff_world_scenario_config_rejects_custom_grid_and_records_t39_grid(self) -> None:
+        from wombmodels.artifacts import InputError
+        from wombmodels.engineering import closed_loop_ap_control as cl
+
+        for bad_extra in ({"horizon_s": 20.0}, {"dt_s": 5.0}, {"horizon_s": 20.0, "dt_s": 5.0}):
+            with self.subTest(bad_extra=bad_extra):
+                with self.assertRaises(InputError):
+                    cl.validate_scenario_config({
+                        "schema_version": 1,
+                        "scenario_label": "t39_custom_grid_bad",
+                        "source_provenance": "unit_test",
+                        "handoff_world": "abrupt_change",
+                        "theta_true": [0.0, 1.0, 1.0 / 3.0, 0.0],
+                        **bad_extra,
+                    })
+
+        ok = cl.validate_scenario_config({
+            "schema_version": 1,
+            "scenario_label": "t39_handoff_clean",
+            "source_provenance": "unit_test",
+            "handoff_world": "abrupt_change",
+            "theta_true": [0.0, 1.0, 1.0 / 3.0, 0.0],
+        })
+        self.assertEqual(ok["effective_times_source"], "t39_continuous_knot_grid")
+        self.assertEqual(ok["horizon_s"], 60.0)
+        self.assertIsNone(ok["dt_s"])
+        self.assertEqual(ok["n_steps"], 25)
+
+    def test_collapsed_rollout_cost_strictly_exceeds_max_surviving_hemolysis_ceiling(self) -> None:
+        from wombmodels.engineering import closed_loop_ap_control as cl
+
+        extreme = {
+            "schema_version": 1,
+            "scenario_label": "extreme_windup_cost_order",
+            "source_provenance": "unit_test",
+            "horizon_s": 25.0,
+            "dt_s": 2.5,
+            "theta_true": [0.0, 1.0, 0.22, 0.0],
+            "u_pump_max_mmHg": 25.0,
+            "sensor_bias": {"umbilical_mL_per_s": -2.0},
+            "bias_onset_s": 0.0,
+        }
+        replay = cl.run_opt_in_scenario_replay(self.t38_cfg, self.t39_cfg, extreme)
+        pi_res = replay["policies"]["reactive_bulk_pi"]
+        self.assertTrue(pi_res["collapsed"])
+        self.assertGreater(pi_res["composite_closed_loop_cost"], 10_000.0)
+
+    def test_study4_counts_only_post_onset_detections_and_separates_pre_attack_false_alarms(self) -> None:
+        from unittest import mock
+        from wombmodels.engineering import closed_loop_ap_control as cl
+
+        fake_pre_onset_trip = {
+            "policy": "failover_guarded_supervisory",
+            "sensor_regime": "full_combined",
+            "diagnostic_only": False,
+            "collapsed": False,
+            "survived_horizon": True,
+            "ekf_all_spd": True,
+            "ekf_domain_fallback_count": 0,
+            "failover_tripped": True,
+            "detection_time_s": 2.5,
+            "detection_delay_s": None,
+            "peak_u_pump_mmHg": 0.0,
+            "mean_u_pump_mmHg": 0.0,
+            "peak_u_gas_mmHg": 0.0,
+            "peak_arterial_pressure_mmHg": 31.0,
+            "mean_arterial_venous_diff_mmHg": 6.5,
+            "min_arterial_venous_diff_mmHg": 6.0,
+            "mean_umbilical_flow_mL_per_s": 0.9,
+            "min_effective_exchange_mL_per_s": 0.85,
+            "min_cerebral_flow_mL_per_s": 0.5,
+            "min_cerebral_do2_mL_per_s": 0.011,
+            "cumulative_cerebral_do2_mL": 0.6,
+            "cerebral_do2_rmse_mL_per_s": 0.0,
+            "umbilical_flow_rmse_mL_per_s": 0.0,
+            "arterial_po2_rmse_mmHg": 0.0,
+            "oxygenator_o2_rmse_mL_per_s": 0.0,
+            "max_slew_violation": 0.0,
+            "max_conservation_residual_mL": 0.0,
+            "ekf_latent_norm_rmse": 0.1,
+            "composite_closed_loop_cost": 1.0,
+            "hemolysis": {
+                "laws": {
+                    law: {"hi": 1e-6, "nih_g_per_100L": 1e-3}
+                    for law in ("giersiepen_1990", "heuser_opitz_1980", "zhang_2011")
+                }
+            },
+        }
+        with mock.patch.object(cl, "simulate_closed_loop_ap", return_value=fake_pre_onset_trip):
+            s4 = cl.run_ar1_failover_study(self.t38_cfg, n_replicates=2, n_control_false_alarm_replicates=2)
+        for row in s4["summary_rows"]:
+            self.assertEqual(row["total_attack_detections"], 0)
+            self.assertEqual(row["pre_attack_false_alarms"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()
