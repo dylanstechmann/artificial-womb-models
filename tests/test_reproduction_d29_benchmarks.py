@@ -66,6 +66,11 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                 "dimensional_causal_state_estimation_benchmark",
                 "causal-state-estimation-benchmark/1",
             ),
+            (
+                "closed-loop-ap-control-benchmark",
+                "dimensional_closed_loop_ap_control_benchmark",
+                "closed-loop-ap-control-benchmark/1",
+            ),
         )
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
@@ -164,6 +169,62 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                 r"re-run the command in reproduction_plan\.json with the required external input flags",
             ):
                 rerun_bundle(opt_se, tmp / "rerun-se-opt-in")
+
+            # Also verify opt-in --scenario-config and --cao-xml bundles for closed-loop-ap-control-benchmark
+            # are rejected pre-plan before any subprocess spawn.
+            scen_json = tmp / "mini_scenario.json"
+            scen_json.write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "scenario_label": "rerun_reject_check",
+                    "source_provenance": "unit_test",
+                    "horizon_s": 15.0,
+                    "dt_s": 2.5,
+                }),
+                encoding="utf-8",
+            )
+            opt_cl_scen = tmp / "closed-loop-opt-scen"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_cl1 = cli_main([
+                    "closed-loop-ap-control-benchmark",
+                    "--root", ".",
+                    "--scenario-config", str(scen_json),
+                    "--out", str(opt_cl_scen),
+                ])
+            self.assertEqual(rc_cl1, 0)
+            self.assertTrue(verify_bundle(opt_cl_scen, strict=True)["bytes_verified"])
+            with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                with self.assertRaisesRegex(
+                    InputError,
+                    r"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: "
+                    r"dimensional_closed_loop_ap_control_benchmark.*opt_in_scenario_config_supplied",
+                ):
+                    rerun_bundle(opt_cl_scen, tmp / "rerun-cl-scen")
+            execute.assert_not_called()
+
+            syn_cao = tmp / "syn_cao.xml"
+            syn_cao.write_text(
+                "<article><body><table-wrap id='T1'><table><tbody><tr><td>1</td></tr></tbody></table></table-wrap></body></article>",
+                encoding="utf-8",
+            )
+            opt_cl_cao = tmp / "closed-loop-opt-cao"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_cl2 = cli_main([
+                    "closed-loop-ap-control-benchmark",
+                    "--root", ".",
+                    "--cao-xml", str(syn_cao),
+                    "--out", str(opt_cl_cao),
+                ])
+            self.assertEqual(rc_cl2, 0)
+            self.assertTrue(verify_bundle(opt_cl_cao, strict=True)["bytes_verified"])
+            with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                with self.assertRaisesRegex(
+                    InputError,
+                    r"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: "
+                    r"dimensional_closed_loop_ap_control_benchmark.*opt_in_cao_xml_supplied",
+                ):
+                    rerun_bundle(opt_cl_cao, tmp / "rerun-cl-cao")
+            execute.assert_not_called()
 
     def test_pre_plan_mutation_suite_and_ap_oxygenator_opt_in_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -608,6 +669,10 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                 (
                     "causal-state-estimation-benchmark",
                     "config/observations/church_2018_lamb3_transition_candidate.json",
+                ),
+                (
+                    "closed-loop-ap-control-benchmark",
+                    "examples/ovine_handoff_compatibility_fixture.json",
                 ),
             ):
                 with self.subTest(cmd=cmd):

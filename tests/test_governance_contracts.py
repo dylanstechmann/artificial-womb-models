@@ -153,14 +153,14 @@ class GovernanceContractTests(unittest.TestCase):
         viz_kinds = set(visualizations.SOURCE_KINDS)
         dim_viz_kinds = set(visualizations.DIMENSIONAL_SOURCE_KINDS)
 
-        self.assertGreaterEqual(len(reproduction.RERUN_ENTRY_POINTS), 45)
+        self.assertGreaterEqual(len(reproduction.RERUN_ENTRY_POINTS), 46)
         self.assertTrue(
             rerun_kinds <= known,
             f"RERUN_ENTRY_POINTS outside KNOWN_BUNDLE_KINDS: {sorted(rerun_kinds - known)}",
         )
         self.assertGreaterEqual(len(visualizations.SOURCE_KINDS), 17)
         self.assertGreaterEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 4)
-        self.assertGreaterEqual(len(dimensional), 12)
+        self.assertGreaterEqual(len(dimensional), 13)
         self.assertEqual(synth_dim | empirical_dim, dimensional)
         self.assertTrue(synth_dim.isdisjoint(empirical_dim))
         self.assertTrue(empirical_dim <= known)
@@ -237,7 +237,7 @@ class GovernanceContractTests(unittest.TestCase):
         live_parser = captured["parser"]
 
         known = sorted(bundle_verification.KNOWN_BUNDLE_KINDS)
-        self.assertGreaterEqual(len(known), 66)
+        self.assertGreaterEqual(len(known), 67)
         for kind in known:
             with self.subTest(bundle_kind=kind):
                 plan = artifacts.reproduction_plan(kind, {}, {})
@@ -293,6 +293,16 @@ class GovernanceContractTests(unittest.TestCase):
                 {
                     "opt_in_mathiesen_supplied": True,
                     "opt_in_villanueva_s2_supplied": True,
+                },
+            ),
+            (
+                "dimensional_closed_loop_ap_control_benchmark",
+                {
+                    "opt_in_scenario_config_supplied": True,
+                    "opt_in_cao_xml_supplied": True,
+                    "opt_in_castaldi_xml_supplied": True,
+                    "opt_in_kosaka_xml_supplied": True,
+                    "opt_in_charest_xml_supplied": True,
                 },
             ),
         ):
@@ -412,6 +422,7 @@ class GovernanceContractTests(unittest.TestCase):
         self.assertIn("benchmarks.test_d29_parity_and_hygiene", live_mods)
         self.assertIn("engineering.test_ap_oxygenator_benchmark", live_mods)
         self.assertIn("engineering.test_ekf_state_estimation_benchmark", live_mods)
+        self.assertIn("engineering.test_closed_loop_ap_control_benchmark", live_mods)
         self.assertNotIn("test_reproduction", live_mods)
         self.assertNotIn("test_reproduction_d29_benchmarks", live_mods)
         list_buf = io.StringIO()

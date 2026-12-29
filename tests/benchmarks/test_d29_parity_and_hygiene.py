@@ -117,6 +117,12 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                     "state_estimation_report.json",
                     "all_verification_gates_passed",
                 ),
+                (
+                    "closed-loop-ap-control-benchmark",
+                    "dimensional_closed_loop_ap_control_benchmark",
+                    "closed_loop_ap_control_report.json",
+                    "all_verification_gates_passed",
+                ),
             )
             self.assertEqual({kind for _, kind, _, _ in specs}, EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
 
@@ -180,6 +186,7 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                     "avascular-diffusion-benchmark",
                     "ap-oxygenator-benchmark",
                     "causal-state-estimation-benchmark",
+                    "closed-loop-ap-control-benchmark",
                 ):
                     with self.subTest(fail_closed_empty_root=cmd):
                         out_bad = external_cwd / f"bad-empty-{cmd}"
@@ -337,6 +344,7 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                     "niche-relaxation-benchmark",
                     "ap-oxygenator-benchmark",
                     "causal-state-estimation-benchmark",
+                    "closed-loop-ap-control-benchmark",
                 ):
                     with self.subTest(symlink_root_cmd=cmd):
                         out_bad = tmp / f"sym-out-{cmd}"

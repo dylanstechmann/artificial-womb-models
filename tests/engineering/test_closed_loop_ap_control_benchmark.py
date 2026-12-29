@@ -613,6 +613,74 @@ class ClosedLoopBenchmarkRunnerTests(unittest.TestCase):
                 self.assertGreaterEqual(anchor["table_count"], 1)
                 self.assertGreater(anchor["literal_cell_count"], 10)
 
+    def test_strict_verification_tampered_gate_rejection_compact_receipt_and_cli(self) -> None:
+        import contextlib
+        import io
+        import tempfile
+        from wombmodels.artifacts import json_bytes, sha256
+        from wombmodels.bundle_verification import (
+            verification_receipt,
+            verification_receipt_bytes,
+            verify_bundle,
+        )
+        from wombmodels.cli import main as cli_main
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "cl-cli-out"
+            stdout_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf):
+                rc = cli_main(["closed-loop-ap-control-benchmark", "--root", ".", "--out", str(out_dir)])
+            self.assertEqual(rc, 0)
+            cli_out = json.loads(stdout_buf.getvalue())
+            self.assertEqual(cli_out["bundle_kind"], "dimensional_closed_loop_ap_control_benchmark")
+
+            ver = verify_bundle(out_dir, strict=True)
+            self.assertTrue(ver["bytes_verified"], ver["errors"])
+            self.assertEqual(ver["errors"], [])
+            self.assertEqual(ver["warnings"], [])
+            vrec_bytes = verification_receipt_bytes(verification_receipt(out_dir, strict=True))
+            self.assertLess(len(vrec_bytes), 6_000)
+            self.assertNotIn(b'"_decoded"', vrec_bytes)
+
+            # Tampering checks: forged metadata flag, deleted pinned gate row, stealth passed=False, duplicate ID
+            rec_path = out_dir / "receipt.json"
+            rep_path = out_dir / "closed_loop_ap_control_report.json"
+            orig_rec = json.loads(rec_path.read_text(encoding="utf-8"))
+            orig_rep = json.loads(rep_path.read_text(encoding="utf-8"))
+
+            bad_rec = json.loads(json.dumps(orig_rec))
+            bad_rec["metadata"]["all_verification_gates_passed"] = False
+            rec_path.write_bytes(json_bytes(bad_rec))
+            res_meta = verify_bundle(out_dir, strict=True)
+            self.assertFalse(res_meta["bytes_verified"])
+            self.assertTrue(any("all_verification_gates_passed" in e for e in res_meta["errors"]))
+
+            def _tamper_report(mutator) -> dict:
+                rep_copy = json.loads(json.dumps(orig_rep))
+                mutator(rep_copy)
+                rep_bytes = json_bytes(rep_copy)
+                rep_path.write_bytes(rep_bytes)
+                rehashed = json.loads(json.dumps(orig_rec))
+                rehashed["outputs"]["closed_loop_ap_control_report.json"] = {
+                    "sha256": sha256(rep_bytes),
+                    "size_bytes": len(rep_bytes),
+                }
+                rec_path.write_bytes(json_bytes(rehashed))
+                return verify_bundle(out_dir, strict=True)
+
+            res_del = _tamper_report(lambda r: r["verification_suite"]["checks"].pop())
+            self.assertFalse(res_del["bytes_verified"])
+            self.assertTrue(any("pinned cases" in e for e in res_del["errors"]))
+
+            res_stealth = _tamper_report(lambda r: r["verification_suite"]["checks"][0].__setitem__("passed", False))
+            self.assertFalse(res_stealth["bytes_verified"])
+
+            res_dup = _tamper_report(
+                lambda r: r["verification_suite"]["checks"].append(dict(r["verification_suite"]["checks"][0]))
+            )
+            self.assertFalse(res_dup["bytes_verified"])
+
 
 if __name__ == "__main__":
     unittest.main()

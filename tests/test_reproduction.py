@@ -170,6 +170,7 @@ class ReproductionTests(unittest.TestCase):
             "dimensional_carbon_partitioning_benchmark": "carbon-partitioning-benchmark/1",
             "dimensional_ap_oxygenator_benchmark": "ap-oxygenator-benchmark/1",
             "dimensional_causal_state_estimation_benchmark": "causal-state-estimation-benchmark/1",
+            "dimensional_closed_loop_ap_control_benchmark": "closed-loop-ap-control-benchmark/1",
         })
         self.assertEqual(REPRODUCTION_BUNDLE_KIND, "synthetic_bundle_reproduction_check")
         self.assertEqual(RERUN_TIMEOUT_SECONDS, 120)

@@ -108,6 +108,7 @@ from .benchmarks.avascular_diffusion_audit import avascular_diffusion_benchmark
 from .benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
 from .benchmarks.ap_oxygenator_audit import ap_oxygenator_benchmark
 from .benchmarks.state_estimation_audit import causal_state_estimation_benchmark
+from .benchmarks.closed_loop_control_audit import closed_loop_ap_control_benchmark
 
 
 def main(argv=None) -> int:
@@ -672,6 +673,52 @@ def main(argv=None) -> int:
         required=True,
         help="Exclusive new output directory for the published Module 3B bundle",
     )
+    closed_loop_bench = commands.add_parser(
+        "closed-loop-ap-control-benchmark",
+        help="Run Module 3C (D29): coupled closed-loop AP control, hemolysis/cerebral-steal Pareto, T39 handoff transient shaping, and AR(1) post-alarm failover over read-only T37/T38/T39 + Module 3A/3B",
+    )
+    closed_loop_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked examples/ and config/source_inventories/ inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    closed_loop_bench.add_argument(
+        "--scenario-config",
+        type=Path,
+        default=None,
+        help="Optional external counterexample scenario JSON for deterministic replay across all 5 policies (never auto-read from artifacts/)",
+    )
+    closed_loop_bench.add_argument(
+        "--cao-xml",
+        type=Path,
+        default=None,
+        help="Optional external Cao 2025 EXTEND circuit-resistance JATS XML (never auto-read from artifacts/)",
+    )
+    closed_loop_bench.add_argument(
+        "--castaldi-xml",
+        type=Path,
+        default=None,
+        help="Optional external Castaldi 2025 EXTEND cord-traction JATS XML (never auto-read from artifacts/)",
+    )
+    closed_loop_bench.add_argument(
+        "--kosaka-xml",
+        type=Path,
+        default=None,
+        help="Optional external Kosaka 2025 heparin-free EXTEND JATS XML (never auto-read from artifacts/)",
+    )
+    closed_loop_bench.add_argument(
+        "--charest-xml",
+        type=Path,
+        default=None,
+        help="Optional external Charest-Pekeski 2022 pig AP JATS XML (never auto-read from artifacts/)",
+    )
+    closed_loop_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 3C bundle",
+    )
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
@@ -1225,6 +1272,16 @@ def main(argv=None) -> int:
                 args.out,
                 mathiesen_csv=args.mathiesen,
                 villanueva_s2_csv=args.villanueva_s2,
+            )
+        elif args.command == "closed-loop-ap-control-benchmark":
+            receipt = closed_loop_ap_control_benchmark(
+                args.root,
+                args.out,
+                scenario_config_path=args.scenario_config,
+                cao_xml_path=args.cao_xml,
+                castaldi_xml_path=args.castaldi_xml,
+                kosaka_xml_path=args.kosaka_xml,
+                charest_xml_path=args.charest_xml,
             )
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)

@@ -424,6 +424,15 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "REPORT.md",
         "reproduction_plan.json",
     },
+    "dimensional_closed_loop_ap_control_benchmark": {
+        "input_manifest.json",
+        "closed_loop_ap_control_report.json",
+        "policy_comparison_summary.csv",
+        "handoff_closed_loop_summary.csv",
+        "failover_ar1_summary.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
 }
 _LEGACY_PRE_ATLAS_EVIDENCE_OUTPUTS = {
     "input_ledger.json", "evidence_report.json", "claims.csv", "stage_map.csv",
@@ -747,6 +756,18 @@ _METADATA_FIELDS = {
             "n_cross_sectional_cards_rejected",
         }
     ),
+    "dimensional_closed_loop_ap_control_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | set(D29_OPT_IN_METADATA_FLAGS["dimensional_closed_loop_ap_control_benchmark"])
+        | {
+            "oracle_ground_truth_available_in_deployment",
+            "all_verification_gates_passed",
+            "n_verification_gates",
+            "n_handoff_worlds",
+            "n_pump_pareto_points",
+            "n_ar1_failover_cells",
+        }
+    ),
 }
 _LEGACY_WAVE_BC_METADATA_FIELDS: dict[str, tuple[frozenset[str], ...]] = {
     "dimensional_placental_transport_benchmark": (
@@ -968,6 +989,10 @@ _LIMITATION_FIELDS = {
     "dimensional_carbon_partitioning_benchmark": _D29_COMMON_LIMITATION_FIELDS,
     "dimensional_ap_oxygenator_benchmark": _D29_COMMON_LIMITATION_FIELDS,
     "dimensional_causal_state_estimation_benchmark": (
+        *_D29_COMMON_LIMITATION_FIELDS,
+        "oracle_ground_truth_available_in_deployment",
+    ),
+    "dimensional_closed_loop_ap_control_benchmark": (
         *_D29_COMMON_LIMITATION_FIELDS,
         "oracle_ground_truth_available_in_deployment",
     ),
@@ -2416,6 +2441,9 @@ def _runner_main(argv=None) -> int:
             elif args.entry_point == "causal-state-estimation-benchmark/1":
                 from wombmodels.benchmarks.state_estimation_audit import causal_state_estimation_benchmark
                 causal_state_estimation_benchmark(repo_root, args.out)
+            elif args.entry_point == "closed-loop-ap-control-benchmark/1":
+                from wombmodels.benchmarks.closed_loop_control_audit import closed_loop_ap_control_benchmark
+                closed_loop_ap_control_benchmark(repo_root, args.out)
             else:
                 raise InputError(f"Unsupported rerun entry point: {args.entry_point}")
         else:

@@ -217,6 +217,7 @@ _AVASCULAR_KIND = "dimensional_avascular_diffusion_benchmark"
 _CARBON_KIND = "dimensional_carbon_partitioning_benchmark"
 _AP_OXY_KIND = "dimensional_ap_oxygenator_benchmark"
 _STATE_EST_KIND = "dimensional_causal_state_estimation_benchmark"
+_CLOSED_LOOP_KIND = "dimensional_closed_loop_ap_control_benchmark"
 _GATE_REPORTS = {
     _PLACENTAL_KIND: (
         "placental_transport_report.json",
@@ -235,6 +236,11 @@ _GATE_REPORTS = {
     ),
     _STATE_EST_KIND: (
         "state_estimation_report.json",
+        "all_verification_gates_passed",
+        "verification_suite",
+    ),
+    _CLOSED_LOOP_KIND: (
+        "closed_loop_ap_control_report.json",
         "all_verification_gates_passed",
         "verification_suite",
     ),
@@ -278,6 +284,14 @@ _CHECKLIST_GATE_CASES = {
         "sensor_dropout_crlb_and_rmse_degradation",
         "cross_sectional_dataset_eligibility_rejection",
         "real_tracked_perfusion_ekf_ukf_convergence",
+    }),
+    _CLOSED_LOOP_KIND: frozenset({
+        "zero_control_reduces_to_t37_t39_exact",
+        "observer_separation_full_beats_bulk_on_hidden_faults",
+        "pump_assist_hemolysis_and_steal_tradeoff_monotone",
+        "sensor_bias_failover_bounds_windup_vs_reactive_pi",
+        "handoff_closed_loop_shaping_preserves_conservation_and_ordering",
+        "safety_bounds_and_non_clinical_guardrails_enforced",
     }),
 }
 _CHECKLIST_SUITE_KEYS = frozenset({"all_passed", "failed_cases", "checks"})

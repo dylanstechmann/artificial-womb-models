@@ -173,6 +173,30 @@ D29_BENCHMARK_SPECS: dict[str, D29BenchmarkSpec] = {
             D29_TRACKED_INPUT_PATHS["ollivier_2026_aciclovir"],
         ),
     ),
+    "dimensional_closed_loop_ap_control_benchmark": D29BenchmarkSpec(
+        subcommand="closed-loop-ap-control-benchmark",
+        entry_point="closed-loop-ap-control-benchmark/1",
+        external_input_label="external opt-in local scenario JSON / XML (not bundled)",
+        opt_in_options=(
+            (
+                "opt_in_scenario_config_supplied",
+                "--scenario-config",
+                "<external-scenario-config.json>",
+            ),
+            ("opt_in_cao_xml_supplied", "--cao-xml", "<external-cao-2025.xml>"),
+            ("opt_in_castaldi_xml_supplied", "--castaldi-xml", "<external-castaldi-2025.xml>"),
+            ("opt_in_kosaka_xml_supplied", "--kosaka-xml", "<external-kosaka-2025.xml>"),
+            ("opt_in_charest_xml_supplied", "--charest-xml", "<external-charest-pekeski-2022.xml>"),
+        ),
+        tracked_inputs=(
+            D29_TRACKED_INPUT_PATHS["t38_ovine_fixture"],
+            D29_TRACKED_INPUT_PATHS["t39_ovine_handoff_fixture"],
+            D29_TRACKED_INPUT_PATHS["cao_2025_inventory"],
+            D29_TRACKED_INPUT_PATHS["castaldi_2025_inventory"],
+            D29_TRACKED_INPUT_PATHS["kosaka_2025_inventory"],
+            D29_TRACKED_INPUT_PATHS["charest_pekeski_2022_inventory"],
+        ),
+    ),
 }
 
 EMPIRICAL_BENCHMARK_BUNDLE_KINDS = frozenset(D29_BENCHMARK_SPECS)

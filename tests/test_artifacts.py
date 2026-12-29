@@ -202,6 +202,7 @@ class ArtifactTests(unittest.TestCase):
             ("dimensional_carbon_partitioning_benchmark", "--solmonson-fig2"),
             ("dimensional_ap_oxygenator_benchmark", "--hoyos-xml"),
             ("dimensional_causal_state_estimation_benchmark", "--villanueva-s2"),
+            ("dimensional_closed_loop_ap_control_benchmark", "--scenario-config"),
         ):
             plan_std = reproduction_plan(kind, {}, {"opt_in_external_input_supplied": True})
             self.assertIn(flag, plan_std["command"])
@@ -241,6 +242,10 @@ class ArtifactTests(unittest.TestCase):
                 "dimensional_causal_state_estimation_benchmark",
                 ("--mathiesen", "--villanueva-s2"),
             ),
+            (
+                "dimensional_closed_loop_ap_control_benchmark",
+                ("--scenario-config", "--cao-xml", "--castaldi-xml", "--kosaka-xml", "--charest-xml"),
+            ),
         ):
             plan_ext = reproduction_plan(kind, {}, {"opt_in_external_input_supplied": True})
             tokens = shlex.split(plan_ext["command"])
@@ -277,6 +282,7 @@ class ArtifactTests(unittest.TestCase):
             ("dimensional_carbon_partitioning_benchmark", "carbon-partitioning-benchmark/1", "opt_in_solmonson_fig2_supplied"),
             ("dimensional_ap_oxygenator_benchmark", "ap-oxygenator-benchmark/1", "opt_in_hoyos_xml_supplied"),
             ("dimensional_causal_state_estimation_benchmark", "causal-state-estimation-benchmark/1", "opt_in_mathiesen_supplied"),
+            ("dimensional_closed_loop_ap_control_benchmark", "closed-loop-ap-control-benchmark/1", "opt_in_scenario_config_supplied"),
         )
         for kind, entry_point, opt_flag in d29_contracts:
             with self.subTest(d29_kind=kind):
@@ -301,6 +307,7 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(set(D29_OPT_IN_METADATA_FLAGS), EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
         self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_ap_oxygenator_benchmark"]), 6)
         self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_causal_state_estimation_benchmark"]), 2)
+        self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_closed_loop_ap_control_benchmark"]), 5)
 
     def test_sha256_stat_cache_population_hit_invalidation_and_eviction(self):
         if os.name == "nt":
