@@ -2073,14 +2073,16 @@ def run_closed_loop_verification_suite(
         and study2["cross_species_pooling"] is False
     )
 
-    checks: dict[str, dict[str, object]] = {
-        "zero_control_reduces_to_t37_t39_exact": {
+    checks: list[dict[str, object]] = [
+        {
+            "case": "zero_control_reduces_to_t37_t39_exact",
             "passed": g1_pass,
             "t37_max_state_diff": t37_state_diff,
             "t39_staged_max_state_diff": t39_state_diff,
             "max_conservation_residual_mL": g1_cons,
         },
-        "observer_separation_full_beats_bulk_on_hidden_faults": {
+        {
+            "case": "observer_separation_full_beats_bulk_on_hidden_faults",
             "passed": g2_pass,
             "full_combined_latent_rmse": full_p["ekf_latent_norm_rmse"],
             "bulk_only_latent_rmse": bulk_p["ekf_latent_norm_rmse"],
@@ -2088,7 +2090,8 @@ def run_closed_loop_verification_suite(
             "bulk_only_composite_cost": bulk_p["composite_closed_loop_cost"],
             "reactive_bulk_pi_composite_cost": pi_p["composite_closed_loop_cost"],
         },
-        "pump_assist_hemolysis_and_steal_tradeoff_monotone": {
+        {
+            "case": "pump_assist_hemolysis_and_steal_tradeoff_monotone",
             "passed": g3_pass,
             "n_sweep_points": len(pts),
             "all_survived": all_pts_survived,
@@ -2098,7 +2101,8 @@ def run_closed_loop_verification_suite(
             "cerebral_do2_strictly_decreasing": cer_dec,
             "all_3_hemolysis_laws_strictly_increasing": hi_inc,
         },
-        "sensor_bias_failover_bounds_windup_vs_reactive_pi": {
+        {
+            "case": "sensor_bias_failover_bounds_windup_vs_reactive_pi",
             "passed": g4_pass,
             "failover_zero_collapse": failover_zero_collapse,
             "failover_detects_all_attacks": failover_detects_all,
@@ -2106,7 +2110,8 @@ def run_closed_loop_verification_suite(
             "rho09_k2_false_alarms": s4_cells[(0.9, 2)]["false_alarms"],
             "rho09_k3_false_alarms": s4_cells[(0.9, 3)]["false_alarms"],
         },
-        "handoff_closed_loop_shaping_preserves_conservation_and_ordering": {
+        {
+            "case": "handoff_closed_loop_shaping_preserves_conservation_and_ordering",
             "passed": g5_pass,
             "max_conservation_residual_mL": s3_max_cons,
             "max_slew_violation": s3_max_slew,
@@ -2114,7 +2119,8 @@ def run_closed_loop_verification_suite(
             "shaping_reduces_abrupt_and_overshoot_transients": shaping_reduces_transients,
             "overshoot_retains_higher_cost_than_staged": irreducible_ordering,
         },
-        "safety_bounds_and_non_clinical_guardrails_enforced": {
+        {
+            "case": "safety_bounds_and_non_clinical_guardrails_enforced",
             "passed": g6_pass,
             "rejected_adversarial_inputs": rejected_bad_inputs,
             "total_adversarial_checks": len(bad_checks),
@@ -2123,8 +2129,8 @@ def run_closed_loop_verification_suite(
             "procurement_authorized": False,
             "biological_gates_advanced": 0,
         },
-    }
-    failed_cases = [cid for cid in CLOSED_LOOP_CHECK_IDS if not checks[cid]["passed"]]
+    ]
+    failed_cases = [str(row["case"]) for row in checks if not row["passed"]]
     return {
         "all_passed": len(failed_cases) == 0,
         "failed_cases": failed_cases,

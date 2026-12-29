@@ -6,6 +6,7 @@ import json
 import unittest
 from pathlib import Path
 
+from tests.local_evidence import ARTIFACTS, requires_local_evidence
 from wombmodels.engineering import _t37_t38_adapter as adapter
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -343,7 +344,8 @@ class ClosedLoopStudiesAndScenarioTests(unittest.TestCase):
 
         self.assertTrue(suite["all_passed"], f"Failed gates: {suite['failed_cases']} | {suite['checks']}")
         self.assertEqual(suite["failed_cases"], [])
-        self.assertEqual(set(suite["checks"]), set(cl.CLOSED_LOOP_CHECK_IDS))
+        self.assertIsInstance(suite["checks"], list)
+        self.assertEqual({row["case"] for row in suite["checks"]}, set(cl.CLOSED_LOOP_CHECK_IDS))
         self.assertLess(elapsed, 20.0, f"Module 3C studies exceeded 20s runtime budget ({elapsed:.2f}s)")
 
         # Review Focus #3: zero false failover trips across all 4 physical T39 handoff worlds
@@ -462,6 +464,154 @@ class ClosedLoopStudiesAndScenarioTests(unittest.TestCase):
             with self.subTest(invalid_case=idx):
                 with self.assertRaises(InputError):
                     cl.validate_scenario_config(bad)
+
+
+class ClosedLoopBenchmarkRunnerTests(unittest.TestCase):
+    """Task 4: D29 benchmark runner, fast-fail opt-ins, zero host-path leaks & local XML pins."""
+
+    def test_clean_checkout_bundle_outputs_metadata_and_zero_host_path_leaks(self) -> None:
+        import tempfile
+        from tests.host_path_helpers import assert_no_host_path_leak
+        from wombmodels.benchmarks.closed_loop_control_audit import (
+            RESULT_KIND,
+            closed_loop_ap_control_benchmark,
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "closed-loop-clean"
+            summary = closed_loop_ap_control_benchmark(REPO_ROOT, out)
+            self.assertEqual(summary["bundle_kind"], RESULT_KIND)
+            expected_files = {
+                "input_manifest.json",
+                "closed_loop_ap_control_report.json",
+                "policy_comparison_summary.csv",
+                "handoff_closed_loop_summary.csv",
+                "failover_ar1_summary.csv",
+                "REPORT.md",
+                "reproduction_plan.json",
+                "receipt.json",
+            }
+            self.assertEqual({p.name for p in out.iterdir()}, expected_files)
+
+            report = json.loads((out / "closed_loop_ap_control_report.json").read_text(encoding="utf-8"))
+            receipt = json.loads((out / "receipt.json").read_text(encoding="utf-8"))
+            manifest = json.loads((out / "input_manifest.json").read_text(encoding="utf-8"))
+            md = (out / "REPORT.md").read_text(encoding="utf-8")
+
+            self.assertTrue(report["all_verification_gates_passed"])
+            self.assertEqual(report["verification_suite"]["failed_cases"], [])
+            self.assertFalse(report["oracle_ground_truth_available_in_deployment"])
+            self.assertFalse(report["artifacts_directory_consulted"])
+            self.assertEqual(report["guardrails"]["biological_gates_advanced"], 0)
+            self.assertEqual(report["guardrails"]["clinical_setpoints"], False)
+            self.assertEqual(receipt["metadata"]["all_verification_gates_passed"], True)
+            self.assertEqual(receipt["metadata"]["oracle_ground_truth_available_in_deployment"], False)
+            self.assertEqual(receipt["metadata"]["artifacts_directory_consulted"], False)
+            self.assertEqual(len(manifest["tracked_inputs"]), 6)
+            self.assertEqual(manifest["opt_in_external_inputs"], {})
+            self.assertIn("## Verification Gates", md)
+            self.assertIn("## Limitations", md)
+
+            for pub in sorted(out.iterdir()):
+                if pub.is_file():
+                    assert_no_host_path_leak(self, pub.read_bytes(), REPO_ROOT, Path(td), out, label=pub.name)
+
+    def test_fast_fail_opt_in_xml_and_scenario_config_before_sweeps(self) -> None:
+        import tempfile
+        from unittest import mock
+        from wombmodels.artifacts import InputError
+        from wombmodels.benchmarks.closed_loop_control_audit import closed_loop_ap_control_benchmark
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            bad_scenario = td_path / "bad_scenario.json"
+            bad_scenario.write_bytes(b'{"schema_version":1,"scenario_label":"\\ud800","source_provenance":"x"}\n')
+            dtd_xml = td_path / "bomb.xml"
+            dtd_xml.write_bytes(b'<?xml version="1.0"?><!DOCTYPE a [<!ENTITY x "y">]><article/>')
+            empty_table_xml = td_path / "notable.xml"
+            empty_table_xml.write_bytes(b"<article><body><p>no tables</p></body></article>")
+
+            with mock.patch(
+                "wombmodels.engineering.closed_loop_ap_control.run_multi_fault_separation_study",
+                side_effect=AssertionError("sweep must not run on invalid opt-in inputs"),
+            ):
+                with self.assertRaises(InputError):
+                    closed_loop_ap_control_benchmark(REPO_ROOT, td_path / "out1", scenario_config_path=bad_scenario)
+                with self.assertRaises(InputError):
+                    closed_loop_ap_control_benchmark(REPO_ROOT, td_path / "out2", cao_xml_path=dtd_xml)
+                with self.assertRaises(InputError):
+                    closed_loop_ap_control_benchmark(REPO_ROOT, td_path / "out3", cao_xml_path=empty_table_xml)
+
+    def test_synthetic_opt_in_xml_and_scenario_replay_bundle(self) -> None:
+        import tempfile
+        from tests.host_path_helpers import assert_no_host_path_leak
+        from wombmodels.benchmarks.closed_loop_control_audit import closed_loop_ap_control_benchmark
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            scen = td_path / "scenario.json"
+            scen.write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "scenario_label": "synthetic_colab_case",
+                    "source_provenance": "unit_test",
+                    "horizon_s": 20.0,
+                    "dt_s": 2.5,
+                    "theta_true": [0.1, 0.85, 0.32, 4.0],
+                    "sensor_bias": {"arterial_po2_mmHg": -12.0},
+                }),
+                encoding="utf-8",
+            )
+            syn_xml = td_path / "cao_syn.xml"
+            syn_xml.write_text(
+                "<article><body><table-wrap id='t1'><table>"
+                "<thead><tr><th>Lamb</th><th>GA</th></tr></thead>"
+                "<tbody><tr><td>1</td><td>94</td></tr></tbody>"
+                "</table></table-wrap></body></article>",
+                encoding="utf-8",
+            )
+            out = td_path / "opt-in-out"
+            closed_loop_ap_control_benchmark(
+                REPO_ROOT, out, scenario_config_path=scen, cao_xml_path=syn_xml
+            )
+            report = json.loads((out / "closed_loop_ap_control_report.json").read_text(encoding="utf-8"))
+            receipt = json.loads((out / "receipt.json").read_text(encoding="utf-8"))
+            self.assertTrue(receipt["metadata"]["opt_in_scenario_config_supplied"])
+            self.assertTrue(receipt["metadata"]["opt_in_cao_xml_supplied"])
+            self.assertEqual(report["opt_in_scenario_replay"]["scenario"]["scenario_label"], "synthetic_colab_case")
+            self.assertFalse(report["opt_in_xml_anchors"]["cao_2025"]["pinned_artifact_match"])
+            self.assertEqual(report["opt_in_xml_anchors"]["cao_2025"]["table_count"], 1)
+            for pub in sorted(out.iterdir()):
+                if pub.is_file():
+                    assert_no_host_path_leak(self, pub.read_bytes(), REPO_ROOT, td_path, out, label=pub.name)
+
+    @requires_local_evidence(
+        "cao-2025-extend-circuit-resistance-2026-12-06",
+        "castaldi-2025-extend-cord-traction-2026-12-06",
+        "kosaka-2025-heparin-free-2026-12-06",
+        "charest-pekeski-2022-ap-pig-hemodynamics-2026-12-08",
+    )
+    def test_local_opt_in_xml_anchors_match_pinned_artifacts(self) -> None:
+        import tempfile
+        from wombmodels.benchmarks.closed_loop_control_audit import closed_loop_ap_control_benchmark
+
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "local-opt-in"
+            closed_loop_ap_control_benchmark(
+                REPO_ROOT,
+                out,
+                cao_xml_path=ARTIFACTS / "cao-2025-extend-circuit-resistance-2026-12-06" / "PMC12137034.fullTextXML.xml",
+                castaldi_xml_path=ARTIFACTS / "castaldi-2025-extend-cord-traction-2026-12-06" / "PMC12696492.fullTextXML.xml",
+                kosaka_xml_path=ARTIFACTS / "kosaka-2025-heparin-free-2026-12-06" / "PMC13608272.fullTextXML.xml",
+                charest_xml_path=ARTIFACTS / "charest-pekeski-2022-ap-pig-hemodynamics-2026-12-08" / "PMC9356302.efetch.xml",
+            )
+            report = json.loads((out / "closed_loop_ap_control_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["artifacts_directory_consulted"])
+            for key in ("cao_2025", "castaldi_2025", "kosaka_2025", "charest_pekeski_2022"):
+                anchor = report["opt_in_xml_anchors"][key]
+                self.assertTrue(anchor["pinned_artifact_match"], f"Pin mismatch on {key}: {anchor}")
+                self.assertGreaterEqual(anchor["table_count"], 1)
+                self.assertGreater(anchor["literal_cell_count"], 10)
 
 
 if __name__ == "__main__":
