@@ -838,11 +838,32 @@ def verify_wave_f_receipt(repo_root: Path, receipt_path: Path) -> dict[str, obje
     core = receipt.get("pinned_core_stdlib_inputs")
     if not isinstance(tracked, dict) or not isinstance(core, dict):
         raise InputError("Wave F receipt missing tracked_wave_f_files or pinned_core_stdlib_inputs")
+    missing_core = [k for k in CORE_PINNED_INPUT_PATHS if k not in core]
+    if missing_core:
+        raise InputError(f"Wave F receipt missing required core pinned inputs: {', '.join(missing_core)}")
+    if not tracked:
+        raise InputError("Wave F receipt tracked_wave_f_files must be non-empty")
 
+    resolved_root = repo_root.resolve()
     for section_name, mapping in (("tracked", tracked), ("core", core)):
         for rel, info in sorted(mapping.items()):
-            path = repo_root / rel
-            if path.is_symlink() or not path.is_file():
+            rel_p = Path(rel)
+            if rel_p.is_absolute() or ".." in rel_p.parts or not rel_p.parts:
+                mismatches.append(f"{section_name}:{rel}:unsafe_path")
+                continue
+            path = repo_root / rel_p
+            if path.is_symlink() or any(parent.is_symlink() for parent in path.parents if parent != repo_root and repo_root in parent.parents):
+                mismatches.append(f"{section_name}:{rel}:symlink")
+                continue
+            try:
+                resolved_path = path.resolve(strict=False)
+                if not resolved_path.is_relative_to(resolved_root):
+                    mismatches.append(f"{section_name}:{rel}:outside_repo_root")
+                    continue
+            except OSError:
+                mismatches.append(f"{section_name}:{rel}:resolve_error")
+                continue
+            if not path.is_file():
                 mismatches.append(f"{section_name}:{rel}:missing")
                 continue
             file_raw = path.read_bytes()

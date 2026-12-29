@@ -1,9 +1,9 @@
 # Wave F — External Colab Global Pareto/Infeasibility Sweep (Study 3.4) & Bayesian `NumPyro` NUTS Identifiability Audit (Study 3.2)
 
-**Date:** 2026-12-29  
-**Decision scope:** Decision **D29** external computational comparison & counterexample mining (zero edits to `src/wombmodels/` or `pyproject.toml`; core runtime remains 100% pure Python standard library `dependencies = []`)  
-**Authorship & review boundary:** Personal hobby and learning open research software developed with substantial AI coding assistance. All Colab computations, local pure-stdlib verifications, and summaries below were agent-run under the owner's instructions and have **not** undergone independent external specialist review (**T05**/**T06** pending).  
-**Non-clinical guardrails (enforced in every tracked JSON and receipt):** `biological_gates_advanced: 0`, `clinical_setpoints: false`, `procurement_authorized: false`, `cross_species_pooling: false`, `oracle_ground_truth_available_in_deployment: false`, `simulation_only: true`.
+- **Date:** 2026-12-29
+- **Decision scope:** Decision **D29** external computational comparison & counterexample mining (zero edits to `src/wombmodels/` or `pyproject.toml`; core runtime remains 100% pure Python standard library `dependencies = []`)
+- **Authorship & review boundary:** Personal hobby and learning open research software developed with substantial AI coding assistance. All Colab computations, local pure-stdlib verifications, and summaries below were agent-run under the owner's instructions and have **not** undergone independent external specialist review (**T05**/**T06** pending).
+- **Non-clinical guardrails (enforced in every tracked JSON and receipt):** `biological_gates_advanced: 0`, `clinical_setpoints: false`, `procurement_authorized: false`, `cross_species_pooling: false`, `oracle_ground_truth_available_in_deployment: false`, `simulation_only: true`.
 
 ---
 
@@ -24,7 +24,7 @@ Compact sanitized summaries (`133,421 B` total across all `9` tracked JSON files
 - [study_3_2_nuts_identifiability_summary.json](../config/colab_studies/wave_f_2026_12_29/study_3_2_nuts_identifiability_summary.json)
 - [receipt.json](../config/colab_studies/wave_f_2026_12_29/receipt.json)
 
-All `6` exported `--scenario-config` counterexamples live in `examples/colab_counterexamples/` and are verified on every clean checkout by [test_colab_counterexample_replay.py](../tests/engineering/test_colab_counterexample_replay.py) (`11/11` pure-stdlib tests, zero third-party imports).
+All `6` exported `--scenario-config` counterexamples live in `examples/colab_counterexamples/` and are verified on every clean checkout by [test_colab_counterexample_replay.py](../tests/engineering/test_colab_counterexample_replay.py) (`13/13` pure-stdlib tests, zero third-party imports).
 
 ---
 
@@ -68,7 +68,7 @@ Strictly separated from Study 3.4A (`cross_species_pooling: false`), Study 3.4B 
 - **`T38` `80,000`-Scenario Landscape:** Unguarded `reactive_bulk_pi` incurs severe pump windup, cerebral steal, and hemolysis (`median cost = 72.32`, `p95 cost = 683.38`, `p95 Giersiepen HI = 0.0679`, `mean min cerebral DO2 = 0.01379 mL/s`) versus `oracle_reference_bound` (`median = 6.10`, `p95 = 62.59`, `p95 HI = 0.00574`, `0.01534 mL/s`) and `open_loop_baseline` (`median = 5.01`, `p95 = 10.33`, `p95 HI = 4.41e-6`, `0.01549 mL/s`), with `0` terminal collapses inside the Sobol box.
 - **`T39` `20,000`-Scenario Handoff Landscape:** `overshoot_settle` is consistently the harshest handoff world (`reactive_bulk_pi` median `259.28`, `p95 = 1,165.63`; `oracle_reference_bound` `p95 = 164.93`), followed by `abrupt_change` (`824.58`), `staged_change` (`724.02`), and `late_change` (`432.51`).
 - **`10,000`-Replicate AR(1) `k = 2` vs. `k = 3` Persistence Sweep:**
-  - At `1.8σ` (`calibrated_1p8_sigma`), raising AR(1) correlation `rho` from `0.00 -> 0.80` pushes `k = 2` null false alarms from `19.09% -> 35.12%`, whereas `k = 3` halves false alarms (`2.69% -> 19.20%`) while preserving `90.65%–99.53%` post-onset attack detection across `rho in [0.0, 0.95]`.
+  - At `1.8σ` (`calibrated_1p8_sigma`), raising AR(1) correlation `rho` from `0.00 -> 0.80` pushes `k = 2` null false alarms from `19.09% -> 35.12%`, whereas `k = 3` cuts null false alarms by **`85.9%`** at `rho = 0.00` (`2.69%` vs. `19.09%`), **`45.3%`** at `rho = 0.80` (`19.20%` vs. `35.12%`), and **`25.2%`** at `rho = 0.95` (`21.07%` vs. `28.17%`), while preserving `90.65%–99.53%` post-onset attack detection across `rho in [0.0, 0.95]`.
   - At Module 3C's frozen `--scenario-config` replay threshold `3.0σ` (`replay_default_3p0_sigma`), `k = 3` holds null false alarms to `0.00%` (`rho = 0.00`) through `0.78%` (`rho = 0.95`) with `92.37%–99.01%` post-onset detection (`5.60–6.71 s` mean delay).
 
 ---
@@ -87,8 +87,8 @@ Using deterministic CRN Gaussian synthetic observations (`study_seed = 20261231`
 | `6` | `t38_nominal_full_combined_unmodeled_flow_drift` | `0` | `1.001` | `+0.695` | **False reassurance:** `+0.10 mL/s` flow bias (`t >= 15 s`) keeps `0.96–0.97` contraction yet shifts `delta_r_u` by **`-1.115 mmHg·s/mL`** (`2.955 -> 1.840 ± 0.140`, **`0/4` true values in 90% CI**) |
 | `7` | `t38_severe_fault_bulk_only` | `0` | `1.006` | **`+0.998`** | Severe fault (`[0.45, 0.50, 0.45, 8.0]`) preserves global `0.998` ridge and `0.00` `r_cer_share` contraction |
 | `8` | `t38_severe_fault_full_combined` | `0` | `1.000` | `+0.605` | All `4/4` contract `0.95–0.97` and recover severe fault truth (`4/4` in 90% CI) |
-| `9` | `t39_overshoot_post_settle_only` (`t >= 38 s`) | `0` | `1.001` | `+0.670` | **`peak_overshoot_extra_ru` contraction = `0.0376` (`3.8%`)** (`4.72 ± 2.78`, flat prior washout) |
-| `10` | `t39_overshoot_full_window` (`t in [0, 50] s`) | `0` | `1.002` | `+0.613` | **`peak_overshoot_extra_ru` contraction = `0.9325` (`93.2%`)** (`5.995 ± 0.195` vs. true `6.000`) |
+| `9` | `t39_overshoot_post_settle_only` (`t in [38, 60] s`; `10` knots) | `0` | `1.001` | `+0.670` | **`peak_overshoot_extra_ru` contraction = `0.0376` (`3.8%`)** (`4.72 ± 2.78`, flat prior washout) |
+| `10` | `t39_overshoot_full_window` (`t in (0, 60] s`; `25` knots) | `0` | `1.002` | `+0.613` | **`peak_overshoot_extra_ru` contraction = `0.9325` (`93.2%`)** (`5.995 ± 0.195` vs. true `6.000`) |
 
 All `8/8` exported forward/log-likelihood witnesses and local FIM CRLBs match pure-stdlib `_t37_t38_adapter.py` and `causal_state_estimation.py` to `< 1e-9` locally.
 
@@ -111,6 +111,6 @@ Every shortlisted GPU candidate was re-evaluated locally through exact pure-stdl
 
 ## 7. Limitations, Attribution & Non-Clinical Boundary
 
-- **Scope & modeling limitations:** Study 3.4A uses 1D lumped laminar hydraulics and Hill+Bohr / Davenport+Haldane axial RK4 transport (`human_fetal_hbf`, no 3D CFD recirculation or thrombosis dynamics); `n_per_cohort = 25,000` (`12,500` per membrane) is not a power of `2` (SciPy Sobol balance warning logged, with negligible impact at `N = 100,000` and exact witness verification). Studies 3.4B and 3.2 evaluate the explicitly synthetic dimensional `Ovis aries` `T37`/`T38`/`T39` fixture (invented numerical-conditioning parameters, not physiological calibration). Study 3.2 used the `fallback_60k_draws` tier (`60,000` post-warmup draws across `10` cells) rather than `100,000` draws under the pilot budget governor on Colab `HIGH_RAM` CPU while achieving `0` divergences and `R-hat <= 1.006` across all `10` cells.
+- **Scope & modeling limitations:** Study 3.4A uses 1D lumped laminar hydraulics and Hill+Bohr / Davenport+Haldane axial RK4 transport (`human_fetal_hbf`, no 3D CFD recirculation or thrombosis dynamics); `n_per_cohort = 25,000` (`12,500` per membrane) is not a power of `2` (SciPy Sobol balance warning logged, with negligible impact at `N = 100,000` and exact witness verification). Studies 3.4B and 3.2 evaluate the explicitly synthetic dimensional `Ovis aries` `T37`/`T38`/`T39` fixture (invented numerical-conditioning parameters, not physiological calibration). Study 3.2 used the `fallback_60k_draws` tier (`60,000` post-warmup draws across `10` cells) rather than `100,000` draws under the pilot budget governor on Colab `HIGH_RAM` CPU, and records `numpyro.diagnostics.summary`'s split-chain `n_eff` (`>= 1,381` across all `10` cells) under `ess_bulk` without separate rank-normalized `ess_tail` (mitigated empirically by `0` divergences, `max R-hat <= 1.006`, and `min BFMI >= 0.65` across all `10` cells).
 - **Software & primary research credits:** External compute harnesses use open-source **JAX** (Bradbury et al., Apache-2.0) and **NumPyro** (Phan et al. 2019, Apache-2.0) strictly outside `src/wombmodels/`. Model anchors and dimensional bounds credit the underlying primary authors: **Giersiepen et al. (1990)**, **Heuser & Opitz (1980)**, **Zhang et al. (2011)**, **Hoyos Banchon et al. (2025)** (`PMC12583208`), **Naseh et al. (2026)** (`PMC13221281`), **Schubert et al. (2026)** (`PMC13672049`), **Cao et al. (2025)** (`PMC12137034`), **Castaldi et al. (2025)** (`PMC12696492`), and **Kosaka et al. (2025)** (`PMC13608272`).
 - **No gates advanced:** Passing Stage 0 parity, global Pareto sweeps, MCMC posteriors, and pure-stdlib counterexample replays establish mathematical/software properties of the benchmark models only — never biological validation, physiological calibration, clinical setpoints, device approval, or procurement authorization (`0` gates moved; see [FRONTIER_VS_ESTABLISHED.md](FRONTIER_VS_ESTABLISHED.md) and [EVIDENCE.md](../EVIDENCE.md)).

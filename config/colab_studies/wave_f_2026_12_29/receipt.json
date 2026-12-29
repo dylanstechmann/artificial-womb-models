@@ -73,8 +73,8 @@
       "sha256": "47507fba840eb1eb9b8d70df35f8eb994e15226f29ee33eb74024bd4a13ee611"
     },
     "scripts/colab/generate_parity_reference.py": {
-      "bytes": 43789,
-      "sha256": "cf337881c02ee293c93089cbd3d4334c4bfbde77a2c201c1e51b0b7ec6d92e00"
+      "bytes": 44933,
+      "sha256": "5aef41ab97c7ef5999a0ce3b7de41032aa09512f925351e6a5ea82299579c47d"
     },
     "scripts/colab/study_3_2_bayesian_nuts_identifiability.py": {
       "bytes": 47569,

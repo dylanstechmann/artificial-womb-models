@@ -272,6 +272,7 @@ class WaveFColabEvidenceVerificationTests(unittest.TestCase):
         verified = helper.verify_wave_f_receipt(ROOT, receipt_path)
         self.assertTrue(verified["all_files_match"])
         self.assertEqual(verified["tracked_files_verified"], 11)
+        self.assertEqual(verified["core_inputs_verified"], len(helper.CORE_PINNED_INPUT_PATHS))
 
         tracked_jsons = sorted(
             list(WAVE_F_STUDIES_DIR.glob("*.json"))
@@ -634,6 +635,56 @@ class WaveFColabEvidenceVerificationTests(unittest.TestCase):
             rerun_out = Path(tmp) / "ce02_rerun"
             with self.assertRaises(InputError):
                 reproduction.rerun_bundle(out_dir, rerun_out, repo_root=ROOT)
+
+    def test_wave_f_receipt_rejects_missing_core_key_and_path_traversal(self):
+        helper = _load_helper_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root = Path(tmp)
+            rel_files = ["config/colab_studies/wave_f_2026_12_29/study_3_4_pareto_summary.json"]
+            for rel in (*rel_files, *helper.CORE_PINNED_INPUT_PATHS):
+                p = fake_root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b'{"ok": true}\n')
+            receipt = helper.build_wave_f_receipt(fake_root, rel_files)
+
+            # Deleting a core pinned key must fail closed
+            missing_core = json.loads(json_bytes(receipt).decode("utf-8"))
+            dropped_key = helper.CORE_PINNED_INPUT_PATHS[0]
+            del missing_core["pinned_core_stdlib_inputs"][dropped_key]
+            r_missing = fake_root / "missing_core_receipt.json"
+            r_missing.write_bytes(json_bytes(missing_core))
+            with self.assertRaises(InputError):
+                helper.verify_wave_f_receipt(fake_root, r_missing)
+
+            # Path traversal entry must fail closed
+            outside = fake_root.parent / f"{fake_root.name}_outside.txt"
+            outside.write_bytes(b"outside\n")
+            try:
+                trav = json.loads(json_bytes(receipt).decode("utf-8"))
+                trav["tracked_wave_f_files"][f"../{outside.name}"] = {
+                    "sha256": helper.sha256(b"outside\n"),
+                    "bytes": 8,
+                }
+                r_trav = fake_root / "trav_receipt.json"
+                r_trav.write_bytes(json_bytes(trav))
+                with self.assertRaises(InputError):
+                    helper.verify_wave_f_receipt(fake_root, r_trav)
+            finally:
+                outside.unlink(missing_ok=True)
+
+    def test_wave_f_dossier_accuracy_and_whitespace_hygiene(self):
+        dossier_path = ROOT / "docs" / "COLAB_GPU_COUNTEREXAMPLE_STUDIES_2026-12-29.md"
+        text = dossier_path.read_text(encoding="utf-8")
+        trailing = [
+            idx + 1 for idx, line in enumerate(text.splitlines()) if line.endswith((" ", "\t"))
+        ]
+        self.assertEqual(trailing, [], f"Trailing whitespace on lines: {trailing}")
+        self.assertNotIn("[0, 50] s", text)
+        self.assertIn("(0, 60] s", text)
+        self.assertIn("ess_tail", text)
+        self.assertIn("n_eff", text)
+        for pct in ("85.9%", "45.3%", "25.2%"):
+            self.assertIn(pct, text)
 
 
 if __name__ == "__main__":
