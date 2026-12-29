@@ -16,6 +16,7 @@ from tests.host_path_helpers import assert_no_host_path_leak
 ROOT = Path(__file__).resolve().parents[2]
 HELPER_PATH = ROOT / "scripts" / "colab" / "generate_parity_reference.py"
 STUDY_34_PATH = ROOT / "scripts" / "colab" / "study_3_4_pareto_and_control_sweep.py"
+STUDY_32_PATH = ROOT / "scripts" / "colab" / "study_3_2_bayesian_nuts_identifiability.py"
 
 FORBIDDEN_THIRD_PARTY_MODULES = frozenset({
     "jax",
@@ -208,6 +209,46 @@ class ColabParityHelperUnitTests(unittest.TestCase):
         self.assertIn("--parity-ref", proc.stdout)
         self.assertIn("--out-summary", proc.stdout)
         self.assertIn("--out-candidates", proc.stdout)
+
+    def test_study_3_2_script_parses_cleanly_and_declares_required_entry_points(self):
+        self.assertTrue(STUDY_32_PATH.is_file(), f"Missing {STUDY_32_PATH}")
+        source = STUDY_32_PATH.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(STUDY_32_PATH))
+        fn_names = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+        for req in (
+            "assert_stage0_parity",
+            "run_pilot_budget_check",
+            "run_study_3_2_nuts",
+            "select_bulk_only_ridge_twins",
+            "main",
+        ):
+            self.assertIn(req, fn_names, f"Missing required function {req} in Study 3.2 script")
+        self.assertIn("jax_enable_x64", source)
+        self.assertIn("20261231", source)
+        for cell_name in (
+            "t38_nominal_bulk_only",
+            "t38_nominal_bulk_plus_regional_do2",
+            "t38_nominal_bulk_plus_pre_remixing",
+            "t38_nominal_full_combined",
+            "t38_nominal_full_combined_50pct_dropout",
+            "t38_nominal_full_combined_unmodeled_flow_drift",
+            "t38_severe_fault_bulk_only",
+            "t38_severe_fault_full_combined",
+            "t39_overshoot_post_settle_only",
+            "t39_overshoot_full_window",
+        ):
+            self.assertIn(cell_name, source, f"Missing NUTS cell {cell_name}")
+
+        proc = subprocess.run(
+            [sys.executable, "-B", str(STUDY_32_PATH), "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, f"--help failed: {proc.stderr}")
+        self.assertIn("--parity-ref", proc.stdout)
+        self.assertIn("--out-summary", proc.stdout)
+        self.assertIn("--out-twins", proc.stdout)
 
 
 if __name__ == "__main__":
