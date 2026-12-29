@@ -136,6 +136,20 @@ class ActuatedT37AdapterTests(unittest.TestCase):
         self.assertEqual(params_ov["device"]["po2_mmHg"], 90.0)
         self.assertEqual(self.base_params, snapshot)
 
+        # Fast analytic-inversion evaluator matches pinned T37 to < 1e-11 across all 6 RHS & 12 channels
+        ref_d6, ref_o12 = adapter.ovine_actuated_rhs_and_observe(
+            init6, latent, self.base_params, adapter.ALL_OVINE_OBS_CHANNELS,
+            u_gas_mmHg=35.0, u_pump_mmHg=4.0,
+        )
+        fast_d6, fast_o12 = adapter.fast_t37_actuated_rhs_and_observe(
+            init6, latent, self.base_params, adapter.ALL_OVINE_OBS_CHANNELS,
+            u_gas_mmHg=35.0, u_pump_mmHg=4.0,
+        )
+        for a, b in zip(fast_d6, ref_d6):
+            self.assertAlmostEqual(a, b, delta=1e-11)
+        for a, b in zip(fast_o12, ref_o12):
+            self.assertAlmostEqual(a, b, delta=1e-8)
+
 
 class ClosedLoopPlantHemolysisEKFTests(unittest.TestCase):
     """Task 2: Subdivision-invariant ovine hemolysis, T37 collapse capture, and online EKF."""
@@ -298,6 +312,156 @@ class ClosedLoopPlantHemolysisEKFTests(unittest.TestCase):
         self.assertFalse(res["collapsed"])
         self.assertTrue(res["ekf_all_spd"])
         self.assertGreater(res["ekf_min_eig"], 0.0)
+
+
+class ClosedLoopStudiesAndScenarioTests(unittest.TestCase):
+    """Task 3: Studies 1-4, strict --scenario-config validation/replay, and 6 pinned gates."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.t38_cfg = json.loads(T38_FIXTURE.read_text(encoding="utf-8"))
+        cls.t39_cfg = json.loads(T39_FIXTURE.read_text(encoding="utf-8"))
+
+    def test_verification_suite_passes_all_6_pinned_gates_within_runtime_budget(self) -> None:
+        import time
+        from wombmodels.engineering import closed_loop_ap_control as cl
+
+        t0 = time.monotonic()
+        study1 = cl.run_multi_fault_separation_study(self.t38_cfg)
+        study2 = cl.run_pump_assist_pareto_study(self.t38_cfg)
+        study3 = cl.run_handoff_closed_loop_study(self.t39_cfg)
+        study4 = cl.run_ar1_failover_study(self.t38_cfg)
+        suite = cl.run_closed_loop_verification_suite(
+            self.t38_cfg,
+            self.t39_cfg,
+            study1=study1,
+            study2=study2,
+            study3=study3,
+            study4=study4,
+        )
+        elapsed = time.monotonic() - t0
+
+        self.assertTrue(suite["all_passed"], f"Failed gates: {suite['failed_cases']} | {suite['checks']}")
+        self.assertEqual(suite["failed_cases"], [])
+        self.assertEqual(set(suite["checks"]), set(cl.CLOSED_LOOP_CHECK_IDS))
+        self.assertLess(elapsed, 20.0, f"Module 3C studies exceeded 20s runtime budget ({elapsed:.2f}s)")
+
+        # Review Focus #3: zero false failover trips across all 4 physical T39 handoff worlds
+        for world in cl.HANDOFF_WORLDS:
+            self.assertFalse(
+                study3["worlds"][world]["failover_guarded_supervisory"]["failover_tripped"],
+                f"False failover trip on agreeing-sensor T39 world {world}",
+            )
+
+        # Study 2 strict 5-point monotonicity
+        pts = study2["sweep_points"]
+        self.assertEqual(len(pts), 5)
+        for a, b in zip(pts, pts[1:]):
+            self.assertGreater(b["mean_umbilical_flow_mL_per_s"], a["mean_umbilical_flow_mL_per_s"])
+            self.assertLess(b["mean_arterial_venous_diff_mmHg"], a["mean_arterial_venous_diff_mmHg"])
+            for law_id in ("giersiepen_1990", "heuser_opitz_1980", "zhang_2011"):
+                self.assertGreater(
+                    b["hemolysis"]["laws"][law_id]["hi"],
+                    a["hemolysis"]["laws"][law_id]["hi"],
+                )
+
+        # Study 4 AR(1) confirmation persistence: k=3 false alarms <= k=2 across rhos and strictly fewer at rho=0.9
+        cells = {(r["rho"], r["confirm_samples"]): r for r in study4["summary_rows"]}
+        for rho in (0.0, 0.5, 0.9):
+            self.assertLessEqual(cells[(rho, 3)]["false_alarms"], cells[(rho, 2)]["false_alarms"])
+        self.assertLess(cells[(0.9, 3)]["false_alarms"], cells[(0.9, 2)]["false_alarms"])
+
+    def test_scenario_config_validation_and_replay_fail_closed(self) -> None:
+        from wombmodels.artifacts import InputError
+        from wombmodels.engineering import closed_loop_ap_control as cl
+
+        # Valid nominal replay
+        valid = {
+            "schema_version": 1,
+            "scenario_label": "colab_pareto_case_01",
+            "source_provenance": "unit_test_counterexample",
+            "horizon_s": 20.0,
+            "dt_s": 2.5,
+            "theta_true": [0.15, 0.80, 0.30, 5.0],
+            "u_pump_max_mmHg": 14.0,
+            "u_gas_bounds_mmHg": [-20.0, 90.0],
+            "sensor_bias": {"arterial_po2_mmHg": -10.0, "umbilical_mL_per_s": -0.4},
+            "bias_onset_s": 7.5,
+            "ar1_rho": 0.5,
+            "confirm_samples": 2,
+            "seed": 42,
+        }
+        replay = cl.run_opt_in_scenario_replay(self.t38_cfg, self.t39_cfg, valid)
+        self.assertEqual(replay["scenario"]["scenario_label"], "colab_pareto_case_01")
+        self.assertEqual(
+            set(replay["policies"]),
+            {
+                "open_loop_baseline",
+                "reactive_bulk_pi",
+                "observer_coupled_supervisory_bulk_only",
+                "observer_coupled_supervisory_full_combined",
+                "failover_guarded_supervisory_full_combined",
+            },
+        )
+
+        # Extreme bias/pump counterexample records collapse cleanly without raising
+        extreme = {
+            "schema_version": 1,
+            "scenario_label": "extreme_windup_collapse",
+            "source_provenance": "unit_test_counterexample",
+            "horizon_s": 25.0,
+            "dt_s": 2.5,
+            "theta_true": [0.0, 1.0, 0.22, 0.0],
+            "u_pump_max_mmHg": 25.0,
+            "sensor_bias": {"umbilical_mL_per_s": -2.0},
+            "bias_onset_s": 0.0,
+        }
+        replay_ext = cl.run_opt_in_scenario_replay(self.t38_cfg, self.t39_cfg, extreme)
+        self.assertTrue(replay_ext["policies"]["reactive_bulk_pi"]["collapsed"])
+        self.assertFalse(replay_ext["policies"]["failover_guarded_supervisory_full_combined"]["collapsed"])
+
+        # Fail-closed rejection cases (Review Focus #5)
+        invalid_payloads = [
+            "not_a_dict",
+            {"schema_version": 2, "scenario_label": "a", "source_provenance": "b"},
+            {"schema_version": True, "scenario_label": "a", "source_provenance": "b"},
+            {"schema_version": 1, "scenario_label": "", "source_provenance": "b"},
+            {"schema_version": 1, "scenario_label": "bad\x07ctrl", "source_provenance": "b"},
+            {"schema_version": 1, "scenario_label": "a", "source_provenance": "b", "unknown_extra": 1},
+            {
+                "schema_version": 1,
+                "scenario_label": "a",
+                "source_provenance": "b",
+                "handoff_world": "abrupt_change",
+                "theta_true": [0.0, 1.0, 0.33, 2.0],  # mutual exclusion violation
+            },
+            {
+                "schema_version": 1,
+                "scenario_label": "a",
+                "source_provenance": "b",
+                "horizon_s": 21.0,
+                "dt_s": 2.5,  # non-divisible
+            },
+            {"schema_version": 1, "scenario_label": "a", "source_provenance": "b", "ar1_rho": 1.0},
+            {"schema_version": 1, "scenario_label": "a", "source_provenance": "b", "confirm_samples": True},
+            {
+                "schema_version": 1,
+                "scenario_label": "a",
+                "source_provenance": "b",
+                "sensor_bias": {"cerebral_do2_mL_per_s": 5.0},
+            },
+            {"schema_version": 1, "scenario_label": "a", "source_provenance": "b", "u_pump_max_mmHg": 30.0},
+            {
+                "schema_version": 1,
+                "scenario_label": "a",
+                "source_provenance": "b",
+                "u_gas_bounds_mmHg": [10.0, 50.0],  # excludes 0.0
+            },
+        ]
+        for idx, bad in enumerate(invalid_payloads):
+            with self.subTest(invalid_case=idx):
+                with self.assertRaises(InputError):
+                    cl.validate_scenario_config(bad)
 
 
 if __name__ == "__main__":

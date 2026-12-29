@@ -440,9 +440,16 @@ class _OnlineOvineEKF:
         self.r_diag = [cse3b.OVINE_OBS_SIGMAS[c] ** 2 for c in self.channels]
         self.domain_fallback_count = 0
         self.jump_adapt_count = 0
-        self.min_eig = cse3b.min_eigenvalue_symmetric(self.p)
-        self.all_spd = self.min_eig > 0.0
+        self._min_eig_checked: float | None = None
+        self.all_spd = True
         self.last_nis_per_dof = 0.0
+        self._record_spd()
+
+    @property
+    def min_eig(self) -> float:
+        if self._min_eig_checked is None:
+            self._min_eig_checked = cse3b.min_eigenvalue_symmetric(self.p)
+        return self._min_eig_checked
 
     def _safe_predict_fn(
         self,
@@ -456,7 +463,7 @@ class _OnlineOvineEKF:
         pump_try = u_pump
         for attempt in range(5):
             try:
-                nxt6, _ = adapter.ovine_actuated_step(
+                nxt6 = adapter.fast_t37_actuated_step(
                     x_vec[:6],
                     x_vec[6:10],
                     dt_s,
@@ -482,7 +489,7 @@ class _OnlineOvineEKF:
         pump_try = u_pump
         for attempt in range(5):
             try:
-                y = adapter.ovine_actuated_observe(
+                _, y = adapter.fast_t37_actuated_rhs_and_observe(
                     x_vec[:6],
                     x_vec[6:10],
                     self.base_params,
@@ -503,37 +510,48 @@ class _OnlineOvineEKF:
         *,
         u_gas_mmHg: float,
         u_pump_mmHg: float,
-        substeps: int = 2,
+        substeps: int = 1,
         inflate_jump_q: bool = False,
     ) -> None:
+        # Nonlinear mean propagation uses fast analytic-inversion RK4; covariance linearization
+        # uses single-pass continuous RHS Jacobian A with 2nd-order exp(dt*A) approximation.
         x_pred, pump_used, fell_back = self._safe_predict_fn(
-            self.x, dt_s, u_gas_mmHg, u_pump_mmHg, substeps
+            self.x, dt_s, u_gas_mmHg, u_pump_mmHg, 1
         )
         if fell_back:
             self.domain_fallback_count += 1
 
         if fell_back and x_pred == self.x:
-            # Extreme fallback: identity transition + inflated process covariance
             f_mat = cse3b.eye(10)
             q_scale = 5.0
         else:
-            def _f_jac(xv: list[float]) -> list[float]:
-                n6, _ = adapter.ovine_actuated_step(
+            def _rhs6(xv: list[float]) -> list[float]:
+                d6, _ = adapter.fast_t37_actuated_rhs_and_observe(
                     xv[:6],
                     xv[6:10],
-                    dt_s,
                     self.base_params,
+                    (),
                     u_gas_mmHg=u_gas_mmHg,
                     u_pump_mmHg=pump_used,
-                    substeps=1,
                 )
-                return n6 + list(xv[6:10])
+                return d6
 
             try:
-                y0 = _f_jac(self.x)
-                f_mat, jac_fb = _forward_diff_jacobian_safe(_f_jac, self.x, y0, _ONLINE_EKF_STATE_BOUNDS)
+                d0 = _rhs6(self.x)
+                # Note: r_cer_share (col 8) has identically zero effect on 6 physical RHS derivatives
+                a6_10, jac_fb = _forward_diff_jacobian_safe(_rhs6, self.x, d0, _ONLINE_EKF_STATE_BOUNDS)
                 if jac_fb:
                     self.domain_fallback_count += 1
+                a_full = a6_10 + [[0.0] * 10 for _ in range(4)]
+                a2 = cse3b.mat_mul(a_full, a_full)
+                half_dt2 = 0.5 * dt_s * dt_s
+                f_mat = [
+                    [
+                        (1.0 if i == j else 0.0) + dt_s * a_full[i][j] + half_dt2 * a2[i][j]
+                        for j in range(10)
+                    ]
+                    for i in range(10)
+                ]
             except InputError:
                 self.domain_fallback_count += 1
                 f_mat = cse3b.eye(10)
@@ -574,7 +592,7 @@ class _OnlineOvineEKF:
             return 0.0
 
         def _h_fn(xv: list[float]) -> list[float]:
-            return adapter.ovine_actuated_observe(
+            _, y = adapter.fast_t37_actuated_rhs_and_observe(
                 xv[:6],
                 xv[6:10],
                 self.base_params,
@@ -582,6 +600,7 @@ class _OnlineOvineEKF:
                 u_gas_mmHg=u_gas_mmHg,
                 u_pump_mmHg=pump_used,
             )
+            return y
 
         h_mat, jac_fb = _forward_diff_jacobian_safe(_h_fn, self.x, y_pred, _ONLINE_EKF_STATE_BOUNDS)
         if jac_fb:
@@ -593,7 +612,12 @@ class _OnlineOvineEKF:
 
         hp = cse3b.mat_mul(h_mat, self.p)
         s_mat = cse3b.symmetrize(cse3b.mat_add(cse3b.mat_mul(hp, cse3b.mat_t(h_mat)), r_mat))
-        nis = cse3b.quadratic_form_inv(s_mat, innov)
+        try:
+            s_chol = cse3b._cholesky_spd_sym(s_mat)
+        except InputError:
+            s_chol = cse3b._cholesky_spd_sym(cse3b.mat_add(s_mat, cse3b.diag([1e-6] * m)))
+        s_inv_innov = cse3b._solve_from_cholesky(s_chol, innov)
+        nis = math.fsum(a * b for a, b in zip(innov, s_inv_innov))
         nis_per_dof = nis / float(m)
 
         # Physical-jump Q inflation when sensors agree and innovation spikes (e.g. T39 R_u step)
@@ -604,19 +628,17 @@ class _OnlineOvineEKF:
             self.jump_adapt_count += 1
             hp = cse3b.mat_mul(h_mat, self.p)
             s_mat = cse3b.symmetrize(cse3b.mat_add(cse3b.mat_mul(hp, cse3b.mat_t(h_mat)), r_mat))
+            try:
+                s_chol = cse3b._cholesky_spd_sym(s_mat)
+            except InputError:
+                s_chol = cse3b._cholesky_spd_sym(cse3b.mat_add(s_mat, cse3b.diag([1e-6] * m)))
 
-        # Solve K = P H^T S^-1 via columnwise SPD linear solves
+        # Single Cholesky factorization reused across all m columns of S^-1
         p_ht = cse3b.mat_mul(self.p, cse3b.mat_t(h_mat))
         s_inv_cols = []
         for i in range(m):
             e_i = [1.0 if j == i else 0.0 for j in range(m)]
-            try:
-                col = cse3b.solve_spd_linear(s_mat, e_i)
-            except InputError:
-                s_jit = cse3b.mat_add(s_mat, cse3b.diag([1e-6] * m))
-                col = cse3b.solve_spd_linear(s_jit, e_i)
-            s_inv_cols.append(col)
-        # s_inv is symmetric -> rows = s_inv_cols
+            s_inv_cols.append(cse3b._solve_from_cholesky(s_chol, e_i))
         k_gain = cse3b.mat_mul(p_ht, s_inv_cols)
         dx = cse3b.mat_vec(k_gain, innov)
         self.x = _clamp_ekf_state([xi + dxi for xi, dxi in zip(self.x, dx)])
@@ -633,15 +655,18 @@ class _OnlineOvineEKF:
         return nis_per_dof
 
     def _record_spd(self) -> None:
-        eig = cse3b.min_eigenvalue_symmetric(self.p)
-        if eig <= 0.0:
-            jitter = abs(eig) + 1e-9
-            self.p = cse3b.mat_add(self.p, cse3b.diag([jitter] * 10))
+        self._min_eig_checked = None
+        try:
+            cse3b._cholesky_spd_sym(self.p)
+        except InputError:
             eig = cse3b.min_eigenvalue_symmetric(self.p)
-        if eig < self.min_eig:
-            self.min_eig = eig
-        if eig <= 0.0:
-            self.all_spd = False
+            if eig <= 0.0:
+                jitter = abs(eig) + 1e-9
+                self.p = cse3b.mat_add(self.p, cse3b.diag([jitter] * 10))
+                eig = cse3b.min_eigenvalue_symmetric(self.p)
+                if eig <= 0.0:
+                    self.all_spd = False
+            self._min_eig_checked = eig
 
 
 def _supervisory_command_from_state(
@@ -658,7 +683,7 @@ def _supervisory_command_from_state(
 
     # Evaluate instantaneous predicted outputs at zero control to gauge deficit cleanly
     try:
-        obs_zero = adapter.ovine_actuated_observe(
+        _, obs_zero = adapter.fast_t37_actuated_rhs_and_observe(
             aug_state[:6],
             aug_state[6:10],
             base_params,
@@ -858,25 +883,30 @@ def simulate_closed_loop_ap(
     collapsed = False
     collapse_time_s: float | None = None
     collapse_reason: str | None = None
+    cached_next_vals: list[float] | None = None
 
     for k, t_k in enumerate(t_list):
         ru_now = r_u_schedule(t_k) if r_u_schedule is not None else (base_ru + theta_valid[3])
         latent_now = (theta_valid[0], theta_valid[1], theta_valid[2], ru_now - base_ru)
-        try:
-            vals = adapter.ovine_actuated_observe(
-                phys,
-                latent_now,
-                base_params,
-                adapter.ALL_OVINE_OBS_CHANNELS,
-                u_gas_mmHg=u_gas,
-                u_pump_mmHg=u_pump,
-                r_u_override_mmHg_s_per_mL=ru_now,
-            )
-        except InputError as exc:
-            collapsed = True
-            collapse_time_s = t_k
-            collapse_reason = str(exc)
-            break
+        if cached_next_vals is not None:
+            vals = cached_next_vals
+            cached_next_vals = None
+        else:
+            try:
+                vals = adapter.ovine_actuated_observe(
+                    phys,
+                    latent_now,
+                    base_params,
+                    adapter.ALL_OVINE_OBS_CHANNELS,
+                    u_gas_mmHg=u_gas,
+                    u_pump_mmHg=u_pump,
+                    r_u_override_mmHg_s_per_mL=ru_now,
+                )
+            except InputError as exc:
+                collapsed = True
+                collapse_time_s = t_k
+                collapse_reason = str(exc)
+                break
 
         clean_all = dict(zip(adapter.ALL_OVINE_OBS_CHANNELS, vals))
         pa_series.append(clean_all["arterial_pressure_mmHg"])
@@ -1001,14 +1031,14 @@ def simulate_closed_loop_ap(
                 r_u_override_mmHg_s_per_mL=ru_now,
                 substeps=substeps,
             )
-            # Verify end-of-step state is inside T37 domain before accepting
+            # Verify end-of-step state is inside T37 domain and cache full 12-channel obs for step k+1
             next_ru = r_u_schedule(t_list[k + 1]) if r_u_schedule is not None else ru_now
             next_latent = (theta_valid[0], theta_valid[1], theta_valid[2], next_ru - base_ru)
-            end_obs = adapter.ovine_actuated_observe(
+            cached_next_vals = adapter.ovine_actuated_observe(
                 phys_next,
                 next_latent,
                 base_params,
-                ("cerebral_do2_mL_per_s", "umbilical_mL_per_s"),
+                adapter.ALL_OVINE_OBS_CHANNELS,
                 u_gas_mmHg=u_gas,
                 u_pump_mmHg=u_pump,
                 r_u_override_mmHg_s_per_mL=next_ru,
@@ -1024,9 +1054,10 @@ def simulate_closed_loop_ap(
             max_conservation_res = max_step_res
 
         # Midpoint trapezoidal accumulation of cerebral DO2 & step hemolysis inputs
-        cumulative_cer_do2_mL += 0.5 * (clean_all["cerebral_do2_mL_per_s"] + end_obs[0]) * dt_next
+        # ALL_OVINE_OBS_CHANNELS indices: 2 = umbilical_mL_per_s, 9 = cerebral_do2_mL_per_s
+        cumulative_cer_do2_mL += 0.5 * (clean_all["cerebral_do2_mL_per_s"] + cached_next_vals[9]) * dt_next
         step_dt_list.append(dt_next)
-        step_qu_list.append(max(1e-6, 0.5 * (clean_all["umbilical_mL_per_s"] + end_obs[1])))
+        step_qu_list.append(max(1e-6, 0.5 * (clean_all["umbilical_mL_per_s"] + cached_next_vals[2])))
         step_upump_list.append(u_pump)
 
         phys = phys_next
@@ -1129,4 +1160,973 @@ def simulate_closed_loop_ap(
         "ekf_jump_adapt_count": ekf.jump_adapt_count if ekf is not None else 0,
         "ekf_all_spd": ekf.all_spd if ekf is not None else True,
         "ekf_min_eig": ekf.min_eig if ekf is not None else None,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Studies 1-4, strict --scenario-config replay, and 6-gate verification suite
+# ---------------------------------------------------------------------------
+
+SCENARIO_CONFIG_REQUIRED_KEYS: frozenset[str] = frozenset({
+    "schema_version",
+    "scenario_label",
+    "source_provenance",
+})
+SCENARIO_CONFIG_OPTIONAL_KEYS: frozenset[str] = frozenset({
+    "horizon_s",
+    "dt_s",
+    "theta_true",
+    "handoff_world",
+    "u_pump_max_mmHg",
+    "u_gas_bounds_mmHg",
+    "sensor_bias",
+    "bias_onset_s",
+    "ar1_rho",
+    "confirm_samples",
+    "seed",
+})
+SCENARIO_CONFIG_ALLOWED_KEYS: frozenset[str] = (
+    SCENARIO_CONFIG_REQUIRED_KEYS | SCENARIO_CONFIG_OPTIONAL_KEYS
+)
+
+
+def _mean_metrics(runs: Sequence[Mapping[str, object]]) -> dict[str, object]:
+    """Aggregate seeded CRN rollouts into compact deterministic summary statistics."""
+    n = float(len(runs))
+    scalar_keys = (
+        "peak_arterial_pressure_mmHg",
+        "mean_arterial_venous_diff_mmHg",
+        "min_arterial_venous_diff_mmHg",
+        "mean_umbilical_flow_mL_per_s",
+        "min_effective_exchange_mL_per_s",
+        "min_cerebral_flow_mL_per_s",
+        "min_cerebral_do2_mL_per_s",
+        "cumulative_cerebral_do2_mL",
+        "cerebral_do2_rmse_mL_per_s",
+        "umbilical_flow_rmse_mL_per_s",
+        "arterial_po2_rmse_mmHg",
+        "oxygenator_o2_rmse_mL_per_s",
+        "peak_u_pump_mmHg",
+        "mean_u_pump_mmHg",
+        "peak_u_gas_mmHg",
+        "max_slew_violation",
+        "max_conservation_residual_mL",
+        "composite_closed_loop_cost",
+    )
+    out: dict[str, object] = {
+        "n_runs": len(runs),
+        "policy": runs[0]["policy"],
+        "sensor_regime": runs[0]["sensor_regime"],
+        "diagnostic_only": bool(runs[0]["diagnostic_only"]),
+        "collapsed_runs": sum(1 for r in runs if r["collapsed"]),
+        "all_survived": all(bool(r["survived_horizon"]) for r in runs),
+        "ekf_all_spd": all(bool(r["ekf_all_spd"]) for r in runs),
+        "ekf_domain_fallback_total": sum(int(r["ekf_domain_fallback_count"]) for r in runs),
+        "failover_trips": sum(1 for r in runs if r["failover_tripped"]),
+    }
+    for key in scalar_keys:
+        out[key] = sum(float(r[key]) for r in runs) / n
+    ekf_rmses = [float(r["ekf_latent_norm_rmse"]) for r in runs if r["ekf_latent_norm_rmse"] is not None]
+    out["ekf_latent_norm_rmse"] = (sum(ekf_rmses) / float(len(ekf_rmses))) if ekf_rmses else None
+    out["hemolysis"] = {
+        law_id: {
+            "hi": sum(float(r["hemolysis"]["laws"][law_id]["hi"]) for r in runs) / n,
+            "nih_g_per_100L": sum(float(r["hemolysis"]["laws"][law_id]["nih_g_per_100L"]) for r in runs) / n,
+        }
+        for law_id in ap3a.HEMOLYSIS_LAWS
+    }
+    return out
+
+
+def run_multi_fault_separation_study(
+    t38_config: dict,
+    *,
+    n_seeds: int = 2,
+    base_seed: int = 20261229,
+) -> dict[str, object]:
+    """Study 1: Paired CRN closed-loop control across 4 multi-fault regimes (60 s, dt = 2.5 s)."""
+    if isinstance(n_seeds, bool) or not isinstance(n_seeds, int) or not (1 <= n_seeds <= 16):
+        raise InputError(f"n_seeds must be an integer in [1, 16], got {n_seeds!r}")
+    if isinstance(base_seed, bool) or not isinstance(base_seed, int):
+        raise InputError(f"base_seed must be an integer, got {base_seed!r}")
+
+    base_params = adapter.validate_t38_base_params(t38_config)
+    times = tuple(5.0 * k for k in range(13))  # 0..60 s (dt = 5.0 s, RK4 h = 2.5 s)
+    nom_ref = _nominal_reference_trajectory(base_params, times, substeps=2)
+
+    regimes: dict[str, tuple[float, float, float, float]] = {
+        "combined_4fault": (0.25, 0.72, 0.28, 6.0),
+        "resistance_clamp_only": (0.0, 1.0, 1.0 / 3.0, 8.0),
+        "membrane_fouling_only": (0.0, 0.55, 1.0 / 3.0, 0.0),
+        "shunt_and_redistribution": (0.30, 1.0, 0.26, 0.0),
+    }
+
+    study_regimes: dict[str, dict[str, object]] = {}
+    for reg_idx, (reg_name, theta_true) in enumerate(regimes.items()):
+        open_run = simulate_closed_loop_ap(
+            base_params,
+            times=times,
+            theta_true=theta_true,
+            policy="open_loop_baseline",
+            sensor_regime="bulk_only",
+            nominal_ref=nom_ref,
+            noise_seed=None,
+            substeps=2,
+        )
+        oracle_run = simulate_closed_loop_ap(
+            base_params,
+            times=times,
+            theta_true=theta_true,
+            policy=DIAGNOSTIC_ORACLE_POLICY,
+            sensor_regime="full_combined",
+            nominal_ref=nom_ref,
+            noise_seed=None,
+            substeps=2,
+        )
+        pi_runs = []
+        bulk_obs_runs = []
+        full_obs_runs = []
+        for s_idx in range(n_seeds):
+            seed = base_seed + reg_idx * 1009 + s_idx * 37
+            pi_runs.append(
+                simulate_closed_loop_ap(
+                    base_params,
+                    times=times,
+                    theta_true=theta_true,
+                    policy="reactive_bulk_pi",
+                    sensor_regime="bulk_only",
+                    nominal_ref=nom_ref,
+                    noise_seed=seed,
+                    substeps=2,
+                )
+            )
+            bulk_obs_runs.append(
+                simulate_closed_loop_ap(
+                    base_params,
+                    times=times,
+                    theta_true=theta_true,
+                    policy="observer_coupled_supervisory",
+                    sensor_regime="bulk_only",
+                    nominal_ref=nom_ref,
+                    noise_seed=seed,
+                    substeps=2,
+                )
+            )
+            full_obs_runs.append(
+                simulate_closed_loop_ap(
+                    base_params,
+                    times=times,
+                    theta_true=theta_true,
+                    policy="observer_coupled_supervisory",
+                    sensor_regime="full_combined",
+                    nominal_ref=nom_ref,
+                    noise_seed=seed,
+                    substeps=2,
+                )
+            )
+        study_regimes[reg_name] = {
+            "theta_true": list(theta_true),
+            "policies": {
+                "open_loop_baseline": _mean_metrics([open_run]),
+                "reactive_bulk_pi": _mean_metrics(pi_runs),
+                "observer_coupled_supervisory_bulk_only": _mean_metrics(bulk_obs_runs),
+                "observer_coupled_supervisory_full_combined": _mean_metrics(full_obs_runs),
+                "oracle_reference_bound": _mean_metrics([oracle_run]),
+            },
+        }
+
+    return {
+        "horizon_s": times[-1],
+        "dt_s": 5.0,
+        "n_seeds": n_seeds,
+        "base_seed": base_seed,
+        "tracking_reference": "time_varying_zero_fault_open_loop_nominal",
+        "oracle_ground_truth_available_in_deployment": False,
+        "regimes": study_regimes,
+    }
+
+
+def run_pump_assist_pareto_study(t38_config: dict) -> dict[str, object]:
+    """Study 2: Direct pumpless-to-pump-assist hemolysis & cerebral-steal Pareto curve at delta_r_u=+12."""
+    base_params = adapter.validate_t38_base_params(t38_config)
+    times = tuple(5.0 * k for k in range(13))  # 0..60 s (dt = 5.0 s, RK4 h = 2.5 s)
+    nom_ref = _nominal_reference_trajectory(base_params, times, substeps=2)
+    theta_clamp = (0.0, 1.0, 1.0 / 3.0, 12.0)
+    targets = (0.0, 4.0, 8.0, 12.0, 18.0)
+
+    sweep_points: list[dict[str, object]] = []
+    for u_target in targets:
+        res = simulate_closed_loop_ap(
+            base_params,
+            times=times,
+            theta_true=theta_clamp,
+            policy="open_loop_baseline",
+            sensor_regime="full_combined",
+            nominal_ref=nom_ref,
+            direct_u_pump_target_mmHg=u_target,
+            actuator_bounds=ActuatorBounds(u_pump_max_mmHg=25.0, u_pump_slew_mmHg_per_s=4.0),
+            noise_seed=None,
+            substeps=2,
+        )
+        sweep_points.append({
+            "u_pump_target_mmHg": u_target,
+            "collapsed": res["collapsed"],
+            "survived_horizon": res["survived_horizon"],
+            "peak_u_pump_mmHg": res["peak_u_pump_mmHg"],
+            "mean_umbilical_flow_mL_per_s": res["mean_umbilical_flow_mL_per_s"],
+            "min_effective_exchange_mL_per_s": res["min_effective_exchange_mL_per_s"],
+            "peak_arterial_pressure_mmHg": res["peak_arterial_pressure_mmHg"],
+            "mean_arterial_venous_diff_mmHg": res["mean_arterial_venous_diff_mmHg"],
+            "min_cerebral_flow_mL_per_s": res["min_cerebral_flow_mL_per_s"],
+            "min_cerebral_do2_mL_per_s": res["min_cerebral_do2_mL_per_s"],
+            "cumulative_cerebral_do2_mL": res["cumulative_cerebral_do2_mL"],
+            "max_conservation_residual_mL": res["max_conservation_residual_mL"],
+            "hemolysis": res["hemolysis"],
+        })
+
+    return {
+        "horizon_s": times[-1],
+        "dt_s": 2.5,
+        "resistance_clamp_delta_r_u_mmHg_s_per_mL": 12.0,
+        "u_pump_targets_mmHg": list(targets),
+        "species": "Ovis aries",
+        "cross_species_pooling": False,
+        "sweep_points": sweep_points,
+    }
+
+
+def run_handoff_closed_loop_study(
+    t39_config: dict,
+    *,
+    base_seed: int = 20261229,
+) -> dict[str, object]:
+    """Study 3: Continuous knot-pinned T39 handoff shaping under open-loop, observer & failover policies."""
+    if isinstance(base_seed, bool) or not isinstance(base_seed, int):
+        raise InputError(f"base_seed must be an integer, got {base_seed!r}")
+
+    t39_base, _ = adapter.validate_t39_handoff_config(t39_config)
+    times = t39_continuous_knot_grid(t39_config)
+    nom_ref = _nominal_reference_trajectory(t39_base, times, substeps=4)
+    # High-confidence agreeing-sensor threshold matching zero-false-trip T39 handoff operation
+    handoff_thresholds = {
+        ch: 4.0 * math.sqrt(2.0) * cse3b.OVINE_OBS_SIGMAS[ch]
+        for ch in CONTROLLED_DISAGREE_CHANNELS
+    }
+    handoff_prior = (0.0, 1.0, 1.0 / 3.0, 0.0)
+
+    worlds_out: dict[str, dict[str, dict[str, object]]] = {}
+    staged_open_min_exch: float | None = None
+    for w_idx, world in enumerate(HANDOFF_WORLDS):
+        ru_sched = t39_resistance_schedule(world, t39_config)
+        seed = base_seed + 5003 + w_idx * 97
+        open_res = simulate_closed_loop_ap(
+            t39_base,
+            times=times,
+            theta_true=(0.0, 1.0, 1.0 / 3.0, 0.0),
+            policy="open_loop_baseline",
+            sensor_regime="full_combined",
+            r_u_schedule=ru_sched,
+            nominal_ref=nom_ref,
+            noise_seed=None,
+            substeps=4,
+        )
+        obs_res = simulate_closed_loop_ap(
+            t39_base,
+            times=times,
+            theta_true=(0.0, 1.0, 1.0 / 3.0, 0.0),
+            policy="observer_coupled_supervisory",
+            sensor_regime="full_combined",
+            r_u_schedule=ru_sched,
+            nominal_ref=nom_ref,
+            theta_prior=handoff_prior,
+            noise_seed=seed,
+            substeps=4,
+        )
+        fail_res = simulate_closed_loop_ap(
+            t39_base,
+            times=times,
+            theta_true=(0.0, 1.0, 1.0 / 3.0, 0.0),
+            policy="failover_guarded_supervisory",
+            sensor_regime="full_combined",
+            r_u_schedule=ru_sched,
+            nominal_ref=nom_ref,
+            theta_prior=handoff_prior,
+            noise_seed=seed,
+            ar1_rho=0.0,
+            confirm_samples=3,
+            disagree_thresholds=handoff_thresholds,
+            substeps=4,
+        )
+        if world == "staged_change":
+            staged_open_min_exch = float(open_res["min_effective_exchange_mL_per_s"])
+        worlds_out[world] = {
+            "open_loop_baseline": open_res,
+            "observer_coupled_supervisory": obs_res,
+            "failover_guarded_supervisory": fail_res,
+        }
+
+    assert staged_open_min_exch is not None
+    for world_data in worlds_out.values():
+        for pol_res in world_data.values():
+            pol_res["min_exchange_deficit_mL_per_s"] = (
+                staged_open_min_exch - float(pol_res["min_effective_exchange_mL_per_s"])
+            )
+
+    return {
+        "horizon_s": times[-1],
+        "n_grid_points": len(times),
+        "continuous_without_phase2_reseed": True,
+        "staged_open_min_effective_exchange_mL_per_s": staged_open_min_exch,
+        "worlds": worlds_out,
+    }
+
+
+def _calibrate_ar1_disagree_thresholds(
+    base_seed: int,
+    n_steps: int,
+    *,
+    n_cal_replicates: int = 32,
+) -> dict[str, object]:
+    """Calibrate single-channel disagreement multiplier once on rho=0.0 no-fault controls."""
+    # Evaluate candidate multipliers on stationary Gaussian iid (rho=0.0) primary-secondary
+    # noise differences; select the tightest multiplier whose 3-sample confirmation false
+    # alarm count on rho=0.0 controls is <= 1 / n_cal_replicates (<= ~3%). Held fixed across
+    # rho in {0.0, 0.5, 0.9} to expose AR(1) persistence false-alarm inflation (k=2 vs k=3).
+    candidates = (1.20, 1.30, 1.40, 1.50, 1.65, 1.80)
+    chosen_mult = candidates[-1]
+    cal_summary: list[dict[str, object]] = []
+    for mult in candidates:
+        fa_k2 = 0
+        fa_k3 = 0
+        for rep in range(n_cal_replicates):
+            rng_p = random.Random(base_seed + 70_001 + rep * 131)
+            rng_s = random.Random(base_seed + 170_004 + rep * 131)
+            streak = 0
+            hit2 = False
+            hit3 = False
+            for _ in range(n_steps):
+                disagrees = False
+                for ch in CONTROLLED_DISAGREE_CHANNELS:
+                    sig = cse3b.OVINE_OBS_SIGMAS[ch]
+                    diff = abs(rng_p.gauss(0.0, sig) - rng_s.gauss(0.0, sig))
+                    if diff > mult * math.sqrt(2.0) * sig:
+                        disagrees = True
+                streak = streak + 1 if disagrees else 0
+                if streak >= 2:
+                    hit2 = True
+                if streak >= 3:
+                    hit3 = True
+            fa_k2 += int(hit2)
+            fa_k3 += int(hit3)
+        cal_summary.append({"multiplier": mult, "rho0_fa_k2": fa_k2, "rho0_fa_k3": fa_k3})
+        if fa_k3 <= 1 and chosen_mult == candidates[-1]:
+            chosen_mult = mult
+    thresholds = {
+        ch: chosen_mult * math.sqrt(2.0) * cse3b.OVINE_OBS_SIGMAS[ch]
+        for ch in CONTROLLED_DISAGREE_CHANNELS
+    }
+    return {
+        "calibrated_on_rho": 0.0,
+        "selected_sigma_diff_multiplier": chosen_mult,
+        "thresholds": thresholds,
+        "calibration_grid": cal_summary,
+    }
+
+
+def _count_ar1_control_false_alarms(
+    base_seed: int,
+    r_idx: int,
+    rho: float,
+    n_steps: int,
+    thresholds: Mapping[str, float],
+    confirm_samples: int,
+    n_replicates: int,
+) -> int:
+    """Count exact paired no-fault AR(1) false alarms across identical noise streams."""
+    ar1_scale = math.sqrt(max(0.0, 1.0 - rho * rho))
+    false_alarms = 0
+    for rep in range(n_replicates):
+        seed = base_seed + 90_000 + r_idx * 4001 + rep * 211
+        rng_p = random.Random(seed)
+        rng_s = random.Random(seed + 100_003)
+        eps_p = {c: 0.0 for c in adapter.ALL_OVINE_OBS_CHANNELS}
+        eps_s = {c: 0.0 for c in CONTROLLED_DISAGREE_CHANNELS}
+        streak = 0
+        tripped = False
+        for step_idx in range(n_steps):
+            for c in adapter.ALL_OVINE_OBS_CHANNELS:
+                sig = cse3b.OVINE_OBS_SIGMAS[c]
+                if step_idx == 0 or rho == 0.0 or c not in CONTROLLED_DISAGREE_CHANNELS:
+                    eps_p[c] = rng_p.gauss(0.0, sig)
+                else:
+                    eps_p[c] = rho * eps_p[c] + ar1_scale * rng_p.gauss(0.0, sig)
+            for c in CONTROLLED_DISAGREE_CHANNELS:
+                sig = cse3b.OVINE_OBS_SIGMAS[c]
+                if step_idx == 0 or rho == 0.0:
+                    eps_s[c] = rng_s.gauss(0.0, sig)
+                else:
+                    eps_s[c] = rho * eps_s[c] + ar1_scale * rng_s.gauss(0.0, sig)
+            disagrees = any(
+                abs(eps_p[c] - eps_s[c]) > thresholds[c] for c in CONTROLLED_DISAGREE_CHANNELS
+            )
+            streak = streak + 1 if disagrees else 0
+            if streak >= confirm_samples:
+                tripped = True
+                break
+        if tripped:
+            false_alarms += 1
+    return false_alarms
+
+
+def run_ar1_failover_study(
+    t38_config: dict,
+    *,
+    n_replicates: int = 3,
+    n_control_false_alarm_replicates: int = 24,
+    base_seed: int = 20261229,
+) -> dict[str, object]:
+    """Study 4: AR(1) sensor-bias attack & post-alarm closed-loop failover (rho in {0, 0.5, 0.9}, k in {2, 3})."""
+    if isinstance(n_replicates, bool) or not isinstance(n_replicates, int) or not (2 <= n_replicates <= 32):
+        raise InputError(f"n_replicates must be an integer in [2, 32], got {n_replicates!r}")
+    if (
+        isinstance(n_control_false_alarm_replicates, bool)
+        or not isinstance(n_control_false_alarm_replicates, int)
+        or not (n_replicates <= n_control_false_alarm_replicates <= 256)
+    ):
+        raise InputError(
+            f"n_control_false_alarm_replicates must be in [{n_replicates}, 256], got {n_control_false_alarm_replicates!r}"
+        )
+    if isinstance(base_seed, bool) or not isinstance(base_seed, int):
+        raise InputError(f"base_seed must be an integer, got {base_seed!r}")
+
+    base_params = adapter.validate_t38_base_params(t38_config)
+    times = tuple(2.5 * k for k in range(17))  # 0..40 s (17 points, 16 steps)
+    nom_ref = _nominal_reference_trajectory(base_params, times, substeps=2)
+    theta_base = (0.0, 1.0, 1.0 / 3.0, 4.0)
+    attack_bias = {"arterial_po2_mmHg": -15.0, "umbilical_mL_per_s": -0.6}
+    bias_onset_s = 10.0
+
+    cal = _calibrate_ar1_disagree_thresholds(base_seed, len(times))
+    thresholds: dict[str, float] = cal["thresholds"]  # type: ignore[assignment]
+
+    rhos = (0.0, 0.5, 0.9)
+    confirm_values = (2, 3)
+    summary_rows: list[dict[str, object]] = []
+    pi_attack_rows: dict[str, dict[str, object]] = {}
+
+    for r_idx, rho in enumerate(rhos):
+        pi_runs = []
+        for rep in range(n_replicates):
+            seed = base_seed + 90_000 + r_idx * 4001 + rep * 211
+            pi_runs.append(
+                simulate_closed_loop_ap(
+                    base_params,
+                    times=times,
+                    theta_true=theta_base,
+                    policy="reactive_bulk_pi",
+                    sensor_regime="bulk_only",
+                    nominal_ref=nom_ref,
+                    noise_seed=seed,
+                    ar1_rho=rho,
+                    sensor_bias=attack_bias,
+                    bias_onset_s=bias_onset_s,
+                    substeps=2,
+                )
+            )
+        pi_attack_rows[f"rho_{rho:.1f}"] = _mean_metrics(pi_runs)
+
+        for k_confirm in confirm_values:
+            atk_runs = []
+            closed_loop_ctrl_fa = 0
+            for rep in range(n_replicates):
+                seed = base_seed + 90_000 + r_idx * 4001 + rep * 211
+                atk_runs.append(
+                    simulate_closed_loop_ap(
+                        base_params,
+                        times=times,
+                        theta_true=theta_base,
+                        policy="failover_guarded_supervisory",
+                        sensor_regime="full_combined",
+                        nominal_ref=nom_ref,
+                        noise_seed=seed,
+                        ar1_rho=rho,
+                        sensor_bias=attack_bias,
+                        bias_onset_s=bias_onset_s,
+                        confirm_samples=k_confirm,
+                        disagree_thresholds=thresholds,
+                        substeps=2,
+                    )
+                )
+            # Paired no-fault AR(1) false alarms across n_control_false_alarm_replicates
+            # (exact primary-secondary noise difference matches closed-loop pre-alarm stream bit-for-bit)
+            false_alarms = _count_ar1_control_false_alarms(
+                base_seed, r_idx, rho, len(times), thresholds, k_confirm, n_control_false_alarm_replicates
+            )
+            closed_loop_ctrl_fa = _count_ar1_control_false_alarms(
+                base_seed, r_idx, rho, len(times), thresholds, k_confirm, n_replicates
+            )
+            any_detections = sum(1 for r in atk_runs if r["failover_tripped"])
+            delays = sorted(
+                float(r["detection_delay_s"]) for r in atk_runs if r["detection_delay_s"] is not None
+            )
+            med_delay = (
+                delays[len(delays) // 2]
+                if len(delays) % 2 == 1
+                else (0.5 * (delays[len(delays) // 2 - 1] + delays[len(delays) // 2]) if delays else None)
+            )
+            atk_agg = _mean_metrics(atk_runs)
+            summary_rows.append({
+                "rho": rho,
+                "confirm_samples": k_confirm,
+                "replicates": n_replicates,
+                "control_false_alarm_replicates": n_control_false_alarm_replicates,
+                "false_alarms": false_alarms,
+                "closed_loop_paired_false_alarms": closed_loop_ctrl_fa,
+                "total_attack_detections": any_detections,
+                "median_detection_delay_s": med_delay,
+                "collapsed_runs": atk_agg["collapsed_runs"],
+                "peak_u_pump_mmHg": atk_agg["peak_u_pump_mmHg"],
+                "peak_arterial_pressure_mmHg": atk_agg["peak_arterial_pressure_mmHg"],
+                "min_cerebral_do2_mL_per_s": atk_agg["min_cerebral_do2_mL_per_s"],
+                "cumulative_hi_giersiepen": atk_agg["hemolysis"]["giersiepen_1990"]["hi"],
+                "composite_closed_loop_cost": atk_agg["composite_closed_loop_cost"],
+            })
+
+    return {
+        "horizon_s": times[-1],
+        "dt_s": 2.5,
+        "n_replicates": n_replicates,
+        "n_control_false_alarm_replicates": n_control_false_alarm_replicates,
+        "base_seed": base_seed,
+        "baseline_theta_true": list(theta_base),
+        "attack_sensor_bias": dict(attack_bias),
+        "bias_onset_s": bias_onset_s,
+        "threshold_calibration": cal,
+        "reactive_bulk_pi_attack": pi_attack_rows,
+        "summary_rows": summary_rows,
+    }
+
+
+def _validate_clean_label(value: object, name: str, max_len: int) -> str:
+    if not isinstance(value, str) or not (1 <= len(value) <= max_len):
+        raise InputError(f"{name} must be a non-empty string of length <= {max_len}")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise InputError(f"{name} must not contain ASCII control characters")
+    return value
+
+
+def validate_scenario_config(payload: object) -> dict[str, object]:
+    """Strictly validate an external --scenario-config JSON object (fail-closed)."""
+    if not isinstance(payload, dict):
+        raise InputError("Scenario config must be a JSON object")
+    missing = sorted(SCENARIO_CONFIG_REQUIRED_KEYS - set(payload))
+    if missing:
+        raise InputError(f"Scenario config missing required keys: {', '.join(missing)}")
+    unknown = sorted(set(payload) - SCENARIO_CONFIG_ALLOWED_KEYS)
+    if unknown:
+        raise InputError(f"Scenario config contains unsupported keys: {', '.join(unknown)}")
+
+    sv = payload["schema_version"]
+    if isinstance(sv, bool) or sv != 1:
+        raise InputError(f"Scenario config schema_version must be integer 1, got {sv!r}")
+    label = _validate_clean_label(payload["scenario_label"], "scenario_label", 128)
+    provenance = _validate_clean_label(payload["source_provenance"], "source_provenance", 256)
+
+    horizon_s = _validate_finite_float(payload.get("horizon_s", 30.0), "horizon_s", positive=True, max_abs=120.0)
+    if horizon_s < 10.0:
+        raise InputError(f"horizon_s must lie in [10.0, 120.0], got {horizon_s}")
+    dt_s = _validate_finite_float(payload.get("dt_s", 2.5), "dt_s", positive=True, max_abs=5.0)
+    if dt_s < 0.5:
+        raise InputError(f"dt_s must lie in [0.5, 5.0], got {dt_s}")
+    n_steps_f = horizon_s / dt_s
+    n_steps = round(n_steps_f)
+    if abs(n_steps_f - n_steps) > 1e-9 or not (4 <= n_steps <= 120):
+        raise InputError(f"horizon_s / dt_s must be an integer in [4, 120], got {n_steps_f}")
+
+    raw_theta = payload.get("theta_true", [0.0, 1.0, 1.0 / 3.0, 4.0])
+    if isinstance(raw_theta, (str, bytes)) or not isinstance(raw_theta, list) or len(raw_theta) != 4:
+        raise InputError("theta_true must be a 4-element list [f_shunt, fouling_scale, r_cer_share, delta_r_u]")
+    f_shunt = _validate_finite_float(raw_theta[0], "theta_true[0]", nonneg=True, max_abs=0.75)
+    fouling = _validate_finite_float(raw_theta[1], "theta_true[1]", positive=True, max_abs=1.50)
+    if fouling < 0.25:
+        raise InputError(f"theta_true[1] (fouling_scale) must lie in [0.25, 1.50], got {fouling}")
+    r_cer = _validate_finite_float(raw_theta[2], "theta_true[2]", positive=True, max_abs=0.75)
+    if r_cer < 0.20:
+        raise InputError(f"theta_true[2] (r_cer_share) must lie in [0.20, 0.75], got {r_cer}")
+    delta_ru = _validate_finite_float(raw_theta[3], "theta_true[3]", nonneg=True, max_abs=22.0)
+
+    handoff_world = payload.get("handoff_world", None)
+    if handoff_world is not None:
+        if not isinstance(handoff_world, str) or handoff_world not in HANDOFF_WORLDS:
+            raise InputError(f"handoff_world must be null or one of {HANDOFF_WORLDS}, got {handoff_world!r}")
+        if delta_ru != 0.0:
+            raise InputError(
+                "Scenario config forbids nonzero theta_true[3] (delta_r_u) when handoff_world is specified"
+            )
+
+    u_pump_max = _validate_finite_float(
+        payload.get("u_pump_max_mmHg", 18.0), "u_pump_max_mmHg", nonneg=True, max_abs=25.0
+    )
+    raw_gas_bounds = payload.get("u_gas_bounds_mmHg", [-30.0, 120.0])
+    if (
+        isinstance(raw_gas_bounds, (str, bytes))
+        or not isinstance(raw_gas_bounds, list)
+        or len(raw_gas_bounds) != 2
+    ):
+        raise InputError("u_gas_bounds_mmHg must be a 2-element list [min_mmHg, max_mmHg]")
+    g_lo = _validate_finite_float(raw_gas_bounds[0], "u_gas_bounds_mmHg[0]", max_abs=120.0)
+    g_hi = _validate_finite_float(raw_gas_bounds[1], "u_gas_bounds_mmHg[1]", max_abs=120.0)
+    if g_lo < -30.0 or g_hi > 120.0 or g_lo > 0.0 or g_hi < 0.0:
+        raise InputError("u_gas_bounds_mmHg must lie within [-30.0, 120.0] and include 0.0")
+
+    raw_bias = payload.get("sensor_bias", {})
+    if not isinstance(raw_bias, dict):
+        raise InputError("sensor_bias must be a JSON object")
+    sensor_bias: dict[str, float] = {}
+    for ch, val in raw_bias.items():
+        if not isinstance(ch, str) or ch not in SCENARIO_BIAS_CHANNELS:
+            raise InputError(f"Unsupported sensor_bias channel: {ch!r}")
+        sensor_bias[ch] = _validate_finite_float(val, f"sensor_bias[{ch!r}]", max_abs=100.0)
+
+    default_onset = min(10.0, 0.5 * horizon_s)
+    bias_onset_s = _validate_finite_float(
+        payload.get("bias_onset_s", default_onset), "bias_onset_s", nonneg=True, max_abs=horizon_s
+    )
+    ar1_rho = _validate_finite_float(payload.get("ar1_rho", 0.5), "ar1_rho", nonneg=True, max_abs=0.99)
+    confirm = payload.get("confirm_samples", 3)
+    if isinstance(confirm, bool) or not isinstance(confirm, int) or not (1 <= confirm <= 10):
+        raise InputError(f"confirm_samples must be an integer in [1, 10], got {confirm!r}")
+    seed = payload.get("seed", 20261229)
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise InputError(f"seed must be an integer, got {seed!r}")
+
+    return {
+        "schema_version": 1,
+        "scenario_label": label,
+        "source_provenance": provenance,
+        "horizon_s": horizon_s,
+        "dt_s": dt_s,
+        "n_steps": n_steps,
+        "theta_true": [f_shunt, fouling, r_cer, delta_ru],
+        "handoff_world": handoff_world,
+        "u_pump_max_mmHg": u_pump_max,
+        "u_gas_bounds_mmHg": [g_lo, g_hi],
+        "sensor_bias": sensor_bias,
+        "bias_onset_s": bias_onset_s,
+        "ar1_rho": ar1_rho,
+        "confirm_samples": confirm,
+        "seed": seed,
+    }
+
+
+def run_opt_in_scenario_replay(
+    t38_config: dict,
+    t39_config: dict,
+    scenario_payload: object,
+) -> dict[str, object]:
+    """Deterministically replay a validated external --scenario-config across all 5 policy evaluations."""
+    cfg = validate_scenario_config(scenario_payload)
+    if cfg["handoff_world"] is not None:
+        base_params, _ = adapter.validate_t39_handoff_config(t39_config)
+        times = t39_continuous_knot_grid(t39_config)
+        ru_sched: Callable[[float], float] | None = t39_resistance_schedule(str(cfg["handoff_world"]), t39_config)
+        substeps = 4
+    else:
+        base_params = adapter.validate_t38_base_params(t38_config)
+        times = tuple(float(cfg["dt_s"]) * k for k in range(int(cfg["n_steps"]) + 1))
+        ru_sched = None
+        substeps = 2
+
+    nom_ref = _nominal_reference_trajectory(base_params, times, substeps=substeps)
+    bounds = ActuatorBounds(
+        u_pump_min_mmHg=0.0,
+        u_pump_max_mmHg=float(cfg["u_pump_max_mmHg"]),
+        u_gas_min_mmHg=float(cfg["u_gas_bounds_mmHg"][0]),
+        u_gas_max_mmHg=float(cfg["u_gas_bounds_mmHg"][1]),
+    )
+    theta_true = tuple(float(v) for v in cfg["theta_true"])
+    seed = int(cfg["seed"])
+    rho = float(cfg["ar1_rho"])
+    bias = dict(cfg["sensor_bias"])
+    onset = float(cfg["bias_onset_s"])
+    confirm = int(cfg["confirm_samples"])
+
+    policy_specs = (
+        ("open_loop_baseline", "open_loop_baseline", "bulk_only", None),
+        ("reactive_bulk_pi", "reactive_bulk_pi", "bulk_only", seed),
+        ("observer_coupled_supervisory_bulk_only", "observer_coupled_supervisory", "bulk_only", seed),
+        ("observer_coupled_supervisory_full_combined", "observer_coupled_supervisory", "full_combined", seed),
+        ("failover_guarded_supervisory_full_combined", "failover_guarded_supervisory", "full_combined", seed),
+    )
+    policies_out: dict[str, dict[str, object]] = {}
+    for out_key, pol, regime, run_seed in policy_specs:
+        policies_out[out_key] = simulate_closed_loop_ap(
+            base_params,
+            times=times,
+            theta_true=theta_true,
+            policy=pol,
+            sensor_regime=regime,
+            r_u_schedule=ru_sched,
+            nominal_ref=nom_ref,
+            actuator_bounds=bounds,
+            noise_seed=run_seed,
+            ar1_rho=rho,
+            sensor_bias=bias if bias else None,
+            bias_onset_s=onset,
+            confirm_samples=confirm,
+            substeps=substeps,
+        )
+
+    return {
+        "scenario": cfg,
+        "oracle_ground_truth_available_in_deployment": False,
+        "policies": policies_out,
+    }
+
+
+def run_closed_loop_verification_suite(
+    t38_config: dict,
+    t39_config: dict,
+    *,
+    study1: Mapping[str, object],
+    study2: Mapping[str, object],
+    study3: Mapping[str, object],
+    study4: Mapping[str, object],
+) -> dict[str, object]:
+    """Run all 6 pinned Module 3C verification gates and return structured verdict dict."""
+    base_params = adapter.validate_t38_base_params(t38_config)
+    t39_base, t39_exp = adapter.validate_t39_handoff_config(t39_config)
+
+    # Gate 1: zero_control_reduces_to_t37_t39_exact
+    g1_times = (0.0, 2.5, 5.0, 7.5, 10.0)
+    g1_theta = (0.20, 0.80, 0.35, 3.0)
+    ref_states, _ = adapter.simulate_ovine_fault_trajectory(
+        base_params, theta_true=g1_theta, times=g1_times, substeps=2
+    )
+    cl_zero = simulate_closed_loop_ap(
+        base_params, times=g1_times, theta_true=g1_theta, policy="open_loop_baseline", substeps=2
+    )
+    t37_state_diff = max(abs(a - b) for a, b in zip(cl_zero["final_physical_state"], ref_states[-1][:6]))
+    t39_open = study3["worlds"]["staged_change"]["open_loop_baseline"]
+    t39_init = adapter.t37_initial_state(t39_base)[:6]
+    t39_grid = t39_continuous_knot_grid(t39_config)
+    ru_staged = t39_resistance_schedule("staged_change", t39_config)
+    phys_ref = list(t39_init)
+    for k in range(len(t39_grid) - 1):
+        phys_ref, _ = adapter.ovine_actuated_step(
+            phys_ref,
+            (0.0, 1.0, 1.0 / 3.0, 0.0),
+            t39_grid[k + 1] - t39_grid[k],
+            t39_base,
+            r_u_override_mmHg_s_per_mL=ru_staged(t39_grid[k]),
+            substeps=4,
+        )
+    t39_state_diff = max(abs(a - b) for a, b in zip(t39_open["final_physical_state"], phys_ref))
+    g1_cons = max(float(cl_zero["max_conservation_residual_mL"]), float(t39_open["max_conservation_residual_mL"]))
+    g1_pass = (t37_state_diff < 1e-12) and (t39_state_diff < 1e-12) and (g1_cons < 1e-12)
+
+    # Gate 2: observer_separation_full_beats_bulk_on_hidden_faults
+    comb = study1["regimes"]["combined_4fault"]["policies"]
+    full_p = comb["observer_coupled_supervisory_full_combined"]
+    bulk_p = comb["observer_coupled_supervisory_bulk_only"]
+    pi_p = comb["reactive_bulk_pi"]
+    g2_pass = (
+        bool(full_p["ekf_all_spd"])
+        and bool(bulk_p["ekf_all_spd"])
+        and bool(full_p["all_survived"])
+        and float(full_p["ekf_latent_norm_rmse"]) < float(bulk_p["ekf_latent_norm_rmse"])
+        and float(full_p["composite_closed_loop_cost"]) < float(bulk_p["composite_closed_loop_cost"])
+        and float(full_p["composite_closed_loop_cost"]) < float(pi_p["composite_closed_loop_cost"])
+    )
+
+    # Gate 3: pump_assist_hemolysis_and_steal_tradeoff_monotone
+    pts = study2["sweep_points"]
+    all_pts_survived = all(bool(p["survived_horizon"]) for p in pts)
+    flow_inc = all(
+        float(b["mean_umbilical_flow_mL_per_s"]) > float(a["mean_umbilical_flow_mL_per_s"])
+        for a, b in zip(pts, pts[1:])
+    )
+    diff_dec = all(
+        float(b["mean_arterial_venous_diff_mmHg"]) < float(a["mean_arterial_venous_diff_mmHg"])
+        for a, b in zip(pts, pts[1:])
+    )
+    cer_dec = all(
+        float(b["min_cerebral_do2_mL_per_s"]) < float(a["min_cerebral_do2_mL_per_s"])
+        for a, b in zip(pts, pts[1:])
+    )
+    hi_inc = all(
+        float(b["hemolysis"]["laws"][law_id]["hi"]) > float(a["hemolysis"]["laws"][law_id]["hi"])
+        and float(b["hemolysis"]["laws"][law_id]["nih_g_per_100L"]) > float(a["hemolysis"]["laws"][law_id]["nih_g_per_100L"])
+        for a, b in zip(pts, pts[1:])
+        for law_id in ap3a.HEMOLYSIS_LAWS
+    )
+    # Subdivision invariance check on irregular intervals
+    h_c = compute_closed_loop_hemolysis_envelope([2.5, 0.5, 2.0], [0.9, 0.8, 0.85], [0.0, 8.0, 12.0])
+    h_f = compute_closed_loop_hemolysis_envelope(
+        [1.25, 1.25, 0.25, 0.25, 1.0, 1.0],
+        [0.9, 0.9, 0.8, 0.8, 0.85, 0.85],
+        [0.0, 0.0, 8.0, 8.0, 12.0, 12.0],
+    )
+    subdiv_diff = max(
+        abs(float(h_c["laws"][law_id]["hi"]) - float(h_f["laws"][law_id]["hi"]))
+        for law_id in ap3a.HEMOLYSIS_LAWS
+    )
+    g3_pass = all_pts_survived and flow_inc and diff_dec and cer_dec and hi_inc and (subdiv_diff < 1e-14)
+
+    # Gate 4: sensor_bias_failover_bounds_windup_vs_reactive_pi
+    s4_cells = {(float(r["rho"]), int(r["confirm_samples"])): r for r in study4["summary_rows"]}
+    pi_atk = study4["reactive_bulk_pi_attack"]
+    failover_zero_collapse = all(int(r["collapsed_runs"]) == 0 for r in study4["summary_rows"])
+    failover_detects_all = all(
+        int(r["total_attack_detections"]) == int(r["replicates"]) for r in study4["summary_rows"]
+    )
+    failover_beats_pi_all_rhos = all(
+        (
+            int(pi_atk[f"rho_{rho:.1f}"]["collapsed_runs"]) > 0
+            or (
+                float(s4_cells[(rho, k)]["peak_u_pump_mmHg"]) < float(pi_atk[f"rho_{rho:.1f}"]["peak_u_pump_mmHg"])
+                and float(s4_cells[(rho, k)]["cumulative_hi_giersiepen"])
+                < float(pi_atk[f"rho_{rho:.1f}"]["hemolysis"]["giersiepen_1990"]["hi"])
+                and float(s4_cells[(rho, k)]["composite_closed_loop_cost"])
+                < float(pi_atk[f"rho_{rho:.1f}"]["composite_closed_loop_cost"])
+            )
+        )
+        for rho in (0.0, 0.5, 0.9)
+        for k in (2, 3)
+    )
+    fa_monotone = all(
+        int(s4_cells[(rho, 3)]["false_alarms"]) <= int(s4_cells[(rho, 2)]["false_alarms"])
+        for rho in (0.0, 0.5, 0.9)
+    )
+    fa_strict_high_rho = int(s4_cells[(0.9, 3)]["false_alarms"]) < int(s4_cells[(0.9, 2)]["false_alarms"])
+    g4_pass = (
+        failover_zero_collapse
+        and failover_detects_all
+        and failover_beats_pi_all_rhos
+        and fa_monotone
+        and fa_strict_high_rho
+    )
+
+    # Gate 5: handoff_closed_loop_shaping_preserves_conservation_and_ordering
+    s3_worlds = study3["worlds"]
+    s3_max_cons = max(
+        float(pol_res["max_conservation_residual_mL"])
+        for w_data in s3_worlds.values()
+        for pol_res in w_data.values()
+    )
+    s3_max_slew = max(
+        float(pol_res["max_slew_violation"])
+        for w_data in s3_worlds.values()
+        for pol_res in w_data.values()
+    )
+    s3_false_trips = sum(
+        1 for w_data in s3_worlds.values() if bool(w_data["failover_guarded_supervisory"]["failover_tripped"])
+    )
+    abrupt_open = s3_worlds["abrupt_change"]["open_loop_baseline"]
+    abrupt_obs = s3_worlds["abrupt_change"]["observer_coupled_supervisory"]
+    over_open = s3_worlds["overshoot_settle"]["open_loop_baseline"]
+    over_obs = s3_worlds["overshoot_settle"]["observer_coupled_supervisory"]
+    staged_obs = s3_worlds["staged_change"]["observer_coupled_supervisory"]
+    shaping_reduces_transients = (
+        float(abrupt_obs["peak_arterial_pressure_mmHg"]) < float(abrupt_open["peak_arterial_pressure_mmHg"])
+        and float(abrupt_obs["min_exchange_deficit_mL_per_s"]) < float(abrupt_open["min_exchange_deficit_mL_per_s"])
+        and float(over_obs["peak_arterial_pressure_mmHg"]) < float(over_open["peak_arterial_pressure_mmHg"])
+        and float(over_obs["min_exchange_deficit_mL_per_s"]) < float(over_open["min_exchange_deficit_mL_per_s"])
+    )
+    irreducible_ordering = (
+        float(over_obs["peak_arterial_pressure_mmHg"]) > float(staged_obs["peak_arterial_pressure_mmHg"])
+        and float(over_obs["hemolysis"]["laws"]["giersiepen_1990"]["hi"])
+        > float(staged_obs["hemolysis"]["laws"]["giersiepen_1990"]["hi"])
+    )
+    g5_pass = (
+        s3_max_cons < 1e-12
+        and s3_max_slew <= 1e-12
+        and s3_false_trips == 0
+        and shaping_reduces_transients
+        and irreducible_ordering
+    )
+
+    # Gate 6: safety_bounds_and_non_clinical_guardrails_enforced
+    rejected_bad_inputs = 0
+    bad_checks = (
+        lambda: ActuatorBounds(u_pump_max_mmHg=30.0),
+        lambda: validate_scenario_config({"schema_version": 1, "scenario_label": "x", "source_provenance": "y", "extra": 1}),
+        lambda: validate_scenario_config({
+            "schema_version": 1,
+            "scenario_label": "x",
+            "source_provenance": "y",
+            "handoff_world": "abrupt_change",
+            "theta_true": [0.0, 1.0, 0.33, 1.0],
+        }),
+        lambda: validate_scenario_config({"schema_version": 1, "scenario_label": "x", "source_provenance": "y", "ar1_rho": 1.0}),
+    )
+    for fn in bad_checks:
+        try:
+            fn()
+        except InputError:
+            rejected_bad_inputs += 1
+    g6_pass = (
+        rejected_bad_inputs == len(bad_checks)
+        and SYNTHETIC_OVINE_HEMOLYSIS_CONTEXT["cross_species_borrowing"] is False
+        and SYNTHETIC_OVINE_HEMOLYSIS_CONTEXT["clinical_setpoints"] is False
+        and study1["oracle_ground_truth_available_in_deployment"] is False
+        and study2["cross_species_pooling"] is False
+    )
+
+    checks: dict[str, dict[str, object]] = {
+        "zero_control_reduces_to_t37_t39_exact": {
+            "passed": g1_pass,
+            "t37_max_state_diff": t37_state_diff,
+            "t39_staged_max_state_diff": t39_state_diff,
+            "max_conservation_residual_mL": g1_cons,
+        },
+        "observer_separation_full_beats_bulk_on_hidden_faults": {
+            "passed": g2_pass,
+            "full_combined_latent_rmse": full_p["ekf_latent_norm_rmse"],
+            "bulk_only_latent_rmse": bulk_p["ekf_latent_norm_rmse"],
+            "full_combined_composite_cost": full_p["composite_closed_loop_cost"],
+            "bulk_only_composite_cost": bulk_p["composite_closed_loop_cost"],
+            "reactive_bulk_pi_composite_cost": pi_p["composite_closed_loop_cost"],
+        },
+        "pump_assist_hemolysis_and_steal_tradeoff_monotone": {
+            "passed": g3_pass,
+            "n_sweep_points": len(pts),
+            "all_survived": all_pts_survived,
+            "subdivision_invariance_max_diff": subdiv_diff,
+            "flow_strictly_increasing": flow_inc,
+            "perfusion_diff_strictly_decreasing": diff_dec,
+            "cerebral_do2_strictly_decreasing": cer_dec,
+            "all_3_hemolysis_laws_strictly_increasing": hi_inc,
+        },
+        "sensor_bias_failover_bounds_windup_vs_reactive_pi": {
+            "passed": g4_pass,
+            "failover_zero_collapse": failover_zero_collapse,
+            "failover_detects_all_attacks": failover_detects_all,
+            "failover_beats_pi_all_rhos": failover_beats_pi_all_rhos,
+            "rho09_k2_false_alarms": s4_cells[(0.9, 2)]["false_alarms"],
+            "rho09_k3_false_alarms": s4_cells[(0.9, 3)]["false_alarms"],
+        },
+        "handoff_closed_loop_shaping_preserves_conservation_and_ordering": {
+            "passed": g5_pass,
+            "max_conservation_residual_mL": s3_max_cons,
+            "max_slew_violation": s3_max_slew,
+            "false_failover_trips_on_agreeing_sensors": s3_false_trips,
+            "shaping_reduces_abrupt_and_overshoot_transients": shaping_reduces_transients,
+            "overshoot_retains_higher_cost_than_staged": irreducible_ordering,
+        },
+        "safety_bounds_and_non_clinical_guardrails_enforced": {
+            "passed": g6_pass,
+            "rejected_adversarial_inputs": rejected_bad_inputs,
+            "total_adversarial_checks": len(bad_checks),
+            "oracle_ground_truth_available_in_deployment": False,
+            "clinical_setpoints": False,
+            "procurement_authorized": False,
+            "biological_gates_advanced": 0,
+        },
+    }
+    failed_cases = [cid for cid in CLOSED_LOOP_CHECK_IDS if not checks[cid]["passed"]]
+    return {
+        "all_passed": len(failed_cases) == 0,
+        "failed_cases": failed_cases,
+        "checks": checks,
     }
