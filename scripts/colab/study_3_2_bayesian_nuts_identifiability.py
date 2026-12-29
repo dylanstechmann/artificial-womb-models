@@ -186,8 +186,8 @@ def _build_differentiable_t37(cfg: dict[str, Any]):
             df = cap_o2 * ds + alpha
             cand = p - f / df
             valid = (cand > lo_n) & (cand < hi_n) & jnp.isfinite(cand)
-            p_n = jnp.where(valid, cand, 0.5 * (lo_n + hi_n))
-            p_n = jnp.where(jnp.abs(f) <= 1e-14, p, p_n)
+            conv = (jnp.abs(f) <= 1e-12) | (jnp.abs(cand - p) <= 1e-14 * jnp.maximum(1.0, jnp.abs(p)))
+            p_n = jnp.where(conv, p, jnp.where(valid, cand, 0.5 * (lo_n + hi_n)))
             return (p_n, lo_n, hi_n), None
 
         (p_fin, _, _), _ = jax.lax.scan(step, (p0, lo0, hi0), None, length=8)
@@ -381,12 +381,21 @@ def _build_differentiable_t37(cfg: dict[str, Any]):
     return jax, jnp, jax.jit(simulate_t38_traj, static_argnums=(2,)), jax.jit(simulate_t39_plateau_traj, static_argnums=(2,))
 
 
+_CACHED_T37_MODELS: dict[str, Any] = {}
+
+
+def _get_differentiable_t37(cache_key: str, cfg: dict[str, Any]):
+    if cache_key not in _CACHED_T37_MODELS:
+        _CACHED_T37_MODELS[cache_key] = _build_differentiable_t37(cfg)
+    return _CACHED_T37_MODELS[cache_key]
+
+
 def assert_stage0_parity(ref_data: dict[str, Any], t38_cfg: dict[str, Any], t39_cfg: dict[str, Any]) -> dict[str, float]:
     """Mandatory Stage 0 float64 parity gate (< 1e-10 vs pure-stdlib src/wombmodels/)."""
     import numpy as np
 
-    jax, jnp, sim_t38, _ = _build_differentiable_t37(t38_cfg)
-    _, _, _, sim_t39 = _build_differentiable_t37(t39_cfg)
+    jax, jnp, sim_t38, _ = _get_differentiable_t37("t38", t38_cfg)
+    _, _, _, sim_t39 = _get_differentiable_t37("t39", t39_cfg)
 
     # 1. T38 zero-control trajectories
     max_t38_fast = 0.0
@@ -768,8 +777,8 @@ def run_study_3_2_nuts(
     import numpy as np
     import numpyro
 
-    _, _, sim_t38, _ = _build_differentiable_t37(t38_cfg)
-    _, _, _, sim_t39 = _build_differentiable_t37(t39_cfg)
+    _, _, sim_t38, _ = _get_differentiable_t37("t38", t38_cfg)
+    _, _, _, sim_t39 = _get_differentiable_t37("t39", t39_cfg)
 
     times_38 = [5.0 * k for k in range(9)]
     times_38_j = jnp.asarray(times_38, dtype=jnp.float64)

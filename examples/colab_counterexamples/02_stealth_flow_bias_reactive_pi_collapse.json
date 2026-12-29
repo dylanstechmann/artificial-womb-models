@@ -1,0 +1,27 @@
+{
+  "ar1_rho": 0.412,
+  "bias_onset_s": 7.5,
+  "confirm_samples": 3,
+  "dt_s": 2.5,
+  "handoff_world": null,
+  "horizon_s": 30.0,
+  "scenario_label": "wave_f_34b_stealth_bias_collapse_cand_3",
+  "schema_version": 1,
+  "seed": 20263232,
+  "sensor_bias": {
+    "arterial_po2_mmHg": 5.432,
+    "umbilical_mL_per_s": -0.2993
+  },
+  "source_provenance": "Wave F Colab Study 3.4B (JAX float64 100k sweep, sustained sensor bias reactive-PI windup/collapse)",
+  "theta_true": [
+    0.3074,
+    1.2797,
+    0.3986,
+    19.4806
+  ],
+  "u_gas_bounds_mmHg": [
+    -30.0,
+    120.0
+  ],
+  "u_pump_max_mmHg": 23.3
+}

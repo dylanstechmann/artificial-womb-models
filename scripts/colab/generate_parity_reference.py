@@ -618,7 +618,8 @@ def _pick_best_candidate(
     evaluated: list[tuple[tuple[float, ...], dict[str, object], dict[str, object]]] = []
     for raw in candidates:
         cfg = cl3c.validate_scenario_config(dict(raw))
-        replay = cl3c.run_opt_in_scenario_replay(t38_cfg, t39_cfg, cfg)
+        clean_in = _scenario_cfg_to_input_dict(cfg)
+        replay = cl3c.run_opt_in_scenario_replay(t38_cfg, t39_cfg, clean_in)
         pols = replay["policies"]
         ol = pols["open_loop_baseline"]
         pi = pols["reactive_bulk_pi"]

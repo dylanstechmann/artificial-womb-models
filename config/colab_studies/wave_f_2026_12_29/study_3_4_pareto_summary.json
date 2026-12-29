@@ -1,0 +1,1612 @@
+{
+  "compute_provenance": {
+    "accelerator": "Tesla T4",
+    "jax_version": "0.11.1",
+    "total_wall_time_s": 1079.5492581130002,
+    "x64_enabled": true
+  },
+  "guardrails": {
+    "biological_gates_advanced": 0,
+    "clinical_setpoints": false,
+    "cross_species_pooling": false,
+    "oracle_ground_truth_available_in_deployment": false,
+    "procurement_authorized": false,
+    "simulation_only": true
+  },
+  "local_stdlib_counterexample_replays": [
+    {
+      "archetype": "cerebral_steal",
+      "detection_time_s": null,
+      "failover_guarded_cost": 2.957322362363565,
+      "failover_tripped": false,
+      "file": "examples/colab_counterexamples/01_high_shunt_fouling_cerebral_steal_wall.json",
+      "open_loop_cost": 3.1100578330639412,
+      "reactive_bulk_pi_collapsed": false,
+      "reactive_bulk_pi_cost": 684.6023021932571,
+      "scenario_label": "wave_f_34b_cerebral_steal_wall_cand_3",
+      "supervisory_bulk_only_cost": 3.015077555796981,
+      "supervisory_full_combined_cost": 2.942258545857277
+    },
+    {
+      "archetype": "stealth_bias_collapse",
+      "detection_time_s": 12.5,
+      "failover_guarded_cost": 12.950906153109074,
+      "failover_tripped": true,
+      "file": "examples/colab_counterexamples/02_stealth_flow_bias_reactive_pi_collapse.json",
+      "open_loop_cost": 5.20928201662457,
+      "reactive_bulk_pi_collapsed": false,
+      "reactive_bulk_pi_cost": 2562.4324833651426,
+      "scenario_label": "wave_f_34b_stealth_bias_collapse_cand_3",
+      "supervisory_bulk_only_cost": 237.07003117650254,
+      "supervisory_full_combined_cost": 58.47915111404572
+    },
+    {
+      "archetype": "high_rho_ar1",
+      "detection_time_s": 10.0,
+      "failover_guarded_cost": 11.285439177818482,
+      "failover_tripped": true,
+      "file": "examples/colab_counterexamples/03_high_rho_ar1_failover_stress.json",
+      "open_loop_cost": 5.827616996168554,
+      "reactive_bulk_pi_collapsed": false,
+      "reactive_bulk_pi_cost": 1966.2985436352976,
+      "scenario_label": "wave_f_34b_high_rho_ar1_failover_cand_2",
+      "supervisory_bulk_only_cost": 87.52007688460301,
+      "supervisory_full_combined_cost": 65.96380709235386
+    },
+    {
+      "archetype": "t39_overshoot_bias",
+      "detection_time_s": 17.5,
+      "failover_guarded_cost": 8.034617837753697,
+      "failover_tripped": true,
+      "file": "examples/colab_counterexamples/04_t39_overshoot_with_sensor_bias.json",
+      "open_loop_cost": 7.375940816481978,
+      "reactive_bulk_pi_collapsed": false,
+      "reactive_bulk_pi_cost": 2033.9799345918204,
+      "scenario_label": "wave_f_34b_t39_overshoot_bias_cand_3",
+      "supervisory_bulk_only_cost": 27.08232226297624,
+      "supervisory_full_combined_cost": 32.084454699516
+    }
+  ],
+  "schema_version": 1,
+  "stage0_parity": {
+    "module_3a_max_rel_err": 4.0001856561555687e-13,
+    "module_3c_policy_max_rel_err": 2.6478819137309983e-14,
+    "ovine_hemolysis_max_rel_err": 1.670396002297685e-16,
+    "t37_fast_max_abs_err": 2.842170943040401e-14,
+    "t37_pinned_max_abs_err": 2.908908669496668e-09,
+    "t39_max_abs_err": 2.9097400044975075e-09
+  },
+  "study_3_4a_module_3a_pareto": {
+    "clinical_setpoints": false,
+    "cohorts": {
+      "24wk_VA": {
+        "blood_flow_mL_min": 66.6,
+        "cannulation_mode": "VA",
+        "exploratory_envelopes": {
+          "E1_relaxed": {
+            "joint_feasible_fraction": 0.099,
+            "n_feasible_pdms": 1927,
+            "n_feasible_pmp": 548,
+            "n_joint_feasible": 2475,
+            "pairwise_feasible_fractions": {
+              "dp_and_nih": 0.35116,
+              "o2_and_co2": 0.34224,
+              "prime_and_dp": 0.30928,
+              "prime_and_o2": 0.4564
+            },
+            "pass_fraction_by_constraint": {
+              "co2_removal": 0.36856,
+              "nih_zhang": 0.9248,
+              "o2_transfer": 0.54932,
+              "priming_volume": 0.89944,
+              "total_delta_p": 0.35116
+            },
+            "periviable_cannula_le_0p90mm_feasible_fraction": 0.0,
+            "periviable_cannula_le_0p90mm_n_feasible": 0,
+            "periviable_cannula_le_0p90mm_n_total": 7813,
+            "thresholds": {
+              "co2_min": 4.0,
+              "dp_max": 60.0,
+              "nih_z_max": 0.1,
+              "o2_min": 5.0,
+              "prime_max": 35.0
+            }
+          },
+          "E2_periviable_tight": {
+            "joint_feasible_fraction": 0.00664,
+            "n_feasible_pdms": 148,
+            "n_feasible_pmp": 18,
+            "n_joint_feasible": 166,
+            "pairwise_feasible_fractions": {
+              "dp_and_nih": 0.11568,
+              "o2_and_co2": 0.22128,
+              "prime_and_dp": 0.05336,
+              "prime_and_o2": 0.20216
+            },
+            "pass_fraction_by_constraint": {
+              "co2_removal": 0.2388,
+              "nih_zhang": 0.77632,
+              "o2_transfer": 0.4428,
+              "priming_volume": 0.59376,
+              "total_delta_p": 0.11568
+            },
+            "periviable_cannula_le_0p90mm_feasible_fraction": 0.0,
+            "periviable_cannula_le_0p90mm_n_feasible": 0,
+            "periviable_cannula_le_0p90mm_n_total": 7813,
+            "thresholds": {
+              "co2_min": 5.0,
+              "dp_max": 35.0,
+              "nih_z_max": 0.05,
+              "o2_min": 6.0,
+              "prime_max": 20.0
+            }
+          },
+          "E3_ultra_tight": {
+            "joint_feasible_fraction": 0.0002,
+            "n_feasible_pdms": 4,
+            "n_feasible_pmp": 1,
+            "n_joint_feasible": 5,
+            "pairwise_feasible_fractions": {
+              "dp_and_nih": 0.02936,
+              "o2_and_co2": 0.17112,
+              "prime_and_dp": 0.0052,
+              "prime_and_o2": 0.0856
+            },
+            "pass_fraction_by_constraint": {
+              "co2_removal": 0.18392,
+              "nih_zhang": 0.49432,
+              "o2_transfer": 0.38908,
+              "priming_volume": 0.3742,
+              "total_delta_p": 0.02936
+            },
+            "periviable_cannula_le_0p90mm_feasible_fraction": 0.0,
+            "periviable_cannula_le_0p90mm_n_feasible": 0,
+            "periviable_cannula_le_0p90mm_n_total": 7813,
+            "thresholds": {
+              "co2_min": 5.5,
+              "dp_max": 25.0,
+              "nih_z_max": 0.02,
+              "o2_min": 6.5,
+              "prime_max": 14.0
+            }
+          }
+        },
+        "n_designs": 25000,
+        "n_loop_saturated_giersiepen": 3,
+        "n_loop_saturated_zhang": 0,
+        "n_pareto_frontier": 218,
+        "n_stiffness_auto_refined": 0,
+        "pareto_fraction": 0.00872,
+        "pareto_objective_ranges": {
+          "circuit_priming_volume_mL": [
+            5.034964077032653,
+            44.52535806715356
+          ],
+          "o2_transfer_mL_per_min": [
+            0.6597842533100758,
+            7.718043192871398
+          ],
+          "predicted_nih_zhang_g_per_100L": [
+            0.002215545944667329,
+            0.108718662259212
+          ],
+          "total_delta_p_mmHg": [
+            15.028309921293564,
+            424.7349056145359
+          ]
+        }
+      },
+      "24wk_VAA": {
+        "blood_flow_mL_min": 66.6,
+        "cannulation_mode": "VAA",
+        "exploratory_envelopes": {
+          "E1_relaxed": {
+            "joint_feasible_fraction": 0.1604,
+            "n_feasible_pdms": 3125,
+            "n_feasible_pmp": 885,
+            "n_joint_feasible": 4010,
+            "pairwise_feasible_fractions": {
+              "dp_and_nih": 0.56608,
+              "o2_and_co2": 0.34392,
+              "prime_and_dp": 0.50156,
+              "prime_and_o2": 0.45704
+            },
+            "pass_fraction_by_constraint": {
+              "co2_removal": 0.37088,
+              "nih_zhang": 0.9998,
+              "o2_transfer": 0.5502,
+              "priming_volume": 0.89928,
+              "total_delta_p": 0.56608
+            },
+            "periviable_cannula_le_0p90mm_feasible_fraction": 0.03557716918351676,
+            "periviable_cannula_le_0p90mm_n_feasible": 278,
+            "periviable_cannula_le_0p90mm_n_total": 7814,
+            "thresholds": {
+              "co2_min": 4.0,
+              "dp_max": 60.0,
+              "nih_z_max": 0.1,
+              "o2_min": 5.0,
+              "prime_max": 35.0
+            }
+          },
+          "E2_periviable_tight": {
+            "joint_feasible_fraction": 0.01916,
+            "n_feasible_pdms": 421,
+            "n_feasible_pmp": 58,
+            "n_joint_feasible": 479,
+            "pairwise_feasible_fractions": {
+              "dp_and_nih": 0.28676,
+              "o2_and_co2": 0.22272,
+              "prime_and_dp": 0.13996,
+              "prime_and_o2": 0.20132
+            },
+            "pass_fraction_by_constraint": {
+              "co2_removal": 0.23868,
+              "nih_zhang": 0.95672,
+              "o2_transfer": 0.4442,
+              "priming_volume": 0.59276,
+              "total_delta_p": 0.28676
+            },
+            "periviable_cannula_le_0p90mm_feasible_fraction": 0.0,
+            "periviable_cannula_le_0p90mm_n_feasible": 0,
+            "periviable_cannula_le_0p90mm_n_total": 7814,
+            "thresholds": {
+              "co2_min": 5.0,
+              "dp_max": 35.0,
+              "nih_z_max": 0.05,
+              "o2_min": 6.0,
+              "prime_max": 20.0
+            }
+          },
+          "E3_ultra_tight": {
+            "joint_feasible_fraction": 0.00148,
+            "n_feasible_pdms": 36,
+            "n_feasible_pmp": 1,
+            "n_joint_feasible": 37,
+            "pairwise_feasible_fractions": {
+              "dp_and_nih": 0.14244,
+              "o2_and_co2": 0.17244,
+              "prime_and_dp": 0.0312,
+              "prime_and_o2": 0.08496
+            },
+            "pass_fraction_by_constraint": {
+              "co2_removal": 0.18572,
+              "nih_zhang": 0.70996,
+              "o2_transfer": 0.38916,
+              "priming_volume": 0.37284,
+              "total_delta_p": 0.14244
+            },
+            "periviable_cannula_le_0p90mm_feasible_fraction": 0.0,
+            "periviable_cannula_le_0p90mm_n_feasible": 0,
+            "periviable_cannula_le_0p90mm_n_total": 7814,
+            "thresholds": {
+              "co2_min": 5.5,
+              "dp_max": 25.0,
+              "nih_z_max": 0.02,
+              "o2_min": 6.5,
+              "prime_max": 14.0
+            }
+          }
+        },
+        "n_designs": 25000,
+        "n_loop_saturated_giersiepen": 0,
+        "n_loop_saturated_zhang": 0,
+        "n_pareto_frontier": 233,
+        "n_stiffness_auto_refined": 0,
+        "pareto_fraction": 0.00932,
+        "pareto_objective_ranges": {
+          "circuit_priming_volume_mL": [
+            5.021537203998395,
+            37.512305366742
+          ],
+          "o2_transfer_mL_per_min": [
+            0.5419867560566338,
+            7.718237287477178
+          ],
+          "predicted_nih_zhang_g_per_100L": [
+            0.0011127732837802968,
+            0.04086332844977369
+          ],
+          "total_delta_p_mmHg": [
+            10.168090538548018,
+            262.14113218980293
+          ]
+        }
+      },
+      "28wk_VA": {
+        "blood_flow_mL_min": 110.4,
+        "cannulation_mode": "VA",
+        "exploratory_envelopes": {
+          "E1_relaxed": {
+            "joint_feasible_fraction": 0.02984,
+            "n_feasible_pdms": 566,
+            "n_feasible_pmp": 180,
+            "n_joint_feasible": 746,
+            "pairwise_feasible_fractions": {
+              "dp_and_nih": 0.08916,
+              "o2_and_co2": 0.41416,
+              "prime_and_dp": 0.0766,
+              "prime_and_o2": 0.4638
+            },
+            "pass_fraction_by_constraint": {
+              "co2_removal": 0.46116,
+              "nih_zhang": 0.82088,
+              "o2_transfer": 0.55688,
+              "priming_volume": 0.90008,
+              "total_delta_p": 0.08916
+            },
+            "periviable_cannula_le_0p90mm_feasible_fraction": 0.0,
+            "periviable_cannula_le_0p90mm_n_feasible": 0,
+            "periviable_cannula_le_0p90mm_n_total": 7812,
+            "thresholds": {
+              "co2_min": 4.0,
+              "dp_max": 60.0,
+              "nih_z_max": 0.1,
+              "o2_min": 5.0,
+              "prime_max": 35.0
+            }
+          },
+          "E2_periviable_tight": {
+            "joint_feasible_fraction": 8e-05,
+            "n_feasible_pdms": 0,
+            "n_feasible_pmp": 2,
+            "n_joint_feasible": 2,
+            "pairwise_feasible_fractions": {
+              "dp_and_nih": 0.00252,
+              "o2_and_co2": 0.29976,
+              "prime_and_dp": 0.00056,
+              "prime_and_o2": 0.20644
+            },
+            "pass_fraction_by_constraint": {
+              "co2_removal": 0.339,
+              "nih_zhang": 0.63932,
+              "o2_transfer": 0.45524,
+              "priming_volume": 0.59408,
+              "total_delta_p": 0.00252
+            },
+            "periviable_cannula_le_0p90mm_feasible_fraction": 0.0,
+            "periviable_cannula_le_0p90mm_n_feasible": 0,
+            "periviable_cannula_le_0p90mm_n_total": 7812,
+            "thresholds": {
+              "co2_min": 5.0,
+              "dp_max": 35.0,
+              "nih_z_max": 0.05,
+              "o2_min": 6.0,
+              "prime_max": 20.0
+            }
+          },
+          "E3_ultra_tight": {
+            "joint_feasible_fraction": 0.0,
+            "n_feasible_pdms": 0,
+            "n_feasible_pmp": 0,
+            "n_joint_feasible": 0,
+            "pairwise_feasible_fractions": {
+              "dp_and_nih": 0.0,
+              "o2_and_co2": 0.25288,
+              "prime_and_dp": 0.0,
+              "prime_and_o2": 0.08888
+            },
+            "pass_fraction_by_constraint": {
+              "co2_removal": 0.28792,
+              "nih_zhang": 0.30568,
+              "o2_transfer": 0.406,
+              "priming_volume": 0.37428,
+              "total_delta_p": 0.0
+            },
+            "periviable_cannula_le_0p90mm_feasible_fraction": 0.0,
+            "periviable_cannula_le_0p90mm_n_feasible": 0,
+            "periviable_cannula_le_0p90mm_n_total": 7812,
+            "thresholds": {
+              "co2_min": 5.5,
+              "dp_max": 25.0,
+              "nih_z_max": 0.02,
+              "o2_min": 6.5,
+              "prime_max": 14.0
+            }
+          }
+        },
+        "n_designs": 25000,
+        "n_loop_saturated_giersiepen": 1260,
+        "n_loop_saturated_zhang": 0,
+        "n_pareto_frontier": 249,
+        "n_stiffness_auto_refined": 0,
+        "pareto_fraction": 0.00996,
+        "pareto_objective_ranges": {
+          "circuit_priming_volume_mL": [
+            5.060306264843237,
+            47.96460820767913
+          ],
+          "o2_transfer_mL_per_min": [
+            0.7355324271188087,
+            12.792568326160376
+          ],
+          "predicted_nih_zhang_g_per_100L": [
+            0.0038164915921689384,
+            0.2322668124421996
+          ],
+          "total_delta_p_mmHg": [
+            29.505614981010506,
+            875.3177803161376
+          ]
+        }
+      },
+      "28wk_VAA": {
+        "blood_flow_mL_min": 110.4,
+        "cannulation_mode": "VAA",
+        "exploratory_envelopes": {
+          "E1_relaxed": {
+            "joint_feasible_fraction": 0.08872,
+            "n_feasible_pdms": 1682,
+            "n_feasible_pmp": 536,
+            "n_joint_feasible": 2218,
+            "pairwise_feasible_fractions": {
+              "dp_and_nih": 0.26336,
+              "o2_and_co2": 0.4142,
+              "prime_and_dp": 0.22976,
+              "prime_and_o2": 0.46332
+            },
+            "pass_fraction_by_constraint": {
+              "co2_removal": 0.46092,
+              "nih_zhang": 0.97992,
+              "o2_transfer": 0.5574,
+              "priming_volume": 0.8992,
+              "total_delta_p": 0.26336
+            },
+            "periviable_cannula_le_0p90mm_feasible_fraction": 0.00012800819252432156,
+            "periviable_cannula_le_0p90mm_n_feasible": 1,
+            "periviable_cannula_le_0p90mm_n_total": 7812,
+            "thresholds": {
+              "co2_min": 4.0,
+              "dp_max": 60.0,
+              "nih_z_max": 0.1,
+              "o2_min": 5.0,
+              "prime_max": 35.0
+            }
+          },
+          "E2_periviable_tight": {
+            "joint_feasible_fraction": 0.00356,
+            "n_feasible_pdms": 79,
+            "n_feasible_pmp": 10,
+            "n_joint_feasible": 89,
+            "pairwise_feasible_fractions": {
+              "dp_and_nih": 0.0616,
+              "o2_and_co2": 0.29916,
+              "prime_and_dp": 0.02372,
+              "prime_and_o2": 0.2052
+            },
+            "pass_fraction_by_constraint": {
+              "co2_removal": 0.33732,
+              "nih_zhang": 0.84684,
+              "o2_transfer": 0.45404,
+              "priming_volume": 0.59224,
+              "total_delta_p": 0.0616
+            },
+            "periviable_cannula_le_0p90mm_feasible_fraction": 0.0,
+            "periviable_cannula_le_0p90mm_n_feasible": 0,
+            "periviable_cannula_le_0p90mm_n_total": 7812,
+            "thresholds": {
+              "co2_min": 5.0,
+              "dp_max": 35.0,
+              "nih_z_max": 0.05,
+              "o2_min": 6.0,
+              "prime_max": 20.0
+            }
+          },
+          "E3_ultra_tight": {
+            "joint_feasible_fraction": 4e-05,
+            "n_feasible_pdms": 1,
+            "n_feasible_pmp": 0,
+            "n_joint_feasible": 1,
+            "pairwise_feasible_fractions": {
+              "dp_and_nih": 0.00828,
+              "o2_and_co2": 0.25464,
+              "prime_and_dp": 0.00108,
+              "prime_and_o2": 0.08816
+            },
+            "pass_fraction_by_constraint": {
+              "co2_removal": 0.28932,
+              "nih_zhang": 0.52044,
+              "o2_transfer": 0.40692,
+              "priming_volume": 0.37272,
+              "total_delta_p": 0.00828
+            },
+            "periviable_cannula_le_0p90mm_feasible_fraction": 0.0,
+            "periviable_cannula_le_0p90mm_n_feasible": 0,
+            "periviable_cannula_le_0p90mm_n_total": 7812,
+            "thresholds": {
+              "co2_min": 5.5,
+              "dp_max": 25.0,
+              "nih_z_max": 0.02,
+              "o2_min": 6.5,
+              "prime_max": 14.0
+            }
+          }
+        },
+        "n_designs": 25000,
+        "n_loop_saturated_giersiepen": 14,
+        "n_loop_saturated_zhang": 0,
+        "n_pareto_frontier": 259,
+        "n_stiffness_auto_refined": 0,
+        "pareto_fraction": 0.01036,
+        "pareto_objective_ranges": {
+          "circuit_priming_volume_mL": [
+            5.022654676944896,
+            34.00276361653064
+          ],
+          "o2_transfer_mL_per_min": [
+            0.6645667547585906,
+            12.792052441967895
+          ],
+          "predicted_nih_zhang_g_per_100L": [
+            0.0019211872579998836,
+            0.06658344460426031
+          ],
+          "total_delta_p_mmHg": [
+            17.19288417994975,
+            427.94670758916584
+          ]
+        }
+      }
+    },
+    "cross_species_pooling": false,
+    "seed": 20261229,
+    "species_profile": "human_fetal_hbf",
+    "total_designs_evaluated": 100000,
+    "verification_witnesses": [
+      {
+        "arterial_cannula_id_mm": 1.0916207745671271,
+        "blood_flow_mL_min": 66.6,
+        "blood_path_length_mm": 46.153879111632705,
+        "cannula_length_mm": 26.75636170897633,
+        "cannulation_mode": "VAA",
+        "circuit_priming_volume_mL": 5.021537203998395,
+        "co2_removal_mL_per_min": 0.8108659564885133,
+        "cohort": "24wk_VAA",
+        "exchange_area_m2": 0.020188633585348725,
+        "hemolysis_hi_giersiepen_single_pass": 0.00012101442440665639,
+        "hemolysis_hi_heuser_single_pass": 0.00018717608501945705,
+        "hemolysis_hi_zhang_single_pass": 1.4467708621860008e-05,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 106.04824512265623,
+        "membrane_kind": "microfluidic_pdms",
+        "membrane_thickness_um": 107.83809029497206,
+        "o2_transfer_mL_per_min": 1.3104418013346162,
+        "outlet_pco2_mmHg": 49.00578071252584,
+        "outlet_so2_pct": 53.97797619150931,
+        "predicted_nih_giersiepen_g_per_100L": 0.2606660561155813,
+        "predicted_nih_zhang_g_per_100L": 0.011425960179442881,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_min_prime",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 2.1106115342117846,
+        "total_delta_p_mmHg": 135.3231326658084,
+        "venous_cannula_id_mm": 1.0567843218334019,
+        "witness_id": "24wk_VAA_pareto_min_prime"
+      },
+      {
+        "arterial_cannula_id_mm": 1.406055624783039,
+        "blood_flow_mL_min": 66.6,
+        "blood_path_length_mm": 22.391483824700117,
+        "cannula_length_mm": 20.02621957566589,
+        "cannulation_mode": "VAA",
+        "circuit_priming_volume_mL": 19.078594598555824,
+        "co2_removal_mL_per_min": 1.8633090276011879,
+        "cohort": "24wk_VAA",
+        "exchange_area_m2": 0.16421554186381396,
+        "hemolysis_hi_giersiepen_single_pass": 6.155903403972098e-06,
+        "hemolysis_hi_heuser_single_pass": 1.582929005313852e-05,
+        "hemolysis_hi_zhang_single_pass": 1.2427713816297822e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 354.27029193378985,
+        "membrane_kind": "hollow_fiber_pmp",
+        "membrane_thickness_um": 114.80913031846285,
+        "o2_transfer_mL_per_min": 3.5159650704124563,
+        "outlet_pco2_mmHg": 46.81707496553498,
+        "outlet_so2_pct": 74.07947172116288,
+        "predicted_nih_giersiepen_g_per_100L": 0.017667566006268925,
+        "predicted_nih_zhang_g_per_100L": 0.0015439657673571039,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_min_dp",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 5.249452990479767,
+        "total_delta_p_mmHg": 10.168090538548018,
+        "venous_cannula_id_mm": 1.944795008469373,
+        "witness_id": "24wk_VAA_pareto_min_dp"
+      },
+      {
+        "arterial_cannula_id_mm": 1.4337613843381405,
+        "blood_flow_mL_min": 66.6,
+        "blood_path_length_mm": 41.932839911431074,
+        "cannula_length_mm": 20.876186126843095,
+        "cannulation_mode": "VAA",
+        "circuit_priming_volume_mL": 12.282673886838523,
+        "co2_removal_mL_per_min": 2.7529677191867306,
+        "cohort": "24wk_VAA",
+        "exchange_area_m2": 0.06865205178968607,
+        "hemolysis_hi_giersiepen_single_pass": 6.040121771144423e-06,
+        "hemolysis_hi_heuser_single_pass": 1.591686696151494e-05,
+        "hemolysis_hi_zhang_single_pass": 1.2259925091409342e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 451.0720304213464,
+        "membrane_kind": "microfluidic_pdms",
+        "membrane_thickness_um": 31.471544872038066,
+        "o2_transfer_mL_per_min": 2.189551476434801,
+        "outlet_pco2_mmHg": 42.91039466186876,
+        "outlet_so2_pct": 62.02087414175572,
+        "predicted_nih_giersiepen_g_per_100L": 0.015769253208591905,
+        "predicted_nih_zhang_g_per_100L": 0.001311664655109687,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_min_hemolysis",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 1.3080175989307463,
+        "total_delta_p_mmHg": 10.7665732671517,
+        "venous_cannula_id_mm": 1.9251218513585626,
+        "witness_id": "24wk_VAA_pareto_min_hemolysis"
+      },
+      {
+        "arterial_cannula_id_mm": 0.7923222646117211,
+        "blood_flow_mL_min": 66.6,
+        "blood_path_length_mm": 76.71436594985425,
+        "cannula_length_mm": 26.59084100741893,
+        "cannulation_mode": "VAA",
+        "circuit_priming_volume_mL": 19.531748860146593,
+        "co2_removal_mL_per_min": 10.864835150024017,
+        "cohort": "24wk_VAA",
+        "exchange_area_m2": 0.33526565441861744,
+        "hemolysis_hi_giersiepen_single_pass": 0.00014179134265546403,
+        "hemolysis_hi_heuser_single_pass": 0.0001637013079528753,
+        "hemolysis_hi_zhang_single_pass": 1.6064267048414128e-05,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 179.2255103122443,
+        "membrane_kind": "microfluidic_pdms",
+        "membrane_thickness_um": 32.259783847257495,
+        "o2_transfer_mL_per_min": 7.718237287477178,
+        "outlet_pco2_mmHg": 23.22416851728366,
+        "outlet_so2_pct": 99.99631445507212,
+        "predicted_nih_giersiepen_g_per_100L": 0.40900301802536576,
+        "predicted_nih_zhang_g_per_100L": 0.02011719552660743,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_max_o2",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 5.997273208573461,
+        "total_delta_p_mmHg": 66.8740112018875,
+        "venous_cannula_id_mm": 1.8405021387618035,
+        "witness_id": "24wk_VAA_pareto_max_o2"
+      },
+      {
+        "arterial_cannula_id_mm": 1.034659843891859,
+        "blood_flow_mL_min": 66.6,
+        "blood_path_length_mm": 31.617107186466455,
+        "cannula_length_mm": 34.2584412638098,
+        "cannulation_mode": "VAA",
+        "circuit_priming_volume_mL": 15.618423104184714,
+        "co2_removal_mL_per_min": 5.286941295086342,
+        "cohort": "24wk_VAA",
+        "exchange_area_m2": 0.21425709892995654,
+        "hemolysis_hi_giersiepen_single_pass": 4.014921767857161e-05,
+        "hemolysis_hi_heuser_single_pass": 6.555005103208167e-05,
+        "hemolysis_hi_zhang_single_pass": 5.757258188874465e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 206.4937612041831,
+        "membrane_kind": "microfluidic_pdms",
+        "membrane_thickness_um": 121.92350807599723,
+        "o2_transfer_mL_per_min": 7.506966610458748,
+        "outlet_pco2_mmHg": 37.38070109934707,
+        "outlet_so2_pct": 99.99093300963105,
+        "predicted_nih_giersiepen_g_per_100L": 0.11037647906589505,
+        "predicted_nih_zhang_g_per_100L": 0.006682902856160604,
+        "profile_id": "human_fetal_hbf",
+        "role": "e2_wall_boundary",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 4.199067449662834,
+        "total_delta_p_mmHg": 30.792781088021272,
+        "venous_cannula_id_mm": 1.8021284786053002,
+        "witness_id": "24wk_VAA_e2_wall_boundary"
+      },
+      {
+        "arterial_cannula_id_mm": 0.7144174538552761,
+        "blood_flow_mL_min": 66.6,
+        "blood_path_length_mm": 74.40056422539055,
+        "cannula_length_mm": 21.766720195300877,
+        "cannulation_mode": "VAA",
+        "circuit_priming_volume_mL": 15.781003104072678,
+        "co2_removal_mL_per_min": 2.280292243297362,
+        "cohort": "24wk_VAA",
+        "exchange_area_m2": 0.31158288632519543,
+        "hemolysis_hi_giersiepen_single_pass": 0.00022051731629881422,
+        "hemolysis_hi_heuser_single_pass": 0.00022771157583463604,
+        "hemolysis_hi_zhang_single_pass": 2.3018769490441488e-05,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 145.2407285105437,
+        "membrane_kind": "microfluidic_pdms",
+        "membrane_thickness_um": 27.8918730141595,
+        "o2_transfer_mL_per_min": 7.427241802867871,
+        "outlet_pco2_mmHg": 47.34033889113089,
+        "outlet_so2_pct": 99.98615796820563,
+        "predicted_nih_giersiepen_g_per_100L": 0.6075878673285522,
+        "predicted_nih_zhang_g_per_100L": 0.026813775617577515,
+        "profile_id": "human_fetal_hbf",
+        "role": "high_ntu_pdms_boundary",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 0.5156731600873172,
+        "total_delta_p_mmHg": 94.4768678859973,
+        "venous_cannula_id_mm": 1.4746874873060731,
+        "witness_id": "24wk_VAA_high_ntu_pdms_boundary"
+      },
+      {
+        "arterial_cannula_id_mm": 0.8202027708292008,
+        "blood_flow_mL_min": 66.6,
+        "blood_path_length_mm": 36.97081766650081,
+        "cannula_length_mm": 51.36631206609309,
+        "cannulation_mode": "VA",
+        "circuit_priming_volume_mL": 5.034964077032653,
+        "co2_removal_mL_per_min": 0.8959634172676134,
+        "cohort": "24wk_VA",
+        "exchange_area_m2": 0.020568373892456294,
+        "hemolysis_hi_giersiepen_single_pass": 0.000730579378845105,
+        "hemolysis_hi_heuser_single_pass": 0.0006792119687965109,
+        "hemolysis_hi_zhang_single_pass": 6.258123152786025e-05,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 108.18938803859055,
+        "membrane_kind": "microfluidic_pdms",
+        "membrane_thickness_um": 99.73812220618129,
+        "o2_transfer_mL_per_min": 1.3817906088767293,
+        "outlet_pco2_mmHg": 48.75055878173925,
+        "outlet_so2_pct": 54.63000596669816,
+        "predicted_nih_giersiepen_g_per_100L": 1.5745776589041212,
+        "predicted_nih_zhang_g_per_100L": 0.04946871819323449,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_min_prime",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 3.8383793234825134,
+        "total_delta_p_mmHg": 294.44436859091184,
+        "venous_cannula_id_mm": 0.9801959201693534,
+        "witness_id": "24wk_VA_pareto_min_prime"
+      },
+      {
+        "arterial_cannula_id_mm": 1.4246289677917958,
+        "blood_flow_mL_min": 66.6,
+        "blood_path_length_mm": 37.790923649445176,
+        "cannula_length_mm": 20.905099981464446,
+        "cannulation_mode": "VA",
+        "circuit_priming_volume_mL": 28.55422250499357,
+        "co2_removal_mL_per_min": 2.150787369351661,
+        "cohort": "24wk_VA",
+        "exchange_area_m2": 0.1783654782734811,
+        "hemolysis_hi_giersiepen_single_pass": 1.4141860597846837e-05,
+        "hemolysis_hi_heuser_single_pass": 2.7140432621723894e-05,
+        "hemolysis_hi_zhang_single_pass": 2.4263198592726367e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 539.1873558051884,
+        "membrane_kind": "hollow_fiber_pmp",
+        "membrane_thickness_um": 96.60480808001012,
+        "o2_transfer_mL_per_min": 3.2310005132971527,
+        "outlet_pco2_mmHg": 45.617579691702026,
+        "outlet_so2_pct": 71.49503198707642,
+        "predicted_nih_giersiepen_g_per_100L": 0.04426323275129392,
+        "predicted_nih_zhang_g_per_100L": 0.0034564601001659213,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_min_dp",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 4.67056620400399,
+        "total_delta_p_mmHg": 15.028309921293564,
+        "venous_cannula_id_mm": 1.9905107352416962,
+        "witness_id": "24wk_VA_pareto_min_dp"
+      },
+      {
+        "arterial_cannula_id_mm": 1.4457779496908187,
+        "blood_flow_mL_min": 66.6,
+        "blood_path_length_mm": 34.3257694914937,
+        "cannula_length_mm": 20.401820694096386,
+        "cannulation_mode": "VA",
+        "circuit_priming_volume_mL": 8.810182382413338,
+        "co2_removal_mL_per_min": 0.8532337354148651,
+        "cohort": "24wk_VA",
+        "exchange_area_m2": 0.0389132066629827,
+        "hemolysis_hi_giersiepen_single_pass": 1.3343617692057348e-05,
+        "hemolysis_hi_heuser_single_pass": 2.6476555711140314e-05,
+        "hemolysis_hi_zhang_single_pass": 2.318055895998509e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 442.72142401896417,
+        "membrane_kind": "hollow_fiber_pmp",
+        "membrane_thickness_um": 54.89702799823135,
+        "o2_transfer_mL_per_min": 1.0941578156312826,
+        "outlet_pco2_mmHg": 48.696428343187115,
+        "outlet_so2_pct": 52.00476197480262,
+        "predicted_nih_giersiepen_g_per_100L": 0.03243491754490281,
+        "predicted_nih_zhang_g_per_100L": 0.002215545944667329,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_min_hemolysis",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 3.2107304129749537,
+        "total_delta_p_mmHg": 16.178423403138513,
+        "venous_cannula_id_mm": 1.8863694539293647,
+        "witness_id": "24wk_VA_pareto_min_hemolysis"
+      },
+      {
+        "arterial_cannula_id_mm": 1.3963849179446697,
+        "blood_flow_mL_min": 66.6,
+        "blood_path_length_mm": 53.32627999968827,
+        "cannula_length_mm": 44.50495447963476,
+        "cannulation_mode": "VA",
+        "circuit_priming_volume_mL": 13.573174019940147,
+        "co2_removal_mL_per_min": 7.120360359975144,
+        "cohort": "24wk_VA",
+        "exchange_area_m2": 0.34818642267026007,
+        "hemolysis_hi_giersiepen_single_pass": 3.084145143366265e-05,
+        "hemolysis_hi_heuser_single_pass": 6.306135184425589e-05,
+        "hemolysis_hi_zhang_single_pass": 4.7042372508144e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 102.90134800598025,
+        "membrane_kind": "hollow_fiber_pmp",
+        "membrane_thickness_um": 46.71389127615839,
+        "o2_transfer_mL_per_min": 7.718043192871398,
+        "outlet_pco2_mmHg": 32.147567033570205,
+        "outlet_so2_pct": 99.99491679222648,
+        "predicted_nih_giersiepen_g_per_100L": 0.08226758855780648,
+        "predicted_nih_zhang_g_per_100L": 0.0052065527336317,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_max_o2",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 5.995608618017286,
+        "total_delta_p_mmHg": 65.95952398285081,
+        "venous_cannula_id_mm": 1.9656944996211678,
+        "witness_id": "24wk_VA_pareto_max_o2"
+      },
+      {
+        "arterial_cannula_id_mm": 1.3483641117811203,
+        "blood_flow_mL_min": 66.6,
+        "blood_path_length_mm": 30.6045153606683,
+        "cannula_length_mm": 31.84032746590674,
+        "cannulation_mode": "VA",
+        "circuit_priming_volume_mL": 13.551292888455464,
+        "co2_removal_mL_per_min": 6.430772215751522,
+        "cohort": "24wk_VA",
+        "exchange_area_m2": 0.2771387284528464,
+        "hemolysis_hi_giersiepen_single_pass": 3.500539566501743e-05,
+        "hemolysis_hi_heuser_single_pass": 6.066297017326089e-05,
+        "hemolysis_hi_zhang_single_pass": 5.160723860656699e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 130.4683211259544,
+        "membrane_kind": "microfluidic_pdms",
+        "membrane_thickness_um": 65.27518501505256,
+        "o2_transfer_mL_per_min": 7.672216858584949,
+        "outlet_pco2_mmHg": 34.04504337201083,
+        "outlet_so2_pct": 99.99412486535714,
+        "predicted_nih_giersiepen_g_per_100L": 0.09334225802967665,
+        "predicted_nih_zhang_g_per_100L": 0.005708655872609288,
+        "profile_id": "human_fetal_hbf",
+        "role": "e2_wall_boundary",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 2.2869297228753567,
+        "total_delta_p_mmHg": 34.870294166918,
+        "venous_cannula_id_mm": 1.4644093225710093,
+        "witness_id": "24wk_VA_e2_wall_boundary"
+      },
+      {
+        "arterial_cannula_id_mm": 0.6708784088492393,
+        "blood_flow_mL_min": 66.6,
+        "blood_path_length_mm": 38.45656060241163,
+        "cannula_length_mm": 54.92765064351261,
+        "cannulation_mode": "VA",
+        "circuit_priming_volume_mL": 5.608577252356966,
+        "co2_removal_mL_per_min": 0.4752345657073624,
+        "cohort": "24wk_VA",
+        "exchange_area_m2": 0.021357072982937098,
+        "hemolysis_hi_giersiepen_single_pass": 0.0019769368184855045,
+        "hemolysis_hi_heuser_single_pass": 0.0013501266597532328,
+        "hemolysis_hi_zhang_single_pass": 0.00014023355888990988,
+        "hemolysis_loop_saturated_giersiepen": true,
+        "hydraulic_diameter_um": 200.35505355335772,
+        "membrane_kind": "hollow_fiber_pmp",
+        "membrane_thickness_um": 56.39002854004502,
+        "o2_transfer_mL_per_min": 0.8647295046918849,
+        "outlet_pco2_mmHg": 49.89863124938731,
+        "outlet_so2_pct": 49.90634790752729,
+        "predicted_nih_giersiepen_g_per_100L": 4.280820975898085,
+        "predicted_nih_zhang_g_per_100L": 0.11498509442092715,
+        "profile_id": "human_fetal_hbf",
+        "role": "loop_saturated_boundary",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 0.5800592242740095,
+        "total_delta_p_mmHg": 416.6748139501857,
+        "venous_cannula_id_mm": 1.5724516082555056,
+        "witness_id": "24wk_VA_loop_saturated_boundary"
+      },
+      {
+        "arterial_cannula_id_mm": 0.9421564683318138,
+        "blood_flow_mL_min": 110.4,
+        "blood_path_length_mm": 23.675675597041845,
+        "cannula_length_mm": 21.65305970236659,
+        "cannulation_mode": "VAA",
+        "circuit_priming_volume_mL": 5.022654676944896,
+        "co2_removal_mL_per_min": 0.7102845639212926,
+        "cohort": "28wk_VAA",
+        "exchange_area_m2": 0.02085873461328447,
+        "hemolysis_hi_giersiepen_single_pass": 0.00011771146252833976,
+        "hemolysis_hi_heuser_single_pass": 0.00015651572446050572,
+        "hemolysis_hi_zhang_single_pass": 1.3898612237929373e-05,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 102.27903611958027,
+        "membrane_kind": "microfluidic_pdms",
+        "membrane_thickness_um": 136.68901688419282,
+        "o2_transfer_mL_per_min": 1.2037378239200947,
+        "outlet_pco2_mmHg": 49.966910878375785,
+        "outlet_so2_pct": 48.640971226614,
+        "predicted_nih_giersiepen_g_per_100L": 0.22745499704882416,
+        "predicted_nih_zhang_g_per_100L": 0.009246995347775303,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_min_prime",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 5.435573465190828,
+        "total_delta_p_mmHg": 92.56479400796039,
+        "venous_cannula_id_mm": 1.6512038478162139,
+        "witness_id": "28wk_VAA_pareto_min_prime"
+      },
+      {
+        "arterial_cannula_id_mm": 1.4353804022073744,
+        "blood_flow_mL_min": 110.4,
+        "blood_path_length_mm": 19.184089433401823,
+        "cannula_length_mm": 20.23944814223796,
+        "cannulation_mode": "VAA",
+        "circuit_priming_volume_mL": 34.00276361653064,
+        "co2_removal_mL_per_min": 2.1097842807771516,
+        "cohort": "28wk_VAA",
+        "exchange_area_m2": 0.21539327722042795,
+        "hemolysis_hi_giersiepen_single_pass": 1.2714296007639661e-05,
+        "hemolysis_hi_heuser_single_pass": 2.7446195579373143e-05,
+        "hemolysis_hi_zhang_single_pass": 2.2479183520218816e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 547.1238211728632,
+        "membrane_kind": "hollow_fiber_pmp",
+        "membrane_thickness_um": 131.00448188371956,
+        "o2_transfer_mL_per_min": 3.450752116705782,
+        "outlet_pco2_mmHg": 47.90257926761685,
+        "outlet_so2_pct": 61.018021173218564,
+        "predicted_nih_giersiepen_g_per_100L": 0.03706328743250682,
+        "predicted_nih_zhang_g_per_100L": 0.0028622587365589682,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_min_dp",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 4.651905600447208,
+        "total_delta_p_mmHg": 17.19288417994975,
+        "venous_cannula_id_mm": 1.9879549967125059,
+        "witness_id": "28wk_VAA_pareto_min_dp"
+      },
+      {
+        "arterial_cannula_id_mm": 1.433082866668701,
+        "blood_flow_mL_min": 110.4,
+        "blood_path_length_mm": 67.10866932943463,
+        "cannula_length_mm": 20.62747868243605,
+        "cannulation_mode": "VAA",
+        "circuit_priming_volume_mL": 14.56973015901276,
+        "co2_removal_mL_per_min": 3.6683421116757855,
+        "cohort": "28wk_VAA",
+        "exchange_area_m2": 0.08286473585292696,
+        "hemolysis_hi_giersiepen_single_pass": 1.3369272963852808e-05,
+        "hemolysis_hi_heuser_single_pass": 2.928747642324634e-05,
+        "hemolysis_hi_zhang_single_pass": 2.346772485077192e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 484.07580768689513,
+        "membrane_kind": "microfluidic_pdms",
+        "membrane_thickness_um": 54.51819128356874,
+        "o2_transfer_mL_per_min": 2.695664689318893,
+        "outlet_pco2_mmHg": 44.34040669769736,
+        "outlet_so2_pct": 56.875930516501036,
+        "predicted_nih_giersiepen_g_per_100L": 0.03248074094400291,
+        "predicted_nih_zhang_g_per_100L": 0.002241190956383385,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_min_hemolysis",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 5.014715055003762,
+        "total_delta_p_mmHg": 20.503303920386788,
+        "venous_cannula_id_mm": 1.9600413670763372,
+        "witness_id": "28wk_VAA_pareto_min_hemolysis"
+      },
+      {
+        "arterial_cannula_id_mm": 0.6620029374957085,
+        "blood_flow_mL_min": 110.4,
+        "blood_path_length_mm": 28.91009254939854,
+        "cannula_length_mm": 24.198258351534605,
+        "cannulation_mode": "VAA",
+        "circuit_priming_volume_mL": 15.686110660118539,
+        "co2_removal_mL_per_min": 15.553199521920543,
+        "cohort": "28wk_VAA",
+        "exchange_area_m2": 0.3353486718330532,
+        "hemolysis_hi_giersiepen_single_pass": 0.0008297818323677225,
+        "hemolysis_hi_heuser_single_pass": 0.0006161883470268626,
+        "hemolysis_hi_zhang_single_pass": 6.799483796181939e-05,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 133.73023513704538,
+        "membrane_kind": "microfluidic_pdms",
+        "membrane_thickness_um": 36.25753623433411,
+        "o2_transfer_mL_per_min": 12.792052441967895,
+        "outlet_pco2_mmHg": 26.489663749800528,
+        "outlet_so2_pct": 99.99579862200886,
+        "predicted_nih_giersiepen_g_per_100L": 2.04821606841598,
+        "predicted_nih_zhang_g_per_100L": 0.06658344460426031,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_max_o2",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 5.873528433497995,
+        "total_delta_p_mmHg": 192.99411554353256,
+        "venous_cannula_id_mm": 1.5412361432798205,
+        "witness_id": "28wk_VAA_pareto_max_o2"
+      },
+      {
+        "arterial_cannula_id_mm": 1.274596694856882,
+        "blood_flow_mL_min": 110.4,
+        "blood_path_length_mm": 35.266767704859376,
+        "cannula_length_mm": 26.803171448409557,
+        "cannulation_mode": "VAA",
+        "circuit_priming_volume_mL": 13.623711196704715,
+        "co2_removal_mL_per_min": 8.664431299867635,
+        "cohort": "28wk_VAA",
+        "exchange_area_m2": 0.1545009040739387,
+        "hemolysis_hi_giersiepen_single_pass": 2.865589867481919e-05,
+        "hemolysis_hi_heuser_single_pass": 5.1598715394845234e-05,
+        "hemolysis_hi_zhang_single_pass": 4.37399449456175e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 234.95050016790628,
+        "membrane_kind": "microfluidic_pdms",
+        "membrane_thickness_um": 37.13312318082899,
+        "o2_transfer_mL_per_min": 8.32624616155393,
+        "outlet_pco2_mmHg": 36.831885690820464,
+        "outlet_so2_pct": 87.75629104906955,
+        "predicted_nih_giersiepen_g_per_100L": 0.06862203815322876,
+        "predicted_nih_zhang_g_per_100L": 0.004083104849638305,
+        "profile_id": "human_fetal_hbf",
+        "role": "e2_wall_boundary",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 5.502234930638224,
+        "total_delta_p_mmHg": 30.976274004061622,
+        "venous_cannula_id_mm": 1.7913601315114647,
+        "witness_id": "28wk_VAA_e2_wall_boundary"
+      },
+      {
+        "arterial_cannula_id_mm": 0.6636702299118042,
+        "blood_flow_mL_min": 110.4,
+        "blood_path_length_mm": 47.89014287292957,
+        "cannula_length_mm": 41.373913562856615,
+        "cannulation_mode": "VAA",
+        "circuit_priming_volume_mL": 5.39114163154163,
+        "co2_removal_mL_per_min": 0.9828701645950033,
+        "cohort": "28wk_VAA",
+        "exchange_area_m2": 0.03437104685232043,
+        "hemolysis_hi_giersiepen_single_pass": 0.0012903111612422899,
+        "hemolysis_hi_heuser_single_pass": 0.0010077667949774686,
+        "hemolysis_hi_zhang_single_pass": 9.902813722447095e-05,
+        "hemolysis_loop_saturated_giersiepen": true,
+        "hydraulic_diameter_um": 103.46449874341488,
+        "membrane_kind": "hollow_fiber_pmp",
+        "membrane_thickness_um": 49.76349429693073,
+        "o2_transfer_mL_per_min": 2.0451064862204156,
+        "outlet_pco2_mmHg": 49.74147552504832,
+        "outlet_so2_pct": 53.275414760686026,
+        "predicted_nih_giersiepen_g_per_100L": 2.4823342355377376,
+        "predicted_nih_zhang_g_per_100L": 0.06748752248269248,
+        "profile_id": "human_fetal_hbf",
+        "role": "loop_saturated_boundary",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 3.2283907900564373,
+        "total_delta_p_mmHg": 496.65180371789677,
+        "venous_cannula_id_mm": 1.367048130882904,
+        "witness_id": "28wk_VAA_loop_saturated_boundary"
+      },
+      {
+        "arterial_cannula_id_mm": 1.0040753290057183,
+        "blood_flow_mL_min": 110.4,
+        "blood_path_length_mm": 24.426181567832828,
+        "cannula_length_mm": 25.389128802344203,
+        "cannulation_mode": "VA",
+        "circuit_priming_volume_mL": 5.060306264843237,
+        "co2_removal_mL_per_min": 0.3169413394594757,
+        "cohort": "28wk_VA",
+        "exchange_area_m2": 0.020924971150234343,
+        "hemolysis_hi_giersiepen_single_pass": 0.00045524512233861586,
+        "hemolysis_hi_heuser_single_pass": 0.00042298572366548785,
+        "hemolysis_hi_zhang_single_pass": 4.197276194161939e-05,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 116.22924250550568,
+        "membrane_kind": "hollow_fiber_pmp",
+        "membrane_thickness_um": 99.48263379745185,
+        "o2_transfer_mL_per_min": 0.7594462100051542,
+        "outlet_pco2_mmHg": 50.63857008072581,
+        "outlet_so2_pct": 46.191404729971524,
+        "predicted_nih_giersiepen_g_per_100L": 0.8810881833115958,
+        "predicted_nih_zhang_g_per_100L": 0.027996103253875658,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_min_prime",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 3.560868078377098,
+        "total_delta_p_mmHg": 221.0466500591528,
+        "venous_cannula_id_mm": 0.9872742081526666,
+        "witness_id": "28wk_VA_pareto_min_prime"
+      },
+      {
+        "arterial_cannula_id_mm": 1.4356017686426639,
+        "blood_flow_mL_min": 110.4,
+        "blood_path_length_mm": 44.0923979729414,
+        "cannula_length_mm": 20.733035542070866,
+        "cannulation_mode": "VA",
+        "circuit_priming_volume_mL": 18.38443342240402,
+        "co2_removal_mL_per_min": 1.4976188440729437,
+        "cohort": "28wk_VA",
+        "exchange_area_m2": 0.1260808571707457,
+        "hemolysis_hi_giersiepen_single_pass": 3.082799514046208e-05,
+        "hemolysis_hi_heuser_single_pass": 4.8967705736775186e-05,
+        "hemolysis_hi_zhang_single_pass": 4.584265047264418e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 440.1406121440232,
+        "membrane_kind": "hollow_fiber_pmp",
+        "membrane_thickness_um": 107.09717823658139,
+        "o2_transfer_mL_per_min": 2.5247444012645084,
+        "outlet_pco2_mmHg": 48.82587531091883,
+        "outlet_so2_pct": 55.91909570951581,
+        "predicted_nih_giersiepen_g_per_100L": 0.07873687038680832,
+        "predicted_nih_zhang_g_per_100L": 0.0047375801000198725,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_min_dp",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 1.653343794401735,
+        "total_delta_p_mmHg": 29.505614981010506,
+        "venous_cannula_id_mm": 1.9949147108010947,
+        "witness_id": "28wk_VA_pareto_min_dp"
+      },
+      {
+        "arterial_cannula_id_mm": 1.4448234647512437,
+        "blood_flow_mL_min": 110.4,
+        "blood_path_length_mm": 72.15755471214652,
+        "cannula_length_mm": 20.517488759942353,
+        "cannulation_mode": "VA",
+        "circuit_priming_volume_mL": 29.000519111383042,
+        "co2_removal_mL_per_min": 3.070321616178193,
+        "cohort": "28wk_VA",
+        "exchange_area_m2": 0.2844124313164502,
+        "hemolysis_hi_giersiepen_single_pass": 3.108000054841676e-05,
+        "hemolysis_hi_heuser_single_pass": 5.033054508880822e-05,
+        "hemolysis_hi_zhang_single_pass": 4.624898188856856e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 344.5544520393014,
+        "membrane_kind": "hollow_fiber_pmp",
+        "membrane_thickness_um": 105.45862391125411,
+        "o2_transfer_mL_per_min": 6.3285967963765,
+        "outlet_pco2_mmHg": 47.06706133324855,
+        "outlet_so2_pct": 76.81776419036153,
+        "predicted_nih_giersiepen_g_per_100L": 0.08755366324343793,
+        "predicted_nih_zhang_g_per_100L": 0.005579241076060435,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_min_hemolysis",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 1.4017311106435955,
+        "total_delta_p_mmHg": 33.39145823171025,
+        "venous_cannula_id_mm": 1.8515595546457917,
+        "witness_id": "28wk_VA_pareto_min_hemolysis"
+      },
+      {
+        "arterial_cannula_id_mm": 0.6734726704657078,
+        "blood_flow_mL_min": 110.4,
+        "blood_path_length_mm": 30.5430263094604,
+        "cannula_length_mm": 54.26423080265522,
+        "cannulation_mode": "VA",
+        "circuit_priming_volume_mL": 11.003767072152309,
+        "co2_removal_mL_per_min": 15.315921462261572,
+        "cohort": "28wk_VA",
+        "exchange_area_m2": 0.2570688509196043,
+        "hemolysis_hi_giersiepen_single_pass": 0.00436436036275933,
+        "hemolysis_hi_heuser_single_pass": 0.002436343416666415,
+        "hemolysis_hi_zhang_single_pass": 0.00026751958424094205,
+        "hemolysis_loop_saturated_giersiepen": true,
+        "hydraulic_diameter_um": 100.26869615539908,
+        "membrane_kind": "microfluidic_pdms",
+        "membrane_thickness_um": 30.081793535500765,
+        "o2_transfer_mL_per_min": 12.792568326160376,
+        "outlet_pco2_mmHg": 26.82292888164397,
+        "outlet_so2_pct": 99.995749024132,
+        "predicted_nih_giersiepen_g_per_100L": 5.066649995480759,
+        "predicted_nih_zhang_g_per_100L": 0.2322668124421996,
+        "profile_id": "human_fetal_hbf",
+        "role": "pareto_max_o2",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 5.944559828843921,
+        "total_delta_p_mmHg": 719.2126722292074,
+        "venous_cannula_id_mm": 1.7310120604932306,
+        "witness_id": "28wk_VA_pareto_max_o2"
+      },
+      {
+        "arterial_cannula_id_mm": 1.4179694786667825,
+        "blood_flow_mL_min": 110.4,
+        "blood_path_length_mm": 18.5718593262136,
+        "cannula_length_mm": 25.62265830580145,
+        "cannulation_mode": "VA",
+        "circuit_priming_volume_mL": 16.679006172039628,
+        "co2_removal_mL_per_min": 7.379805116398631,
+        "cohort": "28wk_VA",
+        "exchange_area_m2": 0.2737616042885929,
+        "hemolysis_hi_giersiepen_single_pass": 3.94325618292996e-05,
+        "hemolysis_hi_heuser_single_pass": 6.07623197479676e-05,
+        "hemolysis_hi_zhang_single_pass": 5.627360464677125e-06,
+        "hemolysis_loop_saturated_giersiepen": false,
+        "hydraulic_diameter_um": 177.56717507727444,
+        "membrane_kind": "hollow_fiber_pmp",
+        "membrane_thickness_um": 36.034886934794486,
+        "o2_transfer_mL_per_min": 12.266189605878035,
+        "outlet_pco2_mmHg": 39.96928009643313,
+        "outlet_so2_pct": 99.98759559854908,
+        "predicted_nih_giersiepen_g_per_100L": 0.09862741313283291,
+        "predicted_nih_zhang_g_per_100L": 0.00562654403729937,
+        "profile_id": "human_fetal_hbf",
+        "role": "e2_wall_boundary",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 3.3630486777983606,
+        "total_delta_p_mmHg": 34.8217691056499,
+        "venous_cannula_id_mm": 1.905023878859356,
+        "witness_id": "28wk_VA_e2_wall_boundary"
+      },
+      {
+        "arterial_cannula_id_mm": 0.6875445440411568,
+        "blood_flow_mL_min": 110.4,
+        "blood_path_length_mm": 31.473857888951898,
+        "cannula_length_mm": 36.85906902421266,
+        "cannulation_mode": "VA",
+        "circuit_priming_volume_mL": 7.408372680927364,
+        "co2_removal_mL_per_min": 0.55926167944649,
+        "cohort": "28wk_VA",
+        "exchange_area_m2": 0.048485898347571485,
+        "hemolysis_hi_giersiepen_single_pass": 0.0028632829684106017,
+        "hemolysis_hi_heuser_single_pass": 0.001650288492695631,
+        "hemolysis_hi_zhang_single_pass": 0.0001881001082954383,
+        "hemolysis_loop_saturated_giersiepen": true,
+        "hydraulic_diameter_um": 236.9602571707219,
+        "membrane_kind": "hollow_fiber_pmp",
+        "membrane_thickness_um": 123.70984979905188,
+        "o2_transfer_mL_per_min": 1.200509187419935,
+        "outlet_pco2_mmHg": 50.29949218992819,
+        "outlet_so2_pct": 48.622174361084944,
+        "predicted_nih_giersiepen_g_per_100L": 3.411161937927002,
+        "predicted_nih_zhang_g_per_100L": 0.1427925018739305,
+        "profile_id": "human_fetal_hbf",
+        "role": "loop_saturated_boundary",
+        "stiffness_auto_refined": false,
+        "sweep_ratio": 1.0992335709743202,
+        "total_delta_p_mmHg": 493.63668192421653,
+        "venous_cannula_id_mm": 1.9460840065963567,
+        "witness_id": "28wk_VA_loop_saturated_boundary"
+      }
+    ],
+    "wall_time_s": 818.5803639860005
+  },
+  "study_3_4b_module_3c_adversarial_sweep": {
+    "ar1_persistence_sweep_10k": {
+      "attack_flow_bias_mL_per_s": 0.15,
+      "dt_s": 2.5,
+      "horizon_s": 30.0,
+      "n_replicates": 10000,
+      "onset_s": 10.0,
+      "threshold_regimes": {
+        "calibrated_1p8_sigma": {
+          "by_rho": {
+            "rho_0.00": {
+              "k_2": {
+                "attack_post_onset_detection_rate": 0.9495,
+                "attack_pre_onset_false_alarm_rate": 0.0505,
+                "mean_post_onset_detection_delay_s": 2.241179568193786,
+                "null_false_alarm_count": 1909,
+                "null_false_alarm_rate": 0.1909
+              },
+              "k_3": {
+                "attack_post_onset_detection_rate": 0.9953,
+                "attack_pre_onset_false_alarm_rate": 0.0047,
+                "mean_post_onset_detection_delay_s": 4.720938410529489,
+                "null_false_alarm_count": 269,
+                "null_false_alarm_rate": 0.0269
+              }
+            },
+            "rho_0.50": {
+              "k_2": {
+                "attack_post_onset_detection_rate": 0.9065,
+                "attack_pre_onset_false_alarm_rate": 0.0935,
+                "mean_post_onset_detection_delay_s": 2.3075013789299503,
+                "null_false_alarm_count": 2996,
+                "null_false_alarm_rate": 0.2996
+              },
+              "k_3": {
+                "attack_post_onset_detection_rate": 0.9809,
+                "attack_pre_onset_false_alarm_rate": 0.0191,
+                "mean_post_onset_detection_delay_s": 4.7369762463044145,
+                "null_false_alarm_count": 874,
+                "null_false_alarm_rate": 0.0874
+              }
+            },
+            "rho_0.80": {
+              "k_2": {
+                "attack_post_onset_detection_rate": 0.8712,
+                "attack_pre_onset_false_alarm_rate": 0.1287,
+                "mean_post_onset_detection_delay_s": 2.3651285583103765,
+                "null_false_alarm_count": 3512,
+                "null_false_alarm_rate": 0.3512
+              },
+              "k_3": {
+                "attack_post_onset_detection_rate": 0.9446,
+                "attack_pre_onset_false_alarm_rate": 0.0552,
+                "mean_post_onset_detection_delay_s": 4.767361846284142,
+                "null_false_alarm_count": 1920,
+                "null_false_alarm_rate": 0.192
+              }
+            },
+            "rho_0.90": {
+              "k_2": {
+                "attack_post_onset_detection_rate": 0.8691,
+                "attack_pre_onset_false_alarm_rate": 0.1305,
+                "mean_post_onset_detection_delay_s": 2.3886779426993443,
+                "null_false_alarm_count": 3150,
+                "null_false_alarm_rate": 0.315
+              },
+              "k_3": {
+                "attack_post_onset_detection_rate": 0.9268,
+                "attack_pre_onset_false_alarm_rate": 0.0722,
+                "mean_post_onset_detection_delay_s": 4.781776003452741,
+                "null_false_alarm_count": 2109,
+                "null_false_alarm_rate": 0.2109
+              }
+            },
+            "rho_0.95": {
+              "k_2": {
+                "attack_post_onset_detection_rate": 0.8584,
+                "attack_pre_onset_false_alarm_rate": 0.1415,
+                "mean_post_onset_detection_delay_s": 2.4175792171481825,
+                "null_false_alarm_count": 2817,
+                "null_false_alarm_rate": 0.2817
+              },
+              "k_3": {
+                "attack_post_onset_detection_rate": 0.9065,
+                "attack_pre_onset_false_alarm_rate": 0.0928,
+                "mean_post_onset_detection_delay_s": 4.79784886927744,
+                "null_false_alarm_count": 2107,
+                "null_false_alarm_rate": 0.2107
+              }
+            }
+          },
+          "multiplier": 1.8,
+          "thresholds": {
+            "arterial_po2_mmHg": 1.0182337649086286,
+            "umbilical_mL_per_s": 0.06363961030678929
+          }
+        },
+        "replay_default_3p0_sigma": {
+          "by_rho": {
+            "rho_0.00": {
+              "k_2": {
+                "attack_post_onset_detection_rate": 0.9997,
+                "attack_pre_onset_false_alarm_rate": 0.0001,
+                "mean_post_onset_detection_delay_s": 3.395768730619186,
+                "null_false_alarm_count": 3,
+                "null_false_alarm_rate": 0.0003
+              },
+              "k_3": {
+                "attack_post_onset_detection_rate": 0.9901,
+                "attack_pre_onset_false_alarm_rate": 0.0,
+                "mean_post_onset_detection_delay_s": 6.713715786284213,
+                "null_false_alarm_count": 0,
+                "null_false_alarm_rate": 0.0
+              }
+            },
+            "rho_0.50": {
+              "k_2": {
+                "attack_post_onset_detection_rate": 0.9976,
+                "attack_pre_onset_false_alarm_rate": 0.0006,
+                "mean_post_onset_detection_delay_s": 3.4314855653568563,
+                "null_false_alarm_count": 28,
+                "null_false_alarm_rate": 0.0028
+              },
+              "k_3": {
+                "attack_post_onset_detection_rate": 0.9829,
+                "attack_pre_onset_false_alarm_rate": 0.0,
+                "mean_post_onset_detection_delay_s": 6.44317834978126,
+                "null_false_alarm_count": 1,
+                "null_false_alarm_rate": 0.0001
+              }
+            },
+            "rho_0.80": {
+              "k_2": {
+                "attack_post_onset_detection_rate": 0.9819,
+                "attack_pre_onset_false_alarm_rate": 0.0035,
+                "mean_post_onset_detection_delay_s": 3.472604134840615,
+                "null_false_alarm_count": 125,
+                "null_false_alarm_rate": 0.0125
+              },
+              "k_3": {
+                "attack_post_onset_detection_rate": 0.9579,
+                "attack_pre_onset_false_alarm_rate": 0.0006,
+                "mean_post_onset_detection_delay_s": 6.157740891533563,
+                "null_false_alarm_count": 36,
+                "null_false_alarm_rate": 0.0036
+              }
+            },
+            "rho_0.90": {
+              "k_2": {
+                "attack_post_onset_detection_rate": 0.9647,
+                "attack_pre_onset_false_alarm_rate": 0.0051,
+                "mean_post_onset_detection_delay_s": 3.332383124287343,
+                "null_false_alarm_count": 149,
+                "null_false_alarm_rate": 0.0149
+              },
+              "k_3": {
+                "attack_post_onset_detection_rate": 0.9434,
+                "attack_pre_onset_false_alarm_rate": 0.0022,
+                "mean_post_onset_detection_delay_s": 5.875026499894,
+                "null_false_alarm_count": 72,
+                "null_false_alarm_rate": 0.0072
+              }
+            },
+            "rho_0.95": {
+              "k_2": {
+                "attack_post_onset_detection_rate": 0.9457,
+                "attack_pre_onset_false_alarm_rate": 0.0044,
+                "mean_post_onset_detection_delay_s": 3.1661732050333087,
+                "null_false_alarm_count": 129,
+                "null_false_alarm_rate": 0.0129
+              },
+              "k_3": {
+                "attack_post_onset_detection_rate": 0.9237,
+                "attack_pre_onset_false_alarm_rate": 0.0025,
+                "mean_post_onset_detection_delay_s": 5.598679224856555,
+                "null_false_alarm_count": 78,
+                "null_false_alarm_rate": 0.0078
+              }
+            }
+          },
+          "multiplier": 3.0,
+          "thresholds": {
+            "arterial_po2_mmHg": 1.6970562748477143,
+            "umbilical_mL_per_s": 0.10606601717798214
+          }
+        }
+      }
+    },
+    "cross_species_pooling": false,
+    "n_t38_scenarios": 80000,
+    "n_t39_scenarios": 20000,
+    "oracle_ground_truth_available_in_deployment": false,
+    "seed": 20261230,
+    "species": "Ovis aries (synthetic T37/T38/T39 dimensional fixture)",
+    "t38_landscape_by_policy": {
+      "open_loop_baseline": {
+        "collapse_count": 0,
+        "collapse_rate": 0.0,
+        "diagnostic_only": false,
+        "mean_min_cerebral_do2_mL_per_s": 0.015489547094163789,
+        "median_cost": 5.014347006191512,
+        "p95_cost": 10.333861347163953,
+        "p95_giersiepen_hi": 4.408518618185454e-06
+      },
+      "oracle_reference_bound": {
+        "collapse_count": 0,
+        "collapse_rate": 0.0,
+        "diagnostic_only": true,
+        "mean_min_cerebral_do2_mL_per_s": 0.015337349881686311,
+        "median_cost": 6.099695413021571,
+        "p95_cost": 62.58795681574658,
+        "p95_giersiepen_hi": 0.005742615045181357
+      },
+      "reactive_bulk_pi": {
+        "collapse_count": 0,
+        "collapse_rate": 0.0,
+        "diagnostic_only": false,
+        "mean_min_cerebral_do2_mL_per_s": 0.01378770316298608,
+        "median_cost": 72.31795057018246,
+        "p95_cost": 683.3840292191995,
+        "p95_giersiepen_hi": 0.06790683232012858
+      }
+    },
+    "t39_landscape_by_world": {
+      "abrupt_change": {
+        "by_policy": {
+          "open_loop_baseline": {
+            "collapse_count": 0,
+            "collapse_rate": 0.0,
+            "diagnostic_only": false,
+            "median_cost": 4.198353305165213,
+            "p95_cost": 6.99520567776039
+          },
+          "oracle_reference_bound": {
+            "collapse_count": 0,
+            "collapse_rate": 0.0,
+            "diagnostic_only": true,
+            "median_cost": 13.713176667210508,
+            "p95_cost": 64.98687994611961
+          },
+          "reactive_bulk_pi": {
+            "collapse_count": 0,
+            "collapse_rate": 0.0,
+            "diagnostic_only": false,
+            "median_cost": 161.3384270970708,
+            "p95_cost": 824.5788779187114
+          }
+        },
+        "n_scenarios": 5000
+      },
+      "late_change": {
+        "by_policy": {
+          "open_loop_baseline": {
+            "collapse_count": 0,
+            "collapse_rate": 0.0,
+            "diagnostic_only": false,
+            "median_cost": 3.433772604496406,
+            "p95_cost": 5.864792216280712
+          },
+          "oracle_reference_bound": {
+            "collapse_count": 0,
+            "collapse_rate": 0.0,
+            "diagnostic_only": true,
+            "median_cost": 9.454666037239505,
+            "p95_cost": 41.81894785170106
+          },
+          "reactive_bulk_pi": {
+            "collapse_count": 0,
+            "collapse_rate": 0.0,
+            "diagnostic_only": false,
+            "median_cost": 68.29438647117718,
+            "p95_cost": 432.5061560912378
+          }
+        },
+        "n_scenarios": 5000
+      },
+      "overshoot_settle": {
+        "by_policy": {
+          "open_loop_baseline": {
+            "collapse_count": 0,
+            "collapse_rate": 0.0,
+            "diagnostic_only": false,
+            "median_cost": 4.536464665459866,
+            "p95_cost": 7.3930633371096555
+          },
+          "oracle_reference_bound": {
+            "collapse_count": 0,
+            "collapse_rate": 0.0,
+            "diagnostic_only": true,
+            "median_cost": 32.03447351892517,
+            "p95_cost": 164.92836511111437
+          },
+          "reactive_bulk_pi": {
+            "collapse_count": 0,
+            "collapse_rate": 0.0,
+            "diagnostic_only": false,
+            "median_cost": 259.28078981712787,
+            "p95_cost": 1165.6250086378793
+          }
+        },
+        "n_scenarios": 5000
+      },
+      "staged_change": {
+        "by_policy": {
+          "open_loop_baseline": {
+            "collapse_count": 0,
+            "collapse_rate": 0.0,
+            "diagnostic_only": false,
+            "median_cost": 3.923907887992567,
+            "p95_cost": 6.638557197158852
+          },
+          "oracle_reference_bound": {
+            "collapse_count": 0,
+            "collapse_rate": 0.0,
+            "diagnostic_only": true,
+            "median_cost": 11.011439662625454,
+            "p95_cost": 49.67268063909195
+          },
+          "reactive_bulk_pi": {
+            "collapse_count": 0,
+            "collapse_rate": 0.0,
+            "diagnostic_only": false,
+            "median_cost": 131.78290076823222,
+            "p95_cost": 724.0188496638814
+          }
+        },
+        "n_scenarios": 5000
+      }
+    },
+    "total_scenarios_evaluated": 100000,
+    "wall_time_s": 110.6646596899991
+  },
+  "study_id": "wave_f_study_3_4_pareto_and_control_sweep"
+}

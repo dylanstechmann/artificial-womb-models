@@ -107,8 +107,8 @@ def _build_jax_engines():
             df = LN10 * hco3 + HBF_BETA
             cand = x - f / df
             valid = (cand > l_new) & (cand < h_new) & jnp.isfinite(cand)
-            x_new = jnp.where(valid, cand, 0.5 * (l_new + h_new))
-            x_new = jnp.where(jnp.abs(f) <= 1e-14, x, x_new)
+            conv = (jnp.abs(f) <= 1e-12) | (jnp.abs(cand - x) <= 1e-14 * jnp.maximum(1.0, jnp.abs(x)))
+            x_new = jnp.where(conv, x, jnp.where(valid, cand, 0.5 * (l_new + h_new)))
             return (x_new, l_new, h_new), None
 
         (ph_fin, _, _), _ = jax.lax.scan(step, (ph, lo, hi), None, length=16)
@@ -151,8 +151,8 @@ def _build_jax_engines():
             dc_dp = cap * HBF_HILL_N * s * (1.0 - s) / jnp.maximum(x, 1e-12) + HBF_ALPHA_O2
             cand = x - f / dc_dp
             valid = (cand > l_new) & (cand < h_new) & jnp.isfinite(cand)
-            x_new = jnp.where(valid, cand, 0.5 * (l_new + h_new))
-            x_new = jnp.where(jnp.abs(f) <= 1e-14, x, x_new)
+            conv = (jnp.abs(f) <= 1e-12) | (jnp.abs(cand - x) <= 1e-14 * jnp.maximum(1.0, jnp.abs(x)))
+            x_new = jnp.where(conv, x, jnp.where(valid, cand, 0.5 * (l_new + h_new)))
             return (x_new, l_new, h_new), None
 
         (x_fin, _, _), _ = jax.lax.scan(step, (x0, lo, hi), None, length=18)
@@ -182,8 +182,8 @@ def _build_jax_engines():
             dc_dp = CO2_ML_DL_PER_MMOL * (ALPHA_CO2_MMOL + dhco3) + dhald
             cand = x - f / jnp.maximum(dc_dp, 1e-12)
             valid = (cand > l_new) & (cand < h_new) & jnp.isfinite(cand)
-            x_new = jnp.where(valid, cand, 0.5 * (l_new + h_new))
-            x_new = jnp.where(jnp.abs(f) <= 1e-14, x, x_new)
+            conv = (jnp.abs(f) <= 1e-12) | (jnp.abs(cand - x) <= 1e-14 * jnp.maximum(1.0, jnp.abs(x)))
+            x_new = jnp.where(conv, x, jnp.where(valid, cand, 0.5 * (l_new + h_new)))
             return (x_new, l_new, h_new), None
 
         (x_fin, _, _), _ = jax.lax.scan(step, (x0, lo, hi), None, length=18)
@@ -216,7 +216,7 @@ def _build_jax_engines():
         + HBF_HALDANE * (1.0 - so2_in0) * (51.0 / (51.0 + 25.0))
     )
 
-    def _make_m3a_eval(n_rk4_steps: int):
+    def _make_m3a_eval(n_rk4_steps: int | None):
         def eval_single_m3a(
             area_m2,
             dh_um,
@@ -231,6 +231,7 @@ def _build_jax_engines():
             perm_o2_barrer,
             perm_co2_barrer,
             tortuosity,
+            n_steps_dyn=None,
         ):
             dh_m = dh_um * 1e-6
             plen_m = plen_mm * 1e-3
@@ -287,21 +288,41 @@ def _build_jax_engines():
                 ], dtype=jnp.float64)
                 return dy, so2, pco2
 
-            h = 1.0 / float(n_rk4_steps)
-
-            def rk4_step(carry, _):
-                y, ws, wp = carry
-                k1, ws, wp = rhs(y, ws, wp)
-                k2, ws, wp = rhs(y + 0.5 * h * k1, ws, wp)
-                k3, ws, wp = rhs(y + 0.5 * h * k2, ws, wp)
-                k4, ws, wp = rhs(y + h * k3, ws, wp)
-                y_next = y + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
-                return (y_next, ws, wp), None
-
             y0 = jnp.array([c_o2_in0, c_co2_in0, DRY_STPD_ML_PER_DL_AT_1ATM, 0.0], dtype=jnp.float64)
-            (y_out, ws_out, wp_out), _ = jax.lax.scan(
-                rk4_step, (y0, so2_in0, jnp.array(51.0, dtype=jnp.float64)), None, length=n_rk4_steps
-            )
+            if n_rk4_steps is not None:
+                h = 1.0 / float(n_rk4_steps)
+
+                def rk4_step(carry, _):
+                    y, ws, wp = carry
+                    k1, ws, wp = rhs(y, ws, wp)
+                    k2, ws, wp = rhs(y + 0.5 * h * k1, ws, wp)
+                    k3, ws, wp = rhs(y + 0.5 * h * k2, ws, wp)
+                    k4, ws, wp = rhs(y + h * k3, ws, wp)
+                    y_next = y + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+                    return (y_next, ws, wp), None
+
+                (y_out, ws_out, wp_out), _ = jax.lax.scan(
+                    rk4_step, (y0, so2_in0, jnp.array(51.0, dtype=jnp.float64)), None, length=n_rk4_steps
+                )
+            else:
+                n_s = jnp.maximum(jnp.int32(4), n_steps_dyn.astype(jnp.int32))
+                h = 1.0 / n_s.astype(jnp.float64)
+
+                def cond_fn(st):
+                    return st[0] < n_s
+
+                def body_fn(st):
+                    i_s, y, ws, wp = st
+                    k1, ws, wp = rhs(y, ws, wp)
+                    k2, ws, wp = rhs(y + 0.5 * h * k1, ws, wp)
+                    k3, ws, wp = rhs(y + 0.5 * h * k2, ws, wp)
+                    k4, ws, wp = rhs(y + h * k3, ws, wp)
+                    y_next = y + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+                    return (i_s + jnp.int32(1), y_next, ws, wp)
+
+                _, y_out, ws_out, wp_out = jax.lax.while_loop(
+                    cond_fn, body_fn, (jnp.int32(0), y0, so2_in0, jnp.array(51.0, dtype=jnp.float64))
+                )
             out_po2, out_so2, out_pco2, out_ph = invert_coupled_jax(
                 jnp.maximum(0.0, y_out[0]), jnp.maximum(0.0, y_out[1]), ws_out, wp_out
             )
@@ -379,9 +400,14 @@ def _build_jax_engines():
                 "hemolysis_loop_saturated_giersiepen": sat_g,
             }
 
+        if n_rk4_steps is not None:
+            return jax.jit(jax.vmap(lambda a, b, c, d, e, f, g, h_, i_, j_, k_, l_, m_: eval_single_m3a(
+                a, b, c, d, e, f, g, h_, i_, j_, k_, l_, m_, None
+            )))
         return jax.jit(jax.vmap(eval_single_m3a))
 
     eval_m3a_40 = _make_m3a_eval(40)
+    eval_m3a_dyn = _make_m3a_eval(None)
 
     # --- Module 3C / T37 JAX float64 kernels ---
     def _build_t37_constants(t38_cfg: dict) -> dict[str, float]:
@@ -483,8 +509,8 @@ def _build_jax_engines():
                 df = cap_o2 * ds + alpha
                 cand = p - f / df
                 valid = (cand > lo_n) & (cand < hi_n) & jnp.isfinite(cand)
-                p_n = jnp.where(valid, cand, 0.5 * (lo_n + hi_n))
-                p_n = jnp.where(jnp.abs(f) <= 1e-14, p, p_n)
+                conv = (jnp.abs(f) <= 1e-12) | (jnp.abs(cand - p) <= 1e-14 * jnp.maximum(1.0, jnp.abs(p)))
+                p_n = jnp.where(conv, p, jnp.where(valid, cand, 0.5 * (lo_n + hi_n)))
                 return (p_n, lo_n, hi_n), None
 
             (p_fin, _, _), _ = jax.lax.scan(step, (p0, lo0, hi0), None, length=12)
@@ -819,16 +845,31 @@ def _build_jax_engines():
 
             return jax.jit(jax.vmap(sim_one, in_axes=(0, 0, 0, 0, 0, 0, 0, 0, None)))
 
-        return rhs_and_obs, rk4_step_multi, ovine_hemolysis_jax, make_policy_simulator
+        return (
+            jax.jit(rhs_and_obs),
+            jax.jit(rk4_step_multi, static_argnums=(6,)),
+            jax.jit(ovine_hemolysis_jax),
+            make_policy_simulator,
+        )
 
-    return jax, jnp, eval_m3a_40, _make_m3a_eval, _build_t37_constants, make_t37_kernels
+    return jax, jnp, eval_m3a_40, eval_m3a_dyn, _build_t37_constants, make_t37_kernels
+
+
+_CACHED_ENGINES = None
+
+
+def _get_jax_engines():
+    global _CACHED_ENGINES
+    if _CACHED_ENGINES is None:
+        _CACHED_ENGINES = _build_jax_engines()
+    return _CACHED_ENGINES
 
 
 def assert_stage0_parity(ref_data: dict[str, Any], t38_cfg: dict[str, Any], t39_cfg: dict[str, Any]) -> dict[str, float]:
     """Mandatory Stage 0 float64 parity gate (< 1e-10 vs pure-stdlib src/wombmodels/)."""
     import numpy as np
 
-    jax, jnp, eval_m3a_40, make_m3a_eval, build_c, make_t37 = _build_jax_engines()
+    jax, jnp, eval_m3a_40, eval_m3a_dyn, build_c, make_t37 = _get_jax_engines()
 
     # 1. Module 3A 38 unrounded cases (including stiff-refined & loop-saturated probes)
     m3a_rows = ref_data["module_3a_unrounded_cases"]
@@ -847,17 +888,16 @@ def assert_stage0_parity(ref_data: dict[str, Any], t38_cfg: dict[str, Any], t39_
         _arr("cannula_length_mm"), _arr("sweep_ratio"), _arr("blood_flow_mL_min"),
         n_art, p_o2, p_co2, tort,
     )
-    out40_np = {k: np.asarray(v) for k, v in out40.items()}
+    out40_np = {k: np.array(v, copy=True) for k, v in out40.items()}
 
-    # Re-evaluate any stiff-refined cases with exact eff_steps = ceil(max_rate)
+    # Re-evaluate any stiff-refined cases with exact eff_steps = ceil(max_rate) via single dynamic kernel
     for i, row in enumerate(m3a_rows):
         if float(out40_np["max_rate"][i]) / 40.0 > 1.5:
             eff_n = max(40, math.ceil(float(out40_np["max_rate"][i])))
             assert eff_n == int(row["n_steps_effective"]), (
                 f"Stiffness step mismatch on {row['design_id']}: {eff_n} vs {row['n_steps_effective']}"
             )
-            eval_ref = make_m3a_eval(eff_n)
-            single = eval_ref(
+            single = eval_m3a_dyn(
                 jnp.asarray([row["exchange_area_m2"]], dtype=jnp.float64),
                 jnp.asarray([row["hydraulic_diameter_um"]], dtype=jnp.float64),
                 jnp.asarray([row["blood_path_length_mm"]], dtype=jnp.float64),
@@ -871,6 +911,7 @@ def assert_stage0_parity(ref_data: dict[str, Any], t38_cfg: dict[str, Any], t39_
                 jnp.asarray([float(p_o2[i])], dtype=jnp.float64),
                 jnp.asarray([float(p_co2[i])], dtype=jnp.float64),
                 jnp.asarray([float(tort[i])], dtype=jnp.float64),
+                jnp.asarray([eff_n], dtype=jnp.int32),
             )
             for k in out40_np:
                 out40_np[k][i] = np.asarray(single[k])[0]
@@ -904,6 +945,7 @@ def assert_stage0_parity(ref_data: dict[str, Any], t38_cfg: dict[str, Any], t39_
         for sat_k in ("hemolysis_loop_saturated_zhang", "hemolysis_loop_saturated_heuser", "hemolysis_loop_saturated_giersiepen"):
             if bool(out40_np[sat_k][i]) != bool(row[sat_k]):
                 raise RuntimeError(f"Stage 0 saturation mismatch on {row['design_id']}.{sat_k}")
+    print(f"STAGE0_M3A_OK max_rel={max_m3a_rel:.3e}", flush=True)
 
     # 2. T37/T38 8 actuated trajectories + 4 T39 worlds + synthetic ovine hemolysis + 3 Module 3C policies
     c_t38 = build_c(t38_cfg)
@@ -1081,7 +1123,7 @@ def run_study_3_4a_pareto(
     import numpy as np
     from scipy.stats import qmc
 
-    _jax, jnp, eval_m3a_40, make_m3a_eval, _, _ = _build_jax_engines()
+    _jax, jnp, eval_m3a_40, eval_m3a_dyn, _, _ = _get_jax_engines()
 
     cohorts = (
         ("24wk_VAA", 66.6, "VAA", 2.0),
@@ -1156,22 +1198,35 @@ def run_study_3_4a_pareto(
             for k in out_keys:
                 res_np[k][s0:s1] = np.asarray(chunk_out[k])
 
-        # Re-evaluate any stiff designs exceeding max_rate / 40 > 1.5
+        # Re-evaluate any stiff designs exceeding max_rate / 40 > 1.5 using single compiled dynamic kernel
         stiff_idx = np.where(res_np["max_rate"] / 40.0 > 1.5)[0]
         if len(stiff_idx) > 0:
-            eff_steps_arr = np.maximum(40, np.ceil(res_np["max_rate"][stiff_idx]).astype(int))
-            for step_cnt in sorted(set(eff_steps_arr.tolist())):
-                sub = stiff_idx[eff_steps_arr == step_cnt]
-                eval_ref = make_m3a_eval(int(step_cnt))
-                sub_out = eval_ref(
-                    jnp.asarray(x_all[sub, 0]), jnp.asarray(x_all[sub, 1]), jnp.asarray(x_all[sub, 2]),
-                    jnp.asarray(x_all[sub, 3]), jnp.asarray(x_all[sub, 4]), jnp.asarray(x_all[sub, 5]),
-                    jnp.asarray(x_all[sub, 6]), jnp.asarray(x_all[sub, 7]), jnp.asarray(flow_arr[sub]),
-                    jnp.asarray(n_art_arr[sub]), jnp.asarray(p_o2_arr[sub]), jnp.asarray(p_co2_arr[sub]),
-                    jnp.asarray(tort_arr[sub]),
+            eff_steps_arr = np.maximum(40, np.ceil(res_np["max_rate"][stiff_idx]).astype(np.int32))
+            order_s = np.argsort(eff_steps_arr)
+            stiff_sorted = stiff_idx[order_s]
+            steps_sorted = eff_steps_arr[order_s]
+            stiff_chunk = 512
+            for cs0 in range(0, len(stiff_sorted), stiff_chunk):
+                cs1 = min(len(stiff_sorted), cs0 + stiff_chunk)
+                sub = stiff_sorted[cs0:cs1]
+                sub_steps = steps_sorted[cs0:cs1]
+                n_real = len(sub)
+                if n_real < stiff_chunk:
+                    pad = stiff_chunk - n_real
+                    sub_pad = np.concatenate([sub, np.repeat(sub[-1], pad)])
+                    steps_pad = np.concatenate([sub_steps, np.repeat(sub_steps[-1], pad)])
+                else:
+                    sub_pad = sub
+                    steps_pad = sub_steps
+                sub_out = eval_m3a_dyn(
+                    jnp.asarray(x_all[sub_pad, 0]), jnp.asarray(x_all[sub_pad, 1]), jnp.asarray(x_all[sub_pad, 2]),
+                    jnp.asarray(x_all[sub_pad, 3]), jnp.asarray(x_all[sub_pad, 4]), jnp.asarray(x_all[sub_pad, 5]),
+                    jnp.asarray(x_all[sub_pad, 6]), jnp.asarray(x_all[sub_pad, 7]), jnp.asarray(flow_arr[sub_pad]),
+                    jnp.asarray(n_art_arr[sub_pad]), jnp.asarray(p_o2_arr[sub_pad]), jnp.asarray(p_co2_arr[sub_pad]),
+                    jnp.asarray(tort_arr[sub_pad]), jnp.asarray(steps_pad, dtype=jnp.int32),
                 )
                 for k in out_keys:
-                    res_np[k][sub] = np.asarray(sub_out[k])
+                    res_np[k][sub] = np.asarray(sub_out[k])[:n_real]
 
         # Finite check
         for k in out_keys:
@@ -1439,7 +1494,7 @@ def run_study_3_4b_control_sweep(
     import numpy as np
     from scipy.stats import qmc
 
-    _jax, jnp, _, _, build_c, make_t37 = _build_jax_engines()
+    _jax, jnp, _, _, build_c, make_t37 = _get_jax_engines()
     t_start = time.perf_counter()
 
     c_t38 = build_c(t38_cfg)

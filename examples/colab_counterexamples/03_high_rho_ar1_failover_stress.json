@@ -1,0 +1,27 @@
+{
+  "ar1_rho": 0.938,
+  "bias_onset_s": 5.0,
+  "confirm_samples": 3,
+  "dt_s": 2.5,
+  "handoff_world": null,
+  "horizon_s": 30.0,
+  "scenario_label": "wave_f_34b_high_rho_ar1_failover_cand_2",
+  "schema_version": 1,
+  "seed": 20264231,
+  "sensor_bias": {
+    "arterial_po2_mmHg": -5.92,
+    "umbilical_mL_per_s": -0.2768
+  },
+  "source_provenance": "Wave F Colab Study 3.4B (JAX float64 100k sweep, high-rho AR(1) k=3 post-onset sensor bias)",
+  "theta_true": [
+    0.4306,
+    1.1168,
+    0.4323,
+    18.4342
+  ],
+  "u_gas_bounds_mmHg": [
+    -30.0,
+    120.0
+  ],
+  "u_pump_max_mmHg": 20.6
+}

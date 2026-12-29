@@ -1,0 +1,24 @@
+{
+  "ar1_rho": 0.0,
+  "bias_onset_s": 10.0,
+  "confirm_samples": 3,
+  "dt_s": 2.5,
+  "handoff_world": null,
+  "horizon_s": 30.0,
+  "scenario_label": "wave_f_32_bulk_only_ridge_twin_a",
+  "schema_version": 1,
+  "seed": 20261231,
+  "sensor_bias": {},
+  "source_provenance": "Wave F Colab Study 3.2 (NumPyro NUTS bulk_only posterior ridge — low f_shunt / low r_cer_share corner)",
+  "theta_true": [
+    0.10077,
+    0.642941,
+    0.202617,
+    2.95429
+  ],
+  "u_gas_bounds_mmHg": [
+    -30.0,
+    120.0
+  ],
+  "u_pump_max_mmHg": 18.0
+}
