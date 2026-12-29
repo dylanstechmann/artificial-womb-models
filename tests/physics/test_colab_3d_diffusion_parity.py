@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -221,6 +222,35 @@ class WaveGParityHelperUnitTests(unittest.TestCase):
                 elif isinstance(node, ast.ImportFrom) and node.module:
                     top = node.module.split(".")[0]
                     self.assertNotIn(top, FORBIDDEN_THIRD_PARTY_MODULES, f"Forbidden import {top!r} in {py_path}")
+
+    def test_study_3_1_script_parses_cleanly_and_declares_required_entry_points(self) -> None:
+        self.assertTrue(STUDY_31_PATH.is_file(), f"Missing {STUDY_31_PATH}")
+        src = STUDY_31_PATH.read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=str(STUDY_31_PATH))
+        defined_funcs = {
+            node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+        }
+        for req_fn in (
+            "assert_stage0_parity",
+            "solve_3d_coupled_steady_state",
+            "run_study_3_1a_morphometry",
+            "run_study_3_1b_pressure_hyperoxia",
+            "run_study_3_1c_heterogeneity_occlusion",
+            "run_study_3_1d_krogh_arrays",
+        ):
+            self.assertIn(req_fn, defined_funcs, f"Study 3.1 script missing required function {req_fn!r}")
+        for req_token in ("jax_enable_x64", "d_dim", "carbon_conservation", "biological_gates_advanced"):
+            self.assertIn(req_token, src, f"Study 3.1 script missing required token {req_token!r}")
+        proc = subprocess.run(
+            [sys.executable, "-B", str(STUDY_31_PATH), "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, f"--help failed: {proc.stderr}")
+        self.assertIn("--parity-ref", proc.stdout)
+        self.assertIn("--budget-cu", proc.stdout)
+        self.assertIn("--grid-tier", proc.stdout)
 
 
 if __name__ == "__main__":
