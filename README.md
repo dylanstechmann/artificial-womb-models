@@ -16,6 +16,25 @@ Start with the [document map](DOCUMENT_MAP.md), which groups every root document
 
 The [frontier versus established boundary](docs/FRONTIER_VS_ESTABLISHED.md) separates reproduced software behavior from open biological evidence mapping and the long-term complete-human-ectogenesis ambition.
 
+## Live Explorer
+
+An offline-capable, zero-CDN interactive six-studio research explorer lives under [`docs/explorer/`](docs/explorer/index.html) (published to `https://dylanstechmann.github.io/artificial-womb-models/` via [`.github/workflows/pages.yml`](.github/workflows/pages.yml) once merged to `main`). It is a personal hobby and learning visualization tool (AI-assisted development; strictly non-clinical, non-protocol, no clinical setpoints, no readiness score, no cross-species pooling, `biological_gates_advanced = 0`):
+
+- **Studio 1 — Evidence Atlas & Schematics:** Interactive species × stage matrix across all `54` curated sources in `config/evidence.json`, the unbridged human Week 3 → Week 22 chasm (`0/5` human transitions, `0/3` protected claims), and interactive `v1`/`v2`/`v3` concept platform schematics.
+- **Studio 2 — Avascular Diffusion, 3D Morphometry & Niche Mechanics:** Live 1D FVM coupled `O2/Glc/Lac/CO2` PDE controls (`reaction_diffusion.js`, `< 1e-12` carbon conservation), 4-threshold `R_crit` acidosis-before-hypoxia crossover, Wave G `1,105`-solve 3D GPU morphometry & Krogh clustering comparator, and live Module 1B viscoelastic/poroelastic `40 s` vs `1,000 s` relaxation curves (`niche_mechanics.js`).
+- **Studio 3 — ¹³C Metabolic Flux & Ex-Vivo Placenta:** Live 16-state/10-orbit steady-state ¹³C TCA MID & Jacobian rank-5 vs rank-3 identifiability lab (`metabolic_partitioning.js`), plus strictly separated ex-vivo human placental transport benchmarks (`Faure Bardon`, `Mandelbrot`, `Eliesen`, `Ashley`).
+- **Studio 4 — AP Oxygenator, Cannulation Wall & 100k Pareto Cliff:** Live strictly species-separated oxygenator gas-exchange & VA/VAA `d^-4` hydraulics solver (`ap_oxygenator_hydraulics.js`), 3-law hemolysis saturation warnings, and clickable Wave F `100,000`-design feasibility & 24 Pareto witnesses.
+- **Studio 5 — Synthetic Ovine Observability, Banana Ridge & Control:** Prominently badged synthetic `Ovis aries` 4-regime sensor observability (`2 → 4` FIM rank), Study 3.2 Ridge Twin A vs B (`0.72` vs `5,225 nats` hiding `3.69×` cerebral `DO2`), closed-loop policy/counterexample replays, pump-assist Pareto, and AR(1) `k = 2` vs `k = 3` sweeps.
+- **Studio 6 — 3D Trajectory Inspector:** Upgraded zero-dependency interactive 3D SVG viewer strictly segregated between synthetic dimensional ovine twins (`T36–T39`) and artificial dimensionless fixtures (`T21`, `T29`, `T32–T35`).
+
+Preview locally or verify deterministic data export and Python ↔ JavaScript float64 parity (`< 1e-10`):
+
+```bash
+python3 -B scripts/build_explorer_data.py --check
+node scripts/verify_explorer_parity.mjs
+python3 -m http.server --directory docs/explorer 8080
+```
+
 ## Quick start
 
 Python 3.10 or newer; the runtime has no third-party dependencies.

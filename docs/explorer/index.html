@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="description" content="Personal hobby &amp; learning interactive explorer for Artificial Womb Models: 54-source gestation evidence &amp; failure-wall atlas, live reaction-diffusion/niche/13C-TCA/oxygenator float64 solvers, ovine observability &amp; control, and 3D twin trajectories. Strictly non-clinical." />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("awm-theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var theme = (saved === "light" || saved === "dark") ? saved : (prefersDark ? "dark" : "light");
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) meta.content = theme;
+      } catch (_) {
+        document.documentElement.dataset.theme = "light";
+      }
+    })();
+  </script>
+  <title>Artificial Womb Models — Interactive Research Explorer</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0e14'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%2334d399' stroke-width='3.5'/%3E%3Cpath d='M16 36 C24 22, 40 22, 48 36' fill='none' stroke='%2338bdf8' stroke-width='3.5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23fbbf24'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main explorer</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-block">
+        <span class="brand-mark" aria-hidden="true">AWM</span>
+        <div class="brand-text">
+          <p class="brand-eyebrow">dylanstechmann / artificial-womb-models</p>
+          <h1 class="brand-title">Artificial Womb Models</h1>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="btn-export-json" class="ghost-btn" title="Download current studio state as JSON">
+          Export JSON
+        </button>
+        <button type="button" id="btn-export-csv" class="ghost-btn" title="Download current studio table/sweep as CSV">
+          Export CSV
+        </button>
+        <a class="ghost-link" href="https://github.com/dylanstechmann/artificial-womb-models" target="_blank" rel="noopener noreferrer">
+          GitHub Repo
+        </a>
+        <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Switch color theme" aria-pressed="false">
+          <span class="theme-icon" aria-hidden="true">◐</span>
+          <span id="theme-label">Dark</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <aside class="scope-strip" aria-label="Scientific scope and epistemic guardrails">
+    <div class="scope-inner">
+      <div class="scope-badges" id="scope-badges">
+        <span class="pill pill-accent">Hobby &amp; Learning (AI-Assisted)</span>
+        <span class="pill pill-rose">Strictly Non-Clinical · Non-Protocol</span>
+        <span class="pill pill-amber">biological_gates_advanced = 0</span>
+        <span class="pill pill-neutral">clinical_setpoints = false</span>
+        <span class="pill pill-neutral">cross_species_pooling = false</span>
+        <span class="pill pill-emerald" id="pill-roadmap-pins">105/105 Roadmap Pins Clean</span>
+      </div>
+      <p class="scope-note" id="scope-notice">
+        Personal hobby and learning open research software developed with substantial AI coding assistance. Strictly non-clinical, non-protocol, and uncalibrated; zero biological or clinical gates advance and zero species are pooled.
+      </p>
+    </div>
+  </aside>
+
+  <main id="main-content" class="page-shell">
+    <section class="hero-strip" aria-label="Explorer overview">
+      <div class="hero-copy">
+        <p class="hero-kicker">Six-Studio Computational Biophysics &amp; Systems Explorer · Zero External CDNs · Python ↔ Browser Float64 Parity</p>
+        <h2 class="hero-heading">Map gestational evidence walls, run coupled transport &amp; oxygenator physics live, and inspect observability limits.</h2>
+        <p class="hero-sub">
+          Every live slider calls exact float64 ES-module ports of the repository’s pure-stdlib Python solvers (verified to &lt;10<sup>−10</sup> parity), paired with deterministic clean-checkout summaries from 54 curated literature sources, 1,105 3D GPU diffusion solves, and 200,000+ Pareto/control sweeps.
+        </p>
+      </div>
+      <dl class="hero-stats" aria-label="Key repository metrics">
+        <div class="stat-pill">
+          <dt>Curated Sources</dt>
+          <dd id="stat-sources">54</dd>
+          <span class="stat-sub" id="stat-sources-sub">43 measured · 11 non-measured</span>
+        </div>
+        <div class="stat-pill stat-pill-rose">
+          <dt>Human Chasm</dt>
+          <dd id="stat-chasm">Wk 3 → 22</dd>
+          <span class="stat-sub" id="stat-chasm-sub">0/5 transitions · 0/3 claims</span>
+        </div>
+        <div class="stat-pill stat-pill-accent">
+          <dt>Live Float64 Solvers</dt>
+          <dd>4 Modules</dd>
+          <span class="stat-sub">PDE · Niche · ¹³C TCA · AP Oxy</span>
+        </div>
+        <div class="stat-pill stat-pill-cyan">
+          <dt>Colab Float64 Audits</dt>
+          <dd>261k+</dd>
+          <span class="stat-sub">1,105 3D · 200k Pareto · 60k NUTS</span>
+        </div>
+      </dl>
+    </section>
+
+    <div id="load-error" class="alert-error" role="alert" hidden></div>
+
+    <div class="tabs-shell">
+      <div class="tablist-scroller" role="tablist" aria-label="Research explorer studios">
+        <button type="button" role="tab" id="tab-evidence" aria-selected="true" aria-controls="panel-evidence" tabindex="0" data-studio="evidence">
+          <span class="tab-num">1</span> Evidence Atlas &amp; Schematics
+        </button>
+        <button type="button" role="tab" id="tab-diffusion" aria-selected="false" aria-controls="panel-diffusion" tabindex="-1" data-studio="diffusion">
+          <span class="tab-num">2</span> Diffusion, 3D &amp; Niche
+        </button>
+        <button type="button" role="tab" id="tab-metabolism" aria-selected="false" aria-controls="panel-metabolism" tabindex="-1" data-studio="metabolism">
+          <span class="tab-num">3</span> ¹³C Flux &amp; Placenta
+        </button>
+        <button type="button" role="tab" id="tab-oxygenator" aria-selected="false" aria-controls="panel-oxygenator" tabindex="-1" data-studio="oxygenator">
+          <span class="tab-num">4</span> AP Oxygenator &amp; Cliff
+        </button>
+        <button type="button" role="tab" id="tab-ovine" aria-selected="false" aria-controls="panel-ovine" tabindex="-1" data-studio="ovine">
+          <span class="tab-num">5</span> Ovine Control &amp; Ridge
+        </button>
+        <button type="button" role="tab" id="tab-trajectories" aria-selected="false" aria-controls="panel-trajectories" tabindex="-1" data-studio="trajectories">
+          <span class="tab-num">6</span> 3D Trajectory Inspector
+        </button>
+      </div>
+
+      <div class="status-bar">
+        <span id="live-status" class="status-text" role="status" aria-live="polite">Loading verified explorer dataset…</span>
+        <span class="status-hint">Tip: Use ←/→ keys on tabs · Presets update URL hash for sharing</span>
+      </div>
+
+      <section role="tabpanel" id="panel-evidence" aria-labelledby="tab-evidence" class="studio-panel">
+        <div class="panel-inner" id="mount-evidence">
+          <p class="loading-placeholder">Loading Studio 1 — Gestation Evidence Atlas &amp; Platform Schematics…</p>
+        </div>
+      </section>
+
+      <section role="tabpanel" id="panel-diffusion" aria-labelledby="tab-diffusion" class="studio-panel" hidden>
+        <div class="panel-inner" id="mount-diffusion"></div>
+      </section>
+
+      <section role="tabpanel" id="panel-metabolism" aria-labelledby="tab-metabolism" class="studio-panel" hidden>
+        <div class="panel-inner" id="mount-metabolism"></div>
+      </section>
+
+      <section role="tabpanel" id="panel-oxygenator" aria-labelledby="tab-oxygenator" class="studio-panel" hidden>
+        <div class="panel-inner" id="mount-oxygenator"></div>
+      </section>
+
+      <section role="tabpanel" id="panel-ovine" aria-labelledby="tab-ovine" class="studio-panel" hidden>
+        <div class="panel-inner" id="mount-ovine"></div>
+      </section>
+
+      <section role="tabpanel" id="panel-trajectories" aria-labelledby="tab-trajectories" class="studio-panel" hidden>
+        <div class="panel-inner" id="mount-trajectories"></div>
+      </section>
+    </div>
+
+    <details class="provenance-drawer card" id="provenance-drawer">
+      <summary>
+        <span>Data Provenance, SHA-256 Checksums &amp; Guardrail Verification</span>
+        <span class="mono muted" id="provenance-summary">Checking manifest…</span>
+      </summary>
+      <div class="provenance-body" id="provenance-body"></div>
+    </details>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p>
+        <strong>Artificial Womb Models</strong> — Personal hobby and learning open research software developed with substantial AI assistance (agent-run analyses distinguished from independent external review, which remains pending).
+      </p>
+      <p class="muted">
+        Zero external network calls · Zero clinical, medical-device, or biological-readiness claims · MIT License ·
+        <a href="https://github.com/dylanstechmann/artificial-womb-models" target="_blank" rel="noopener noreferrer">Source Repository</a>
+      </p>
+    </div>
+  </footer>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
