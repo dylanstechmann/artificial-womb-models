@@ -890,33 +890,131 @@ def serialize_payload(payload: dict) -> bytes:
     return (json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 
 
+def _display_path(path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(ROOT.resolve()))
+    except ValueError:
+        return str(path)
+
+
+def compare_explorer_payloads(
+    existing_obj,
+    rebuilt_obj,
+    *,
+    rel_tol: float = 1e-4,
+    abs_tol: float = 1e-9,
+    max_errors: int = 10,
+) -> tuple[list[str], float, int]:
+    """Verify exact structural/provenance/non-float identity and bounded cross-runtime float parity.
+
+    CPython 3.12 switched ``sum()`` to compensated summation, shifting derivative-free
+    numerical optimizers in ``wombmodels`` by up to ~1e-5 relative compared to CPython
+    3.10/3.11 while leaving every SHA-256 provenance pin, schema key, string, integer,
+    and boolean byte-identical.
+    """
+    errors: list[str] = []
+    max_rel_diff = 0.0
+    float_diff_count = 0
+
+    def walk(a, b, path: str) -> None:
+        nonlocal max_rel_diff, float_diff_count
+        if len(errors) >= max_errors:
+            return
+        if type(a) is not type(b):
+            errors.append(f"{path}: type mismatch ({type(a).__name__} != {type(b).__name__})")
+            return
+        if isinstance(a, dict):
+            if a.keys() != b.keys():
+                missing = sorted(set(b) - set(a))
+                extra = sorted(set(a) - set(b))
+                errors.append(f"{path}: key mismatch (missing={missing[:5]}, extra={extra[:5]})")
+                return
+            for k in sorted(a):
+                walk(a[k], b[k], f"{path}.{k}")
+            return
+        if isinstance(a, list):
+            if len(a) != len(b):
+                errors.append(f"{path}: list length mismatch ({len(a)} != {len(b)})")
+                return
+            for i, (x, y) in enumerate(zip(a, b)):
+                walk(x, y, f"{path}[{i}]")
+            return
+        if isinstance(a, float):
+            if a != b:
+                float_diff_count += 1
+                denom = max(abs(a), abs(b))
+                if denom >= abs_tol:
+                    rel = abs(a - b) / denom
+                    if rel > max_rel_diff:
+                        max_rel_diff = rel
+                if not math.isclose(a, b, rel_tol=rel_tol, abs_tol=abs_tol):
+                    errors.append(f"{path}: float drift ({a!r} != {b!r})")
+            return
+        if a != b:
+            errors.append(f"{path}: value mismatch ({a!r} != {b!r})")
+
+    walk(existing_obj, rebuilt_obj, "$")
+    return errors, max_rel_diff, float_diff_count
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build or check deterministic explorer_data.json.")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="Output JSON path.")
-    parser.add_argument("--check", action="store_true", help="Fail if committed file differs from deterministic rebuild.")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Fail if committed file differs structurally, in provenance/non-floats, or beyond cross-runtime float tolerance.",
+    )
+    parser.add_argument(
+        "--strict-bytes",
+        action="store_true",
+        help="With --check, require exact byte-for-byte SHA-256 identity (same Python/libm runtime).",
+    )
     args = parser.parse_args(argv)
 
     payload = build_explorer_payload(ROOT)
     encoded = serialize_payload(payload)
     digest = sha256(encoded)
+    disp = _display_path(args.out)
 
     if args.check:
         if not args.out.is_file():
-            sys.stderr.write(f"FAIL: missing {args.out.relative_to(ROOT)}\n")
+            sys.stderr.write(f"FAIL: missing {disp}\n")
             return 1
         existing = args.out.read_bytes()
-        if existing != encoded:
+        if existing == encoded:
+            print(f"OK: {disp} exact deterministic match ({len(encoded):,} B, sha256={digest[:16]})")
+            return 0
+        if args.strict_bytes:
             sys.stderr.write(
-                f"FAIL: {args.out.relative_to(ROOT)} is stale "
-                f"(existing={sha256(existing)[:16]} != rebuilt={digest[:16]})\n"
+                f"FAIL: {disp} byte mismatch (existing={sha256(existing)[:16]} != rebuilt={digest[:16]})\n"
             )
             return 1
-        print(f"OK: {args.out.relative_to(ROOT)} deterministic match ({len(encoded):,} B, sha256={digest[:16]})")
+        try:
+            existing_obj = json.loads(existing.decode("utf-8"))
+        except Exception as exc:
+            sys.stderr.write(f"FAIL: {disp} is not valid UTF-8 JSON ({exc})\n")
+            return 1
+        if serialize_payload(existing_obj) != existing:
+            sys.stderr.write(f"FAIL: {disp} is not canonically formatted JSON; re-run build_explorer_data.py\n")
+            return 1
+        errors, max_rel, n_diffs = compare_explorer_payloads(existing_obj, payload)
+        if errors:
+            sys.stderr.write(
+                f"FAIL: {disp} is stale (existing={sha256(existing)[:16]} != rebuilt={digest[:16]}):\n"
+            )
+            for err in errors:
+                sys.stderr.write(f"  - {err}\n")
+            return 1
+        print(
+            f"OK: {disp} verified structurally & numerically equivalent "
+            f"({len(existing):,} B; {n_diffs} cross-runtime float diffs, max_rel={max_rel:.2e})"
+        )
         return 0
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(encoded)
-    print(f"WROTE: {args.out.relative_to(ROOT)} ({len(encoded):,} B, sha256={digest[:16]})")
+    print(f"WROTE: {disp} ({len(encoded):,} B, sha256={digest[:16]})")
     return 0
 
 

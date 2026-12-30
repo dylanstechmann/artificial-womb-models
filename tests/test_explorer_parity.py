@@ -436,6 +436,40 @@ class ExplorerParityTests(unittest.TestCase):
             f"build_explorer_data.py --check failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}",
         )
 
+    def test_explorer_payload_comparator_rejects_stale_provenance_and_drift(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("build_explorer_data", BUILD_SCRIPT)
+        self.assertIsNotNone(spec)
+        mod = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(mod)
+
+        base = {
+            "provenance": {"source_files_sha256": {"config/evidence.json": "abc123"}},
+            "count": 54,
+            "flag": False,
+            "val": 2.116796,
+        }
+        # Small cross-runtime float ULP / optimizer drift (< 1e-4) is accepted
+        errs, max_rel, n_diffs = mod.compare_explorer_payloads(
+            base, {**base, "val": 2.116779}
+        )
+        self.assertEqual(errs, [])
+        self.assertEqual(n_diffs, 1)
+        self.assertLess(max_rel, 1e-5)
+
+        # Mutated SHA-256 provenance hash, int, bool, key, or >1e-4 float drift MUST fail
+        for mutated in (
+            {**base, "provenance": {"source_files_sha256": {"config/evidence.json": "deadbeef"}}},
+            {**base, "count": 55},
+            {**base, "flag": True},
+            {**base, "val": 2.119},
+            {k: v for k, v in base.items() if k != "flag"},
+        ):
+            errs_bad, _, _ = mod.compare_explorer_payloads(base, mutated)
+            self.assertTrue(errs_bad, f"Expected comparator to reject mutation: {mutated!r}")
+
 
 if __name__ == "__main__":
     unittest.main()
