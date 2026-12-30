@@ -1,0 +1,2355 @@
+{
+  "compute_provenance": {
+    "backend_class": "gpu:Tesla T4",
+    "budget_cu_ceiling": 25.0,
+    "estimated_cu": 0.5522916139392667,
+    "grid_tier": "standard",
+    "jax_enable_x64": true,
+    "jax_version": "0.11.1",
+    "pilot_prolate3_36_wall_s": 7.643661744000383,
+    "tier_config": {
+      "n_blastocyst": 64,
+      "n_compact": 48,
+      "n_elongated": 36,
+      "n_helical_3d": 64,
+      "n_helical_refined": 96,
+      "n_krogh_2d": 96
+    },
+    "total_3d_coupled_solves_checked": 1105,
+    "total_wall_time_s": 1506.249856198
+  },
+  "guardrails": {
+    "biological_gates_advanced": 0,
+    "clinical_setpoints": false,
+    "cross_species_pooling": false,
+    "procurement_authorized": false,
+    "protocol_instruction": false,
+    "simulation_only": true
+  },
+  "max_global_carbon_rel_residual": 3.30531137470909e-15,
+  "schema_version": 1,
+  "stage0_parity": {
+    "passed": true,
+    "stage0a": {
+      "max_davenport_ph_abs_error": 4.440892098500626e-15,
+      "max_davenport_ph_residual": 2.5579538487363607e-13,
+      "max_reaction_abs_error": 2.7755575615628914e-17
+    },
+    "stage0b_octant_symmetry_max_diff": 1.2805601865395875e-16,
+    "stage0b_zeroth_order": {
+      "cylinder": {
+        "d_dim": 2,
+        "max_abs_error_mM": 1.1102230246251565e-15
+      },
+      "slab": {
+        "d_dim": 1,
+        "max_abs_error_mM": 8.243405957841787e-15
+      },
+      "sphere": {
+        "d_dim": 3,
+        "max_abs_error_mM": 1.0824674490095276e-15
+      }
+    },
+    "stage0c_first_order_sphere": {
+      "empirical_order_32_to_128": 1.9043589143822695,
+      "rows": [
+        {
+          "h_um": 12.5,
+          "max_abs_error_mM": 0.00018888129180158475,
+          "n_minor": 32
+        },
+        {
+          "h_um": 6.25,
+          "max_abs_error_mM": 5.1601768811443405e-05,
+          "n_minor": 64
+        },
+        {
+          "h_um": 4.166666666666668,
+          "max_abs_error_mM": 2.361147493970539e-05,
+          "n_minor": 96
+        },
+        {
+          "h_um": 3.125,
+          "max_abs_error_mM": 1.3478781489828506e-05,
+          "n_minor": 128
+        }
+      ]
+    },
+    "stage0c_krogh_inner_dirichlet": {
+      "empirical_l2_order_48_to_192": 1.9917095021141091,
+      "empirical_linf_order_96_to_192": 1.652363348068193,
+      "rows": [
+        {
+          "h_um": 2.5,
+          "l2_error_mM": 7.161710825521953e-05,
+          "max_abs_error_mM": 0.0002826878406275435,
+          "n_xy": 48
+        },
+        {
+          "h_um": 1.25,
+          "l2_error_mM": 1.8264701122738592e-05,
+          "max_abs_error_mM": 0.00010272337422215227,
+          "n_xy": 96
+        },
+        {
+          "h_um": 0.8333333333333334,
+          "l2_error_mM": 8.151247225223992e-06,
+          "max_abs_error_mM": 5.325397021233025e-05,
+          "n_xy": 144
+        },
+        {
+          "h_um": 0.625,
+          "l2_error_mM": 4.5278098047474495e-06,
+          "max_abs_error_mM": 3.267821644525881e-05,
+          "n_xy": 192
+        }
+      ]
+    },
+    "stage0c_krogh_outer_neumann": {
+      "empirical_order_48_to_144": 1.4724993886175293,
+      "rows": [
+        {
+          "h_um": 2.5,
+          "l2_error_mM": 0.0001312357674595545,
+          "max_abs_error_mM": 0.00029190339225854123,
+          "n_xy": 48
+        },
+        {
+          "h_um": 1.25,
+          "l2_error_mM": 3.008595707176745e-05,
+          "max_abs_error_mM": 0.0001036644698967637,
+          "n_xy": 96
+        },
+        {
+          "h_um": 0.8333333333333334,
+          "l2_error_mM": 4.655170251732811e-05,
+          "max_abs_error_mM": 5.789997632618671e-05,
+          "n_xy": 144
+        }
+      ]
+    },
+    "stage0d_critical_radii_sphere": {
+      "n64_rel_diffs": {
+        "lac": 0.00017473295246250606,
+        "o2": 0.0007968927532158557,
+        "ph_beta0": 0.0004143557752876667,
+        "ph_beta05": 0.00017473295246216397
+      },
+      "n64_um": {
+        "lac": 926.722934398493,
+        "o2": 335.3589145538292,
+        "ph_beta0": 1061.092686051881,
+        "ph_beta05": 566.2893314491128
+      },
+      "n96_spot_um": {
+        "o2": 335.15043385512746,
+        "ph_beta05": 566.2893314491128
+      },
+      "ref_1d_um": {
+        "r_lac_um": 926.561033653446,
+        "r_o2_um": 335.0918822611938,
+        "r_ph_beta05_um": 566.1903993289823,
+        "r_ph_beta0_um": 1060.653198273599
+      }
+    },
+    "stage0d_nonlinear_sphere": {
+      "r_200um": [
+        {
+          "carbon_conservation_rel_residual": 1.8565551691061366e-15,
+          "max_co2_beta05_mM": 1.2624336607862146,
+          "max_lac_mM": 0.2665282720169989,
+          "max_rel_diff_vs_1d": 0.0029355430560780026,
+          "min_glc_mM": 21.978189720464236,
+          "min_o2_mM": 0.12375429068742715,
+          "min_ph_beta05": 7.388195854232909,
+          "n_minor": 32
+        },
+        {
+          "carbon_conservation_rel_residual": 2.0450262162566115e-16,
+          "max_co2_beta05_mM": 1.2627993614753827,
+          "max_lac_mM": 0.2671165815993391,
+          "max_rel_diff_vs_1d": 0.0007347162177397768,
+          "min_glc_mM": 21.97770034816775,
+          "min_o2_mM": 0.12357939205256153,
+          "min_ph_beta05": 7.388088241209001,
+          "n_minor": 64
+        },
+        {
+          "carbon_conservation_rel_residual": 0.0,
+          "max_co2_beta05_mM": 1.2628670816679617,
+          "max_lac_mM": 0.2672255043082153,
+          "max_rel_diff_vs_1d": 0.0003272436417438841,
+          "min_glc_mM": 21.97760973768834,
+          "min_o2_mM": 0.12354700044027354,
+          "min_ph_beta05": 7.388068316878786,
+          "n_minor": 96
+        },
+        {
+          "carbon_conservation_rel_residual": 2.0329695088160768e-16,
+          "max_co2_beta05_mM": 1.26289078390383,
+          "max_lac_mM": 0.26726362913313345,
+          "max_rel_diff_vs_1d": 0.00018462121911892176,
+          "min_glc_mM": 21.977578022903,
+          "min_o2_mM": 0.1235356636165626,
+          "min_ph_beta05": 7.388061343519406,
+          "n_minor": 128
+        }
+      ],
+      "r_300um": [
+        {
+          "carbon_conservation_rel_residual": 9.567227828649239e-16,
+          "max_co2_beta05_mM": 1.4732618828792872,
+          "max_lac_mM": 0.6481287530513286,
+          "max_rel_diff_vs_1d": 0.015755522520922303,
+          "min_glc_mM": 21.672488021181582,
+          "min_o2_mM": 0.03141180921983491,
+          "min_ph_beta05": 7.329796269230369,
+          "n_minor": 32
+        },
+        {
+          "carbon_conservation_rel_residual": 7.114703285485121e-16,
+          "max_co2_beta05_mM": 1.4740946531021366,
+          "max_lac_mM": 0.6496300396211842,
+          "max_rel_diff_vs_1d": 0.003921605702075028,
+          "min_glc_mM": 21.67128385298817,
+          "min_o2_mM": 0.031045850355526233,
+          "min_ph_beta05": 7.329580884701841,
+          "n_minor": 64
+        },
+        {
+          "carbon_conservation_rel_residual": 1.1815807739345823e-16,
+          "max_co2_beta05_mM": 1.474248858011619,
+          "max_lac_mM": 0.6499079389499604,
+          "max_rel_diff_vs_1d": 0.001729690086504711,
+          "min_glc_mM": 21.67106092895686,
+          "min_o2_mM": 0.030978066293696677,
+          "min_ph_beta05": 7.329541014933479,
+          "n_minor": 96
+        },
+        {
+          "carbon_conservation_rel_residual": 1.1789388427217395e-16,
+          "max_co2_beta05_mM": 1.4743028311314552,
+          "max_lac_mM": 0.6500052211275433,
+          "max_rel_diff_vs_1d": 0.0009625959774143518,
+          "min_glc_mM": 21.670982895249384,
+          "min_o2_mM": 0.030954344233344394,
+          "min_ph_beta05": 7.329527060824423,
+          "n_minor": 128
+        }
+      ]
+    },
+    "wall_time_s": 120.10993425400011
+  },
+  "study_3_1a_morphometry": {
+    "cavitated_blastocyst_bondarenko": {
+      "cavity_relief_factor_o2": {
+        "mode_a_fluid_vs_solid": 1.1660986778938447,
+        "mode_b_impermeable_vs_solid": 1.0983145019559446
+      },
+      "mode_b_n_minor_sensitivity_o2_rel_diff": 0.002053013443835072,
+      "n_minor": 64,
+      "physical_scale_32p5um": {
+        "mode_a_fluid_cavity": {
+          "acidotic_volume_fraction_beta05": 0.0,
+          "b_um": 32.5,
+          "carbon_conservation_rel_residual": 1.4037092829477416e-16,
+          "cavity_volume_fraction_of_total": 0.11191797146647141,
+          "hypoxic_volume_fraction": 0.0,
+          "min_o2_mM": 0.1905831523370087,
+          "min_ph_beta05": 7.441151710036814
+        },
+        "mode_b_impermeable_cavity": {
+          "acidotic_volume_fraction_beta05": 0.0,
+          "b_um": 32.5,
+          "carbon_conservation_rel_residual": 0.0,
+          "cavity_volume_fraction_of_total": 0.11215731976284392,
+          "hypoxic_volume_fraction": 0.0,
+          "min_o2_mM": 0.19035385443659028,
+          "min_ph_beta05": 7.440993175803386
+        },
+        "solid_lam1p5": {
+          "acidotic_volume_fraction_beta05": 0.0,
+          "b_um": 32.5,
+          "carbon_conservation_rel_residual": 0.0,
+          "cavity_volume_fraction_of_total": 0.0,
+          "hypoxic_volume_fraction": 0.0,
+          "min_o2_mM": 0.18989029155120632,
+          "min_ph_beta05": 7.440672809713109
+        }
+      },
+      "regime_id": "mouse_bondarenko_20pct_0mbar",
+      "scaled_critical_radius_stress_test": {
+        "mode_a_fluid_cavity": {
+          "b_crit_um": {
+            "o2": 344.89495672883385,
+            "ph_beta05": 599.9149493773887
+          },
+          "cavity_volume_fraction_of_total": 0.11088670267723916
+        },
+        "mode_b_impermeable_cavity": {
+          "b_crit_um": {
+            "o2": 324.8465501315236,
+            "ph_beta05": 566.500117395087
+          },
+          "cavity_volume_fraction_of_total": 0.11088670267723916
+        },
+        "solid_lam1p5": {
+          "b_crit_um": {
+            "o2": 295.76824266001887,
+            "ph_beta05": 513.9190421319988
+          },
+          "cavity_volume_fraction_of_total": 0.0
+        }
+      },
+      "species": "Mus musculus"
+    },
+    "curved_c_embryo": {
+      "human_jauniaux_17p9mmHg_5p5mM": {
+        "b_crit_um": {
+          "o2": 100.73208209964818,
+          "ph_beta05": 483.18815855520893
+        },
+        "ratio_vs_1d_cylinder": {
+          "o2": 0.995685539596991,
+          "ph_beta05": 0.9952417529313359
+        },
+        "ratio_vs_prolate_lam4": {
+          "o2": 0.9830330206103876,
+          "ph_beta05": 0.9798723084005196
+        }
+      },
+      "mouse_aguilera_21pct_5mbar": {
+        "b_crit_um": {
+          "lac": 752.8950981218127,
+          "o2": 277.5752465772308,
+          "ph_beta0": 862.0348526154278,
+          "ph_beta05": 459.58016720024716
+        },
+        "ratio_vs_1d_cylinder": {
+          "lac": 0.9951231576026086,
+          "o2": 0.9960729912212496,
+          "ph_beta0": 0.9951002377611265,
+          "ph_beta05": 0.9950818802625963
+        },
+        "ratio_vs_prolate_lam4": {
+          "lac": 0.9793429452552345,
+          "o2": 0.9839953242397433,
+          "ph_beta0": 0.9794018940255019,
+          "ph_beta05": 0.9791712059682822
+        }
+      },
+      "n_minor": 36,
+      "r_bend_over_b": 2.2,
+      "sweep_deg": 210.0
+    },
+    "elongated_grid_refinement_checks": {
+      "curved_c_mouse": {
+        "refined_um": {
+          "o2": 277.4935393745608,
+          "ph_beta05": 459.4868230682771
+        },
+        "rel_diff_o2": 0.000294447225164919,
+        "rel_diff_ph_beta05": 0.0002031486590774337
+      },
+      "n_minor_refined": 48,
+      "prolate_lam3_mouse": {
+        "refined_um": {
+          "o2": 284.41371280577346,
+          "ph_beta05": 474.812919824182
+        },
+        "rel_diff_o2": 0.0004135816291130184,
+        "rel_diff_ph_beta05": 0.00020314865907764912
+      }
+    },
+    "human_cs5_cs11_3d_atlas": [
+      {
+        "geometry": "oblate_lam2",
+        "gl_mid_um": 150.0,
+        "hypoxic_volume_fraction": 0.0,
+        "min_o2_mM": 0.019647494251977607,
+        "min_ph_beta05": 7.411061155063152,
+        "minor_semi_axis_um": 37.5,
+        "stage": "CS5"
+      },
+      {
+        "geometry": "oblate_lam2",
+        "gl_mid_um": 200.0,
+        "hypoxic_volume_fraction": 0.0,
+        "min_o2_mM": 0.016340939391761684,
+        "min_ph_beta05": 7.408246351389042,
+        "minor_semi_axis_um": 50.0,
+        "stage": "CS6"
+      },
+      {
+        "gl_mid_um": 400.0,
+        "prolate_lam2_k4": {
+          "hypoxic_volume_fraction": 0.0,
+          "min_o2_mM": 0.006367713995957168,
+          "min_ph_beta05": 7.397884634049337,
+          "minor_semi_axis_um": 100.0
+        },
+        "prolate_lam3_k6": {
+          "hypoxic_volume_fraction": 0.0,
+          "min_o2_mM": 0.014477109552263839,
+          "min_ph_beta05": 7.406572591331521,
+          "minor_semi_axis_um": 66.66666666666667
+        },
+        "stage": "CS7"
+      },
+      {
+        "gl_mid_um": 1250.0,
+        "prolate_lam2_k4": {
+          "hypoxic_volume_fraction": 0.6119972931696263,
+          "min_o2_mM": 2.816987125543735e-07,
+          "min_ph_beta05": 7.295431831225668,
+          "minor_semi_axis_um": 312.5
+        },
+        "prolate_lam3_k6": {
+          "hypoxic_volume_fraction": 0.44855695544875945,
+          "min_o2_mM": 3.31233547608209e-05,
+          "min_ph_beta05": 7.351712671639175,
+          "minor_semi_axis_um": 208.33333333333334
+        },
+        "stage": "CS8"
+      },
+      {
+        "gl_mid_um": 2000.0,
+        "prolate_lam2_k4": {
+          "hypoxic_volume_fraction": 0.7587870863638502,
+          "min_o2_mM": 7.117239089748928e-11,
+          "min_ph_beta05": 7.160933964299474,
+          "minor_semi_axis_um": 500.0
+        },
+        "prolate_lam3_k6": {
+          "hypoxic_volume_fraction": 0.6523860241589815,
+          "min_o2_mM": 1.1639248338052299e-07,
+          "min_ph_beta05": 7.27462725131104,
+          "minor_semi_axis_um": 333.3333333333333
+        },
+        "stage": "CS9"
+      },
+      {
+        "gl_mid_um": 2750.0,
+        "prolate_lam2_k4": {
+          "hypoxic_volume_fraction": 0.8274242584913682,
+          "min_o2_mM": 4.8711035205428743e-14,
+          "min_ph_beta05": 7.026652447587224,
+          "minor_semi_axis_um": 687.5
+        },
+        "prolate_lam3_k6": {
+          "hypoxic_volume_fraction": 0.7503658483785771,
+          "min_o2_mM": 5.709832086309152e-10,
+          "min_ph_beta05": 7.181453701476063,
+          "minor_semi_axis_um": 458.3333333333333
+        },
+        "stage": "CS10"
+      },
+      {
+        "gl_mid_um": 3500.0,
+        "prolate_lam2_k4": {
+          "hypoxic_volume_fraction": 0.8662556861476097,
+          "min_o2_mM": 7.632783294297951e-16,
+          "min_ph_beta05": 6.957384776515756,
+          "minor_semi_axis_um": 875.0
+        },
+        "prolate_lam3_k6": {
+          "hypoxic_volume_fraction": 0.805673464086245,
+          "min_o2_mM": 4.480624204994399e-12,
+          "min_ph_beta05": 7.0850704221220795,
+          "minor_semi_axis_um": 583.3333333333334
+        },
+        "stage": "CS11"
+      }
+    ],
+    "mouse_aguilera_2021_3d_atlas": [
+      {
+        "group_label": "In utero E8.5",
+        "length_mean_um": 1244.0269230769231,
+        "n_cells": 13,
+        "prolate_lam2_k4": {
+          "acidotic_volume_fraction_beta05": 0.0,
+          "b_um": 311.0067307692308,
+          "hypoxic_volume_fraction": 0.41469166075412983,
+          "min_o2_mM": 1.2121577267140693e-06,
+          "min_ph_beta05": 7.30503905586696
+        },
+        "prolate_lam3_k6": {
+          "acidotic_volume_fraction_beta05": 0.0,
+          "b_um": 207.3378205128205,
+          "hypoxic_volume_fraction": 0.20194484132138377,
+          "min_o2_mM": 0.00017779473808014756,
+          "min_ph_beta05": 7.366726353758128
+        },
+        "reference_regime_id": "mouse_aguilera_5pct_5mbar"
+      },
+      {
+        "group_label": "In utero E9.5",
+        "length_mean_um": 2896.58,
+        "n_cells": 19,
+        "prolate_lam2_k4": {
+          "acidotic_volume_fraction_beta05": 0.3898535403613991,
+          "b_um": 724.145,
+          "hypoxic_volume_fraction": 0.5592425247861923,
+          "min_o2_mM": 2.3919755065549e-13,
+          "min_ph_beta05": 6.944460754399135
+        },
+        "prolate_lam3_k6": {
+          "acidotic_volume_fraction_beta05": 0.000997532147032082,
+          "b_um": 482.7633333333333,
+          "hypoxic_volume_fraction": 0.3901459063947699,
+          "min_o2_mM": 1.2767624651965903e-08,
+          "min_ph_beta05": 7.148288384806306
+        },
+        "reference_regime_id": "mouse_aguilera_13pct_5mbar"
+      },
+      {
+        "group_label": "In utero E10.5",
+        "length_mean_um": 4727.058,
+        "n_cells": 15,
+        "prolate_lam2_k4": {
+          "acidotic_volume_fraction_beta05": 0.7571778560285461,
+          "b_um": 1181.7645,
+          "hypoxic_volume_fraction": 0.6485198251273881,
+          "min_o2_mM": 0.0,
+          "min_ph_beta05": 6.485030463473871
+        },
+        "prolate_lam3_k6": {
+          "acidotic_volume_fraction_beta05": 0.5145049140581027,
+          "b_um": 787.843,
+          "hypoxic_volume_fraction": 0.5050837771139108,
+          "min_o2_mM": 4.4356185391336567e-13,
+          "min_ph_beta05": 6.8582943044749705
+        },
+        "reference_regime_id": "mouse_aguilera_21pct_5mbar"
+      },
+      {
+        "group_label": "In utero E11",
+        "length_mean_um": 5894.785,
+        "n_cells": 38,
+        "prolate_lam2_k4": {
+          "acidotic_volume_fraction_beta05": 0.8408578334643383,
+          "b_um": 1473.69625,
+          "hypoxic_volume_fraction": 0.716317398819096,
+          "min_o2_mM": 0.0,
+          "min_ph_beta05": 6.183306963786987
+        },
+        "prolate_lam3_k6": {
+          "acidotic_volume_fraction_beta05": 0.6778785123609128,
+          "b_um": 982.4641666666666,
+          "hypoxic_volume_fraction": 0.5960808763042821,
+          "min_o2_mM": 5.551115123125783e-16,
+          "min_ph_beta05": 6.661206308417578
+        },
+        "reference_regime_id": "mouse_aguilera_21pct_5mbar"
+      },
+      {
+        "group_label": "Ex utero +Day 1",
+        "length_mean_um": 1296.798125,
+        "n_cells": 32,
+        "prolate_lam2_k4": {
+          "acidotic_volume_fraction_beta05": 0.0,
+          "b_um": 324.19953125,
+          "hypoxic_volume_fraction": 0.4353317889678077,
+          "min_o2_mM": 6.469316730095542e-07,
+          "min_ph_beta05": 7.295565820994046
+        },
+        "prolate_lam3_k6": {
+          "acidotic_volume_fraction_beta05": 0.0,
+          "b_um": 216.13302083333335,
+          "hypoxic_volume_fraction": 0.2278806771442178,
+          "min_o2_mM": 0.00011416006601022016,
+          "min_ph_beta05": 7.3616168136347975
+        },
+        "reference_regime_id": "mouse_aguilera_5pct_5mbar"
+      },
+      {
+        "group_label": "Ex utero +Day 2",
+        "length_mean_um": 2886.1973333333335,
+        "n_cells": 15,
+        "prolate_lam2_k4": {
+          "acidotic_volume_fraction_beta05": 0.38684497929974443,
+          "b_um": 721.5493333333334,
+          "hypoxic_volume_fraction": 0.5583329598140641,
+          "min_o2_mM": 2.6662005936373134e-13,
+          "min_ph_beta05": 6.946893473058153
+        },
+        "prolate_lam3_k6": {
+          "acidotic_volume_fraction_beta05": 0.00022167381045157378,
+          "b_um": 481.0328888888889,
+          "hypoxic_volume_fraction": 0.38848335281638313,
+          "min_o2_mM": 1.377871472474368e-08,
+          "min_ph_beta05": 7.149818218076069
+        },
+        "reference_regime_id": "mouse_aguilera_13pct_5mbar"
+      },
+      {
+        "group_label": "Ex utero +Day 3",
+        "length_mean_um": 4445.137093023256,
+        "n_cells": 43,
+        "prolate_lam2_k4": {
+          "acidotic_volume_fraction_beta05": 0.7267424127304114,
+          "b_um": 1111.284273255814,
+          "hypoxic_volume_fraction": 0.6269001654052647,
+          "min_o2_mM": 0.0,
+          "min_ph_beta05": 6.560433000978449
+        },
+        "prolate_lam3_k6": {
+          "acidotic_volume_fraction_beta05": 0.46008399359224134,
+          "b_um": 740.8561821705426,
+          "hypoxic_volume_fraction": 0.4775962246179157,
+          "min_o2_mM": 2.5801860648044794e-12,
+          "min_ph_beta05": 6.904116160678343
+        },
+        "reference_regime_id": "mouse_aguilera_21pct_5mbar"
+      },
+      {
+        "group_label": "Ex utero +Day 4",
+        "length_mean_um": 5745.715609756097,
+        "n_cells": 41,
+        "prolate_lam2_k4": {
+          "acidotic_volume_fraction_beta05": 0.8340011129052184,
+          "b_um": 1436.4289024390243,
+          "hypoxic_volume_fraction": 0.7086910463604829,
+          "min_o2_mM": 0.0,
+          "min_ph_beta05": 6.212522776842992
+        },
+        "prolate_lam3_k6": {
+          "acidotic_volume_fraction_beta05": 0.661585487292722,
+          "b_um": 957.6192682926829,
+          "hypoxic_volume_fraction": 0.5869922500757674,
+          "min_o2_mM": 1.2212453270876722e-15,
+          "min_ph_beta05": 6.68710005769513
+        },
+        "reference_regime_id": "mouse_aguilera_21pct_5mbar"
+      }
+    ],
+    "oblate_bilaminar_discs_human": [
+      {
+        "aspect_ratio_lambda_obl": 1.0,
+        "c_crit_um": {
+          "o2": 122.12226401474638,
+          "ph_beta05": 593.8615039841773
+        },
+        "n_minor": 48,
+        "ratio_vs_1d_sphere_o2": 1.0010634123875033,
+        "ref_1d_slab_o2_um": 73.73015789615368,
+        "ref_1d_slab_ph_beta05_um": 344.5592998285301,
+        "ref_1d_sphere_o2_um": 121.99253564116262,
+        "ref_1d_sphere_ph_beta05_um": 593.3909673262384
+      },
+      {
+        "aspect_ratio_lambda_obl": 2.0,
+        "c_crit_um": {
+          "o2": 87.0089575443925,
+          "ph_beta05": 420.1617451159144
+        },
+        "n_minor": 48,
+        "ratio_vs_1d_sphere_o2": 0.7132318144474572,
+        "ref_1d_slab_o2_um": 73.73015789615368,
+        "ref_1d_slab_ph_beta05_um": 344.5592998285301,
+        "ref_1d_sphere_o2_um": 121.99253564116262,
+        "ref_1d_sphere_ph_beta05_um": 593.3909673262384
+      },
+      {
+        "aspect_ratio_lambda_obl": 4.0,
+        "c_crit_um": {
+          "o2": 76.81142638382022,
+          "ph_beta05": 364.6591746867116
+        },
+        "n_minor": 36,
+        "ratio_vs_1d_sphere_o2": 0.6296403790618692,
+        "ref_1d_slab_o2_um": 73.73015789615368,
+        "ref_1d_slab_ph_beta05_um": 344.5592998285301,
+        "ref_1d_sphere_o2_um": 121.99253564116262,
+        "ref_1d_sphere_ph_beta05_um": 593.3909673262384
+      }
+    ],
+    "prolate_ellipsoids": {
+      "human_jauniaux_17p9mmHg_5p5mM": [
+        {
+          "aspect_ratio_lambda": 1.0,
+          "b_crit_um": {
+            "o2": 122.12226401474638,
+            "ph_beta05": 593.8615039841773
+          },
+          "equal_volume_sphere_r_um": {
+            "o2": 122.12226401474638,
+            "ph_beta05": 593.8615039841773
+          },
+          "n_minor": 48,
+          "ratio_vs_1d_sphere": {
+            "o2": 1.0010634123875033,
+            "ph_beta05": 1.0007929622859935
+          },
+          "ref_1d_cylinder_um": {
+            "o2": 101.168569888461,
+            "ph_beta05": 485.498279319623
+          },
+          "ref_1d_sphere_um": {
+            "o2": 121.99253564116262,
+            "ph_beta05": 593.3909673262384
+          }
+        },
+        {
+          "aspect_ratio_lambda": 1.5,
+          "b_crit_um": {
+            "o2": 110.43795307213065,
+            "ph_beta05": 536.0302937324589
+          },
+          "equal_volume_sphere_r_um": {
+            "o2": 126.41989780010445,
+            "ph_beta05": 613.6015116755916
+          },
+          "n_minor": 48,
+          "ratio_vs_1d_sphere": {
+            "o2": 0.9052845118080058,
+            "ph_beta05": 0.9033340971598521
+          },
+          "ref_1d_cylinder_um": {
+            "o2": 101.168569888461,
+            "ph_beta05": 485.498279319623
+          },
+          "ref_1d_sphere_um": {
+            "o2": 121.99253564116262,
+            "ph_beta05": 593.3909673262384
+          }
+        },
+        {
+          "aspect_ratio_lambda": 2.0,
+          "b_crit_um": {
+            "o2": 106.27285592255444,
+            "ph_beta05": 514.522268115262
+          },
+          "equal_volume_sphere_r_um": {
+            "o2": 133.89540820927138,
+            "ph_beta05": 648.2574362380724
+          },
+          "n_minor": 48,
+          "ratio_vs_1d_sphere": {
+            "o2": 0.8711422823044916,
+            "ph_beta05": 0.8670881365681197
+          },
+          "ref_1d_cylinder_um": {
+            "o2": 101.168569888461,
+            "ph_beta05": 485.498279319623
+          },
+          "ref_1d_sphere_um": {
+            "o2": 121.99253564116262,
+            "ph_beta05": 593.3909673262384
+          }
+        },
+        {
+          "aspect_ratio_lambda": 3.0,
+          "b_crit_um": {
+            "o2": 103.437876114377,
+            "ph_beta05": 498.7871464173554
+          },
+          "equal_volume_sphere_r_um": {
+            "o2": 149.18323237947118,
+            "ph_beta05": 719.3755475952892
+          },
+          "n_minor": 36,
+          "ratio_vs_1d_sphere": {
+            "o2": 0.8479033210575803,
+            "ph_beta05": 0.8405708443201308
+          },
+          "ref_1d_cylinder_um": {
+            "o2": 101.168569888461,
+            "ph_beta05": 485.498279319623
+          },
+          "ref_1d_sphere_um": {
+            "o2": 121.99253564116262,
+            "ph_beta05": 593.3909673262384
+          }
+        },
+        {
+          "aspect_ratio_lambda": 4.0,
+          "b_crit_um": {
+            "o2": 102.47070036070745,
+            "ph_beta05": 493.1133928500685
+          },
+          "equal_volume_sphere_r_um": {
+            "o2": 162.66209754850516,
+            "ph_beta05": 782.7687185498067
+          },
+          "n_minor": 36,
+          "ratio_vs_1d_sphere": {
+            "o2": 0.8399751658750823,
+            "ph_beta05": 0.8310092670806722
+          },
+          "ref_1d_cylinder_um": {
+            "o2": 101.168569888461,
+            "ph_beta05": 485.498279319623
+          },
+          "ref_1d_sphere_um": {
+            "o2": 121.99253564116262,
+            "ph_beta05": 593.3909673262384
+          }
+        }
+      ],
+      "mouse_aguilera_21pct_5mbar": [
+        {
+          "aspect_ratio_lambda": 1.0,
+          "b_crit_um": {
+            "lac": 927.2534113667883,
+            "o2": 335.55794463619384,
+            "ph_beta0": 1061.345545714347,
+            "ph_beta05": 566.610919419878
+          },
+          "equal_volume_sphere_r_um": {
+            "lac": 927.2534113667883,
+            "o2": 335.55794463619384,
+            "ph_beta0": 1061.345545714347,
+            "ph_beta05": 566.610919419878
+          },
+          "n_minor": 48,
+          "ratio_vs_1d_sphere": {
+            "lac": 1.000747255375733,
+            "o2": 1.0013908494943389,
+            "ph_beta0": 1.0006527557187166,
+            "ph_beta05": 1.0007427185119955
+          },
+          "ref_1d_cylinder_um": {
+            "lac": 756.5848431621697,
+            "o2": 278.6695844818618,
+            "ph_beta0": 866.2794157852055,
+            "ph_beta05": 461.8516087128093
+          },
+          "ref_1d_sphere_um": {
+            "lac": 926.561033653446,
+            "o2": 335.0918822611938,
+            "ph_beta0": 1060.653198273599,
+            "ph_beta05": 566.1903993289823
+          }
+        },
+        {
+          "aspect_ratio_lambda": 1.5,
+          "b_crit_um": {
+            "lac": 836.7950371191816,
+            "o2": 303.7122059223679,
+            "ph_beta0": 957.9019114880688,
+            "ph_beta05": 511.21429576651894
+          },
+          "equal_volume_sphere_r_um": {
+            "lac": 957.8911970882713,
+            "o2": 347.66368775662494,
+            "ph_beta0": 1096.5239610494534,
+            "ph_beta05": 585.1942853608057
+          },
+          "n_minor": 48,
+          "ratio_vs_1d_sphere": {
+            "lac": 0.9031191758838428,
+            "o2": 0.9063550088797245,
+            "ph_beta0": 0.9031245208586783,
+            "ph_beta05": 0.9029017383063754
+          },
+          "ref_1d_cylinder_um": {
+            "lac": 756.5848431621697,
+            "o2": 278.6695844818618,
+            "ph_beta0": 866.2794157852055,
+            "ph_beta05": 461.8516087128093
+          },
+          "ref_1d_sphere_um": {
+            "lac": 926.561033653446,
+            "o2": 335.0918822611938,
+            "ph_beta0": 1060.653198273599,
+            "ph_beta05": 566.1903993289823
+          }
+        },
+        {
+          "aspect_ratio_lambda": 2.0,
+          "b_crit_um": {
+            "lac": 802.7787604164487,
+            "o2": 292.065490685245,
+            "ph_beta0": 919.0055777564633,
+            "ph_beta05": 490.30027570382623
+          },
+          "equal_volume_sphere_r_um": {
+            "lac": 1011.4378586571969,
+            "o2": 367.97945966221516,
+            "ph_beta0": 1157.8744723861678,
+            "ph_beta05": 617.7396381285105
+          },
+          "n_minor": 48,
+          "ratio_vs_1d_sphere": {
+            "lac": 0.8664067786782251,
+            "o2": 0.8715982276693558,
+            "ph_beta0": 0.8664524646249195,
+            "ph_beta05": 0.8659635986143587
+          },
+          "ref_1d_cylinder_um": {
+            "lac": 756.5848431621697,
+            "o2": 278.6695844818618,
+            "ph_beta0": 866.2794157852055,
+            "ph_beta05": 461.8516087128093
+          },
+          "ref_1d_sphere_um": {
+            "lac": 926.561033653446,
+            "o2": 335.0918822611938,
+            "ph_beta0": 1060.653198273599,
+            "ph_beta05": 566.1903993289823
+          }
+        },
+        {
+          "aspect_ratio_lambda": 3.0,
+          "b_crit_um": {
+            "lac": 777.7900398669956,
+            "o2": 284.53134109245775,
+            "ph_beta0": 890.4560064142785,
+            "ph_beta05": 474.90937743215704
+          },
+          "equal_volume_sphere_r_um": {
+            "lac": 1121.7673507875563,
+            "o2": 410.36520442958783,
+            "ph_beta0": 1284.259792628644,
+            "ph_beta05": 684.9378455364873
+          },
+          "n_minor": 36,
+          "ratio_vs_1d_sphere": {
+            "lac": 0.8394374591818913,
+            "o2": 0.849114395647085,
+            "ph_beta0": 0.8395354936596179,
+            "ph_beta05": 0.8387803431407412
+          },
+          "ref_1d_cylinder_um": {
+            "lac": 756.5848431621697,
+            "o2": 278.6695844818618,
+            "ph_beta0": 866.2794157852055,
+            "ph_beta05": 461.8516087128093
+          },
+          "ref_1d_sphere_um": {
+            "lac": 926.561033653446,
+            "o2": 335.0918822611938,
+            "ph_beta0": 1060.653198273599,
+            "ph_beta05": 566.1903993289823
+          }
+        },
+        {
+          "aspect_ratio_lambda": 4.0,
+          "b_crit_um": {
+            "lac": 768.7757406835607,
+            "o2": 282.09000565291467,
+            "ph_beta0": 880.1645758232339,
+            "ph_beta05": 469.3562927494154
+          },
+          "equal_volume_sphere_r_um": {
+            "lac": 1220.3554194887158,
+            "o2": 447.78997172315206,
+            "ph_beta0": 1397.1741735669455,
+            "ph_beta05": 745.0566728583161
+          },
+          "n_minor": 36,
+          "ratio_vs_1d_sphere": {
+            "lac": 0.8297086891861455,
+            "o2": 0.8418288254235721,
+            "ph_beta0": 0.8298325760539428,
+            "ph_beta05": 0.8289725387531662
+          },
+          "ref_1d_cylinder_um": {
+            "lac": 756.5848431621697,
+            "o2": 278.6695844818618,
+            "ph_beta0": 866.2794157852055,
+            "ph_beta05": 461.8516087128093
+          },
+          "ref_1d_sphere_um": {
+            "lac": 926.561033653446,
+            "o2": 335.0918822611938,
+            "ph_beta0": 1060.653198273599,
+            "ph_beta05": 566.1903993289823
+          }
+        }
+      ]
+    },
+    "wall_time_s": 476.8406891369996
+  },
+  "study_3_1b_pressure_hyperoxia": {
+    "regimes": [
+      {
+        "gauge_pressure_mbar": 5.0,
+        "geometries": {
+          "curved_c_embryo": {
+            "b_crit_um": {
+              "lac": 752.8950981218127,
+              "o2": 277.5752465772308,
+              "ph_beta0": 862.0348526154278,
+              "ph_beta05": 459.58016720024716
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.28314470723515944,
+                "min_o2_mM": 3.87801232598628e-07,
+                "min_ph_beta05": 7.158494789096269
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.36066766173874326,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.43649612543350547,
+                "min_o2_mM": 4.416471077739459e-10,
+                "min_ph_beta05": 7.019091293540013
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": false
+          },
+          "prolate_lam3": {
+            "b_crit_um": {
+              "lac": 777.7843064655137,
+              "o2": 284.57168442449927,
+              "ph_beta0": 891.1296986935724,
+              "ph_beta05": 474.9147102299529
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.21579945447460708,
+                "min_o2_mM": 5.509764236522052e-07,
+                "min_ph_beta05": 7.171361636836082
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.23375503312118454,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.3746287396631595,
+                "min_o2_mM": 7.219722875095869e-10,
+                "min_ph_beta05": 7.037599797378655
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": false
+          },
+          "sphere_lam1": {
+            "b_crit_um": {
+              "lac": 927.2534113667883,
+              "o2": 335.55794463619384,
+              "ph_beta0": 1061.345545714347,
+              "ph_beta05": 566.610919419878
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.11880814877319103,
+                "min_o2_mM": 3.537659661906334e-06,
+                "min_ph_beta05": 7.231585805626162
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.03815326619398814,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.27394606204727523,
+                "min_o2_mM": 2.3116347724894126e-09,
+                "min_ph_beta05": 7.125387900872913
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": false
+          }
+        },
+        "ph_bath": 7.440194338991379,
+        "po2_bath_mmHg": 150.50286476399998,
+        "regime_id": "mouse_aguilera_21pct_5mbar",
+        "source_tier": "peer_reviewed_animal",
+        "species_scope": "Mus musculus (post-implantation E9.5-E11)"
+      },
+      {
+        "gauge_pressure_mbar": 448.15922405592,
+        "geometries": {
+          "curved_c_embryo": {
+            "b_crit_um": {
+              "lac": 761.2453395320933,
+              "o2": 331.39662144091767,
+              "ph_beta0": 485.8828039855407,
+              "ph_beta05": 308.8600275152762
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.47250405512096216,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.3019253136995978,
+                "hypoxic_volume_fraction": 0.17057874142136448,
+                "min_o2_mM": 4.1785560176421654e-06,
+                "min_ph_beta05": 7.047877610170735
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.6913522499991727,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.3546663401241671,
+                "hypoxic_volume_fraction": 0.3366859098750056,
+                "min_o2_mM": 3.6721294338626365e-09,
+                "min_ph_beta05": 6.9259305945323675
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": true
+          },
+          "prolate_lam3": {
+            "b_crit_um": {
+              "lac": 786.4360386456678,
+              "o2": 340.0351173869834,
+              "ph_beta0": 502.1358132305074,
+              "ph_beta05": 319.3832167320039
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.350022946703035,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.2385210200458934,
+                "hypoxic_volume_fraction": 0.11150192665714159,
+                "min_o2_mM": 6.28878304315128e-06,
+                "min_ph_beta05": 7.058901399131901
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.6039502965753127,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.33461661687665056,
+                "hypoxic_volume_fraction": 0.2693336796986621,
+                "min_o2_mM": 6.075478897749065e-09,
+                "min_ph_beta05": 6.942503765624108
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": true
+          },
+          "sphere_lam1": {
+            "b_crit_um": {
+              "lac": 937.6927374684929,
+              "o2": 401.14815486015385,
+              "ph_beta0": 599.3520251990813,
+              "ph_beta05": 381.0625272244836
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.15331441158098913,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.12077191982729335,
+                "hypoxic_volume_fraction": 0.03254249175369577,
+                "min_o2_mM": 0.00010736513457715313,
+                "min_ph_beta05": 7.109917314201767
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.4593821572989382,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.28657030453793303,
+                "hypoxic_volume_fraction": 0.17281185276100516,
+                "min_o2_mM": 3.02364557280832e-08,
+                "min_ph_beta05": 7.019735494412733
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": true
+          }
+        },
+        "ph_bath": 7.274712420200947,
+        "po2_bath_mmHg": 220.30618270560478,
+        "regime_id": "mouse_counterfactual_hyperbaric_21pct_6p5psi_fixed5co2",
+        "source_tier": "counterfactual_sensitivity",
+        "species_scope": "Mus musculus (counterfactual hyperbaric sensitivity)"
+      },
+      {
+        "gauge_pressure_mbar": 448.15922405592,
+        "geometries": {
+          "curved_c_embryo": {
+            "b_crit_um": {
+              "lac": 761.2453395320933,
+              "o2": 331.39662144091767,
+              "ph_beta0": 826.2818518075661,
+              "ph_beta05": 453.27177318218776
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.17057874142136448,
+                "min_o2_mM": 4.1785560176421654e-06,
+                "min_ph_beta05": 7.1528193778304034
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.3757062676670341,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.04702211994479667,
+                "hypoxic_volume_fraction": 0.3366859098750056,
+                "min_o2_mM": 3.6721294338626365e-09,
+                "min_ph_beta05": 7.015488646515675
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": false
+          },
+          "prolate_lam3": {
+            "b_crit_um": {
+              "lac": 786.4360386456678,
+              "o2": 340.0351173869834,
+              "ph_beta0": 854.0618741965706,
+              "ph_beta05": 468.49362029187216
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.11150192665714159,
+                "min_o2_mM": 6.28878304315128e-06,
+                "min_ph_beta05": 7.165577520466814
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.2477204831796337,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.012413733385288131,
+                "hypoxic_volume_fraction": 0.2693336796986621,
+                "min_o2_mM": 6.075478897749065e-09,
+                "min_ph_beta05": 7.033790173241036
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": false
+          },
+          "sphere_lam1": {
+            "b_crit_um": {
+              "lac": 937.6927374684929,
+              "o2": 401.14815486015385,
+              "ph_beta0": 1017.5311645606996,
+              "ph_beta05": 559.3503417161137
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.03254249175369577,
+                "min_o2_mM": 0.00010736513457715313,
+                "min_ph_beta05": 7.2255261188403805
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.04909427635255828,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.17281185276100516,
+                "min_o2_mM": 3.02364557280832e-08,
+                "min_ph_beta05": 7.120534147472348
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": false
+          }
+        },
+        "ph_bath": 7.440194338991379,
+        "po2_bath_mmHg": 220.30618270560478,
+        "regime_id": "mouse_counterfactual_hyperbaric_21pct_6p5psi_scaled_co2",
+        "source_tier": "counterfactual_sensitivity",
+        "species_scope": "Mus musculus (counterfactual hyperbaric isocapnic sensitivity)"
+      },
+      {
+        "gauge_pressure_mbar": 5.0,
+        "geometries": {
+          "curved_c_embryo": {
+            "b_crit_um": {
+              "lac": 769.3563944885393,
+              "o2": 374.8329012324651,
+              "ph_beta0": 791.2146297823385,
+              "ph_beta05": 447.95677859590484
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.005107007021031469,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.09465613934833442,
+                "min_o2_mM": 3.479508495596306e-05,
+                "min_ph_beta05": 7.148185314069143
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.38439053306224436,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.12318006796349637,
+                "hypoxic_volume_fraction": 0.26121046509874785,
+                "min_o2_mM": 2.180150998620789e-08,
+                "min_ph_beta05": 7.012496289780899
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": false
+          },
+          "prolate_lam3": {
+            "b_crit_um": {
+              "lac": 794.8413736250498,
+              "o2": 384.5130768155055,
+              "ph_beta0": 818.0135214963238,
+              "ph_beta05": 463.1291739005819
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.048546564488894654,
+                "min_o2_mM": 5.702512871524901e-05,
+                "min_ph_beta05": 7.1609459213194695
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.25736329393427715,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0684972074295363,
+                "hypoxic_volume_fraction": 0.1950729531973849,
+                "min_o2_mM": 3.660205255551219e-08,
+                "min_ph_beta05": 7.030630120370723
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": false
+          },
+          "sphere_lam1": {
+            "b_crit_um": {
+              "lac": 947.8392630545293,
+              "o2": 454.21168294086283,
+              "ph_beta0": 974.6026176122439,
+              "ph_beta05": 553.3531725849532
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.0,
+                "min_o2_mM": 0.007297421104196733,
+                "min_ph_beta05": 7.222913068585311
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.06045609459415033,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.1035187884233943,
+                "min_o2_mM": 3.029906943674554e-07,
+                "min_ph_beta05": 7.116579313572928
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": false
+          }
+        },
+        "ph_bath": 7.440194338991379,
+        "po2_bath_mmHg": 286.67212336,
+        "regime_id": "mouse_lokshtanov_preprint_40pct_22mM_5mbar",
+        "source_tier": "unreviewed_preprint",
+        "species_scope": "Mus musculus (unreviewed preprint comparator)"
+      },
+      {
+        "gauge_pressure_mbar": 5.0,
+        "geometries": {
+          "curved_c_embryo": {
+            "b_crit_um": {
+              "lac": 800.6698736614474,
+              "o2": 518.9556662595137,
+              "ph_beta0": 619.7968587900964,
+              "ph_beta05": 446.70840102209786
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.008237108098437853,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.008237108098437853,
+                "hypoxic_volume_fraction": 0.0,
+                "min_o2_mM": 0.15201487466331232,
+                "min_ph_beta05": 7.146724907778225
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.39931146601770034,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.33263795960948755,
+                "hypoxic_volume_fraction": 0.0666735064082127,
+                "min_o2_mM": 1.6865620687922522e-05,
+                "min_ph_beta05": 7.000803785337209
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": true
+          },
+          "prolate_lam3": {
+            "b_crit_um": {
+              "lac": 827.3745301272446,
+              "o2": 533.0477938806728,
+              "ph_beta0": 640.8288364468226,
+              "ph_beta05": 461.6023994584754
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.0,
+                "min_o2_mM": 0.18955616761208383,
+                "min_ph_beta05": 7.160822441267088
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.2701095380352426,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.24007273671905438,
+                "hypoxic_volume_fraction": 0.030036801316188244,
+                "min_o2_mM": 3.595638462594586e-05,
+                "min_ph_beta05": 7.018804764820088
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": true
+          },
+          "sphere_lam1": {
+            "b_crit_um": {
+              "lac": 987.2963598258335,
+              "o2": 630.957861679785,
+              "ph_beta0": 765.5867053963774,
+              "ph_beta05": 550.4166758905853
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.0,
+                "min_o2_mM": 0.3603296578126468,
+                "min_ph_beta05": 7.226974660392875
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.06732929328350849,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.06732929328350849,
+                "hypoxic_volume_fraction": 0.0,
+                "min_o2_mM": 0.05201587033780175,
+                "min_ph_beta05": 7.110035870957946
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": true
+          }
+        },
+        "ph_bath": 7.440194338991379,
+        "po2_bath_mmHg": 573.34424672,
+        "regime_id": "mouse_lokshtanov_preprint_80pct_33mM_5mbar",
+        "source_tier": "unreviewed_preprint",
+        "species_scope": "Mus musculus (unreviewed preprint comparator)"
+      },
+      {
+        "gauge_pressure_mbar": 5.0,
+        "geometries": {
+          "curved_c_embryo": {
+            "b_crit_um": {
+              "lac": 812.1400434782252,
+              "o2": 562.7203434632017,
+              "ph_beta0": 555.384838406872,
+              "ph_beta05": 447.0631608418478
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0074604664777279985,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0074604664777279985,
+                "hypoxic_volume_fraction": 0.0,
+                "min_o2_mM": 0.2914279074019075,
+                "min_ph_beta05": 7.147139239077515
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.400888283853687,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.3755650600996323,
+                "hypoxic_volume_fraction": 0.02532322375405466,
+                "min_o2_mM": 0.00022687004362165197,
+                "min_ph_beta05": 6.997785734603025
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": true
+          },
+          "prolate_lam3": {
+            "b_crit_um": {
+              "lac": 839.2914094460721,
+              "o2": 578.1827662965981,
+              "ph_beta0": 573.3730740132584,
+              "ph_beta05": 461.93933012901743
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.0,
+                "min_o2_mM": 0.33037615768287576,
+                "min_ph_beta05": 7.160987865859514
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.26944451660388796,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.26357016062692123,
+                "hypoxic_volume_fraction": 0.005874355976966703,
+                "min_o2_mM": 0.0006523501277619914,
+                "min_ph_beta05": 7.0162953058192254
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": true
+          },
+          "sphere_lam1": {
+            "b_crit_um": {
+              "lac": 1001.7446183438767,
+              "o2": 684.71809661884,
+              "ph_beta0": 682.9186567813684,
+              "ph_beta05": 550.7314814308604
+            },
+            "fixed_radius_volumes": {
+              "b_450um": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.0,
+                "hypoxic_volume_fraction": 0.0,
+                "min_o2_mM": 0.5035979310223293,
+                "min_ph_beta05": 7.226798038444034
+              },
+              "b_600um": {
+                "acidotic_volume_fraction_beta05": 0.06396282861933307,
+                "acidotic_yet_normoxic_volume_fraction_beta05": 0.06396282861933307,
+                "hypoxic_volume_fraction": 0.0,
+                "min_o2_mM": 0.18515964220812953,
+                "min_ph_beta05": 7.111441405894993
+              }
+            },
+            "hyperoxia_acidosis_crossover_beta05": true
+          }
+        },
+        "ph_bath": 7.440194338991379,
+        "po2_bath_mmHg": 680.8462929799999,
+        "regime_id": "mouse_lokshtanov_preprint_95pct_44mM_5mbar",
+        "source_tier": "unreviewed_preprint",
+        "species_scope": "Mus musculus (unreviewed preprint comparator)"
+      }
+    ],
+    "species": "Mus musculus",
+    "wall_time_s": 435.84985588699965
+  },
+  "study_3_1c_heterogeneity_occlusion": {
+    "bottom_cap_occlusion_and_biot": {
+      "human_jauniaux_17p9mmHg_5p5mM": {
+        "flat_floor_hemisphere_symmetry_check": {
+          "r_crit_hemi_um": {
+            "o2": 122.09746007945449,
+            "ph_beta05": 593.7408863192819
+          },
+          "ratio_vs_full_sphere_o2": 0.9997968926019183,
+          "ratio_vs_full_sphere_ph_beta05": 0.999796892601918
+        },
+        "matrix": [
+          {
+            "biot_label": "inf_dirichlet",
+            "biot_number": null,
+            "contraction_o2": 1.0,
+            "contraction_ph_beta05": 1.0,
+            "occlusion_pct": 0,
+            "r_crit_um": {
+              "o2": 122.12226401474638,
+              "ph_beta05": 593.8615039841773
+            }
+          },
+          {
+            "biot_label": "Bi_10",
+            "biot_number": 10.0,
+            "contraction_o2": 0.8532530773559215,
+            "contraction_ph_beta05": 0.9663792183560053,
+            "occlusion_pct": 0,
+            "r_crit_um": {
+              "o2": 104.20119758425466,
+              "ph_beta05": 573.895416031951
+            }
+          },
+          {
+            "biot_label": "Bi_2",
+            "biot_number": 2.0,
+            "contraction_o2": 0.5157648145088761,
+            "contraction_ph_beta05": 0.8454555161242743,
+            "occlusion_pct": 0,
+            "r_crit_um": {
+              "o2": 62.986366846969666,
+              "ph_beta05": 502.0834843572803
+            }
+          },
+          {
+            "biot_label": "inf_dirichlet",
+            "biot_number": null,
+            "contraction_o2": 0.7153260910881395,
+            "contraction_ph_beta05": 0.7111873670163786,
+            "occlusion_pct": 25,
+            "r_crit_um": {
+              "o2": 87.35724175250229,
+              "ph_beta05": 422.3467993908937
+            }
+          },
+          {
+            "biot_label": "Bi_10",
+            "biot_number": 10.0,
+            "contraction_o2": 0.5889804458683391,
+            "contraction_ph_beta05": 0.6766404270186883,
+            "occlusion_pct": 25,
+            "r_crit_um": {
+              "o2": 71.92762550985634,
+              "ph_beta05": 401.83070164581414
+            }
+          },
+          {
+            "biot_label": "Bi_2",
+            "biot_number": 2.0,
+            "contraction_o2": 0.3577307416190231,
+            "contraction_ph_beta05": 0.5805015249815267,
+            "occlusion_pct": 25,
+            "r_crit_um": {
+              "o2": 43.686888074189355,
+              "ph_beta05": 344.7375086906379
+            }
+          },
+          {
+            "biot_label": "inf_dirichlet",
+            "biot_number": null,
+            "contraction_o2": 0.5303559316636446,
+            "contraction_ph_beta05": 0.5245030344227046,
+            "occlusion_pct": 50,
+            "r_crit_um": {
+              "o2": 64.76826710841439,
+              "ph_beta05": 311.48216086653207
+            }
+          },
+          {
+            "biot_label": "Bi_10",
+            "biot_number": 10.0,
+            "contraction_o2": 0.43251854024252034,
+            "contraction_ph_beta05": 0.49585507058108463,
+            "occlusion_pct": 50,
+            "r_crit_um": {
+              "o2": 52.82014336276978,
+              "ph_beta05": 294.4692379734633
+            }
+          },
+          {
+            "biot_label": "Bi_2",
+            "biot_number": 2.0,
+            "contraction_o2": 0.25726070865994827,
+            "contraction_ph_beta05": 0.4218597779625488,
+            "occlusion_pct": 50,
+            "r_crit_um": {
+              "o2": 31.41726018359095,
+              "ph_beta05": 250.5262822112703
+            }
+          }
+        ]
+      },
+      "mouse_aguilera_21pct_5mbar": {
+        "flat_floor_hemisphere_symmetry_check": {
+          "r_crit_hemi_um": {
+            "o2": 335.489790335153,
+            "ph_beta05": 566.4958365503098
+          },
+          "ratio_vs_full_sphere_o2": 0.9997968926019178,
+          "ratio_vs_full_sphere_ph_beta05": 0.9997968926019182
+        },
+        "matrix": [
+          {
+            "biot_label": "inf_dirichlet",
+            "biot_number": null,
+            "contraction_o2": 1.0,
+            "contraction_ph_beta05": 1.0,
+            "occlusion_pct": 0,
+            "r_crit_um": {
+              "o2": 335.55794463619384,
+              "ph_beta05": 566.610919419878
+            }
+          },
+          {
+            "biot_label": "Bi_10",
+            "biot_number": 10.0,
+            "contraction_o2": 0.9418018761951514,
+            "contraction_ph_beta05": 0.9647479331334999,
+            "occlusion_pct": 0,
+            "r_crit_um": {
+              "o2": 316.0291018305561,
+              "ph_beta05": 546.6367134011994
+            }
+          },
+          {
+            "biot_label": "Bi_2",
+            "biot_number": 2.0,
+            "contraction_o2": 0.7510270273904555,
+            "contraction_ph_beta05": 0.8367394949285661,
+            "occlusion_pct": 0,
+            "r_crit_um": {
+              "o2": 252.0130856773717,
+              "ph_beta05": 474.1057345363992
+            }
+          },
+          {
+            "biot_label": "inf_dirichlet",
+            "biot_number": null,
+            "contraction_o2": 0.7142325195309661,
+            "contraction_ph_beta05": 0.7093683123048443,
+            "occlusion_pct": 25,
+            "r_crit_um": {
+              "o2": 239.66639624614115,
+              "ph_beta05": 401.935831642375
+            }
+          },
+          {
+            "biot_label": "Bi_10",
+            "biot_number": 10.0,
+            "contraction_o2": 0.6583446663198419,
+            "contraction_ph_beta05": 0.6734634088675392,
+            "occlusion_pct": 25,
+            "r_crit_um": {
+              "o2": 220.91278309248702,
+              "ph_beta05": 381.5917212940816
+            }
+          },
+          {
+            "biot_label": "Bi_2",
+            "biot_number": 2.0,
+            "contraction_o2": 0.5168082980116635,
+            "contraction_ph_beta05": 0.5731062896602058,
+            "occlusion_pct": 25,
+            "r_crit_um": {
+              "o2": 173.41913025172335,
+              "ph_beta05": 324.7282817096841
+            }
+          },
+          {
+            "biot_label": "inf_dirichlet",
+            "biot_number": null,
+            "contraction_o2": 0.5296325565009221,
+            "contraction_ph_beta05": 0.5227842735396813,
+            "occlusion_pct": 50,
+            "r_crit_um": {
+              "o2": 177.7224120718622,
+              "ph_beta05": 296.2152778885718
+            }
+          },
+          {
+            "biot_label": "Bi_10",
+            "biot_number": 10.0,
+            "contraction_o2": 0.48446134835528937,
+            "contraction_ph_beta05": 0.49304718926858837,
+            "occlusion_pct": 50,
+            "r_crit_um": {
+              "o2": 162.56485430978,
+              "ph_beta05": 279.36592122886145
+            }
+          },
+          {
+            "biot_label": "Bi_2",
+            "biot_number": 2.0,
+            "contraction_o2": 0.37856861293030863,
+            "contraction_ph_beta05": 0.41588490159926134,
+            "occlusion_pct": 50,
+            "r_crit_um": {
+              "o2": 127.0317056586692,
+              "ph_beta05": 235.64492646800295
+            }
+          }
+        ]
+      }
+    },
+    "core_vs_shell_heterogeneity": {
+      "human_jauniaux_17p9mmHg_5p5mM": {
+        "core_hot": {
+          "at_300um": {
+            "hypoxic_volume_fraction": 0.4993589251860213,
+            "min_o2_mM": 1.5557223910153684e-07,
+            "min_ph_beta05": 7.296869544195888
+          },
+          "discrete_mean_ocr_factor": 1.0017221506137834,
+          "r_crit_um": {
+            "o2": 102.62633221542472,
+            "ph_beta05": 497.4759616588718
+          }
+        },
+        "shell_hot": {
+          "at_300um": {
+            "hypoxic_volume_fraction": 0.5460686224014554,
+            "min_o2_mM": 7.44146886023922e-06,
+            "min_ph_beta05": 7.3438234562944835
+          },
+          "discrete_mean_ocr_factor": 0.9991389246931085,
+          "r_crit_um": {
+            "o2": 137.9475310296409,
+            "ph_beta05": 670.0600890472269
+          }
+        },
+        "uniform": {
+          "at_300um": {
+            "hypoxic_volume_fraction": 0.5334443799107975,
+            "min_o2_mM": 1.4244604009949757e-06,
+            "min_ph_beta05": 7.327623503705306
+          },
+          "discrete_mean_ocr_factor": 1.0,
+          "r_crit_um": {
+            "o2": 122.12226401474638,
+            "ph_beta05": 593.8615039841773
+          }
+        }
+      },
+      "mouse_aguilera_21pct_5mbar": {
+        "core_hot": {
+          "at_300um": {
+            "hypoxic_volume_fraction": 0.00841616166043856,
+            "min_o2_mM": 0.0009950192436812,
+            "min_ph_beta05": 7.2899680106438
+          },
+          "discrete_mean_ocr_factor": 1.0017221506137834,
+          "r_crit_um": {
+            "o2": 281.71061621963594,
+            "ph_beta05": 474.5979929390472
+          }
+        },
+        "shell_hot": {
+          "at_300um": {
+            "hypoxic_volume_fraction": 0.0,
+            "min_o2_mM": 0.06471343029753812,
+            "min_ph_beta05": 7.351532458543066
+          },
+          "discrete_mean_ocr_factor": 0.9991389246931085,
+          "r_crit_um": {
+            "o2": 378.00722602549786,
+            "ph_beta05": 638.7633978182685
+          }
+        },
+        "uniform": {
+          "at_300um": {
+            "hypoxic_volume_fraction": 0.0,
+            "min_o2_mM": 0.03114072963824857,
+            "min_ph_beta05": 7.3296367139267495
+          },
+          "discrete_mean_ocr_factor": 1.0,
+          "r_crit_um": {
+            "o2": 335.55794463619384,
+            "ph_beta05": 566.610919419878
+          }
+        }
+      }
+    },
+    "wall_time_s": 286.0012440679993
+  },
+  "study_3_1d_krogh_arrays": {
+    "tracks": {
+      "human_capillary_track": {
+        "axial_po2_gradient_mmHg": [
+          40.0,
+          18.0
+        ],
+        "bath": {
+          "c_glc_mM": 5.5,
+          "c_lac_mM": 1.0,
+          "pco2_mmHg": 38.0,
+          "ph_bath": 7.414706218613215,
+          "po2_mmHg": 30.0
+        },
+        "by_r_krogh_um": {
+          "40": {
+            "baseline_1d_circular": {
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 1.0585818693406226,
+              "min_o2_mM": 0.02758059246529232,
+              "min_ph_beta05": 7.404941774046815
+            },
+            "capillary_volume_fraction": 0.015625,
+            "eccentric_arrays": {
+              "eps_0.20": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 8.231773842694364e-16,
+                "eccentricity_over_rk": 0.2,
+                "hypoxic_volume_fraction": 0.0,
+                "max_lac_mM": 1.0763004678808743,
+                "min_o2_mM": 0.024056189483464108,
+                "min_ph_beta05": 7.402169088901605
+              },
+              "eps_0.40": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 0.0,
+                "eccentricity_over_rk": 0.4,
+                "hypoxic_volume_fraction": 0.0,
+                "max_lac_mM": 1.095413618194052,
+                "min_o2_mM": 0.020708901107444538,
+                "min_ph_beta05": 7.39935884817766
+              },
+              "eps_0.55": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 0.0,
+                "eccentricity_over_rk": 0.55,
+                "hypoxic_volume_fraction": 0.0,
+                "max_lac_mM": 1.1146688968378882,
+                "min_o2_mM": 0.017729639543419176,
+                "min_ph_beta05": 7.396684010449589
+              }
+            },
+            "hexagonal_lattice": {
+              "acidotic_volume_fraction_beta05": 0.0,
+              "carbon_conservation_rel_residual": 4.129499727963693e-16,
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 1.059609235629806,
+              "min_o2_mM": 0.02736077615082853,
+              "min_ph_beta05": 7.4047749740617315
+            },
+            "r_krogh_eq_um": 40.0,
+            "square_lattice": {
+              "acidotic_volume_fraction_beta05": 0.0,
+              "carbon_conservation_rel_residual": 4.1282359933745004e-16,
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 1.0627192454239356,
+              "min_o2_mM": 0.026706157451205415,
+              "min_ph_beta05": 7.404274307955784
+            }
+          },
+          "60": {
+            "baseline_1d_circular": {
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 1.1901913140644742,
+              "min_o2_mM": 0.010250349586269362,
+              "min_ph_beta05": 7.387788644153427
+            },
+            "capillary_volume_fraction": 0.006944444444444444,
+            "eccentric_arrays": {
+              "eps_0.20": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 0.0,
+                "eccentricity_over_rk": 0.2,
+                "hypoxic_volume_fraction": 0.0,
+                "max_lac_mM": 1.2419905176110846,
+                "min_o2_mM": 0.005837422895603364,
+                "min_ph_beta05": 7.382030245945303
+              },
+              "eps_0.40": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 2.1688119450025972e-16,
+                "eccentricity_over_rk": 0.4,
+                "hypoxic_volume_fraction": 0.2020086083213773,
+                "max_lac_mM": 1.299197203911256,
+                "min_o2_mM": 0.0035962426575130574,
+                "min_ph_beta05": 7.376630983254932
+              },
+              "eps_0.55": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 1.7111032195753739e-15,
+                "eccentricity_over_rk": 0.55,
+                "hypoxic_volume_fraction": 0.322689075630252,
+                "max_lac_mM": 1.3554723086016593,
+                "min_o2_mM": 0.0024002939882732666,
+                "min_ph_beta05": 7.37171083130548
+              }
+            },
+            "hexagonal_lattice": {
+              "acidotic_volume_fraction_beta05": 0.0,
+              "carbon_conservation_rel_residual": 4.419056155424336e-16,
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 1.1931977339400381,
+              "min_o2_mM": 0.009864910829679857,
+              "min_ph_beta05": 7.38740814081187
+            },
+            "r_krogh_eq_um": 60.0,
+            "square_lattice": {
+              "acidotic_volume_fraction_beta05": 0.0,
+              "carbon_conservation_rel_residual": 2.2070023259819467e-16,
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 1.2017128680094151,
+              "min_o2_mM": 0.00884619596269836,
+              "min_ph_beta05": 7.386357137220543
+            }
+          },
+          "80": {
+            "baseline_1d_circular": {
+              "hypoxic_volume_fraction": 0.6459135167738971,
+              "max_lac_mM": 1.4426471493523438,
+              "min_o2_mM": 0.002339452321699291,
+              "min_ph_beta05": 7.36476553833929
+            },
+            "capillary_volume_fraction": 0.00390625,
+            "eccentric_arrays": {
+              "eps_0.20": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 6.890942874987675e-16,
+                "eccentricity_over_rk": 0.2,
+                "hypoxic_volume_fraction": 0.5878956256468921,
+                "max_lac_mM": 1.5428649426107421,
+                "min_o2_mM": 0.000765136849522001,
+                "min_ph_beta05": 7.356418558936996
+              },
+              "eps_0.40": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 3.4518794294429314e-16,
+                "eccentricity_over_rk": 0.4,
+                "hypoxic_volume_fraction": 0.5465540724598202,
+                "max_lac_mM": 1.6446533241678825,
+                "min_o2_mM": 0.0004136378175249311,
+                "min_ph_beta05": 7.348469923748361
+              },
+              "eps_0.55": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 5.163224775805761e-16,
+                "eccentricity_over_rk": 0.55,
+                "hypoxic_volume_fraction": 0.5900665949420529,
+                "max_lac_mM": 1.7439570675824374,
+                "min_o2_mM": 0.0002656503866449583,
+                "min_ph_beta05": 7.340892078854123
+              }
+            },
+            "hexagonal_lattice": {
+              "acidotic_volume_fraction_beta05": 0.0,
+              "carbon_conservation_rel_residual": 1.2034836101736943e-15,
+              "hypoxic_volume_fraction": 0.6522999369880279,
+              "max_lac_mM": 1.4493100316570215,
+              "min_o2_mM": 0.0020674331475969837,
+              "min_ph_beta05": 7.364152072083245
+            },
+            "r_krogh_eq_um": 80.0,
+            "square_lattice": {
+              "acidotic_volume_fraction_beta05": 0.0,
+              "carbon_conservation_rel_residual": 5.158080168434451e-16,
+              "hypoxic_volume_fraction": 0.643608039653576,
+              "max_lac_mM": 1.466724946194156,
+              "min_o2_mM": 0.0015082479470913054,
+              "min_ph_beta05": 7.3626012648619215
+            }
+          }
+        },
+        "helical_3d_rk60": {
+          "helix_amplitude_over_rk": 0.25,
+          "l_z_um": 250.0,
+          "lattice": "periodic_square_xy",
+          "primary": {
+            "acidotic_volume_fraction_beta05": 0.0,
+            "carbon_conservation_rel_residual": 0.0,
+            "grid_n": 64,
+            "hypoxic_volume_fraction": 0.002210098709734764,
+            "max_lac_mM": 1.2016780797245694,
+            "min_o2_mM": 0.004819551172240026,
+            "min_ph_beta05": 7.387612898511116
+          },
+          "r_krogh_eq_um": 60.0,
+          "refined_check": {
+            "acidotic_volume_fraction_beta05": 0.0,
+            "carbon_conservation_rel_residual": 8.765463829089322e-16,
+            "grid_n": 96,
+            "hypoxic_volume_fraction": 0.001994981800915164,
+            "max_lac_mM": 1.2013502061660233,
+            "min_o2_mM": 0.0048312181745782945,
+            "min_ph_beta05": 7.387648859670287
+          }
+        },
+        "species": "Homo sapiens"
+      },
+      "mouse_capillary_track": {
+        "axial_po2_gradient_mmHg": [
+          60.0,
+          25.0
+        ],
+        "bath": {
+          "c_glc_mM": 22.2,
+          "c_lac_mM": 0.0,
+          "pco2_mmHg": 35.83401542,
+          "ph_bath": 7.440194338991379,
+          "po2_mmHg": 50.0
+        },
+        "by_r_krogh_um": {
+          "40": {
+            "baseline_1d_circular": {
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 0.05661722945993185,
+              "min_o2_mM": 0.05313076349790343,
+              "min_ph_beta05": 7.4295246395241605
+            },
+            "capillary_volume_fraction": 0.015625,
+            "eccentric_arrays": {
+              "eps_0.20": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 2.081665224327066e-16,
+                "eccentricity_over_rk": 0.2,
+                "hypoxic_volume_fraction": 0.0,
+                "max_lac_mM": 0.07330397400711916,
+                "min_o2_mM": 0.04907354674452992,
+                "min_ph_beta05": 7.4264991166175465
+              },
+              "eps_0.40": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 0.0,
+                "eccentricity_over_rk": 0.4,
+                "hypoxic_volume_fraction": 0.0,
+                "max_lac_mM": 0.09080613710479546,
+                "min_o2_mM": 0.04503046231223937,
+                "min_ph_beta05": 7.423428621827664
+              },
+              "eps_0.55": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 2.0587243562954572e-16,
+                "eccentricity_over_rk": 0.55,
+                "hypoxic_volume_fraction": 0.0,
+                "max_lac_mM": 0.1080435562285201,
+                "min_o2_mM": 0.0412346191669343,
+                "min_ph_beta05": 7.42049551383542
+              }
+            },
+            "hexagonal_lattice": {
+              "acidotic_volume_fraction_beta05": 0.0,
+              "carbon_conservation_rel_residual": 4.170635538532607e-16,
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 0.05760237877405771,
+              "min_o2_mM": 0.05288391472287784,
+              "min_ph_beta05": 7.429342629107198
+            },
+            "r_krogh_eq_um": 40.0,
+            "square_lattice": {
+              "acidotic_volume_fraction_beta05": 0.0,
+              "carbon_conservation_rel_residual": 4.170052885103614e-16,
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 0.060572131455244926,
+              "min_o2_mM": 0.05214478443585546,
+              "min_ph_beta05": 7.428796333149972
+            }
+          },
+          "60": {
+            "baseline_1d_circular": {
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 0.17303307006997193,
+              "min_o2_mM": 0.02927810315877062,
+              "min_ph_beta05": 7.410466976769495
+            },
+            "capillary_volume_fraction": 0.006944444444444444,
+            "eccentric_arrays": {
+              "eps_0.20": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 2.299558451190037e-16,
+                "eccentricity_over_rk": 0.2,
+                "hypoxic_volume_fraction": 0.0,
+                "max_lac_mM": 0.218545191743248,
+                "min_o2_mM": 0.021390185207352606,
+                "min_ph_beta05": 7.40375480708322
+              },
+              "eps_0.40": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 1.1274032432665865e-16,
+                "eccentricity_over_rk": 0.4,
+                "hypoxic_volume_fraction": 0.0,
+                "max_lac_mM": 0.27158675287884126,
+                "min_o2_mM": 0.01488977978001331,
+                "min_ph_beta05": 7.396999613671219
+              },
+              "eps_0.55": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 4.4010602289536687e-16,
+                "eccentricity_over_rk": 0.55,
+                "hypoxic_volume_fraction": 0.0,
+                "max_lac_mM": 0.3278869633433606,
+                "min_o2_mM": 0.010161214376266693,
+                "min_ph_beta05": 7.390684700612567
+              }
+            },
+            "hexagonal_lattice": {
+              "acidotic_volume_fraction_beta05": 0.0,
+              "carbon_conservation_rel_residual": 0.0,
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 0.1757051014483578,
+              "min_o2_mM": 0.028735819958327753,
+              "min_ph_beta05": 7.410041456696593
+            },
+            "r_krogh_eq_um": 60.0,
+            "square_lattice": {
+              "acidotic_volume_fraction_beta05": 0.0,
+              "carbon_conservation_rel_residual": 8.096711698940067e-16,
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 0.18323146007463983,
+              "min_o2_mM": 0.02724034216176923,
+              "min_ph_beta05": 7.408856677344235
+            }
+          },
+          "80": {
+            "baseline_1d_circular": {
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 0.42323333170222777,
+              "min_o2_mM": 0.007322962471858548,
+              "min_ph_beta05": 7.381917195672937
+            },
+            "capillary_volume_fraction": 0.00390625,
+            "eccentric_arrays": {
+              "eps_0.20": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 1.0329677588829547e-15,
+                "eccentricity_over_rk": 0.2,
+                "hypoxic_volume_fraction": 0.18913765865882232,
+                "max_lac_mM": 0.5284868782010957,
+                "min_o2_mM": 0.0026779273095802053,
+                "min_ph_beta05": 7.371925246540645
+              },
+              "eps_0.40": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 1.7092289531864633e-16,
+                "eccentricity_over_rk": 0.4,
+                "hypoxic_volume_fraction": 0.3109779351675293,
+                "max_lac_mM": 0.6393338197810847,
+                "min_o2_mM": 0.0014172201231281434,
+                "min_ph_beta05": 7.36278544789242
+              },
+              "eps_0.55": {
+                "acidotic_volume_fraction_beta05": 0.0,
+                "carbon_conservation_rel_residual": 1.013580587434384e-15,
+                "eccentricity_over_rk": 0.55,
+                "hypoxic_volume_fraction": 0.3841533998828802,
+                "max_lac_mM": 0.7478166197688584,
+                "min_o2_mM": 0.0008744407959254547,
+                "min_ph_beta05": 7.354216116955315
+              }
+            },
+            "hexagonal_lattice": {
+              "acidotic_volume_fraction_beta05": 0.0,
+              "carbon_conservation_rel_residual": 3.4486914174798006e-16,
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 0.4299020635957465,
+              "min_o2_mM": 0.0067281234359704845,
+              "min_ph_beta05": 7.381177164985823
+            },
+            "r_krogh_eq_um": 80.0,
+            "square_lattice": {
+              "acidotic_volume_fraction_beta05": 0.0,
+              "carbon_conservation_rel_residual": 0.0,
+              "hypoxic_volume_fraction": 0.0,
+              "max_lac_mM": 0.44744624579235176,
+              "min_o2_mM": 0.005340939582008576,
+              "min_ph_beta05": 7.379295268491089
+            }
+          }
+        },
+        "helical_3d_rk60": {
+          "helix_amplitude_over_rk": 0.25,
+          "l_z_um": 250.0,
+          "lattice": "periodic_square_xy",
+          "primary": {
+            "acidotic_volume_fraction_beta05": 0.0,
+            "carbon_conservation_rel_residual": 1.2691942526752e-16,
+            "grid_n": 64,
+            "hypoxic_volume_fraction": 0.0,
+            "max_lac_mM": 0.19350548903978643,
+            "min_o2_mM": 0.011145460265970915,
+            "min_ph_beta05": 7.4101783800623755
+          },
+          "r_krogh_eq_um": 60.0,
+          "refined_check": null
+        },
+        "species": "Mus musculus"
+      }
+    },
+    "wall_time_s": 176.03333157700035
+  },
+  "study_id": "study_3_1_3d_reaction_diffusion_and_krogh_validation",
+  "verification_witnesses": [
+    {
+      "c_bath_mM": 0.203,
+      "d_m2_s": 2e-09,
+      "expected_center_c_mM": 0.05300000000000002,
+      "geometry": 0,
+      "kind": "analytic_zeroth_order",
+      "q0_mM_s": 0.015,
+      "r_outer_m": 0.0002,
+      "stage0_3d_max_abs_error_mM": 8.243405957841787e-15,
+      "witness_id": "w_0th_slab"
+    },
+    {
+      "c_bath_mM": 0.203,
+      "d_m2_s": 2e-09,
+      "expected_center_c_mM": 0.128,
+      "geometry": 1,
+      "kind": "analytic_zeroth_order",
+      "q0_mM_s": 0.015,
+      "r_outer_m": 0.0002,
+      "stage0_3d_max_abs_error_mM": 1.1102230246251565e-15,
+      "witness_id": "w_0th_cylinder"
+    },
+    {
+      "c_bath_mM": 0.203,
+      "d_m2_s": 2e-09,
+      "expected_center_c_mM": 0.15300000000000002,
+      "geometry": 2,
+      "kind": "analytic_zeroth_order",
+      "q0_mM_s": 0.015,
+      "r_outer_m": 0.0002,
+      "stage0_3d_max_abs_error_mM": 1.0824674490095276e-15,
+      "witness_id": "w_0th_sphere"
+    },
+    {
+      "c_bath_mM": 0.203,
+      "d_m2_s": 2e-09,
+      "expected_center_c_mM": 0.054443388348043915,
+      "expected_eta": 0.6520890312659064,
+      "k1_per_s": 0.5,
+      "kind": "analytic_first_order_sphere",
+      "r_outer_m": 0.0002,
+      "witness_id": "w_1st_sphere"
+    },
+    {
+      "c_cap_mM": 0.203,
+      "d_m2_s": 2e-09,
+      "expected_outer_c_mM": 0.15826147537977,
+      "kind": "analytic_krogh_erlang",
+      "q0_mM_s": 0.025,
+      "r_cap_m": 5e-06,
+      "r_krogh_m": 6e-05,
+      "witness_id": "w_krogh_erlang"
+    },
+    {
+      "c_co2_mM": 1.096,
+      "delta_lac_mM": 0.0,
+      "expected_ph": 7.440315139536919,
+      "hco3_bath_mM": 24.0,
+      "kind": "davenport_ph",
+      "ph_bath": 7.44,
+      "witness_id": "w_davenport_0"
+    },
+    {
+      "c_co2_mM": 1.096,
+      "delta_lac_mM": 10.0,
+      "expected_ph": 7.276443654802389,
+      "hco3_bath_mM": 24.0,
+      "kind": "davenport_ph",
+      "ph_bath": 7.44,
+      "witness_id": "w_davenport_3"
+    },
+    {
+      "c_co2_mM": 2.2,
+      "delta_lac_mM": 10.0,
+      "expected_ph": 7.054017389213477,
+      "hco3_bath_mM": 24.0,
+      "kind": "davenport_ph",
+      "ph_bath": 7.44,
+      "witness_id": "w_davenport_10"
+    },
+    {
+      "c_co2_mM": 1.615,
+      "delta_lac_mM": 0.0,
+      "expected_ph": 7.272030449841893,
+      "hco3_bath_mM": 24.0,
+      "kind": "davenport_ph",
+      "ph_bath": 7.272,
+      "witness_id": "w_davenport_15"
+    },
+    {
+      "c_co2_mM": 5.0,
+      "delta_lac_mM": 30.0,
+      "expected_ph": 6.3900207482765925,
+      "hco3_bath_mM": 24.0,
+      "kind": "davenport_ph",
+      "ph_bath": 7.44,
+      "witness_id": "w_davenport_19"
+    },
+    {
+      "expected_r_lac_um": 926.561033653446,
+      "expected_r_o2_um": 335.0918822611938,
+      "expected_r_ph_beta05_um": 566.1903993289823,
+      "expected_r_ph_beta0_um": 1060.653198273599,
+      "geometry": "sphere",
+      "kind": "critical_radii_1d",
+      "regime_id": "mouse_aguilera_21pct_5mbar",
+      "witness_id": "w_1d_cr_mouse_aguilera_21pct_5mbar_sphere"
+    },
+    {
+      "expected_r_lac_um": 756.5848431621697,
+      "expected_r_o2_um": 278.6695844818618,
+      "expected_r_ph_beta05_um": 461.8516087128093,
+      "expected_r_ph_beta0_um": 866.2794157852055,
+      "geometry": "cylinder",
+      "kind": "critical_radii_1d",
+      "regime_id": "mouse_aguilera_21pct_5mbar",
+      "witness_id": "w_1d_cr_mouse_aguilera_21pct_5mbar_cylinder"
+    },
+    {
+      "expected_r_lac_um": null,
+      "expected_r_o2_um": 121.99253564116262,
+      "expected_r_ph_beta05_um": 593.3909673262384,
+      "expected_r_ph_beta0_um": null,
+      "geometry": "sphere",
+      "kind": "critical_radii_1d",
+      "regime_id": "human_jauniaux_17p9mmHg_5p5mM",
+      "witness_id": "w_1d_cr_human_jauniaux_17p9mmHg_5p5mM_sphere"
+    },
+    {
+      "expected_r_lac_um": null,
+      "expected_r_o2_um": 73.73015789615368,
+      "expected_r_ph_beta05_um": 344.5592998285301,
+      "expected_r_ph_beta0_um": null,
+      "geometry": "slab",
+      "kind": "critical_radii_1d",
+      "regime_id": "human_jauniaux_17p9mmHg_5p5mM",
+      "witness_id": "w_1d_cr_human_jauniaux_17p9mmHg_5p5mM_slab"
+    },
+    {
+      "expected_r_lac_um": 937.0006791544741,
+      "expected_r_o2_um": 400.56426518562415,
+      "expected_r_ph_beta05_um": 380.7690048182566,
+      "expected_r_ph_beta0_um": 598.9059890237978,
+      "geometry": "sphere",
+      "kind": "critical_radii_1d",
+      "regime_id": "mouse_counterfactual_hyperbaric_21pct_6p5psi_fixed5co2",
+      "witness_id": "w_1d_cr_mouse_counterfactual_hyperbaric_21pct_6p5psi_fixed5co2_sphere"
+    },
+    {
+      "expected_r_lac_um": 986.58994600423,
+      "expected_r_o2_um": 629.9616749752234,
+      "expected_r_ph_beta05_um": 549.9829536228266,
+      "expected_r_ph_beta0_um": 764.9601878402096,
+      "geometry": "sphere",
+      "kind": "critical_radii_1d",
+      "regime_id": "mouse_lokshtanov_preprint_80pct_33mM_5mbar",
+      "witness_id": "w_1d_cr_mouse_lokshtanov_preprint_80pct_33mM_5mbar_sphere"
+    }
+  ],
+  "wave_id": "wave-g-colab-3d-reaction-diffusion-validation-2026-12-29"
+}

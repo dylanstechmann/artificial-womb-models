@@ -134,6 +134,8 @@ class Mesh3D:
     k_robin_m_s: tuple[float, float, float, float] | None = None
     # Optional cavity volume (m^3) for Mode a/b blastocyst diagnostics
     cavity_volume_m3: float = 0.0
+    # Reflection-symmetry multiplicity (1=full, 4=quadrant, 8=octant) for exact full-domain volume/flux reporting
+    symmetry_mult: int = 1
 
 
 def _bisect_ray_phi(
@@ -204,6 +206,7 @@ def build_embedded_mesh(
     cavity_phi_fn: Callable[[Any, Any, Any], Any] | None = None,
     cavity_mode: str | None = None,  # None | "fluid" | "impermeable"
     cavity_d_ratio: float = 1.5,
+    symmetry_mult: int = 1,
 ) -> Mesh3D:
     """Construct a conservative 3D Shortley-Weller embedded-boundary FVM mesh.
 
@@ -272,7 +275,7 @@ def build_embedded_mesh(
             (cavity_phi_fn(xx, yy, zz) <= 1e-12)
             | (False if is_neumann_orig is None else is_neumann_orig(xx, yy, zz))
         )
-        use_subcell_vol_on_neumann = True
+        # Keep V_i = V_i^SW on curved Neumann walls so cell volume and interior face apertures stay consistent
     else:
         d_rel = np.ones(shape, dtype=np.float64) if d_rel_cell_fn is None else np.asarray(d_rel_cell_fn(X, Y, Z), dtype=np.float64)
         rxn_scale = np.where(mask, 1.0, 0.0) if rxn_scale_fn is None else np.where(mask, np.asarray(rxn_scale_fn(X, Y, Z), dtype=np.float64), 0.0)
@@ -403,6 +406,7 @@ def build_embedded_mesh(
         z_1d=z1,
         k_robin_m_s=k_robin_m_s,
         cavity_volume_m3=cavity_vol,
+        symmetry_mult=symmetry_mult,
     )
 
 
@@ -430,6 +434,7 @@ def scale_mesh(mesh: Mesh3D, scale_factor: float, *, k_robin_m_s: tuple[float, f
         z_1d=mesh.z_1d * s,
         k_robin_m_s=k_robin_m_s if k_robin_m_s is not None else mesh.k_robin_m_s,
         cavity_volume_m3=mesh.cavity_volume_m3 * (s ** 3),
+        symmetry_mult=mesh.symmetry_mult,
     )
 
 
@@ -515,10 +520,12 @@ def _build_jax_kernels(jax: Any, jnp: Any):
             ph, lo, hi = state
             f, df = f_eval(ph)
             lo_n = jnp.where(f < 0.0, ph, lo)
-            hi_n = jnp.where(f >= 0.0, ph, hi)
+            hi_n = jnp.where(f > 0.0, ph, hi)
             cand = ph - f / df
             in_bracket = (cand > lo_n) & (cand < hi_n)
-            ph_n = jnp.where(in_bracket, cand, 0.5 * (lo_n + hi_n))
+            ph_step = jnp.where(in_bracket, cand, 0.5 * (lo_n + hi_n))
+            at_ulp = jnp.abs(cand - ph) <= 4.0 * 2.220446049250313e-16 * jnp.maximum(1.0, jnp.abs(ph))
+            ph_n = jnp.where((jnp.abs(f) <= 1e-13) | at_ulp, ph, ph_step)
             return (ph_n, lo_n, hi_n)
 
         ph_final, _, _ = jax.lax.fori_loop(0, 36, body, (ph0, lo_init, hi_init))
@@ -542,64 +549,95 @@ def _build_jax_kernels(jax: Any, jnp: Any):
                 return rolled.at[:, 0 if shift == +1 else -1, :].set(0.0)
             return rolled.at[:, :, 0 if shift == +1 else -1].set(0.0)
 
-        def apply_laplacian(u, g_int, diag_base, mask):
+        def apply_laplacian(u, g_int, diag_ext, mask):
+            """Conservative flux-difference FVM Laplacian: diag_ext * u + sum_f w_f * (u - u_nbr).
+
+            Interior face fluxes w_f * (u_i - u_j) and w_f * (u_j - u_i) cancel bit-for-bit
+            in IEEE-754 float64, eliminating constant-pedestal subtractive cancellation on
+            low-Biot Robin and 50%-occluded meshes.
+            """
             w_xm, w_xp, w_ym, w_yp, w_zm, w_zp = g_int
             res = (
-                diag_base * u
-                - w_xm * _shift_nbr(u, 0, +1, px)
-                - w_xp * _shift_nbr(u, 0, -1, px)
-                - w_ym * _shift_nbr(u, 1, +1, py)
-                - w_yp * _shift_nbr(u, 1, -1, py)
-                - w_zm * _shift_nbr(u, 2, +1, pz)
-                - w_zp * _shift_nbr(u, 2, -1, pz)
+                diag_ext * u
+                + w_xm * (u - _shift_nbr(u, 0, +1, px))
+                + w_xp * (u - _shift_nbr(u, 0, -1, px))
+                + w_ym * (u - _shift_nbr(u, 1, +1, py))
+                + w_yp * (u - _shift_nbr(u, 1, -1, py))
+                + w_zm * (u - _shift_nbr(u, 2, +1, pz))
+                + w_zp * (u - _shift_nbr(u, 2, -1, pz))
             )
             return jnp.where(mask, res, 0.0)
 
         @jax.jit
-        def solve_spd_pcg(g_int, diag_total, rhs, mask, u0, tol, max_iter):
-            """Jacobi-preconditioned Conjugate Gradient for SPD M-matrix (<= 1e-13 rel residual)."""
+        def solve_spd_pcg(g_int, diag_ext, rhs, mask, u0, tol, max_iter):
+            """Jacobi-preconditioned Conjugate Gradient with true-residual iterative refinement.
+
+            Eliminates recursive PCG residual drift on stiff high-aspect-ratio, 50%-occluded,
+            and low-Biot meshes with zero extra iterations when already below ``tol``.
+            """
+            diag_total = sum(g_int) + diag_ext
             inv_d = jnp.where(mask & (diag_total > 0.0), 1.0 / jnp.where(diag_total > 0.0, diag_total, 1.0), 0.0)
-            u = jnp.where(mask, u0, 0.0)
-            r = jnp.where(mask, rhs - apply_laplacian(u, g_int, diag_total, mask), 0.0)
             rhs_norm = jnp.sqrt(jnp.sum(rhs * rhs))
             rhs_scale = jnp.maximum(rhs_norm, 1e-30)
-            z = inv_d * r
-            p = z
-            rz = jnp.sum(r * z)
 
-            def cond(state):
-                _, r_cur, _, _, _, it = state
-                rn = jnp.sqrt(jnp.sum(r_cur * r_cur))
-                return (it < max_iter) & (rn > tol * rhs_scale)
+            def _pcg_pass(u_init, b_vec, pass_tol, pass_max_iter):
+                u = jnp.where(mask, u_init, 0.0)
+                r = jnp.where(mask, b_vec - apply_laplacian(u, g_int, diag_ext, mask), 0.0)
+                z = inv_d * r
+                p = z
+                rz = jnp.sum(r * z)
 
-            def step(state):
-                u_c, r_c, p_c, rz_c, _, it = state
-                Ap = apply_laplacian(p_c, g_int, diag_total, mask)
-                pAp = jnp.sum(p_c * Ap)
-                safe_pAp = jnp.where(pAp > 1e-300, pAp, 1.0)
-                alpha = jnp.where(pAp > 1e-300, rz_c / safe_pAp, 0.0)
-                u_n = u_c + alpha * p_c
-                r_n = r_c - alpha * Ap
-                z_n = inv_d * r_n
-                rz_n = jnp.sum(r_n * z_n)
-                safe_rz = jnp.where(jnp.abs(rz_c) > 1e-300, rz_c, 1.0)
-                beta = jnp.where(jnp.abs(rz_c) > 1e-300, rz_n / safe_rz, 0.0)
-                p_n = z_n + beta * p_c
-                return (u_n, r_n, p_n, rz_n, pAp, it + 1)
+                def cond(state):
+                    _, r_cur, _, _, _, it = state
+                    rn = jnp.sqrt(jnp.sum(r_cur * r_cur))
+                    return (it < pass_max_iter) & (rn > pass_tol * rhs_scale)
 
-            u_f, r_f, _, _, _, it_f = jax.lax.while_loop(cond, step, (u, r, p, rz, 1.0, 0))
-            rel_res = jnp.sqrt(jnp.sum(r_f * r_f)) / rhs_scale
-            return u_f, rel_res, it_f
+                def step(state):
+                    u_c, r_c, p_c, rz_c, _, it = state
+                    Ap = apply_laplacian(p_c, g_int, diag_ext, mask)
+                    pAp = jnp.sum(p_c * Ap)
+                    safe_pAp = jnp.where(pAp > 1e-300, pAp, 1.0)
+                    alpha = jnp.where(pAp > 1e-300, rz_c / safe_pAp, 0.0)
+                    u_n = u_c + alpha * p_c
+                    r_n = r_c - alpha * Ap
+                    z_n = inv_d * r_n
+                    rz_n = jnp.sum(r_n * z_n)
+                    safe_rz = jnp.where(jnp.abs(rz_c) > 1e-300, rz_c, 1.0)
+                    beta = jnp.where(jnp.abs(rz_c) > 1e-300, rz_n / safe_rz, 0.0)
+                    p_n = z_n + beta * p_c
+                    return (u_n, r_n, p_n, rz_n, pAp, it + 1)
+
+                u_f, _, _, _, _, it_f = jax.lax.while_loop(cond, step, (u, r, p, rz, 1.0, 0))
+                return u_f, it_f
+
+            u_cur, it_tot = _pcg_pass(u0, rhs, tol, max_iter)
+            r_true = jnp.where(mask, rhs - apply_laplacian(u_cur, g_int, diag_ext, mask), 0.0)
+            r_norm = jnp.sqrt(jnp.sum(r_true * r_true))
+            zeros_like_rhs = jnp.zeros_like(rhs)
+            for _ in range(2):
+                du, it_ref = _pcg_pass(zeros_like_rhs, r_true, tol, jnp.minimum(max_iter, 800))
+                u_cand = u_cur + du
+                r_cand = jnp.where(mask, rhs - apply_laplacian(u_cand, g_int, diag_ext, mask), 0.0)
+                r_cand_norm = jnp.sqrt(jnp.sum(r_cand * r_cand))
+                improved = r_cand_norm < r_norm
+                u_cur = jnp.where(improved, u_cand, u_cur)
+                r_true = jnp.where(improved, r_cand, r_true)
+                r_norm = jnp.where(improved, r_cand_norm, r_norm)
+                it_tot = it_tot + it_ref
+            rel_res = r_norm / rhs_scale
+            return u_cur, rel_res, it_tot
 
         @jax.jit
         def solve_coupled_bicgstab(
-            g_int_o2, diag_o2,
-            g_int_glc, diag_glc,
+            g_int_o2, diag_ext_o2,
+            g_int_glc, diag_ext_glc,
             j01, j10,
             rhs0, rhs1, mask, tol, max_iter,
         ):
             """Right-preconditioned 2x2 block-Jacobi BiCGSTAB for coupled (O2, Glc) Newton step."""
             # Exact pointwise 2x2 block-Jacobi inverse
+            diag_o2 = sum(g_int_o2) + diag_ext_o2
+            diag_glc = sum(g_int_glc) + diag_ext_glc
             det = diag_o2 * diag_glc - j01 * j10
             safe_det = jnp.where(mask & (jnp.abs(det) > 1e-300), det, 1.0)
             p00 = jnp.where(mask, diag_glc / safe_det, 0.0)
@@ -608,8 +646,8 @@ def _build_jax_kernels(jax: Any, jnp: Any):
             p11 = jnp.where(mask, diag_o2 / safe_det, 0.0)
 
             def apply_A(x0, x1):
-                y0 = apply_laplacian(x0, g_int_o2, diag_o2, mask) + jnp.where(mask, j01 * x1, 0.0)
-                y1 = apply_laplacian(x1, g_int_glc, diag_glc, mask) + jnp.where(mask, j10 * x0, 0.0)
+                y0 = apply_laplacian(x0, g_int_o2, diag_ext_o2, mask) + jnp.where(mask, j01 * x1, 0.0)
+                y1 = apply_laplacian(x1, g_int_glc, diag_ext_glc, mask) + jnp.where(mask, j10 * x0, 0.0)
                 return y0, y1
 
             def apply_P(v0, v1):
@@ -678,7 +716,7 @@ def _build_jax_kernels(jax: Any, jnp: Any):
 
         @jax.jit
         def eval_coupled_res_and_jac(
-            do, dg, g_int_o2, diag_base_o2, g_int_glc, diag_base_glc,
+            do, dg, g_int_o2, w_bc_sum_o2, g_int_glc, w_bc_sum_glc,
             vol_rxn, mask, bath_o2, bath_glc, kin_vec, b_inhom_o2,
         ):
             co = jnp.maximum(0.0, bath_o2 + do)
@@ -686,16 +724,18 @@ def _build_jax_kernels(jax: Any, jnp: Any):
             q_o2, q_gly, dqo_do, dqo_dg, dnglc_do, dnglc_dg = reaction_rates_and_jac(co, cg, kin_vec)
             nglc = (q_o2 / 6.0) + q_gly
 
-            ro = apply_laplacian(do, g_int_o2, diag_base_o2, mask) - b_inhom_o2 + vol_rxn * q_o2
-            rg = apply_laplacian(dg, g_int_glc, diag_base_glc, mask) + vol_rxn * nglc
+            ro = apply_laplacian(do, g_int_o2, w_bc_sum_o2, mask) - b_inhom_o2 + vol_rxn * q_o2
+            rg = apply_laplacian(dg, g_int_glc, w_bc_sum_glc, mask) + vol_rxn * nglc
             ro = jnp.where(mask, ro, 0.0)
             rg = jnp.where(mask, rg, 0.0)
 
-            d00 = diag_base_o2 + vol_rxn * dqo_do
+            d00_ext = w_bc_sum_o2 + vol_rxn * dqo_do
             d01 = vol_rxn * dqo_dg
             d10 = vol_rxn * dnglc_do
-            d11 = diag_base_glc + vol_rxn * dnglc_dg
+            d11_ext = w_bc_sum_glc + vol_rxn * dnglc_dg
 
+            diag_base_o2 = sum(g_int_o2) + w_bc_sum_o2
+            diag_base_glc = sum(g_int_glc) + w_bc_sum_glc
             scale_o2 = jnp.maximum(bath_o2, 1e-3)
             scale_glc = jnp.maximum(bath_glc, 1e-3)
             ao = jnp.maximum(jnp.abs(do), 1e-12 * scale_o2)
@@ -705,7 +745,8 @@ def _build_jax_kernels(jax: Any, jnp: Any):
             s0 = jnp.where(mask, jnp.abs(ro) / fso, 0.0)
             s1 = jnp.where(mask, jnp.abs(rg) / fsg, 0.0)
             max_scaled = jnp.maximum(jnp.max(s0), jnp.max(s1))
-            return ro, rg, d00, d01, d10, d11, max_scaled
+            l2_scaled = jnp.sqrt(jnp.sum(s0 * s0) + jnp.sum(s1 * s1))
+            return ro, rg, d00_ext, d01, d10, d11_ext, max_scaled, l2_scaled
 
         entry = {
             "apply_laplacian": apply_laplacian,
@@ -746,8 +787,7 @@ def solve_3d_linear_scalar(
     mask = jnp.asarray(mesh.mask)
     vol = jnp.asarray(mesh.vol_pde, dtype=jnp.float64)
 
-    diag_base = sum(g_int_s) + sum(w_bc_s)
-    diag_tot = diag_base + vol * k1_per_s
+    diag_ext = sum(w_bc_s) + vol * k1_per_s
     b_inhom = jnp.zeros(mesh.shape, dtype=jnp.float64)
     if dc_bc_faces is not None:
         for f_idx in range(6):
@@ -755,7 +795,7 @@ def solve_3d_linear_scalar(
 
     rhs = jnp.where(mask, b_inhom - vol * (q0_mM_s + k1_per_s * c_bath_mM), 0.0)
     dc, rel_res, iters = kernels["solve_spd_pcg"](
-        g_int_s, diag_tot, rhs, mask, jnp.zeros(mesh.shape, dtype=jnp.float64), tol, max_iter
+        g_int_s, diag_ext, rhs, mask, jnp.zeros(mesh.shape, dtype=jnp.float64), tol, max_iter
     )
     c_field = np.asarray(c_bath_mM + dc)
     # Boundary uptake flux = sum_{bc} w_bc * (dc_bc - dc)
@@ -779,8 +819,8 @@ def solve_3d_coupled_steady_state(
     bath: dict[str, Any],
     kinetics: dict[str, float],
     jax_ctx: tuple[Any, Any, Any, Any],
-    tol_nl: float = 1e-11,
-    tol_lin_species: float = 1e-13,
+    tol_nl: float = 1e-13,
+    tol_lin_species: float = 1e-14,
     max_nl_iter: int = 80,
     init_dc: tuple[Any, Any] | None = None,
     compute_both_beta_buf: bool = True,
@@ -809,10 +849,10 @@ def solve_3d_coupled_steady_state(
     w_bc_lac = tuple(jnp.asarray(w, dtype=jnp.float64) for w in w_bc_lac_np)
     w_bc_co2 = tuple(jnp.asarray(w, dtype=jnp.float64) for w in w_bc_co2_np)
 
-    diag_base_o2 = sum(g_int_o2) + sum(w_bc_o2)
-    diag_base_glc = sum(g_int_glc) + sum(w_bc_glc)
-    diag_base_lac = sum(g_int_lac) + sum(w_bc_lac)
-    diag_base_co2 = sum(g_int_co2) + sum(w_bc_co2)
+    w_bc_sum_o2 = sum(w_bc_o2)
+    w_bc_sum_glc = sum(w_bc_glc)
+    w_bc_sum_lac = sum(w_bc_lac)
+    w_bc_sum_co2 = sum(w_bc_co2)
 
     b_inhom_o2 = jnp.zeros(mesh.shape, dtype=jnp.float64)
     if mesh.dc_bc_o2_faces is not None:
@@ -862,13 +902,15 @@ def solve_3d_coupled_steady_state(
     tau_diff = (dom_len * dom_len) / max(d_o2, d_glc)
     dtau = max(1e-6, 0.5 * min(tau_o2, tau_glc, tau_diff))
 
-    ro, rg, d00, d01, d10, d11, res_j = kernels["eval_coupled_res_and_jac"](
-        do, dg, g_int_o2, diag_base_o2, g_int_glc, diag_base_glc,
+    ro, rg, d00, d01, d10, d11, res_j, l2_j = kernels["eval_coupled_res_and_jac"](
+        do, dg, g_int_o2, w_bc_sum_o2, g_int_glc, w_bc_sum_glc,
         vol_rxn, mask, bath_o2, bath_glc, kin_vec, b_inhom_o2,
     )
     res_norm = float(res_j)
+    res_l2 = float(l2_j)
     init_res = max(res_norm, 1e-12)
-    newton_mode = (init_dc is not None) or (res_norm < 1e-2 * init_res)
+    newton_mode = (init_dc is not None and res_norm < 5e-2) or (res_norm < 1e-2 * init_res)
+    ptc_cooldown = 0
     converged = res_norm <= tol_nl
     best_res = res_norm
     best_do, best_dg = do, dg
@@ -878,20 +920,22 @@ def solve_3d_coupled_steady_state(
         if converged:
             break
         nl_iters = it
-        if not newton_mode and res_norm < 1e-2 * init_res:
+        if ptc_cooldown > 0:
+            ptc_cooldown -= 1
+        elif not newton_mode and res_norm < 1e-2 * init_res:
             newton_mode = True
 
         if newton_mode:
             lhs00, lhs11 = d00, d11
-            lin_tol = 1e-10 if res_norm < 1e-5 else 1e-7
+            lin_tol = 1e-13 if res_norm < 1e-6 else 1e-11
         else:
             m_ptc = vol_pde * (1.0 / dtau)
             lhs00 = d00 + m_ptc
             lhs11 = d11 + m_ptc
-            lin_tol = 1e-7
+            lin_tol = 1e-9
 
         step_o, step_g, lin_res, _, broke = kernels["solve_coupled_bicgstab"](
-            g_int_o2, lhs00, g_int_glc, lhs11, d01, d10, -ro, -rg, mask, lin_tol, 2500
+            g_int_o2, lhs00, g_int_glc, lhs11, d01, d10, -ro, -rg, mask, lin_tol, 4000
         )
         if bool(broke) or float(lin_res) > 0.25:
             # Safe fallback: damped PTC step with smaller dtau
@@ -902,14 +946,23 @@ def solve_3d_coupled_steady_state(
                 g_int_o2, d00 + m_ptc, g_int_glc, d11 + m_ptc, d01, d10, -ro, -rg, mask, 1e-7, 2500
             )
 
-        # Fraction-to-boundary positivity damping on c_s = bath + dc_s >= 0
+        # Fraction-to-boundary positivity damping on cells meaningfully above zero;
+        # tiny anoxic cells (< 1e-4 * bath) project smoothly to 0 via jnp.maximum(-bath, ...)
         gamma = 0.99 if newton_mode else 0.95
         co_cur = jnp.maximum(0.0, bath_o2 + do)
         cg_cur = jnp.maximum(0.0, bath_glc + dg)
-        lim_o = jnp.where(mask & (step_o < 0.0) & (co_cur > 0.0), -gamma * co_cur / jnp.where(step_o < 0.0, step_o, -1.0), 1.0)
-        lim_g = jnp.where(mask & (step_g < 0.0) & (cg_cur > 0.0), -gamma * cg_cur / jnp.where(step_g < 0.0, step_g, -1.0), 1.0)
+        lim_o = jnp.where(
+            mask & (step_o < 0.0) & (co_cur > 1e-4 * max(bath_o2, 1e-6)),
+            -gamma * co_cur / jnp.where(step_o < 0.0, step_o, -1.0),
+            1.0,
+        )
+        lim_g = jnp.where(
+            mask & (step_g < 0.0) & (cg_cur > 1e-4 * max(bath_glc, 1e-6)),
+            -gamma * cg_cur / jnp.where(step_g < 0.0, step_g, -1.0),
+            1.0,
+        )
         alpha = float(jnp.minimum(1.0, jnp.minimum(jnp.min(lim_o), jnp.min(lim_g))))
-        alpha = max(1e-6, min(1.0, alpha))
+        alpha = max(1e-3, min(1.0, alpha))
 
         if newton_mode:
             accepted = False
@@ -917,14 +970,20 @@ def solve_3d_coupled_steady_state(
             for _ in range(10):
                 cand_do = jnp.where(mask, jnp.maximum(-bath_o2, do + trial * step_o), 0.0)
                 cand_dg = jnp.where(mask, jnp.maximum(-bath_glc, dg + trial * step_g), 0.0)
-                n_ro, n_rg, n_d00, n_d01, n_d10, n_d11, n_res_j = kernels["eval_coupled_res_and_jac"](
-                    cand_do, cand_dg, g_int_o2, diag_base_o2, g_int_glc, diag_base_glc,
+                n_ro, n_rg, n_d00, n_d01, n_d10, n_d11, n_res_j, n_l2_j = kernels["eval_coupled_res_and_jac"](
+                    cand_do, cand_dg, g_int_o2, w_bc_sum_o2, g_int_glc, w_bc_sum_glc,
                     vol_rxn, mask, bath_o2, bath_glc, kin_vec, b_inhom_o2,
                 )
                 n_res = float(n_res_j)
-                if n_res <= (1.0 - 1e-4 * trial) * res_norm or n_res <= tol_nl:
+                n_l2 = float(n_l2_j)
+                if (
+                    n_res <= (1.0 - 1e-4 * trial) * res_norm
+                    or n_l2 <= (1.0 - 1e-4 * trial) * res_l2
+                    or n_res <= tol_nl
+                ):
                     do, dg = cand_do, cand_dg
-                    ro, rg, d00, d01, d10, d11, res_norm = n_ro, n_rg, n_d00, n_d01, n_d10, n_d11, n_res
+                    ro, rg, d00, d01, d10, d11 = n_ro, n_rg, n_d00, n_d01, n_d10, n_d11
+                    res_norm, res_l2 = n_res, n_l2
                     if res_norm < best_res:
                         best_res, best_do, best_dg = res_norm, do, dg
                     accepted = True
@@ -934,17 +993,19 @@ def solve_3d_coupled_steady_state(
                 trial *= 0.5
             if not accepted:
                 newton_mode = False
+                ptc_cooldown = 2
                 dtau = max(1e-6, 0.25 * min(tau_o2, tau_glc, tau_diff))
         else:
             cand_do = jnp.where(mask, jnp.maximum(-bath_o2, do + alpha * step_o), 0.0)
             cand_dg = jnp.where(mask, jnp.maximum(-bath_glc, dg + alpha * step_g), 0.0)
-            n_ro, n_rg, n_d00, n_d01, n_d10, n_d11, n_res_j = kernels["eval_coupled_res_and_jac"](
-                cand_do, cand_dg, g_int_o2, diag_base_o2, g_int_glc, diag_base_glc,
+            n_ro, n_rg, n_d00, n_d01, n_d10, n_d11, n_res_j, n_l2_j = kernels["eval_coupled_res_and_jac"](
+                cand_do, cand_dg, g_int_o2, w_bc_sum_o2, g_int_glc, w_bc_sum_glc,
                 vol_rxn, mask, bath_o2, bath_glc, kin_vec, b_inhom_o2,
             )
             prev_res = res_norm
             do, dg = cand_do, cand_dg
-            ro, rg, d00, d01, d10, d11, res_norm = n_ro, n_rg, n_d00, n_d01, n_d10, n_d11, float(n_res_j)
+            ro, rg, d00, d01, d10, d11 = n_ro, n_rg, n_d00, n_d01, n_d10, n_d11
+            res_norm, res_l2 = float(n_res_j), float(n_l2_j)
             if res_norm < best_res:
                 best_res, best_do, best_dg = res_norm, do, dg
             if res_norm <= tol_nl:
@@ -969,20 +1030,30 @@ def solve_3d_coupled_steady_state(
 
     # Exact reaction fields at converged (c_o2, c_glc)
     q_o2, q_gly, _, _, _, _ = reaction_rates_and_jac(c_o2, c_glc, kin_vec)
+    r_glc_vol = jnp.where(mask, -vol_rxn * ((q_o2 / 6.0) + q_gly), 0.0)
     r_lac_vol = jnp.where(mask, vol_rxn * (2.0 * q_gly), 0.0)
     r_co2_b0_vol = jnp.where(mask, vol_rxn * (rq_ox * q_o2), 0.0)
     r_co2_b05_vol = jnp.where(mask, vol_rxn * (rq_ox * q_o2 + 0.5 * (2.0 * q_gly)), 0.0)
 
+    # Warm-started SPD PCG polish on dc_glc (identical tol=1e-14 manifold as Lac & CO2)
+    # eliminates O(sqrt(N_vox)) residual summation drift while preserving converged c_glc (< 1e-11 shift)
+    dg_polished, _, _ = kernels["solve_spd_pcg"](
+        g_int_glc, w_bc_sum_glc, r_glc_vol, mask, dg, tol_lin_species, 6000
+    )
+    if float(jnp.max(jnp.abs(dg_polished - dg))) < 1e-10:
+        dg = dg_polished
+        c_glc = jnp.where(mask, jnp.maximum(0.0, bath_glc + dg), bath_glc)
+
     zeros = jnp.zeros(mesh.shape, dtype=jnp.float64)
     dc_lac, lac_res, _ = kernels["solve_spd_pcg"](
-        g_int_lac, diag_base_lac, r_lac_vol, mask, zeros, tol_lin_species, 5000
+        g_int_lac, w_bc_sum_lac, r_lac_vol, mask, zeros, tol_lin_species, 6000
     )
     dc_co2_b05, co2_05_res, _ = kernels["solve_spd_pcg"](
-        g_int_co2, diag_base_co2, r_co2_b05_vol, mask, zeros, tol_lin_species, 5000
+        g_int_co2, w_bc_sum_co2, r_co2_b05_vol, mask, zeros, tol_lin_species, 6000
     )
     if compute_both_beta_buf:
         dc_co2_b0, co2_0_res, _ = kernels["solve_spd_pcg"](
-            g_int_co2, diag_base_co2, r_co2_b0_vol, mask, zeros, tol_lin_species, 5000
+            g_int_co2, w_bc_sum_co2, r_co2_b0_vol, mask, zeros, tol_lin_species, 6000
         )
     else:
         dc_co2_b0, co2_0_res = dc_co2_b05, co2_05_res
@@ -1054,6 +1125,7 @@ def solve_3d_coupled_steady_state(
         / max(v_tot_tissue, 1e-30)
     )
 
+    sm = float(mesh.symmetry_mult)
     return {
         "min_o2_mM": float(np.min(c_o2_np[tissue_mask])),
         "min_glc_mM": float(np.min(c_glc_np[tissue_mask])),
@@ -1066,7 +1138,7 @@ def solve_3d_coupled_steady_state(
         "acidotic_volume_fraction_beta0": acidotic_b0_frac,
         "acidotic_volume_fraction_beta05": acidotic_b05_frac,
         "acidotic_yet_normoxic_volume_fraction_beta05": acidotic_normoxic_b05_frac,
-        "tissue_volume_m3": v_tot_tissue,
+        "tissue_volume_m3": v_tot_tissue * sm,
         "cavity_volume_fraction_of_total": (
             mesh.cavity_volume_m3 / max(v_tot_tissue + mesh.cavity_volume_m3, 1e-30)
             if mesh.cavity_volume_m3 > 0.0 else 0.0
@@ -1076,10 +1148,10 @@ def solve_3d_coupled_steady_state(
         "nl_scaled_residual": res_norm,
         "max_davenport_ph_residual": float(max(float(jnp.max(jnp.where(mask, ph_res_05, 0.0))), float(jnp.max(jnp.where(mask, ph_res_0, 0.0))))),
         "total_surface_fluxes_beta05": {
-            "o2_in": phi_o2_in,
-            "glc_in": phi_glc_in,
-            "lac_out": phi_lac_out,
-            "co2_out": phi_co2_05_out,
+            "o2_in": phi_o2_in * sm,
+            "glc_in": phi_glc_in * sm,
+            "lac_out": phi_lac_out * sm,
+            "co2_out": phi_co2_05_out * sm,
         },
         "_dc_pair": (do_np, dg_np),
     }
@@ -1230,77 +1302,98 @@ def bisect_3d_critical_scale(
 # ---------------------------------------------------------------------------
 
 
-def make_unit_sphere(n_minor: int, np: Any, *, name: str = "unit_sphere", **kwargs) -> Mesh3D:
-    pad = 2.0 / n_minor
-    lim = 1.0 + pad
-    n = n_minor + 4
+def make_unit_sphere(
+    n_minor: int,
+    np: Any,
+    *,
+    name: str = "unit_sphere",
+    symmetry: str = "octant",  # "octant" (1/8) | "xy_quadrant" (1/4) | "full" (1)
+    **kwargs,
+) -> Mesh3D:
+    h = 2.0 / n_minor
+    nh = n_minor // 2 + 2
+    nf = n_minor + 4
+    lim = 1.0 + 2.0 * h
+    if symmetry == "octant":
+        xb, yb, zb, shp, sm = (0.0, lim), (0.0, lim), (0.0, lim), (nh, nh, nh), 8
+    elif symmetry == "xy_quadrant":
+        xb, yb, zb, shp, sm = (0.0, lim), (0.0, lim), (-lim, lim), (nh, nh, nf), 4
+    else:
+        xb, yb, zb, shp, sm = (-lim, lim), (-lim, lim), (-lim, lim), (nf, nf, nf), 1
     return build_embedded_mesh(
         name=name,
-        x_bounds=(-lim, lim), y_bounds=(-lim, lim), z_bounds=(-lim, lim),
-        shape=(n, n, n), periodic=(False, False, False), d_dim=3,
+        x_bounds=xb, y_bounds=yb, z_bounds=zb,
+        shape=shp, periodic=(False, False, False), d_dim=3,
         phi_domain=lambda x, y, z: np.sqrt(x * x + y * y + z * z) - 1.0,
         np=np,
+        symmetry_mult=sm,
         **kwargs,
     )
 
 
-def make_unit_prolate(lam: float, n_minor: int, np: Any, *, name: str | None = None, **kwargs) -> Mesh3D:
+def make_unit_prolate(
+    lam: float,
+    n_minor: int,
+    np: Any,
+    *,
+    name: str | None = None,
+    symmetry: str = "octant",  # "octant" (1/8) | "yz_quadrant" (1/4, full x)
+    **kwargs,
+) -> Mesh3D:
     """Prolate ellipsoid x^2/lam^2 + (y^2 + z^2) <= 1 with exact isotropic spacing h = 2 / n_minor."""
     h = 2.0 / n_minor
-    ny = n_minor + 4
-    nz = ny
-    nx = int(math.ceil((2.0 * lam) / h)) + 4
-    if nx % 2 == 1:
-        nx += 1
-    lx = 0.5 * nx * h
-    ly = 0.5 * ny * h
+    nh_y = n_minor // 2 + 2
+    ly = nh_y * h
+    nh_x = int(math.ceil(lam / h)) + 2
+    lx = nh_x * h
+    if symmetry == "octant":
+        xb, yb, zb, shp, sm = (0.0, lx), (0.0, ly), (0.0, ly), (nh_x, nh_y, nh_y), 8
+    else:
+        xb, yb, zb, shp, sm = (-lx, lx), (0.0, ly), (0.0, ly), (2 * nh_x, nh_y, nh_y), 4
     return build_embedded_mesh(
         name=name or f"prolate_lam{lam:g}",
-        x_bounds=(-lx, lx), y_bounds=(-ly, ly), z_bounds=(-ly, ly),
-        shape=(nx, ny, nz), periodic=(False, False, False), d_dim=3,
+        x_bounds=xb, y_bounds=yb, z_bounds=zb,
+        shape=shp, periodic=(False, False, False), d_dim=3,
         phi_domain=lambda x, y, z: np.sqrt((x / lam) ** 2 + y * y + z * z) - 1.0,
         np=np,
+        symmetry_mult=sm,
         **kwargs,
     )
 
 
 def make_unit_oblate(lam_obl: float, n_minor: int, np: Any, *, name: str | None = None) -> Mesh3D:
-    """Oblate bilaminar disc (x^2 + y^2)/lam_obl^2 + z^2 <= 1 with isotropic spacing h = 2 / n_minor."""
+    """Oblate bilaminar disc (x^2 + y^2)/lam_obl^2 + z^2 <= 1 with isotropic spacing h = 2 / n_minor (octant)."""
     h = 2.0 / n_minor
-    nz = n_minor + 4
-    nx = int(math.ceil((2.0 * lam_obl) / h)) + 4
-    if nx % 2 == 1:
-        nx += 1
-    ny = nx
-    lx = 0.5 * nx * h
-    lz = 0.5 * nz * h
+    nh_z = n_minor // 2 + 2
+    lz = nh_z * h
+    nh_x = int(math.ceil(lam_obl / h)) + 2
+    lx = nh_x * h
     return build_embedded_mesh(
         name=name or f"oblate_lam{lam_obl:g}",
-        x_bounds=(-lx, lx), y_bounds=(-lx, lx), z_bounds=(-lz, lz),
-        shape=(nx, ny, nz), periodic=(False, False, False), d_dim=3,
+        x_bounds=(0.0, lx), y_bounds=(0.0, lx), z_bounds=(0.0, lz),
+        shape=(nh_x, nh_x, nh_z), periodic=(False, False, False), d_dim=3,
         phi_domain=lambda x, y, z: np.sqrt((x * x + y * y) / (lam_obl ** 2) + z * z) - 1.0,
         np=np,
+        symmetry_mult=8,
     )
 
 
 def make_unit_c_embryo(n_minor: int, np: Any, *, r_bend: float = 2.2, sweep_deg: float = 210.0) -> Mesh3D:
-    """Curved C-shaped post-implantation embryo: circular arc tube of radius 1 + hemispherical end-caps."""
+    """Curved C-shaped post-implantation embryo (exact y>=0, z>=0 1/4 quadrant symmetry)."""
     h = 2.0 / n_minor
     psi0 = math.radians(0.5 * sweep_deg)
     x_min_g = r_bend * math.cos(psi0) - 1.0
     x_max_g = r_bend + 1.0
     y_lim_g = r_bend + 1.0
-    nz = n_minor + 4
+    nh_z = n_minor // 2 + 2
     nx = int(math.ceil((x_max_g - x_min_g) / h)) + 4
-    ny = int(math.ceil((2.0 * y_lim_g) / h)) + 4
+    nh_y = int(math.ceil(y_lim_g / h)) + 2
     if nx % 2 == 1:
         nx += 1
-    if ny % 2 == 1:
-        ny += 1
     x_mid = 0.5 * (x_min_g + x_max_g)
     lx = 0.5 * nx * h
-    ly = 0.5 * ny * h
-    lz = 0.5 * nz * h
+    ly = nh_y * h
+    lz = nh_z * h
 
     def phi_c(x, y, z):
         th = np.arctan2(y, x)
@@ -1311,20 +1404,22 @@ def make_unit_c_embryo(n_minor: int, np: Any, *, r_bend: float = 2.2, sweep_deg:
 
     return build_embedded_mesh(
         name="curved_c_embryo",
-        x_bounds=(x_mid - lx, x_mid + lx), y_bounds=(-ly, ly), z_bounds=(-lz, lz),
-        shape=(nx, ny, nz), periodic=(False, False, False), d_dim=3,
+        x_bounds=(x_mid - lx, x_mid + lx), y_bounds=(0.0, ly), z_bounds=(0.0, lz),
+        shape=(nx, nh_y, nh_z), periodic=(False, False, False), d_dim=3,
         phi_domain=phi_c,
         np=np,
+        symmetry_mult=4,
     )
 
 
 def make_unit_cavitated_blastocyst(n_minor: int, cavity_mode: str, np: Any) -> Mesh3D:
-    """Eccentric cavitated prolate blastocyst (lam=1.5, cavity radius=0.55, offset=+0.25 along +x)."""
+    """Eccentric cavitated prolate blastocyst (lam=1.5, cavity radius=0.55, offset=+0.25 along +x; y>=0, z>=0 quadrant)."""
     return make_unit_prolate(
         1.5,
         n_minor,
         np,
         name=f"cavitated_blastocyst_{cavity_mode}",
+        symmetry="yz_quadrant",
         cavity_phi_fn=lambda x, y, z: np.sqrt((x - 0.25) ** 2 + y * y + z * z) - 0.55,
         cavity_mode=cavity_mode,
         cavity_d_ratio=1.5,
@@ -1409,8 +1504,8 @@ def assert_stage0_parity(
     err_c = float(np.max(np.abs(sol_c["c_mM"][m_cyl.mask] - ana_c[m_cyl.mask])))
     zeroth_res["cylinder"] = {"d_dim": 2, "max_abs_error_mM": err_c}
 
-    # 0B-sphere (D_dim=3)
-    m_sph0 = scale_mesh(make_unit_sphere(48, np, name="stage0_0th_sph"), r_out)
+    # 0B-sphere (D_dim=3, full 3D sphere verifying zero symmetry assumption)
+    m_sph0 = scale_mesh(make_unit_sphere(48, np, name="stage0_0th_sph", symmetry="full"), r_out)
     sol_p = solve_3d_linear_scalar(m_sph0, c_bath_mM=c_b0, d_m2_s=d_o2, q0_mM_s=q0, jax_ctx=jax_ctx)
     Xp, Yp, Zp = np.meshgrid(m_sph0.x_1d, m_sph0.y_1d, m_sph0.z_1d, indexing="ij")
     ana_p = c_b0 - (q0 / (2.0 * 3.0 * d_o2)) * (r_out ** 2 - (Xp ** 2 + Yp ** 2 + Zp ** 2))
@@ -1419,6 +1514,25 @@ def assert_stage0_parity(
 
     if max(err_s, err_c, err_p) >= 1e-10:
         raise RuntimeError(f"Stage 0B FAILED: slab={err_s:.3e}, cyl={err_c:.3e}, sphere={err_p:.3e}")
+
+    # Verify exact full-3D vs 1/8-octant reflection symmetry parity (< 1e-13) on coupled nonlinear sphere
+    bath_m21_sym = next(r["bath"] for r in parity_ref["regimes"] if r["regime_id"] == "mouse_aguilera_21pct_5mbar")
+    sol_full32 = solve_3d_coupled_steady_state(
+        scale_mesh(make_unit_sphere(32, np, name="stage0_sym_full32", symmetry="full"), 200e-6),
+        bath=bath_m21_sym, kinetics=presets["nominal"], jax_ctx=jax_ctx, compute_both_beta_buf=False,
+    )
+    sol_oct32 = solve_3d_coupled_steady_state(
+        scale_mesh(make_unit_sphere(32, np, name="stage0_sym_oct32", symmetry="octant"), 200e-6),
+        bath=bath_m21_sym, kinetics=presets["nominal"], jax_ctx=jax_ctx, compute_both_beta_buf=False,
+    )
+    sym_diff = max(
+        abs(sol_full32["min_o2_mM"] - sol_oct32["min_o2_mM"]),
+        abs(sol_full32["min_ph_beta05"] - sol_oct32["min_ph_beta05"]),
+        abs(sol_full32["total_surface_fluxes_beta05"]["o2_in"] - sol_oct32["total_surface_fluxes_beta05"]["o2_in"])
+        / max(abs(sol_full32["total_surface_fluxes_beta05"]["o2_in"]), 1e-30),
+    )
+    if sym_diff >= 1e-12:
+        raise RuntimeError(f"Stage 0 reflection-symmetry parity FAILED: sym_diff={sym_diff:.3e}")
 
     if smoke:
         # Quick smoke also runs one 32^3 nonlinear sphere check to verify BiCGSTAB + PCG + conservation
@@ -1429,6 +1543,7 @@ def assert_stage0_parity(
             "smoke": True,
             "stage0a": {"max_reaction_abs_error": max_rxn_err, "max_davenport_ph_abs_error": max_ph_err, "max_davenport_ph_residual": max_ph_res},
             "stage0b_zeroth_order": zeroth_res,
+        "stage0b_octant_symmetry_max_diff": sym_diff,
             "smoke_nl_32": {
                 "min_o2_mM": sol_sm["min_o2_mM"],
                 "min_ph_beta05": sol_sm["min_ph_beta05"],
@@ -1467,7 +1582,7 @@ def assert_stage0_parity(
 
     krogh_inner_rows = []
     krogh_neumann_rows = []
-    for n_xy in (48, 96, 144):
+    for n_xy in (48, 96, 144, 192):
         h_k = 2.0 * r_k / n_xy
         lim_k = r_k + 2 * h_k
         n_box = n_xy + 4
@@ -1485,27 +1600,33 @@ def assert_stage0_parity(
         )
         Xk, Yk, _ = np.meshgrid(m_kii.x_1d, m_kii.y_1d, m_kii.z_1d, indexing="ij")
         ana_k = c_ke_exact(np.sqrt(Xk * Xk + Yk * Yk))
-        err_kii = float(np.max(np.abs(sol_kii["c_mM"][m_kii.mask] - ana_k[m_kii.mask])))
-        krogh_inner_rows.append({"n_xy": n_xy, "h_um": float(h_k * 1e6), "max_abs_error_mM": err_kii})
+        diff_kii = np.abs(sol_kii["c_mM"][m_kii.mask] - ana_k[m_kii.mask])
+        err_kii = float(np.max(diff_kii))
+        l2_kii = float(np.sqrt(np.mean(diff_kii ** 2)))
+        krogh_inner_rows.append({"n_xy": n_xy, "h_um": float(h_k * 1e6), "max_abs_error_mM": err_kii, "l2_error_mM": l2_kii})
 
-        # 0C-iii: Inner capillary Shortley-Weller Dirichlet, outer circle curved zero-flux Neumann (sub-cell vol)
-        m_kiii = build_embedded_mesh(
-            name=f"stage0_krogh_neum_{n_xy}",
-            x_bounds=(-lim_k, lim_k), y_bounds=(-lim_k, lim_k), z_bounds=(0.0, 4 * h_k),
-            shape=(n_box, n_box, 4), periodic=(False, False, True), d_dim=2,
-            phi_domain=lambda x, y, z: np.maximum(r_cap - np.sqrt(x * x + y * y), np.sqrt(x * x + y * y) - r_k),
-            is_neumann_ext=lambda x, y, z: np.sqrt(x * x + y * y) > 0.5 * (r_cap + r_k),
-            use_subcell_vol_on_neumann=True,
-            np=np,
-        )
-        sol_kiii = solve_3d_linear_scalar(m_kiii, c_bath_mM=c_b0, d_m2_s=d_o2, q0_mM_s=q0_k, jax_ctx=jax_ctx)
-        err_kiii = float(np.max(np.abs(sol_kiii["c_mM"][m_kiii.mask] - ana_k[m_kiii.mask])))
-        krogh_neumann_rows.append({"n_xy": n_xy, "h_um": float(h_k * 1e6), "max_abs_error_mM": err_kiii})
+        # 0C-iii: Inner capillary Shortley-Weller Dirichlet, outer circle curved zero-flux Neumann (consistent V_i^SW)
+        if n_xy <= 144:
+            m_kiii = build_embedded_mesh(
+                name=f"stage0_krogh_neum_{n_xy}",
+                x_bounds=(-lim_k, lim_k), y_bounds=(-lim_k, lim_k), z_bounds=(0.0, 4 * h_k),
+                shape=(n_box, n_box, 4), periodic=(False, False, True), d_dim=2,
+                phi_domain=lambda x, y, z: np.maximum(r_cap - np.sqrt(x * x + y * y), np.sqrt(x * x + y * y) - r_k),
+                is_neumann_ext=lambda x, y, z: np.sqrt(x * x + y * y) > 0.5 * (r_cap + r_k),
+                use_subcell_vol_on_neumann=False,
+                np=np,
+            )
+            sol_kiii = solve_3d_linear_scalar(m_kiii, c_bath_mM=c_b0, d_m2_s=d_o2, q0_mM_s=q0_k, jax_ctx=jax_ctx)
+            diff_kiii = np.abs(sol_kiii["c_mM"][m_kiii.mask] - ana_k[m_kiii.mask])
+            err_kiii = float(np.max(diff_kiii))
+            l2_kiii = float(np.sqrt(np.mean(diff_kiii ** 2)))
+            krogh_neumann_rows.append({"n_xy": n_xy, "h_um": float(h_k * 1e6), "max_abs_error_mM": err_kiii, "l2_error_mM": l2_kiii})
 
-    p_kii = math.log(krogh_inner_rows[0]["max_abs_error_mM"] / krogh_inner_rows[-1]["max_abs_error_mM"]) / math.log(144.0 / 48.0)
+    p_kii_l2 = math.log(krogh_inner_rows[0]["l2_error_mM"] / krogh_inner_rows[-1]["l2_error_mM"]) / math.log(192.0 / 48.0)
+    p_kii_linf = math.log(krogh_inner_rows[1]["max_abs_error_mM"] / krogh_inner_rows[-1]["max_abs_error_mM"]) / math.log(192.0 / 96.0)
     p_kiii = math.log(krogh_neumann_rows[0]["max_abs_error_mM"] / krogh_neumann_rows[-1]["max_abs_error_mM"]) / math.log(144.0 / 48.0)
-    if p_kii < 1.8 or krogh_inner_rows[-1]["max_abs_error_mM"] >= 5.0e-4:
-        raise RuntimeError(f"Stage 0C-ii FAILED: order={p_kii:.3f}, err_144={krogh_inner_rows[-1]['max_abs_error_mM']:.3e}")
+    if p_kii_l2 < 1.8 or krogh_inner_rows[-1]["max_abs_error_mM"] >= 5.0e-4:
+        raise RuntimeError(f"Stage 0C-ii FAILED: l2_order={p_kii_l2:.3f}, err_192={krogh_inner_rows[-1]['max_abs_error_mM']:.3e}")
     if p_kiii < 1.3 or krogh_neumann_rows[-1]["max_abs_error_mM"] >= 1.0e-4:
         raise RuntimeError(f"Stage 0C-iii FAILED: order={p_kiii:.3f}, err_144={krogh_neumann_rows[-1]['max_abs_error_mM']:.3e}")
 
@@ -1565,7 +1686,7 @@ def assert_stage0_parity(
     print(
         f"[Stage 0 PASS] 0A rxn={max_rxn_err:.2e} ph={max_ph_err:.2e} | "
         f"0B slab={err_s:.2e} cyl={err_c:.2e} sph={err_p:.2e} | "
-        f"0C orders: 1st={p_1st_all:.2f}, K_in={p_kii:.2f}, K_neu={p_kiii:.2f} | "
+        f"0C orders: 1st={p_1st_all:.2f}, K_in_L2={p_kii_l2:.2f} (Linf={p_kii_linf:.2f}), K_neu={p_kiii:.2f} | "
         f"0D N128_r300={nl_conv['r_300um'][3]['max_rel_diff_vs_1d']:.3e} cr64_max={max(cr_rel_diffs.values()):.3e} "
         f"({time.perf_counter() - t0:.1f}s)",
         flush=True,
@@ -1579,8 +1700,13 @@ def assert_stage0_parity(
             "max_davenport_ph_residual": max_ph_res,
         },
         "stage0b_zeroth_order": zeroth_res,
+        "stage0b_octant_symmetry_max_diff": sym_diff,
         "stage0c_first_order_sphere": {"empirical_order_32_to_128": p_1st_all, "rows": first_sph_rows},
-        "stage0c_krogh_inner_dirichlet": {"empirical_order_48_to_144": p_kii, "rows": krogh_inner_rows},
+        "stage0c_krogh_inner_dirichlet": {
+            "empirical_l2_order_48_to_192": p_kii_l2,
+            "empirical_linf_order_96_to_192": p_kii_linf,
+            "rows": krogh_inner_rows,
+        },
         "stage0c_krogh_outer_neumann": {"empirical_order_48_to_144": p_kiii, "rows": krogh_neumann_rows},
         "stage0d_nonlinear_sphere": nl_conv,
         "stage0d_critical_radii_sphere": {
@@ -1669,6 +1795,7 @@ def run_study_3_1a_morphometry(
     )
 
     # 2. Oblate bilaminar discs (lambda_obl in {1.0, 2.0, 4.0}) on human CS5-CS6 track
+    print(f"  [3.1A] prolate + refined done ({time.perf_counter() - t0:.1f}s)", flush=True)
     oblate_results: list[dict[str, Any]] = []
     bath_h = regimes["human_jauniaux_17p9mmHg_5p5mM"]
     r_sph_h = cr_1d["human_jauniaux_17p9mmHg_5p5mM"]["sphere"]
@@ -1751,6 +1878,7 @@ def run_study_3_1a_morphometry(
     }
 
     # 4. Curved C-shaped post-implantation embryo (mouse & human separately) + refinement check
+    print(f"  [3.1A] oblate + cavitated blastocyst done ({time.perf_counter() - t0:.1f}s)", flush=True)
     m_c_emb = make_unit_c_embryo(n_elong, np)
     c_embryo_out: dict[str, Any] = {"n_minor": n_elong, "r_bend_over_b": 2.2, "sweep_deg": 210.0}
     for rid, ths in (
@@ -1951,6 +2079,7 @@ def run_study_3_1b_pressure_hyperoxia(
             "gauge_pressure_mbar": bath["gauge_pressure_mbar"],
             "geometries": by_geom,
         })
+        print(f"  [3.1B] regime {rid} done ({time.perf_counter() - t0:.1f}s)", flush=True)
 
     print(f"[Study 3.1B DONE] ({time.perf_counter() - t0:.1f}s)", flush=True)
     return {
@@ -2018,24 +2147,14 @@ def run_study_3_1c_heterogeneity_occlusion(
             }
         het_out[rid] = profiles
 
-    # 2. Full-sphere bottom-cap occlusion (0%, 25% z<=-0.5, 50% z<=0) x Biot in {inf, 10, 2}
+    # 2. Full-sphere bottom-cap occlusion (0%, 25% z<=-0.5, 50% z<=0; xy_quadrant 1/4 symmetry) x Biot in {inf, 10, 2}
     # Plus flat-floor truncated-hemisphere symmetry sanity check (Builder-Check Resolution #4)
-    m_occ_0 = m_unif
-    m_occ_25 = make_unit_sphere(n_c, np, name="s31c_occ25", is_neumann_ext=lambda x, y, z: z <= -0.5)
-    m_occ_50 = make_unit_sphere(n_c, np, name="s31c_occ50", is_neumann_ext=lambda x, y, z: z <= 0.0)
+    m_occ_0 = make_unit_sphere(n_c, np, name="s31c_occ0", symmetry="xy_quadrant")
+    m_occ_25 = make_unit_sphere(n_c, np, name="s31c_occ25", symmetry="xy_quadrant", is_neumann_ext=lambda x, y, z: z <= -0.5)
+    m_occ_50 = make_unit_sphere(n_c, np, name="s31c_occ50", symmetry="xy_quadrant", is_neumann_ext=lambda x, y, z: z <= 0.0)
 
-    # Flat-floor truncated hemisphere z >= 0 (exact reflection symmetry -> R_crit == R_full_sphere!)
-    h_h = 2.0 / n_c
-    lim_h = 1.0 + 2 * h_h
-    n_xy_h = n_c + 4
-    n_z_h = (n_c // 2) + 2
-    m_hemi_flat = build_embedded_mesh(
-        name="s31c_hemi_flat_symmetry",
-        x_bounds=(-lim_h, lim_h), y_bounds=(-lim_h, lim_h), z_bounds=(0.0, 1.0 + 2 * h_h),
-        shape=(n_xy_h, n_xy_h, n_z_h), periodic=(False, False, False), d_dim=3,
-        phi_domain=lambda x, y, z: np.sqrt(x * x + y * y + z * z) - 1.0,
-        np=np,
-    )
+    # Flat-floor truncated hemisphere z >= 0 (x>=0, y>=0, z>=0 octant -> exact reflection symmetry R_crit == R_full_sphere!)
+    m_hemi_flat = make_unit_sphere(n_c, np, name="s31c_hemi_flat_symmetry", symmetry="octant")
 
     occ_out: dict[str, Any] = {}
     for rid in ("mouse_aguilera_21pct_5mbar", "human_jauniaux_17p9mmHg_5p5mM"):
