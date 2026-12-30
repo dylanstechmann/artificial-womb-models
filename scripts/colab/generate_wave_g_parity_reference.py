@@ -149,6 +149,11 @@ def _assert_no_forbidden_strings_or_nonfinite(obj: object, path: str = "$") -> N
             ks = str(k)
             if ks in _STRIP_KEYS:
                 raise InputError(f"Forbidden host/VM key {ks!r} at {path}")
+            for pat in _FORBIDDEN_PATH_PATTERNS:
+                if pat.search(ks):
+                    raise InputError(
+                        f"Forbidden host/Colab path pattern {pat.pattern!r} matched key {ks!r} at {path}"
+                    )
             _assert_no_forbidden_strings_or_nonfinite(v, f"{path}.{ks}")
     elif isinstance(obj, (list, tuple)):
         for i, v in enumerate(obj):
@@ -548,9 +553,17 @@ def verify_wave_g_receipt(repo_root: Path, receipt_path: Path) -> dict[str, obje
     receipt, raw = read_json(receipt_path)
     if not isinstance(receipt, dict):
         raise InputError("Wave G receipt must be a JSON object")
+    schema_version = receipt.get("schema_version")
+    if type(schema_version) is not int or schema_version != 1:
+        raise InputError(f"Wave G receipt schema_version must be 1, got {schema_version!r}")
+    if receipt.get("wave_id") != WAVE_G_ID:
+        raise InputError(f"Wave G receipt wave_id mismatch: {receipt.get('wave_id')!r}")
+    if receipt.get("kind") != "external_colab_3d_reaction_diffusion_receipt":
+        raise InputError(f"Wave G receipt kind mismatch: {receipt.get('kind')!r}")
     _assert_wave_g_guardrails(receipt)
     _assert_no_forbidden_strings_or_nonfinite(receipt)
-    if b"timestamp" in raw.lower() or b"created_at" in raw.lower():
+    raw_lower = raw.lower()
+    if b"timestamp" in raw_lower or b"created_at" in raw_lower or b"generated_at" in raw_lower:
         raise InputError("Wave G receipt must remain deterministic and omit timestamps")
 
     tracked = receipt.get("tracked_wave_g_files")
@@ -560,8 +573,9 @@ def verify_wave_g_receipt(repo_root: Path, receipt_path: Path) -> dict[str, obje
     missing_core = [k for k in CORE_PINNED_INPUT_PATHS if k not in core]
     if missing_core:
         raise InputError(f"Wave G receipt missing required core pinned inputs: {', '.join(missing_core)}")
-    if not tracked:
-        raise InputError("Wave G receipt tracked_wave_g_files must be non-empty")
+    missing_tracked = [k for k in DEFAULT_WAVE_G_TRACKED_PATHS if k not in tracked]
+    if missing_tracked:
+        raise InputError(f"Wave G receipt missing required tracked Wave G files: {', '.join(missing_tracked)}")
 
     mismatches: list[str] = []
     resolved_root = repo_root.resolve()

@@ -33,8 +33,8 @@
       "sha256": "a5e14cb36892d57a8b8458aa6e5266fc7b8259ca9516e120ced215e35bf22ccf"
     },
     "scripts/colab/generate_wave_g_parity_reference.py": {
-      "bytes": 26709,
-      "sha256": "1efdab3740405d39852152c2502055046e03b01172efa5c9d10a8b3495c09b32"
+      "bytes": 27634,
+      "sha256": "2ad3aa3a5c93f97049389fbdb427c7b4c9b6dacbf5ea8b244584d4423c11c1e4"
     },
     "scripts/colab/study_3_1_3d_reaction_diffusion.py": {
       "bytes": 122984,

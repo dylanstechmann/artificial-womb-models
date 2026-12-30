@@ -67,6 +67,32 @@ def _load_helper_module():
     return mod
 
 
+def _assert_no_wave_g_host_or_colab_leaks(
+    test_case: unittest.TestCase,
+    text: str,
+    *,
+    label: str,
+) -> None:
+    """Enforce both host-path byte scanning (with real candidate paths) and Colab VM/path regexes."""
+    mod = _load_helper_module()
+    assert_no_host_path_leak(
+        test_case,
+        text.encode("utf-8"),
+        ROOT,
+        Path.home(),
+        HELPER_PATH,
+        SUMMARY_PATH,
+        RECEIPT_PATH,
+        DOSSIER_PATH,
+        label=label,
+    )
+    for pat in mod._FORBIDDEN_PATH_PATTERNS:
+        test_case.assertIsNone(
+            pat.search(text),
+            f"Forbidden host/Colab path pattern {pat.pattern!r} leaked in {label}",
+        )
+
+
 class WaveGParityHelperUnitTests(unittest.TestCase):
     """Pure-stdlib unit tests for scripts/colab/generate_wave_g_parity_reference.py."""
 
@@ -127,7 +153,7 @@ class WaveGParityHelperUnitTests(unittest.TestCase):
         for track in ("human_capillary_track", "mouse_capillary_track"):
             self.assertEqual(sorted(krogh[track]["by_r_krogh_um"]), ["40", "60", "80"])
 
-        assert_no_host_path_leak(self, json.dumps(ref, sort_keys=True), label="parity_reference_wave_g")
+        _assert_no_wave_g_host_or_colab_leaks(self, json.dumps(ref, sort_keys=True), label="parity_reference_wave_g")
 
     def test_sanitize_wave_g_payload_strips_vm_keys_rejects_paths_and_enforces_guardrails(self) -> None:
         mod = _load_helper_module()
@@ -145,12 +171,19 @@ class WaveGParityHelperUnitTests(unittest.TestCase):
         self.assertNotIn("kernel_id", cleaned)
         self.assertNotIn("local_path", cleaned["nested"])
         self.assertEqual(cleaned["nested"]["ok"], 1.25)
-        assert_no_host_path_leak(self, json.dumps(cleaned, sort_keys=True), label="sanitized_payload")
+        _assert_no_wave_g_host_or_colab_leaks(self, json.dumps(cleaned, sort_keys=True), label="sanitized_payload")
+
+        # Negative check proving host-path detector is active (not a silent no-op)
+        with self.assertRaises(AssertionError):
+            _assert_no_wave_g_host_or_colab_leaks(self, f"leaked {ROOT}", label="negative_root_leak")
+        with self.assertRaises(AssertionError):
+            _assert_no_wave_g_host_or_colab_leaks(self, "leaked /Users/alice/repo", label="negative_users_leak")
 
         for bad_val in (
             "/content/run.log",
             "/workspace/artificial-womb-models",
             "/home/vscode/secret",
+            "/Users/alice/repo",
             "C:\\Users\\owner\\repo",
             "gpu-t4-s-usw4a3-wx28sxykknbc",
         ):
@@ -159,6 +192,13 @@ class WaveGParityHelperUnitTests(unittest.TestCase):
                     "note": bad_val,
                     "guardrails": dict(mod.WAVE_G_GUARDRAILS),
                 })
+
+        # Forbidden path inside a dictionary key must also fail closed
+        with self.assertRaises(InputError):
+            mod.sanitize_wave_g_payload({
+                "/content/leaked_key": 1.0,
+                "guardrails": dict(mod.WAVE_G_GUARDRAILS),
+            })
 
         bad_guard = dict(mod.WAVE_G_GUARDRAILS)
         bad_guard["biological_gates_advanced"] = 1
@@ -169,38 +209,40 @@ class WaveGParityHelperUnitTests(unittest.TestCase):
         mod = _load_helper_module()
         with tempfile.TemporaryDirectory() as tmp:
             troot = Path(tmp)
-            # Populate core pinned files + dummy tracked files
+            # Populate all core pinned inputs + all canonical tracked Wave G files
             for rel in mod.CORE_PINNED_INPUT_PATHS:
                 p = troot / rel
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(f"# pinned {rel}\n", encoding="utf-8")
-            tracked_rel = (
-                "scripts/colab/generate_wave_g_parity_reference.py",
-                "config/colab_studies/wave_g_2026_12_29/study_3_1_3d_diffusion_summary.json",
-            )
-            (troot / tracked_rel[0]).parent.mkdir(parents=True, exist_ok=True)
-            (troot / tracked_rel[0]).write_text("# helper\n", encoding="utf-8")
-            (troot / tracked_rel[1]).parent.mkdir(parents=True, exist_ok=True)
-            (troot / tracked_rel[1]).write_bytes(json_bytes({"ok": True, "guardrails": mod.WAVE_G_GUARDRAILS}))
+            for rel in mod.DEFAULT_WAVE_G_TRACKED_PATHS:
+                p = troot / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                if rel.endswith(".json"):
+                    p.write_bytes(json_bytes({"ok": True, "guardrails": mod.WAVE_G_GUARDRAILS}))
+                else:
+                    p.write_text(f"# tracked {rel}\n", encoding="utf-8")
 
-            receipt = mod.build_wave_g_receipt(troot, tracked_rel_paths=tracked_rel)
+            receipt = mod.build_wave_g_receipt(troot)
             receipt_path = troot / "config" / "colab_studies" / "wave_g_2026_12_29" / "receipt.json"
             receipt_raw = json_bytes(receipt)
             receipt_path.write_bytes(receipt_raw)
             self.assertNotIn(b"timestamp", receipt_raw.lower())
             self.assertNotIn(b"created_at", receipt_raw.lower())
-            assert_no_host_path_leak(self, receipt_raw.decode("utf-8"), label="wave_g_receipt")
+            self.assertNotIn(b"generated_at", receipt_raw.lower())
+            _assert_no_wave_g_host_or_colab_leaks(self, receipt_raw.decode("utf-8"), label="wave_g_receipt")
 
             ver = mod.verify_wave_g_receipt(troot, receipt_path)
             self.assertTrue(ver["all_files_match"])
-            self.assertEqual(ver["tracked_files_verified"], 2)
+            self.assertEqual(ver["tracked_files_verified"], len(mod.DEFAULT_WAVE_G_TRACKED_PATHS))
             self.assertEqual(ver["core_inputs_verified"], len(mod.CORE_PINNED_INPUT_PATHS))
 
             # 1-byte tamper must fail closed
-            (troot / tracked_rel[0]).write_text("# helper!\n", encoding="utf-8")
+            t0 = troot / mod.DEFAULT_WAVE_G_TRACKED_PATHS[0]
+            orig_t0 = t0.read_text(encoding="utf-8")
+            t0.write_text(orig_t0 + "!", encoding="utf-8")
             with self.assertRaises(InputError):
                 mod.verify_wave_g_receipt(troot, receipt_path)
-            (troot / tracked_rel[0]).write_text("# helper\n", encoding="utf-8")
+            t0.write_text(orig_t0, encoding="utf-8")
 
             # Missing required core key must fail closed
             missing_core_receipt = json.loads(receipt_raw.decode("utf-8"))
@@ -209,6 +251,28 @@ class WaveGParityHelperUnitTests(unittest.TestCase):
             bad_core_path.write_bytes(json_bytes(missing_core_receipt))
             with self.assertRaises(InputError):
                 mod.verify_wave_g_receipt(troot, bad_core_path)
+
+            # Missing canonical tracked Wave G key must fail closed
+            missing_tracked_receipt = json.loads(receipt_raw.decode("utf-8"))
+            del missing_tracked_receipt["tracked_wave_g_files"][mod.DEFAULT_WAVE_G_TRACKED_PATHS[-1]]
+            bad_tracked_path = troot / "bad_tracked_receipt.json"
+            bad_tracked_path.write_bytes(json_bytes(missing_tracked_receipt))
+            with self.assertRaises(InputError):
+                mod.verify_wave_g_receipt(troot, bad_tracked_path)
+
+            # Mutated receipt identity fields or generated_at timestamp must fail closed
+            for field, bad_val in (
+                ("schema_version", 2),
+                ("wave_id", "wrong-wave"),
+                ("kind", "wrong_kind"),
+                ("generated_at", "2026-12-29T00:00:00Z"),
+            ):
+                bad_id_receipt = json.loads(receipt_raw.decode("utf-8"))
+                bad_id_receipt[field] = bad_val
+                bad_id_path = troot / f"bad_{field}.json"
+                bad_id_path.write_bytes(json_bytes(bad_id_receipt))
+                with self.assertRaises(InputError, msg=f"Receipt failed to reject {field}={bad_val!r}"):
+                    mod.verify_wave_g_receipt(troot, bad_id_path)
 
             # Path traversal must fail closed
             for evil_key in ("../outside.txt", "/etc/passwd"):
@@ -301,11 +365,7 @@ class WaveGColab3DDiffusionVerificationTests(unittest.TestCase):
         summary_text = SUMMARY_PATH.read_text(encoding="utf-8")
         receipt_text = RECEIPT_PATH.read_text(encoding="utf-8")
         for label, text in (("wave_g_summary", summary_text), ("wave_g_receipt", receipt_text)):
-            assert_no_host_path_leak(self, text, label=label)
-            self.assertIsNone(
-                re.search(r"(/content/|/workspace/|/home/vscode|gpu-(?:t4|l4|a100|h100)-s-)", text, re.IGNORECASE),
-                f"Colab/host path or VM identifier leaked in {label}",
-            )
+            _assert_no_wave_g_host_or_colab_leaks(self, text, label=label)
 
         self.assertNotIn("timestamp", receipt_text.lower())
         self.assertNotIn("created_at", receipt_text.lower())
@@ -339,24 +399,53 @@ class WaveGColab3DDiffusionVerificationTests(unittest.TestCase):
         self.assertLess(s0["stage0b_octant_symmetry_max_diff"], 1e-12)
 
         # 0C-i, 0C-ii (inner capillary Dirichlet O(h^2) L2 + tight L_inf), 0C-iii (outer curved Neumann)
+        c1_rows = s0["stage0c_first_order_sphere"]["rows"]
+        self.assertEqual([int(r["n_minor"]) for r in c1_rows], [32, 64, 96, 128])
+        for a, b in zip(c1_rows, c1_rows[1:]):
+            self.assertLess(b["max_abs_error_mM"], a["max_abs_error_mM"], "Stage 0C-i error not strictly decreasing")
+        self.assertLess(c1_rows[-1]["max_abs_error_mM"], 1e-3)
         self.assertGreaterEqual(s0["stage0c_first_order_sphere"]["empirical_order_32_to_128"], 1.8)
-        self.assertGreaterEqual(s0["stage0c_krogh_inner_dirichlet"]["empirical_l2_order_48_to_192"], 1.8)
-        self.assertLess(s0["stage0c_krogh_inner_dirichlet"]["rows"][-1]["max_abs_error_mM"], 5e-4)
-        self.assertGreaterEqual(s0["stage0c_krogh_outer_neumann"]["empirical_order_48_to_144"], 1.3)
-        self.assertLess(s0["stage0c_krogh_outer_neumann"]["rows"][-1]["max_abs_error_mM"], 1e-4)
 
-        # 0D: coupled nonlinear 4-species 3D sphere vs 1D Module 2A & critical radii
+        c2_rows = s0["stage0c_krogh_inner_dirichlet"]["rows"]
+        self.assertEqual([int(r["n_xy"]) for r in c2_rows], [48, 96, 144, 192])
+        for a, b in zip(c2_rows, c2_rows[1:]):
+            self.assertLess(b["l2_error_mM"], a["l2_error_mM"], "Stage 0C-ii L2 error not strictly decreasing")
+            self.assertLess(b["max_abs_error_mM"], a["max_abs_error_mM"], "Stage 0C-ii L_inf error not strictly decreasing")
+        self.assertGreaterEqual(s0["stage0c_krogh_inner_dirichlet"]["empirical_l2_order_48_to_192"], 1.8)
+        self.assertLess(c2_rows[-1]["max_abs_error_mM"], 5e-4)
+
+        c3_rows = s0["stage0c_krogh_outer_neumann"]["rows"]
+        self.assertEqual([int(r["n_xy"]) for r in c3_rows], [48, 96, 144])
+        for a, b in zip(c3_rows, c3_rows[1:]):
+            self.assertLess(b["max_abs_error_mM"], a["max_abs_error_mM"], "Stage 0C-iii L_inf error not strictly decreasing")
+        self.assertGreaterEqual(s0["stage0c_krogh_outer_neumann"]["empirical_order_48_to_144"], 1.3)
+        self.assertLess(c3_rows[-1]["max_abs_error_mM"], 1e-4)
+
+        # 0D: coupled nonlinear 4-species 3D sphere vs 1D Module 2A & critical radii (incl. N=96 spot check)
         for rkey in ("r_200um", "r_300um"):
-            rows = {int(row["n_minor"]): row for row in s0["stage0d_nonlinear_sphere"][rkey]}
-            self.assertEqual(set(rows), {32, 64, 96, 128})
+            rows_list = s0["stage0d_nonlinear_sphere"][rkey]
+            self.assertEqual([int(row["n_minor"]) for row in rows_list], [32, 64, 96, 128])
+            for a, b in zip(rows_list, rows_list[1:]):
+                self.assertLess(
+                    b["max_rel_diff_vs_1d"],
+                    a["max_rel_diff_vs_1d"],
+                    f"Stage 0D {rkey} max_rel_diff_vs_1d not strictly decreasing",
+                )
+            rows = {int(row["n_minor"]): row for row in rows_list}
             self.assertLess(rows[96]["max_rel_diff_vs_1d"], 5e-3)
             self.assertLess(rows[128]["max_rel_diff_vs_1d"], 3e-3)
             for row in rows.values():
                 self.assertLess(row["carbon_conservation_rel_residual"], 1e-12)
 
-        cr_diffs = s0["stage0d_critical_radii_sphere"]["n64_rel_diffs"]
+        cr_stage0d = s0["stage0d_critical_radii_sphere"]
+        cr_diffs = cr_stage0d["n64_rel_diffs"]
         for key in ("o2", "lac", "ph_beta05", "ph_beta0"):
             self.assertLess(cr_diffs[key], 0.01, f"Stage 0D critical radius {key} drifted: {cr_diffs[key]}")
+        n96_spot = cr_stage0d["n96_spot_um"]
+        ref_1d = cr_stage0d["ref_1d_um"]
+        for key, ref_key in (("o2", "r_o2_um"), ("ph_beta05", "r_ph_beta05_um")):
+            rel_n96 = abs(n96_spot[key] - ref_1d[ref_key]) / ref_1d[ref_key]
+            self.assertLess(rel_n96, 5e-3, f"Stage 0D N=96 spot check {key} drifted: {rel_n96}")
 
         # Universal discrete carbon conservation across all coupled 3D solves
         self.assertLess(summary["max_global_carbon_rel_residual"], 1e-12)
@@ -680,11 +769,7 @@ class WaveGColab3DDiffusionVerificationTests(unittest.TestCase):
         lines = raw_text.splitlines()
         trailing = [idx + 1 for idx, line in enumerate(lines) if line != line.rstrip(" \t")]
         self.assertEqual(trailing, [], f"Trailing whitespace in {DOSSIER_PATH} on lines: {trailing}")
-        assert_no_host_path_leak(self, raw_text, label="wave_g_dossier")
-        self.assertIsNone(
-            re.search(r"(/content/|/workspace/|/home/vscode|gpu-(?:t4|l4|a100|h100)-s-)", raw_text, re.IGNORECASE),
-            "Colab/host path or VM identifier leaked in Wave G dossier",
-        )
+        _assert_no_wave_g_host_or_colab_leaks(self, raw_text, label="wave_g_dossier")
         for required_token in (
             "D_dim",
             "3.31e-15",
@@ -705,8 +790,19 @@ class WaveGColab3DDiffusionVerificationTests(unittest.TestCase):
             "JAX",
             "hobby and learning",
             "agent-run",
+            # Exact rounded summary checks & explicit numerical disclosures
+            "65.2%–75.9%",
+            "401.1 / 381.1",
+            "401.1 / 559.4",
+            "533.0 / 461.6",
+            "R_ref = 300 um",
+            "1.31e-4",
+            "3.01e-5",
+            "4.66e-5",
         ):
             self.assertIn(required_token, raw_text, f"Wave G dossier missing required token {required_token!r}")
+        for stale_token in ("401.2 / 381.1", "401.2 / 559.4", "533.1 / 461.6", "`CS9` `>75%`"):
+            self.assertNotIn(stale_token, raw_text, f"Wave G dossier retains inaccurate rounded value {stale_token!r}")
 
 
 if __name__ == "__main__":
