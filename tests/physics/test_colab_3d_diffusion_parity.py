@@ -674,6 +674,40 @@ class WaveGColab3DDiffusionVerificationTests(unittest.TestCase):
                 0.0025,
             )
 
+    def test_wave_g_dossier_accuracy_and_whitespace_hygiene(self) -> None:
+        self.assertTrue(DOSSIER_PATH.is_file(), f"Missing Wave G dossier: {DOSSIER_PATH}")
+        raw_text = DOSSIER_PATH.read_text(encoding="utf-8")
+        lines = raw_text.splitlines()
+        trailing = [idx + 1 for idx, line in enumerate(lines) if line != line.rstrip(" \t")]
+        self.assertEqual(trailing, [], f"Trailing whitespace in {DOSSIER_PATH} on lines: {trailing}")
+        assert_no_host_path_leak(self, raw_text, label="wave_g_dossier")
+        self.assertIsNone(
+            re.search(r"(/content/|/workspace/|/home/vscode|gpu-(?:t4|l4|a100|h100)-s-)", raw_text, re.IGNORECASE),
+            "Colab/host path or VM identifier leaked in Wave G dossier",
+        )
+        for required_token in (
+            "D_dim",
+            "3.31e-15",
+            "1,105",
+            "86,549 B",
+            "0.55 CU",
+            "5.00 CU",
+            "Lokshtanov",
+            "unreviewed_preprint",
+            "6.5 psi",
+            "counterfactual_sensitivity",
+            "biological_gates_advanced: 0",
+            "cross_species_pooling: false",
+            "Aguilera-Castrejon",
+            "Bondarenko",
+            "Jauniaux",
+            "O'Rahilly",
+            "JAX",
+            "hobby and learning",
+            "agent-run",
+        ):
+            self.assertIn(required_token, raw_text, f"Wave G dossier missing required token {required_token!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -659,6 +659,11 @@ jobs:
           assert pols["reactive_bulk_pi"]["composite_closed_loop_cost"] > 1000.0
           PY
           echo "CI_WAVE_F_SMOKE_OK"
+      - name: Wave G (D29) External Colab 3D reaction-diffusion parity CI checks
+        run: |
+          python -W error::ResourceWarning -m unittest tests.physics.test_colab_3d_diffusion_parity -v
+          PYTHONPATH=src python scripts/colab/generate_wave_g_parity_reference.py --verify-receipt config/colab_studies/wave_g_2026_12_29/receipt.json
+          echo "CI_WAVE_G_SMOKE_OK"
       - name: Comprehensive audit-inventory v5 governance CI checks
         run: |
           wombmodels audit-inventory --root . --out artifacts/inventory-audit-ci
@@ -719,7 +724,7 @@ jobs:
           assert gov["non_redistribution"]["clean"] is True and len(gov["non_redistribution"]["forbidden_extensions"]) >= 22, (
               f"non_redistribution failed: {gov['non_redistribution']}"
           )
-          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 125 and gov["markdown_links"]["checked_anchors"] >= 9, (
+          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 126 and gov["markdown_links"]["checked_anchors"] >= 9, (
               f"markdown_links failed: {gov['markdown_links']}"
           )
           parity = gov["cli_readme_parity"]
