@@ -672,6 +672,7 @@ jobs:
           python -B scripts/build_explorer_data.py --check
           node scripts/verify_explorer_parity.mjs
           python -W error::ResourceWarning -m unittest tests.test_explorer_parity tests.test_pre_audit_2027_01_09_docs tests.engineering.test_mcl_benchtop_audit tests.engineering.test_oed_and_rtm_benchmarks tests.physics.test_vascular_onset_benchmark tests.engineering.test_colab_3d_cannula_cfd_parity -v
+          PYTHONPATH=src python scripts/colab/generate_wave_i_cfd_parity_reference.py --verify-receipt config/colab_studies/wave_i_2027_01_02/receipt.json
           wombmodels benchtop-mcl-audit --root . --out artifacts/mcl-w-i-ci
           wombmodels verify-bundle --bundle artifacts/mcl-w-i-ci --strict --receipt-out artifacts/mcl-w-i-ver.json
           wombmodels vascular-onset-benchmark --root . --out artifacts/vascular-w-i-ci
@@ -765,7 +766,7 @@ jobs:
           assert gov["non_redistribution"]["clean"] is True and len(gov["non_redistribution"]["forbidden_extensions"]) >= 22, (
               f"non_redistribution failed: {gov['non_redistribution']}"
           )
-          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 127 and gov["markdown_links"]["checked_anchors"] >= 9, (
+          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 128 and gov["markdown_links"]["checked_anchors"] >= 9, (
               f"markdown_links failed: {gov['markdown_links']}"
           )
           parity = gov["cli_readme_parity"]
