@@ -1,0 +1,41 @@
+{
+  "guardrails": {
+    "biological_gates_advanced": 0,
+    "clinical_setpoints": false,
+    "cross_species_pooling": false,
+    "procurement_authorized": false,
+    "protocol_instruction": false,
+    "simulation_only": true
+  },
+  "kind": "external_colab_3d_cannula_cfd_receipt",
+  "pinned_core_stdlib_inputs": {
+    "config/colab_studies/wave_f_2026_12_29/study_3_4_pareto_summary.json": {
+      "bytes": 65988,
+      "sha256": "13ece737556a3f23ee2463813a32421d76ae16dc97b1f18590cfc845355e3ee1"
+    },
+    "src/wombmodels/benchmarks/ap_oxygenator_audit.py": {
+      "bytes": 68432,
+      "sha256": "9ec59ed56086612d00d819e9832eb24b98e5fa834305718257611291b96868ef"
+    },
+    "src/wombmodels/engineering/ap_oxygenator_hydraulics.py": {
+      "bytes": 86645,
+      "sha256": "d756deec71ff13ffa4fb8a0295243f7de65ec228fd4e75fee88e79cb120e5b65"
+    }
+  },
+  "schema_version": 1,
+  "tracked_wave_i_cfd_files": {
+    "config/colab_studies/wave_i_2027_01_02/study_3_3_3d_cannula_cfd_summary.json": {
+      "bytes": 109939,
+      "sha256": "2c1d593e736558ed68d49bdc7faba897012020b3f1fe737cc841728bf3038f71"
+    },
+    "scripts/colab/generate_wave_i_cfd_parity_reference.py": {
+      "bytes": 39694,
+      "sha256": "f07f53aa7d25e110022967aa2100bb9b5bfe2cadcb3fac27368ee797ffa1f735"
+    },
+    "scripts/colab/study_3_3_3d_cannula_cfd.py": {
+      "bytes": 114947,
+      "sha256": "6f1c482ad367af07a66fa0cefb8931e6afff2739df1f11e8373f8a02a6956fa1"
+    }
+  },
+  "wave_id": "wave-i-colab-3d-cannula-cfd-validation-2027-01-02"
+}

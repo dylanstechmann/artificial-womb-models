@@ -630,6 +630,7 @@ class WaveIColab3DCannulaCfdVerificationTests(unittest.TestCase):
             "Naseh",
             "Kosaka",
             "Charest-Pekeski",
+            "Schubert",
             "biological_gates_advanced: 0",
             "cross_species_pooling: false",
             "simulation_only: true",
@@ -637,6 +638,39 @@ class WaveIColab3DCannulaCfdVerificationTests(unittest.TestCase):
             "agent-run",
         ):
             self.assertIn(required_token, raw_text, f"Wave I CFD dossier missing required token {required_token!r}")
+
+        # Verify dossier reproduces exact tracked JSON provenance, Stage 0, and Study 3.3A/B/C metrics
+        summary = self._summary()
+        prov = summary["compute_provenance"]
+        s0 = summary["stage0_parity"]
+        s33a = summary["study_3_3a_entrance_and_tapers"]
+        s33b = summary["study_3_3b_y_connector_bifurcation"]
+        s33c = summary["study_3_3c_manifold_header_thrombosis"]
+        va15 = next(r for r in s33a["periviable_24wk_va_taper_sweep"] if r["half_angle_deg"] == 15.0)
+        vaa15 = next(r for r in s33a["periviable_24wk_vaa_taper_sweep"] if r["half_angle_deg"] == 15.0)
+        net_z = s33b["va_vs_vaa_with_y45_net_comparison"]["by_law"]["zhang_2011"]["vaa_plus_y45_over_va_hi_ratio"]
+        c24 = {r["case_id"]: r for r in s33c["cases_24wk"]}
+        sud4 = c24["24wk_hdr_4x_sudden_90deg_carreau_yasuda"]
+        tap25 = c24["24wk_hdr_2p5x_taper_15deg_carreau_yasuda"]
+
+        total_json_bytes = SUMMARY_PATH.stat().st_size + RECEIPT_PATH.stat().st_size
+        for expected_metric in (
+            f"{total_json_bytes:,} B",
+            f"{prov['estimated_cu']:.2f} CU",
+            f"{prov['total_wall_time_s']:,.1f} s",
+            f"{s0['stage0a_circular_pipe']['empirical_order_16_to_48']:.3f}",
+            f"{s0['stage0c_conical_taper_and_vaa']['vaa_over_va_viscous_ratio']:.5f}",
+            f"{vaa15['dp_3d_over_1d_visc']:.3f}",
+            f"{va15['tau_max_over_tau_w_1d']:.3f}",
+            f"{net_z:.3f}",
+            f"{sud4['low_shear_stasis_fraction_tau_lt_0p1Pa'] * 100.0:.2f}%",
+            f"{tap25['low_shear_stasis_fraction_tau_lt_0p1Pa'] * 100.0:.2f}%",
+        ):
+            self.assertIn(
+                expected_metric,
+                raw_text,
+                f"Wave I CFD dossier out of sync with verified JSON metric {expected_metric!r}",
+            )
 
 
 if __name__ == "__main__":
