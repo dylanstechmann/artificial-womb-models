@@ -36,6 +36,12 @@
         </div>
       </div>
       <div class="header-actions">
+        <button type="button" id="btn-copy-cli" class="ghost-btn" title="Copy reproducible wombmodels CLI command for current studio">
+          Copy CLI
+        </button>
+        <button type="button" id="btn-export-brief" class="ghost-btn" title="Download non-clinical Markdown specialist brief for current studio">
+          Export Brief
+        </button>
         <button type="button" id="btn-export-json" class="ghost-btn" title="Download current studio state as JSON">
           Export JSON
         </button>
@@ -102,6 +108,43 @@
       </dl>
     </section>
 
+    <div id="cli-preview" class="cli-preview card-subtle" hidden>
+      <div class="cli-preview-head">
+        <span class="bar-label">Reproducible Pure-Stdlib CLI Command</span>
+        <button type="button" id="btn-close-cli" class="chip-btn" aria-label="Hide CLI command preview">Close</button>
+      </div>
+      <code id="cli-preview-code" class="mono xs cli-code"></code>
+    </div>
+
+    <section class="role-router" aria-label="Specialist quick-router">
+      <div class="role-router-head">
+        <span class="bar-label">Specialist Quick-Router (Jump Directly to Domain Workbench)</span>
+        <span class="xs muted">All presets sync to URL hash for sharing · Strictly non-clinical / zero species pooling</span>
+      </div>
+      <div class="role-grid" id="role-router-grid">
+        <button type="button" class="role-card" data-jump-studio="diffusion" data-jump-preset="mouse_aguilera_21pct_5mbar">
+          <span class="role-kicker">Role 1 · Embryology &amp; Diffusion</span>
+          <span class="role-title">13 Regimes, 3D Morphometry &amp; Niche</span>
+          <span class="role-desc">Compare 4-threshold R_crit, Wave G 1,105 3D solves, and 40 s vs 1,000 s relaxation.</span>
+        </button>
+        <button type="button" class="role-card" data-jump-studio="metabolism" data-jump-preset="tca">
+          <span class="role-kicker">Role 2 · Placenta &amp; ¹³C Flux</span>
+          <span class="role-title">TCA Rank-5 vs 3 &amp; Ex-Vivo Perfusion</span>
+          <span class="role-desc">Test 16-state isotopomer confounding and 4 separated human placental benchmarks.</span>
+        </button>
+        <button type="button" class="role-card" data-jump-studio="oxygenator" data-jump-preset="24wk_va_periviable_cliff">
+          <span class="role-kicker">Role 3 · AP Oxygenator &amp; Microfluidics</span>
+          <span class="role-title">d⁻⁴ VA/VAA Cliff &amp; 100k Pareto</span>
+          <span class="role-desc">Explore HbF/porcine/bovine gas transfer, 3-law hemolysis, and E1/E2 feasibility walls.</span>
+        </button>
+        <button type="button" class="role-card" data-jump-studio="ovine" data-jump-preset="ridge">
+          <span class="role-kicker">Role 4 · Controls, Observability &amp; Bench</span>
+          <span class="role-title">FIM 2→4, Banana Ridge &amp; Failover</span>
+          <span class="role-desc">Inspect 3.69× hidden cerebral DO₂, 100k 3.4B landscape, and 6 mined counterexamples.</span>
+        </button>
+      </div>
+    </section>
+
     <div id="load-error" class="alert-error" role="alert" hidden></div>
 
     <div class="tabs-shell">
@@ -128,7 +171,7 @@
 
       <div class="status-bar">
         <span id="live-status" class="status-text" role="status" aria-live="polite">Loading verified explorer dataset…</span>
-        <span class="status-hint">Tip: Use ←/→ keys on tabs · Presets update URL hash for sharing</span>
+        <span class="status-hint">Tip: Use ←/→ keys on tabs · Presets &amp; live parameters sync to URL hash for sharing</span>
       </div>
 
       <section role="tabpanel" id="panel-evidence" aria-labelledby="tab-evidence" class="studio-panel">

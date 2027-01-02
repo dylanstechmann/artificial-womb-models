@@ -2,7 +2,56 @@
 
 import { el, renderSchematicSvg } from "../charts.js";
 
-export function initStudio1(container, data, ctx) {
+const FAILURE_WALL_JUMPS = {
+  aguilera2021: { studio: "diffusion", preset: "mouse_aguilera_21pct_5mbar", label: "Open Aguilera 5 mbar PDE in Studio 2 →" },
+  lokshtanov2026: { studio: "diffusion", preset: "mouse_lokshtanov_preprint_80pct_33mM_5mbar", label: "Open Preprint 80% O₂ Acidosis in Studio 2 →" },
+  mikoshiba2026: { studio: "diffusion", preset: "niche", label: "Open Module 1B Niche Mechanics in Studio 2 →" },
+  erlich2019: { studio: "diffusion", preset: "human_jauniaux_17p9mmHg_5p5mM", label: "Open Human CS5–CS14 / 3D Krogh in Studio 2 →" },
+  goh2023: { studio: "diffusion", preset: "human_jauniaux_17p9mmHg_5p5mM", label: "Open Human CS5–CS14 Diffusion Wall in Studio 2 →" },
+  mole2026: { studio: "diffusion", preset: "human_jauniaux_17p9mmHg_5p5mM", label: "Open Human Diffusion Wall in Studio 2 →" },
+  li2026: { studio: "diffusion", preset: "human_jauniaux_17p9mmHg_5p5mM", label: "Open Human Diffusion Wall in Studio 2 →" },
+  song2026: { studio: "diffusion", preset: "human_jauniaux_17p9mmHg_5p5mM", label: "Open Human Diffusion Wall in Studio 2 →" },
+  richards2025: { studio: "diffusion", preset: "human_jauniaux_17p9mmHg_5p5mM", label: "Open Human Diffusion Wall in Studio 2 →" },
+  bower2026: { studio: "diffusion", preset: "human_jauniaux_17p9mmHg_5p5mM", label: "Open Human Diffusion Wall in Studio 2 →" },
+  heggarty2025: { studio: "metabolism", preset: "placenta", label: "Open Ex-Vivo Placenta Benchmarks in Studio 3 →" },
+  benoit2026: { studio: "metabolism", preset: "placenta", label: "Open Ex-Vivo Placenta Benchmarks in Studio 3 →" },
+  ollivier2026: { studio: "metabolism", preset: "placenta", label: "Open Ex-Vivo Placenta Benchmarks in Studio 3 →" },
+  loza2026: { studio: "metabolism", preset: "placenta", label: "Open Ex-Vivo Placenta Benchmarks in Studio 3 →" },
+  schoenmakers2025: { studio: "metabolism", preset: "placenta", label: "Open Ex-Vivo Placenta Benchmarks in Studio 3 →" },
+  bryant2025: { studio: "metabolism", preset: "placenta", label: "Open Ex-Vivo Placenta Benchmarks in Studio 3 →" },
+  hoyos_banchon2025: { studio: "oxygenator", preset: "24wk_va_periviable_cliff", label: "Open VA/VAA d⁻⁴ Cannulation Cliff in Studio 4 →" },
+  naseh2026: { studio: "oxygenator", preset: "24wk_va_periviable_cliff", label: "Open 536 g Periviable Scaling Wall in Studio 4 →" },
+  heyer2026: { studio: "oxygenator", preset: "28wk_va_pmp_saturation", label: "Open 3-Law Hemolysis & NIH Audit in Studio 4 →" },
+  machrafi2026: { studio: "oxygenator", preset: "24wk_vaa_pdms_feasible", label: "Open Umbilical Hydraulics in Studio 4 →" },
+  charest_pekeski2022: { studio: "oxygenator", preset: "porcine_iso7199_benchtop", label: "Open Separated Porcine Comparator in Studio 4 →" },
+  abrao_trad2023: { studio: "oxygenator", preset: "porcine_iso7199_benchtop", label: "Open Separated Porcine Comparator in Studio 4 →" },
+  partridge2017: { studio: "ovine", preset: "ridge", label: "Open Synthetic Ovine Observability in Studio 5 →" },
+  usuda2023: { studio: "ovine", preset: "ridge", label: "Open Synthetic Ovine Observability in Studio 5 →" },
+  peers2024: { studio: "ovine", preset: "ridge", label: "Open Synthetic Ovine Observability in Studio 5 →" },
+  kosaka2025: { studio: "ovine", preset: "control", label: "Open Ovine Closed-Loop & Failover in Studio 5 →" },
+  castaldi2025: { studio: "ovine", preset: "control", label: "Open Ovine Handoff & Control in Studio 5 →" },
+  cao2025: { studio: "ovine", preset: "control", label: "Open Ovine Resistance & Steal in Studio 5 →" },
+  minns2026: { studio: "ovine", preset: "ridge", label: "Open Ovine Shunt Confounding in Studio 5 →" },
+  morrison2026: { studio: "ovine", preset: "ridge", label: "Open Ovine Observability in Studio 5 →" },
+  cohen2024: { studio: "ovine", preset: "control", label: "Open Ovine Control Context in Studio 5 →" },
+};
+
+const SPECIES_FAILURE_JUMPS = [
+  { match: "Human", studio: "oxygenator", preset: "24wk_va_periviable_cliff", label: "Periviable d⁻⁴ Cliff (Studio 4) →" },
+  { match: "Mouse", studio: "diffusion", preset: "mouse_aguilera_21pct_5mbar", label: "Avascular Diffusion & 3D (Studio 2) →" },
+  { match: "Sheep", studio: "ovine", preset: "ridge", label: "Synthetic Ovine FIM & Ridge (Studio 5) →" },
+  { match: "Pig", studio: "oxygenator", preset: "porcine_iso7199_benchtop", label: "Separated Porcine Blood (Studio 4) →" },
+];
+
+const GESTATIONAL_WALL_LINKS = [
+  { label: "1. Niche Relaxation (40 s vs 1,000 s)", studio: "diffusion", preset: "niche" },
+  { label: "2. Avascular Diffusion & 3D Krogh", studio: "diffusion", preset: "waveg" },
+  { label: "3. ¹³C TCA & Ex-Vivo Placenta", studio: "metabolism", preset: "placenta" },
+  { label: "4. Periviable d⁻⁴ AP Cannulation Cliff", studio: "oxygenator", preset: "24wk_va_periviable_cliff" },
+  { label: "5. Bulk-Sensor Blindness (FIM 2→4)", studio: "ovine", preset: "ridge" },
+];
+
+export function initStudio1(container, data, ctx, initialPreset = null) {
   const s1 = data.studio_1_evidence_atlas;
   const sum = s1.summary;
   const chasm = sum.human_unbridged_chasm;
@@ -14,10 +63,37 @@ export function initStudio1(container, data, ctx) {
   let selectedSource = s1.sources[0] || null;
   let activeSchematicIdx = 0;
 
+  function resolvePresetTarget(id) {
+    if (!id) return null;
+    if (id === "atlas" || id === "transitions" || id === "schematics") {
+      return { subView: id, schematicIdx: null };
+    }
+    const schIdx = s1.schematics.findIndex((sch) => sch.id === id);
+    if (schIdx >= 0) {
+      return { subView: "schematics", schematicIdx: schIdx };
+    }
+    return null;
+  }
+
+  const initResolved = resolvePresetTarget(initialPreset);
+  if (initResolved) {
+    activeSubView = initResolved.subView;
+    if (initResolved.schematicIdx !== null) activeSchematicIdx = initResolved.schematicIdx;
+  }
+
   container.innerHTML = "";
   const root = el("div", { class: "stack" });
 
-  // 1. Prominent Week 3 -> Week 22 Human Chasm Banner
+  // 1. Prominent Week 3 -> Week 22 Human Chasm Banner + Cross-Studio Failure-Wall Jump Bar
+  const wallJumpBar = el("div", { class: "preset-bar", style: "margin-top:4px;" }, [
+    el("span", { class: "bar-label", text: "Jump From Wall to Live Physics" }),
+    ...GESTATIONAL_WALL_LINKS.map((w) => {
+      const btn = el("button", { type: "button", class: "chip-btn", text: w.label });
+      btn.addEventListener("click", () => ctx.navigateTo(w.studio, w.preset));
+      return btn;
+    }),
+  ]);
+
   const chasmBanner = el("div", { class: "banner banner-rose" }, [
     el("p", { class: "banner-title" }, [
       el("span", { class: "pill pill-rose", text: "UNBRIDGED HUMAN CHASM" }),
@@ -37,6 +113,7 @@ export function initStudio1(container, data, ctx) {
     chasm.non_support_observational_snapshots_only?.length
       ? el("p", { class: "xs muted", text: `Non-support observational snapshots only: ${chasm.non_support_observational_snapshots_only.join("; ")}` })
       : null,
+    wallJumpBar,
   ]);
 
   // 2. Sub-view navigation
@@ -56,7 +133,7 @@ export function initStudio1(container, data, ctx) {
       b.setAttribute("aria-pressed", String(k === id));
     }
     renderSubView();
-    ctx.syncPresetHash(id);
+    if (id !== "schematics") ctx.syncPresetHash(id);
   }
 
   for (const def of subDefs) {
@@ -83,6 +160,15 @@ export function initStudio1(container, data, ctx) {
       return;
     }
     const s = selectedSource;
+    const jump = FAILURE_WALL_JUMPS[s.id] || null;
+    const headerRight = el("div", { class: "header-actions" });
+    if (jump && ctx.navigateTo) {
+      const jumpBtn = el("button", { type: "button", class: "chip-btn active", text: jump.label });
+      jumpBtn.addEventListener("click", () => ctx.navigateTo(jump.studio, jump.preset));
+      headerRight.append(jumpBtn);
+    }
+    headerRight.append(el("a", { class: "ghost-link", href: s.url, target: "_blank", rel: "noopener noreferrer", text: "Open Source ↗" }));
+
     host.append(
       el("div", { class: "card-header" }, [
         el("div", {}, [
@@ -93,7 +179,7 @@ export function initStudio1(container, data, ctx) {
             el("span", { class: "pill pill-neutral", text: s.review_tier }),
           ]),
         ]),
-        el("a", { class: "ghost-link", href: s.url, target: "_blank", rel: "noopener noreferrer", text: "Open Source ↗" }),
+        headerRight,
       ]),
       el("div", { class: "grid-2" }, [
         el("div", { class: "card-subtle" }, [
@@ -231,12 +317,23 @@ export function initStudio1(container, data, ctx) {
       speciesCardsHost.innerHTML = "";
       for (const spItem of s1.species_summary) {
         if (selectedSpecies !== "ALL" && spItem.species_group !== selectedSpecies) continue;
+        const spJump = SPECIES_FAILURE_JUMPS.find((j) => spItem.species_group.startsWith(j.match));
+        const spJumpBtn = spJump && ctx.navigateTo
+          ? el("button", {
+              type: "button",
+              class: "chip-btn",
+              style: "margin-top:8px;",
+              text: spJump.label,
+              onClick: () => ctx.navigateTo(spJump.studio, spJump.preset),
+            })
+          : null;
         speciesCardsHost.append(el("div", { class: "card" }, [
           el("div", { class: "card-header" }, [
             el("h3", { text: spItem.species_group }),
             el("span", { class: "pill pill-neutral", text: `${spItem.measured_sources} measured · ${spItem.non_measured_sources} non-measured` }),
           ]),
           el("p", { class: "small muted", style: "margin:0;", text: spItem.failure_wall_summary }),
+          spJumpBtn,
         ]));
       }
 
@@ -252,6 +349,12 @@ export function initStudio1(container, data, ctx) {
           stages: x.stage_ids.join(";"), title: x.title, interval: x.interval,
           failure_wall: x.failure_wall || "", boundary: x.boundary, url: x.url,
         })),
+        cliCommand: "wombmodels evidence-report --ledger config/evidence.json --out artifacts/evidence-explorer",
+        briefMarkdown: () => [
+          `- **Active View:** Species × Stage Matrix (${filtered.length}/${s1.sources.length} sources matching; species filter = \`${selectedSpecies}\`, measured_only = \`${measuredOnly}\`)`,
+          `- **Human Chasm:** \`${chasm.from_boundary}\` → \`${chasm.to_boundary}\` (\`${chasm.living_ex_utero_human_support_sources_in_chasm}\` living ex-utero human support sources; \`${sum.human_transitions_demonstrated}/${sum.human_transitions_total}\` transitions demonstrated; \`${sum.protected_claims_demonstrated}/3\` protected claims)`,
+          selectedSource ? `- **Selected Source:** ${selectedSource.title} (\`${selectedSource.species_group}\`, \`${selectedSource.kind_label}\`)` : "",
+        ].filter(Boolean).join("\n"),
       });
     }
 
@@ -313,12 +416,15 @@ export function initStudio1(container, data, ctx) {
     ctx.setExport({
       json: () => ({ transitions: s1.transitions, claims: s1.claims, requirements: s1.requirements }),
       csvRows: () => s1.claims.map((c) => ({ id: c.id, protected: c.protected, status: c.status, species: c.species, interval: c.interval, text: c.text, boundary: c.boundary })),
+      cliCommand: "wombmodels evidence-report --ledger config/evidence.json --out artifacts/evidence-explorer",
+      briefMarkdown: () => `- **Active View:** Human Transitions (\`${sum.human_transitions_demonstrated}/${sum.human_transitions_total}\` demonstrated; \`5/5 not_reported\`) & Claims (\`${s1.claims.length}\` curated, \`0/3\` protected claims established).`,
     });
     ctx.setStatus("Studio 1: Viewing 5 human transition edges (0/5 demonstrated) and 13 curated claims.");
   }
 
   function renderSchematicsView() {
     const pickBar = el("div", { class: "preset-bar" }, [el("span", { class: "bar-label", text: "Schematic Revision" })]);
+    const obsAlertBox = el("div", { class: "banner banner-amber" });
     const stageHost = el("div", { class: "schematic-stage" });
     const inspectorCard = el("div", { class: "card-subtle" });
     const notesList = el("ul", { class: "small muted", style: "margin:8px 0 0;padding-left:20px;" });
@@ -329,6 +435,30 @@ export function initStudio1(container, data, ctx) {
       btns.forEach((b, i) => b.classList.toggle("active", i === idx));
       const sch = s1.schematics[idx];
       const byId = Object.fromEntries(sch.layout.components.map((c) => [c.id, c]));
+      const hasLumpedInlineSensors = sch.layout.components.some((c) => c.id === "inline_sensors" || c.id === "sensors");
+
+      obsAlertBox.hidden = !hasLumpedInlineSensors;
+      if (hasLumpedInlineSensors) {
+        obsAlertBox.innerHTML = "";
+        const sensorNodeId = sch.layout.components.find((c) => c.id === "inline_sensors" || c.id === "sensors")?.id || "inline_sensors";
+        obsAlertBox.append(
+          el("p", { class: "banner-title" }, [
+            el("span", { class: "pill pill-amber", text: "OBSERVABILITY DRIFT FLAG" }),
+            `Lumped "${sensorNodeId}" node proven rank-deficient (FIM 2/4) in T38 / Modules 3B–3C`,
+          ]),
+          el("p", { text: `In concept schematic ${sch.id}, a single lumped bulk in-line sensor array leaves umbilical shunt vs membrane fouling and cerebral/visceral redistribution structurally confounded (0.72 nats bulk vs 5,225 nats full, hiding 3.69× cerebral DO₂). Full 4/4 observability requires separate pre-remixing post-oxygenator, regional-branch, and redundant channels.` }),
+          ctx.navigateTo
+            ? el("div", { style: "margin-top:4px;" }, [
+                el("button", {
+                  type: "button",
+                  class: "chip-btn chip-warn active",
+                  text: "Inspect FIM 2→4 & Banana Ridge Proof in Studio 5 →",
+                  onClick: () => ctx.navigateTo("ovine", "ridge"),
+                }),
+              ])
+            : null,
+        );
+      }
 
       const showComp = (comp) => {
         inspectorCard.innerHTML = "";
@@ -339,12 +469,17 @@ export function initStudio1(container, data, ctx) {
         const incoming = (sch.layout.connections || []).filter((c) => c.to === comp.id);
         const outgoing = (sch.layout.connections || []).filter((c) => c.from === comp.id);
         const lane = sch.layout.lanes.find((l) => l.id === comp.lane);
+        const isLumpedSensor = comp.id === "inline_sensors" || comp.id === "sensors";
         inspectorCard.append(
           el("div", { class: "scope-badges", style: "margin-bottom:6px;" }, [
             el("strong", { text: comp.label.replaceAll("\n", " ") }),
             el("span", { class: "pill pill-accent", text: `kind: ${comp.kind}` }),
             el("span", { class: "pill pill-neutral", text: `lane: ${lane ? lane.label : comp.lane}` }),
+            isLumpedSensor ? el("span", { class: "pill pill-rose", text: "FIM RANK-DEFICIENT (2/4) IF LUMPED" }) : null,
           ]),
+          isLumpedSensor
+            ? el("p", { class: "xs", style: "margin:0 0 8px;color:var(--rose);", text: "Audit caveat: T38, Module 3B (FIM/CRLB), and Wave F Study 3.2 prove that lumped bulk sensors cannot separate shunt from oxygenator fouling or cerebral redistribution without pre-remixing + regional-branch channels." })
+            : null,
           el("div", { class: "grid-2" }, [
             el("div", {}, [
               el("h4", { text: `Incoming Links (${incoming.length})` }),
@@ -367,9 +502,12 @@ export function initStudio1(container, data, ctx) {
       notesList.innerHTML = "";
       for (const n of sch.layout.notes || []) notesList.append(el("li", { text: n }));
 
+      ctx.syncPresetHash(sch.id);
       ctx.setExport({
         json: () => sch,
         csvRows: () => sch.layout.components.map((c) => ({ schematic: sch.id, id: c.id, lane: c.lane, kind: c.kind, label: c.label.replaceAll("\n", " ") })),
+        cliCommand: `python3 -m wombmodels.schematics --config ${sch.file} --out artifacts/schematic-${sch.id}`,
+        briefMarkdown: () => `- **Active Concept Schematic:** \`${sch.id}\` (${sch.title}; \`${sch.layout.components.length}\` modules, \`${sch.layout.connections.length}\` links; concept planning only).\n- **Observability Audit Flag:** Lumped \`inline_sensors\`/\`sensors\` is proven FIM rank-deficient (\`2/4\`) in \`T38\` / Module \`3B\` / Study \`3.2\`.`,
       });
       ctx.setStatus(`Studio 1: Viewing ${sch.title} (${sch.layout.components.length} modules, ${sch.layout.connections.length} links — concept planning only).`);
     }
@@ -384,6 +522,7 @@ export function initStudio1(container, data, ctx) {
     viewHost.append(
       el("div", { class: "card stack" }, [
         pickBar,
+        obsAlertBox,
         stageHost,
         inspectorCard,
         el("div", {}, [el("h4", { text: "Concept Architecture Boundary Notes" }), notesList]),
@@ -401,11 +540,14 @@ export function initStudio1(container, data, ctx) {
 
   root.append(chasmBanner, subBar, viewHost);
   container.append(root);
-  setSubView("atlas");
+  setSubView(activeSubView);
 
   return {
     applyPreset(id) {
-      if (subBtns[id]) setSubView(id);
+      const resolved = resolvePresetTarget(id);
+      if (!resolved) return;
+      if (resolved.schematicIdx !== null) activeSchematicIdx = resolved.schematicIdx;
+      setSubView(resolved.subView);
     },
   };
 }

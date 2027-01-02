@@ -8,7 +8,6 @@ export function el(tag, attrs = {}, children = []) {
     if (v === null || v === undefined || v === false) continue;
     if (k === "class") node.className = v;
     else if (k === "text") node.textContent = String(v);
-    else if (k === "html") node.innerHTML = v;
     else if (k.startsWith("on") && typeof v === "function") {
       node.addEventListener(k.slice(2).toLowerCase(), v);
     } else if (v === true) node.setAttribute(k, "");
@@ -76,6 +75,270 @@ export function rowsToCsv(rows, columns = null) {
   return [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\n") + "\n";
 }
 
+const FORBIDDEN_JSON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+/**
+ * Strict JSON numeric guard: accepts only genuine finite JS numbers (rejects null, booleans, strings, NaN, Infinity).
+ */
+export function isFiniteNumber(val) {
+  return typeof val === "number" && Number.isFinite(val);
+}
+
+/**
+ * Bounded, fail-closed client-side CSV parser (RFC-4180 subset, zero eval, zero DOM).
+ * Rejects oversized inputs, control/null bytes, excessive rows/columns, missing required
+ * headers, and non-finite numeric entries. Returned strings are plain text (render via textContent).
+ */
+export function parseBoundedCsv(
+  rawText,
+  {
+    maxBytes = 256 * 1024,
+    maxRows = 1500,
+    maxCols = 32,
+    requiredCols = [],
+    numericCols = [],
+  } = {},
+) {
+  if (typeof rawText !== "string") {
+    return { ok: false, error: "CSV input must be text.", headers: [], rows: [], warnings: [] };
+  }
+  const byteLen = new TextEncoder().encode(rawText).length;
+  if (byteLen === 0 || !rawText.trim()) {
+    return { ok: false, error: "CSV input is empty.", headers: [], rows: [], warnings: [] };
+  }
+  if (byteLen > maxBytes) {
+    return {
+      ok: false,
+      error: `CSV exceeds maximum client-side size (${byteLen.toLocaleString()} B > ${maxBytes.toLocaleString()} B).`,
+      headers: [],
+      rows: [],
+      warnings: [],
+    };
+  }
+  if (/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(rawText)) {
+    return { ok: false, error: "CSV contains forbidden control or binary bytes.", headers: [], rows: [], warnings: [] };
+  }
+
+  const text = rawText.replace(/^\uFEFF/, "");
+  const records = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      if (field.length > 0) {
+        return { ok: false, error: "Malformed quote inside unquoted CSV field.", headers: [], rows: [], warnings: [] };
+      }
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(field.trim());
+      field = "";
+      if (row.length > maxCols) {
+        return { ok: false, error: `CSV row exceeds maximum column cap (${maxCols}).`, headers: [], rows: [], warnings: [] };
+      }
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(field.trim());
+      field = "";
+      if (row.some((c) => c.length > 0)) {
+        records.push(row);
+        if (records.length > maxRows + 1) {
+          return { ok: false, error: `CSV exceeds maximum row cap (${maxRows} data rows).`, headers: [], rows: [], warnings: [] };
+        }
+      }
+      row = [];
+    } else {
+      field += ch;
+    }
+  }
+  if (inQuotes) {
+    return { ok: false, error: "Unterminated quoted string in CSV.", headers: [], rows: [], warnings: [] };
+  }
+  row.push(field.trim());
+  if (row.some((c) => c.length > 0)) {
+    records.push(row);
+    if (records.length > maxRows + 1) {
+      return { ok: false, error: `CSV exceeds maximum row cap (${maxRows} data rows).`, headers: [], rows: [], warnings: [] };
+    }
+  }
+  if (records.length < 2) {
+    return { ok: false, error: "CSV must include a header row and at least one data row.", headers: [], rows: [], warnings: [] };
+  }
+
+  const headers = records[0].map((h) => h.trim());
+  if (headers.length > maxCols || headers.some((h) => !h)) {
+    return { ok: false, error: `CSV header row invalid or exceeds ${maxCols} columns.`, headers: [], rows: [], warnings: [] };
+  }
+  const seenHeaders = new Set();
+  for (const h of headers) {
+    const key = h.toLowerCase();
+    if (FORBIDDEN_JSON_KEYS.has(key)) {
+      return { ok: false, error: `Forbidden header name: ${h}`, headers: [], rows: [], warnings: [] };
+    }
+    if (seenHeaders.has(key)) {
+      return { ok: false, error: `Duplicate CSV column header: ${h}`, headers: [], rows: [], warnings: [] };
+    }
+    seenHeaders.add(key);
+  }
+
+  const lowerToOrig = Object.fromEntries(headers.map((h) => [h.toLowerCase(), h]));
+  for (const req of requiredCols) {
+    if (!lowerToOrig[req.toLowerCase()]) {
+      return {
+        ok: false,
+        error: `Missing required CSV column "${req}". Found: ${headers.join(", ")}`,
+        headers,
+        rows: [],
+        warnings: [],
+      };
+    }
+  }
+
+  const numSet = new Set(numericCols.map((c) => c.toLowerCase()));
+  const rows = [];
+  for (let rIdx = 1; rIdx < records.length; rIdx++) {
+    const rec = records[rIdx];
+    if (rec.length !== headers.length) {
+      return {
+        ok: false,
+        error: `Row ${rIdx + 1} has ${rec.length} columns; expected ${headers.length}.`,
+        headers,
+        rows: [],
+        warnings: [],
+      };
+    }
+    const obj = Object.create(null);
+    for (let c = 0; c < headers.length; c++) {
+      const h = headers[c];
+      const rawVal = rec[c];
+      if (numSet.has(h.toLowerCase())) {
+        if (rawVal === "") {
+          return { ok: false, error: `Row ${rIdx + 1} column "${h}" is blank (finite number required).`, headers, rows: [], warnings: [] };
+        }
+        const num = Number(rawVal);
+        if (!Number.isFinite(num)) {
+          return { ok: false, error: `Row ${rIdx + 1} column "${h}" is not a finite number ("${rawVal.slice(0, 32)}").`, headers, rows: [], warnings: [] };
+        }
+        obj[h] = num;
+      } else {
+        obj[h] = rawVal;
+      }
+    }
+    rows.push(obj);
+  }
+  return { ok: true, error: null, headers, rows, warnings: [] };
+}
+
+/**
+ * Bounded, prototype-pollution-safe client-side JSON parser.
+ */
+export function parseBoundedJson(rawText, { maxBytes = 256 * 1024, maxDepth = 8 } = {}) {
+  if (typeof rawText !== "string" || !rawText.trim()) {
+    return { ok: false, value: null, error: "JSON input is empty." };
+  }
+  const byteLen = new TextEncoder().encode(rawText).length;
+  if (byteLen > maxBytes) {
+    return { ok: false, value: null, error: `JSON exceeds maximum client-side size (${byteLen.toLocaleString()} B > ${maxBytes.toLocaleString()} B).` };
+  }
+  if (/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(rawText)) {
+    return { ok: false, value: null, error: "JSON contains forbidden control bytes." };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch (err) {
+    return { ok: false, value: null, error: `Invalid JSON: ${err.message}` };
+  }
+
+  function validateTree(node, depth) {
+    if (depth > maxDepth) return `JSON nesting exceeds maximum depth (${maxDepth}).`;
+    if (typeof node === "number" && !Number.isFinite(node)) return "Non-finite number in JSON.";
+    if (Array.isArray(node)) {
+      if (node.length > 5000) return "JSON array exceeds 5,000-item client-side cap.";
+      for (const item of node) {
+        const err = validateTree(item, depth + 1);
+        if (err) return err;
+      }
+      return null;
+    }
+    if (node && typeof node === "object") {
+      const keys = Object.keys(node);
+      if (keys.length > 256) return "JSON object exceeds 256-key client-side cap.";
+      for (const k of keys) {
+        if (FORBIDDEN_JSON_KEYS.has(k)) return `Forbidden JSON key: ${k}`;
+        const err = validateTree(node[k], depth + 1);
+        if (err) return err;
+      }
+    }
+    return null;
+  }
+
+  const treeErr = validateTree(parsed, 0);
+  if (treeErr) return { ok: false, value: null, error: treeErr };
+  return { ok: true, value: parsed, error: null };
+}
+
+const VALID_STUDIOS_DEFAULT = ["evidence", "diffusion", "metabolism", "oxygenator", "ovine", "trajectories"];
+
+/**
+ * Parse URL hash (#studio=...&preset=...&k=v) into validated { studio, preset, params }.
+ */
+export function parseExplorerHash(hashStr, validStudios = VALID_STUDIOS_DEFAULT) {
+  const validSet = new Set(validStudios);
+  const raw = String(hashStr || "").replace(/^#/, "");
+  const usp = new URLSearchParams(raw);
+  const studioRaw = usp.get("studio");
+  const studio = studioRaw && validSet.has(studioRaw) ? studioRaw : validStudios[0] || "evidence";
+  const presetRaw = usp.get("preset");
+  const preset = presetRaw && /^[A-Za-z0-9._-]{1,80}$/.test(presetRaw) ? presetRaw : null;
+  const params = Object.create(null);
+  let count = 0;
+  for (const [k, v] of usp.entries()) {
+    if (k === "studio" || k === "preset") continue;
+    if (count >= 24) break;
+    if (!/^[a-z0-9_]{1,24}$/.test(k) || FORBIDDEN_JSON_KEYS.has(k)) continue;
+    if (v.length > 64 || !/^[A-Za-z0-9._+-]+$/.test(v)) continue;
+    params[k] = v;
+    count++;
+  }
+  return { studio, preset, params };
+}
+
+/**
+ * Build canonical shareable URL hash (#studio=...&preset=...&...).
+ */
+export function buildExplorerHash(studio, preset = null, params = null) {
+  const usp = new URLSearchParams();
+  usp.set("studio", studio);
+  if (preset && /^[A-Za-z0-9._-]{1,80}$/.test(String(preset))) {
+    usp.set("preset", String(preset));
+  }
+  if (params && typeof params === "object") {
+    for (const k of Object.keys(params).sort()) {
+      const v = params[k];
+      if (v === null || v === undefined || v === "") continue;
+      if (!/^[a-z0-9_]{1,24}$/.test(k) || FORBIDDEN_JSON_KEYS.has(k)) continue;
+      const sv = String(v);
+      if (sv.length <= 64 && /^[A-Za-z0-9._+-]+$/.test(sv)) {
+        usp.set(k, sv);
+      }
+    }
+  }
+  return "#" + usp.toString();
+}
+
 function niceTicks(minVal, maxVal, count = 5) {
   if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) return [0, 1];
   if (minVal === maxVal) {
@@ -128,7 +391,11 @@ export function renderLineChart(container, config) {
     container.append(el("p", { class: "chart-title", text: config.title }));
   }
 
-  const allPts = (config.series || []).flatMap((s) => s.points || []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  const overlayPts = (config.scatterOverlays || []).flatMap((ov) => ov.points || []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  const allPts = [
+    ...(config.series || []).flatMap((s) => s.points || []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])),
+    ...overlayPts,
+  ];
   if (!allPts.length) {
     container.append(el("p", { class: "muted small", text: "No finite curve points to display." }));
     return;
@@ -237,8 +504,21 @@ export function renderLineChart(container, config) {
     }
   }
 
+  // Optional scatter overlays (e.g. local client-side CSV experimental points)
+  for (const ov of config.scatterOverlays || []) {
+    const pts = (ov.points || []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    for (const p of pts) {
+      const c = svgEl("circle", {
+        cx: sx(p[0]).toFixed(2), cy: sy(p[1]).toFixed(2), r: ov.r || 4.0,
+        fill: ov.color || "var(--rose)", stroke: "var(--surface)", "stroke-width": 1.3,
+      });
+      c.append(svgEl("title", {}, `${ov.name}${p[2] ? ` (${p[2]})` : ""}: (${fmt(p[0], 3)}, ${fmt(p[1], 3)})`));
+      svg.append(c);
+    }
+  }
+
   container.append(svg);
-  if ((config.series || []).length > 0) {
+  if ((config.series || []).length > 0 || (config.scatterOverlays || []).length > 0) {
     const leg = el("div", { class: "chart-legend" });
     for (const s of config.series) {
       leg.append(el("span", { class: "legend-item" }, [
@@ -247,6 +527,12 @@ export function renderLineChart(container, config) {
           style: `background:${s.color || "var(--accent)"};${s.dash ? "border-top:2px dashed " + s.color + ";background:transparent;height:0;" : ""}`,
         }),
         s.name,
+      ]));
+    }
+    for (const ov of config.scatterOverlays || []) {
+      leg.append(el("span", { class: "legend-item" }, [
+        el("span", { class: "legend-dot", style: `background:${ov.color || "var(--rose)"}` }),
+        ov.name,
       ]));
     }
     container.append(leg);
@@ -277,7 +563,10 @@ export function renderBarChart(container, config) {
     return;
   }
 
-  const allVals = series.flatMap((s) => s.values).filter((v) => Number.isFinite(v));
+  const allVals = [
+    ...series.flatMap((s) => s.values).filter((v) => Number.isFinite(v)),
+    ...(config.yRefs || []).map((r) => r.y).filter((v) => Number.isFinite(v)),
+  ];
   const headroom = config.showValues ? 1.22 : 1.12;
   const maxVal = config.yMax !== undefined ? config.yMax : Math.max(1e-9, ...allVals) * headroom;
   const minVal = config.yMin !== undefined ? config.yMin : Math.min(0, ...allVals);
@@ -341,6 +630,23 @@ export function renderBarChart(container, config) {
     }, shortCat));
   });
 
+  // Optional horizontal reference lines (e.g. live R_O2 / R_pH thresholds on comparator chart)
+  for (const ref of config.yRefs || []) {
+    if (!Number.isFinite(ref.y)) continue;
+    const py = sy(ref.y);
+    if (py < pad.top || py > pad.top + plotH) continue;
+    svg.append(svgEl("line", {
+      x1: pad.left, y1: py, x2: W - pad.right, y2: py,
+      stroke: ref.color || "var(--rose)", "stroke-width": 1.5, "stroke-dasharray": ref.dash || "5 4",
+    }));
+    if (ref.label) {
+      svg.append(svgEl("text", {
+        x: W - pad.right - 4, y: py - 4, "text-anchor": "end",
+        "font-size": 10, "font-weight": 600, fill: ref.color || "var(--rose)", "font-family": "var(--font-mono)",
+      }, ref.label));
+    }
+  }
+
   container.append(svg);
   if (series.length > 1) {
     const leg = el("div", { class: "chart-legend" });
@@ -380,6 +686,12 @@ export function renderScatterChart(container, config) {
   let xMax = Math.max(...pts.map((p) => p.x));
   let yMin = Math.min(...pts.map((p) => p.y));
   let yMax = Math.max(...pts.map((p) => p.y));
+  for (const box of config.boxes || []) {
+    if (Number.isFinite(box.xMin)) xMin = Math.min(xMin, box.xMin);
+    if (Number.isFinite(box.xMax)) xMax = Math.max(xMax, box.xMax);
+    if (Number.isFinite(box.yMin)) yMin = Math.min(yMin, box.yMin);
+    if (Number.isFinite(box.yMax)) yMax = Math.max(yMax, box.yMax);
+  }
   const xp = (xMax - xMin || 1) * 0.08;
   const yp = (yMax - yMin || 1) * 0.12;
   xMin -= xp; xMax += xp; yMin -= yp; yMax += yp;
@@ -414,6 +726,27 @@ export function renderScatterChart(container, config) {
     }, config.yLabel));
   }
 
+  // Optional shaded feasibility boxes (e.g. E1/E2 exploratory bounds on Pareto plot)
+  for (const box of config.boxes || []) {
+    const bx1 = Math.max(pad.left, sx(box.xMin ?? xMin));
+    const bx2 = Math.min(W - pad.right, sx(box.xMax ?? xMax));
+    const by1 = Math.max(pad.top, sy(box.yMax ?? yMax));
+    const by2 = Math.min(pad.top + plotH, sy(box.yMin ?? yMin));
+    if (bx2 > bx1 && by2 > by1) {
+      svg.append(svgEl("rect", {
+        x: bx1.toFixed(1), y: by1.toFixed(1), width: (bx2 - bx1).toFixed(1), height: (by2 - by1).toFixed(1),
+        fill: box.fill || "var(--accent-soft)", stroke: box.color || "var(--accent)",
+        "stroke-width": 1.4, "stroke-dasharray": box.dash || "5 3", opacity: 0.9,
+      }));
+      if (box.label) {
+        svg.append(svgEl("text", {
+          x: (bx1 + 5).toFixed(1), y: (by1 + 12).toFixed(1),
+          "font-size": 9.8, "font-weight": 700, fill: box.color || "var(--accent)", "font-family": "var(--font-mono)",
+        }, box.label));
+      }
+    }
+  }
+
   if (config.connectLine) {
     const sorted = [...pts].sort((a, b) => a.x - b.x);
     const d = sorted.map((p, i) => `${i === 0 ? "M" : "L"}${sx(p.x).toFixed(2)} ${sy(p.y).toFixed(2)}`).join(" ");
@@ -425,21 +758,29 @@ export function renderScatterChart(container, config) {
   for (const p of pts) {
     const cx = sx(p.x);
     const cy = sy(p.y);
-    const c = svgEl("circle", {
-      cx: cx.toFixed(1), cy: cy.toFixed(1), r: p.r || (p.highlight ? 6.5 : 4.8),
-      fill: p.color || "var(--accent)",
-      stroke: p.highlight ? "var(--fg)" : "var(--surface)",
-      "stroke-width": p.highlight ? 2.2 : 1.2,
-      style: config.onSelect ? "cursor:pointer;" : "",
-    });
-    c.append(svgEl("title", {}, `${p.label}: (${fmt(p.x, 3)}, ${fmt(p.y, 3)})`));
-    c.addEventListener("pointerenter", () => {
+    const isDiamond = p.shape === "diamond";
+    const r = p.r || (p.highlight ? 6.5 : 4.8);
+    const shapeNode = isDiamond
+      ? svgEl("polygon", {
+          points: `${cx.toFixed(1)},${(cy - r - 1.5).toFixed(1)} ${(cx + r + 1.5).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r + 1.5).toFixed(1)} ${(cx - r - 1.5).toFixed(1)},${cy.toFixed(1)}`,
+          fill: p.color || "var(--cyan)", stroke: "var(--fg)", "stroke-width": 2.0,
+          style: config.onSelect ? "cursor:pointer;" : "",
+        })
+      : svgEl("circle", {
+          cx: cx.toFixed(1), cy: cy.toFixed(1), r,
+          fill: p.color || "var(--accent)",
+          stroke: p.highlight ? "var(--fg)" : "var(--surface)",
+          "stroke-width": p.highlight ? 2.2 : 1.2,
+          style: config.onSelect ? "cursor:pointer;" : "",
+        });
+    shapeNode.append(svgEl("title", {}, `${p.label}: (${fmt(p.x, 3)}, ${fmt(p.y, 3)})`));
+    shapeNode.addEventListener("pointerenter", () => {
       readout.textContent = `${p.label} — ${config.xLabel || "X"}: ${fmt(p.x, 3)} · ${config.yLabel || "Y"}: ${fmt(p.y, 3)}`;
     });
     if (config.onSelect) {
-      c.addEventListener("click", () => config.onSelect(p));
+      shapeNode.addEventListener("click", () => config.onSelect(p));
     }
-    svg.append(c);
+    svg.append(shapeNode);
   }
 
   container.append(svg, readout);

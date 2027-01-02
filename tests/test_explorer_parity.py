@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -469,6 +470,78 @@ class ExplorerParityTests(unittest.TestCase):
         ):
             errs_bad, _, _ = mod.compare_explorer_payloads(base, mutated)
             self.assertTrue(errs_bad, f"Expected comparator to reject mutation: {mutated!r}")
+
+    def test_explorer_ux_wiring_deeplinks_overlays_and_security(self):
+        explorer_dir = ROOT / "docs" / "explorer"
+        studios_dir = explorer_dir / "js" / "studios"
+
+        # 1. All 5 previously stranded explorer_data.json datasets must be genuinely wired in studios
+        s2_src = (studios_dir / "studio2_diffusion.js").read_text(encoding="utf-8")
+        s4_src = (studios_dir / "studio4_oxygenator.js").read_text(encoding="utf-8")
+        s5_src = (studios_dir / "studio5_ovine.js").read_text(encoding="utf-8")
+        self.assertIn("reaction_diffusion_regimes", s2_src)
+        self.assertIn("comparators", s2_src)
+        self.assertIn("pareto_18_grid_24wk", s4_src)
+        self.assertIn("pareto_18_grid_28wk", s4_src)
+        self.assertIn("study_3_4b_landscapes", s5_src)
+
+        # 2. Every studio accepts initialPreset on initial mount and exposes applyPreset
+        for idx, fname in enumerate(
+            (
+                "studio1_evidence.js",
+                "studio2_diffusion.js",
+                "studio3_metabolism.js",
+                "studio4_oxygenator.js",
+                "studio5_ovine.js",
+                "studio6_trajectories.js",
+            ),
+            start=1,
+        ):
+            src = (studios_dir / fname).read_text(encoding="utf-8")
+            self.assertRegex(
+                src,
+                rf"export function initStudio{idx}\([^)]*initialPreset",
+                f"{fname} must accept initialPreset on mount",
+            )
+            self.assertIn("applyPreset(", src, f"{fname} must expose applyPreset")
+
+        # 3. Studio 1 failure-wall jump links & lumped inline_sensors FIM rank-deficiency flag
+        s1_src = (studios_dir / "studio1_evidence.js").read_text(encoding="utf-8")
+        self.assertIn("inline_sensors", s1_src)
+        self.assertIn("ctx.navigateTo", s1_src)
+
+        # 4. Specialist quick-router, Copy CLI, Export Brief, and close control in index.html / app.js
+        html_src = (explorer_dir / "index.html").read_text(encoding="utf-8")
+        app_src = (explorer_dir / "js" / "app.js").read_text(encoding="utf-8")
+        for marker in ("btn-copy-cli", "btn-export-brief", "btn-close-cli", "cli-preview", "role-router-grid"):
+            self.assertIn(marker, html_src, f"Missing UI element {marker} in index.html")
+        self.assertEqual(len(re.findall(r'data-jump-studio="', html_src)), 4)
+        for marker in ("parseExplorerHash", "buildExplorerHash", "navigateTo", "buildSpecialistBriefMarkdown"):
+            self.assertIn(marker, app_src, f"Missing wiring {marker} in app.js")
+
+        # 5. Zero host paths, zero external CDN URLs, zero unsafe innerHTML injection across explorer code
+        url_re = re.compile(r"https?://[^\s'\"<>)]+")
+        allowed_urls = {
+            "https://github.com/dylanstechmann/artificial-womb-models",
+            "http://www.w3.org/2000/svg",
+        }
+        inner_html_re = re.compile(r"\.innerHTML\s*(\+?=)\s*([^\n;]+)")
+        for path in sorted(explorer_dir.rglob("*")):
+            if not path.is_file() or path.name == "explorer_data.json":
+                continue
+            text = path.read_text(encoding="utf-8")
+            for forbidden in ("/workspace/", "/home/vscode", "C:/Users/", "C:\\Users\\"):
+                self.assertNotIn(forbidden, text, f"Host path {forbidden} leaked into {path.relative_to(ROOT)}")
+            for url in url_re.findall(text):
+                self.assertIn(url, allowed_urls, f"Unexpected external URL {url} in {path.relative_to(ROOT)}")
+            if path.suffix == ".js":
+                for match in inner_html_re.finditer(text):
+                    op, rhs = match.group(1), match.group(2).strip()
+                    self.assertEqual(
+                        (op, rhs),
+                        ("=", '""'),
+                        f"Unsafe non-empty innerHTML assignment ({match.group(0)!r}) in {path.relative_to(ROOT)}",
+                    )
 
 
 if __name__ == "__main__":

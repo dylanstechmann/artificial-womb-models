@@ -21,6 +21,13 @@ import {
   nicheMechanics,
   reactionDiffusion,
 } from "../docs/explorer/js/solvers/index.js";
+import {
+  buildExplorerHash,
+  isFiniteNumber,
+  parseBoundedCsv,
+  parseBoundedJson,
+  parseExplorerHash,
+} from "../docs/explorer/js/charts.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
@@ -139,6 +146,75 @@ function runStandaloneSelfTests() {
     unreplaced_draw_total_mL: 5.0,
   });
   assertClose("ap_self_heyer_eq1_1000x_ratio", nih.nih_g_per_100L / nih.nih_heyer_eq1_literal_erroneous_div1000, 1000.0, 1e-12, results);
+
+  // 5. Client-side CSV/JSON bounded parser & URL hash deep-link contract tests
+  const csvGood = parseBoundedCsv("\uFEFFlabel,radius_um\n\"A,1\",120.5\nB,340\n", {
+    requiredCols: ["label", "radius_um"],
+    numericCols: ["radius_um"],
+  });
+  results.push({
+    name: "ui_csv_valid_bom_and_quotes",
+    ok: csvGood.ok && csvGood.rows.length === 2 && csvGood.rows[0].label === "A,1" && csvGood.rows[0].radius_um === 120.5,
+    rel_err: 0.0,
+    tol: 0.0,
+  });
+
+  const csvTooBig = parseBoundedCsv("a,b\n" + "1,2\n".repeat(400), { maxBytes: 128 });
+  const csvBadNum = parseBoundedCsv("label,radius_um\nA,NaN\n", { requiredCols: ["label", "radius_um"], numericCols: ["radius_um"] });
+  const csvCtrl = parseBoundedCsv("label,radius_um\nA\x00B,10\n", { requiredCols: ["label", "radius_um"], numericCols: ["radius_um"] });
+  const csvProto = parseBoundedCsv("__proto__,radius_um\nA,10\n", { numericCols: ["radius_um"] });
+  const csvRowsCap = parseBoundedCsv("a,b\n1,2\n3,4\n5,6\n", { maxRows: 2 });
+  results.push({
+    name: "ui_csv_rejects_oversized_nan_ctrl_proto_rowcap",
+    ok: !csvTooBig.ok && !csvBadNum.ok && !csvCtrl.ok && !csvProto.ok && !csvRowsCap.ok,
+    rel_err: 0.0,
+    tol: 0.0,
+  });
+
+  const jsonGood = parseBoundedJson('{"schema_version":1,"theta_true":[0.5,0.4,0.3,12.0]}');
+  const jsonProto = parseBoundedJson('{"__proto__":{"polluted":true}}');
+  const jsonDeep = parseBoundedJson('{"a":{"b":{"c":{"d":1}}}}', { maxDepth: 2 });
+  const jsonBig = parseBoundedJson('{"x":"' + "a".repeat(200) + '"}', { maxBytes: 64 });
+  const strictNumOk = isFiniteNumber(0) && isFiniteNumber(-12.5)
+    && !isFiniteNumber(null) && !isFiniteNumber(true) && !isFiniteNumber(false)
+    && !isFiniteNumber("") && !isFiniteNumber("12.5") && !isFiniteNumber(Number.NaN)
+    && !isFiniteNumber(Number.POSITIVE_INFINITY);
+  results.push({
+    name: "ui_json_bounds_proto_and_strict_number_guard",
+    ok: jsonGood.ok && !jsonProto.ok && !jsonDeep.ok && !jsonBig.ok && strictNumOk,
+    rel_err: 0.0,
+    tol: 0.0,
+  });
+
+  const hashCases = [
+    ["evidence", "schematics", null],
+    ["diffusion", "waveg", null],
+    ["diffusion", "niche", null],
+    ["metabolism", "placenta", null],
+    ["ovine", "control", null],
+    ["oxygenator", "24wk_va_periviable_cliff", { aid: "0.87", q: "66.6" }],
+  ];
+  let hashOk = true;
+  for (const [st, pr, extra] of hashCases) {
+    const built = buildExplorerHash(st, pr, extra);
+    const parsed = parseExplorerHash(built);
+    if (parsed.studio !== st || parsed.preset !== pr) hashOk = false;
+    if (extra) {
+      for (const [k, v] of Object.entries(extra)) {
+        if (parsed.params[k] !== v) hashOk = false;
+      }
+    }
+  }
+  const badHash = parseExplorerHash("#studio=evil&preset=<script>&__proto__=1&ok_key=12.5");
+  if (badHash.studio !== "evidence" || badHash.preset !== null || badHash.params.__proto__ !== undefined || badHash.params.ok_key !== "12.5") {
+    hashOk = false;
+  }
+  results.push({
+    name: "ui_hash_deeplink_roundtrip_and_sanitization",
+    ok: hashOk,
+    rel_err: 0.0,
+    tol: 0.0,
+  });
 
   return results;
 }

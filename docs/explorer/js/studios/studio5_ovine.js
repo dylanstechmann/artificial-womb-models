@@ -1,15 +1,16 @@
 // Studio 5: Synthetic Ovine Observability (4-Regime FIM + Wave F Study 3.2 Banana Ridge)
-// and Closed-Loop Supervisory Control (Multi-Fault, 6 Mined Counterexamples, Pump-Assist Pareto, AR(1) Persistence).
+// and Closed-Loop Supervisory Control (Multi-Fault, 100k Study 3.4B Landscape, Clickable 6 Counterexamples & AR(1)).
 
-import { el, fmt, fmtSci, renderBarChart, renderLineChart, renderScatterChart } from "../charts.js";
+import { el, fmt, renderBarChart, renderLineChart, renderScatterChart, parseBoundedJson, isFiniteNumber } from "../charts.js";
 
 const CHANNEL_LABELS_12 = [
   "P_art", "P_ven", "Q_umb", "pO₂_a", "pO₂_v", "pCO₂_a", "O₂_umb", "O₂_oxy",
   "Q_cer*", "DO₂_c*", "Q_eff*", "pO₂_p*",
 ];
 
-export function initStudio5(container, data, ctx) {
+export function initStudio5(container, data, ctx, initialPreset = null) {
   const s5 = data.studio_5_ovine_control;
+  const ces = s5.colab_counterexamples || [];
   container.innerHTML = "";
   const root = el("div", { class: "stack" });
 
@@ -25,12 +26,22 @@ export function initStudio5(container, data, ctx) {
   const subBar = el("div", { class: "subtab-bar" }, [el("span", { class: "bar-label", text: "Studio 5 Analysis" })]);
   const views = [
     { id: "ridge", label: "4-Regime Sensor Observability & Study 3.2 Banana Ridge (Twin A vs B)" },
-    { id: "control", label: "Closed-Loop Control, 6 Mined Counterexamples & Pump/AR(1) Pareto" },
+    { id: "control", label: "Closed-Loop Control, 100k 3.4B Landscape & 6 Mined Counterexamples" },
   ];
   const vBtns = {};
   const host = el("div", { class: "stack" });
+  let selectedCeIdx = 0;
 
-  function setView(id) {
+  function resolveInitial(preset) {
+    if (!preset || preset === "ridge") return { view: "ridge", ceIdx: 0, hashPreset: "ridge" };
+    if (preset === "control" || preset === "landscape" || preset === "study34b") return { view: "control", ceIdx: 0, hashPreset: "control" };
+    const idx = ces.findIndex((c) => c.file === preset || c.scenario_label === preset || c.file.startsWith(preset));
+    if (idx >= 0) return { view: "control", ceIdx: idx, hashPreset: ces[idx].file };
+    return { view: "ridge", ceIdx: 0, hashPreset: "ridge" };
+  }
+
+  function setView(id, ceIdx = null, hashPreset = null) {
+    if (ceIdx !== null && ceIdx >= 0 && ceIdx < ces.length) selectedCeIdx = ceIdx;
     Object.entries(vBtns).forEach(([k, b]) => {
       b.classList.toggle("active", k === id);
       b.setAttribute("aria-pressed", String(k === id));
@@ -38,7 +49,7 @@ export function initStudio5(container, data, ctx) {
     host.innerHTML = "";
     if (id === "ridge") mountObservabilityView(host);
     else mountControlView(host);
-    ctx.syncPresetHash(id);
+    ctx.syncPresetHash(hashPreset || id);
   }
   for (const v of views) {
     const b = el("button", { type: "button", class: "chip-btn", text: v.label });
@@ -55,7 +66,7 @@ export function initStudio5(container, data, ctx) {
     const twA = rt.twin_a_witness;
     const twB = rt.twin_b_witness;
 
-    let fimMode = "clean"; // clean | dropout
+    let fimMode = "clean";
     const fimBar = el("div", { class: "preset-bar" }, [el("span", { class: "bar-label", text: "FIM Sensor Availability" })]);
     const bClean = el("button", { type: "button", class: "chip-btn active", text: "Clean Sampling (All Steps)" });
     const bDrop = el("button", { type: "button", class: "chip-btn chip-warn", text: "50% Periodic Sensor Dropout (CRLB Inflation)" });
@@ -112,7 +123,6 @@ export function initStudio5(container, data, ctx) {
     bClean.addEventListener("click", () => { fimMode = "clean"; drawFim(); });
     bDrop.addEventListener("click", () => { fimMode = "dropout"; drawFim(); });
 
-    // Ridge Twin A vs Twin B Spotlight
     const do2Ratio = twB.min_cerebral_do2_mL_per_s / twA.min_cerebral_do2_mL_per_s;
     const ridgeKpis = el("div", { class: "kpi-grid" }, [
       el("div", { class: "kpi kpi-danger" }, [el("span", { class: "kpi-label", text: "Bulk-Only Δ Log-Lik" }), el("span", { class: "kpi-val", text: `${fmt(rt.abs_bulk_only_log_likelihood_diff, 2)} nats` }), el("span", { class: "kpi-sub", text: "Nearly indistinguishable!" })]),
@@ -121,7 +131,6 @@ export function initStudio5(container, data, ctx) {
       el("div", { class: "kpi kpi-warn" }, [el("span", { class: "kpi-label", text: "Flow-Drift False Reassurance" }), el("span", { class: "kpi-val", text: `${fmt(kc.flow_drift_delta_r_u_shift_mmHg_s_per_mL, 3)}` }), el("span", { class: "kpi-sub", text: `True ΔR_u in 90% CI: ${kc.flow_drift_delta_r_u_true_in_90pct_ci}` })]),
     ]);
 
-    // Compare normalized observations (ratio Twin B / Twin A) across all 12 channels!
     const chartTwins = el("div", { class: "chart-wrap" });
     const ratios12 = twA.final_obs_12ch.map((a, i) => (Math.abs(a) > 1e-12 ? twB.final_obs_12ch[i] / a : 1));
     renderBarChart(chartTwins, {
@@ -140,7 +149,6 @@ export function initStudio5(container, data, ctx) {
     });
     chartTwins.append(el("p", { class: "xs muted", style: "margin:4px 0 0;", text: "*Red bars = Regional DO₂ (Q_cer*, DO₂_c*) & Pre-Remixing (Q_eff*, pO₂_p*) channels that break the bulk-only ridge." }));
 
-    // 10-Cell NUTS Posterior Table
     const cellRows = Object.values(nuts.cells || {});
     const nutsTbl = el("table", { class: "data-table" }, [
       el("thead", {}, el("tr", {}, [
@@ -186,11 +194,13 @@ export function initStudio5(container, data, ctx) {
     ctx.setExport({
       json: () => ({ fim_4_regime: s5.fim_4_regime, wave_f_study_3_2_nuts: nuts }),
       csvRows: () => cellRows.map((c) => ({ cell: c.cell_name, n_channels: c.n_channels, corr_pearson: c.corr_f_shunt_fouling_pearson, divergences: c.divergences, min_bfmi: c.min_bfmi })),
+      cliCommand: "wombmodels causal-state-estimation-benchmark --root . --out artifacts/state-estimation-explorer",
+      briefMarkdown: () => `- **Active View:** Synthetic Ovine 4-Regime FIM (\`2 → 3/3 → 4\`) & Wave F Study 3.2 NUTS Banana Ridge (\`bulk_only |Δ log L| = ${fmt(rt.abs_bulk_only_log_likelihood_diff, 2)} nats\` vs \`full_combined ${fmt(rt.abs_full_combined_log_likelihood_diff, 1)} nats\`, hiding \`${fmt(do2Ratio, 2)}×\` cerebral DO₂; \`oracle_ground_truth_available_in_deployment = false\`).`,
     });
     ctx.setStatus("Studio 5 Observability: Bulk-only hides 3.69× cerebral DO₂ behind 0.72 nats; full-combined separates by 5,225 nats.");
   }
 
-  // ==================== VIEW B: CLOSED-LOOP CONTROL, 6 COUNTEREXAMPLES & AR(1) ====================
+  // ==================== VIEW B: CLOSED-LOOP CONTROL, 100K LANDSCAPE & 6 COUNTEREXAMPLES ====================
   function mountControlView(parent) {
     // 1. Multi-Fault Policy Comparison
     const mf = s5.multi_fault_separation.regimes;
@@ -207,7 +217,7 @@ export function initStudio5(container, data, ctx) {
       const pNames = Object.keys(pols);
       renderBarChart(chartMf, {
         title: `Closed-Loop Composite Cost by Policy (${activeMf.replaceAll("_", " ")}) — Lower is Better`,
-        yLabel: "Composite Cost (log-comparable)",
+        yLabel: "Composite Cost",
         categories: pNames.map((n) => n.replace("observer_coupled_supervisory_", "sup_").replace("_baseline", "")),
         series: [{
           name: "Composite Cost",
@@ -247,20 +257,154 @@ export function initStudio5(container, data, ctx) {
       mfBar.append(b);
     }
 
-    // 2. 6 Mined Colab Counterexamples
-    const ces = s5.colab_counterexamples || [];
+    // 2. Wire Stranded Dataset: Wave F Study 3.4B 100,000-Scenario Adversarial Landscape
+    const land = s5.study_3_4b_landscapes || {};
+    const t38Land = land.t38_landscape_by_policy || {};
+    const t39Land = land.t39_landscape_by_world || {};
+    let landMetric = "p95_cost"; // p95_cost | median_cost
+    const landBar = el("div", { class: "preset-bar" }, [el("span", { class: "bar-label", text: "100k Landscape Metric" })]);
+    const bP95 = el("button", { type: "button", class: "chip-btn active", text: "95th-Percentile Cost (Tail Risk)" });
+    const bMed = el("button", { type: "button", class: "chip-btn", text: "Median Cost" });
+    landBar.append(bP95, bMed);
+    const chartLand = el("div", { class: "chart-wrap" });
+    const landTblHost = el("div", { class: "table-wrap" });
+
+    function drawLandscape34b() {
+      bP95.classList.toggle("active", landMetric === "p95_cost");
+      bMed.classList.toggle("active", landMetric === "median_cost");
+      const worlds = Object.keys(t39Land);
+      const cats = ["T38 Steady-State", ...worlds.map((w) => `T39 ${w.replaceAll("_", " ")}`)];
+      const getVal = (polKey, catIdx) => {
+        if (catIdx === 0) return t38Land[polKey]?.[landMetric] ?? 0;
+        const wk = worlds[catIdx - 1];
+        return t39Land[wk]?.by_policy?.[polKey]?.[landMetric] ?? 0;
+      };
+      renderBarChart(chartLand, {
+        title: `Wave F Study 3.4B — ${(land.total_scenarios_evaluated || 100000).toLocaleString()}-Scenario Adversarial Sweep (${landMetric === "p95_cost" ? "p95 Tail Cost" : "Median Cost"})`,
+        yLabel: landMetric === "p95_cost" ? "p95 Composite Cost" : "Median Composite Cost",
+        categories: cats,
+        series: [
+          { name: "Open-Loop Baseline", color: "var(--accent)", values: cats.map((_, i) => getVal("open_loop_baseline", i)) },
+          { name: "Oracle Bound [diagnostic_only]", color: "var(--cyan)", values: cats.map((_, i) => getVal("oracle_reference_bound", i)) },
+          { name: "Reactive Bulk PI (Windup Risk)", color: "var(--rose)", values: cats.map((_, i) => getVal("reactive_bulk_pi", i)) },
+        ],
+        showValues: true,
+        valueFmt: (v) => fmt(v, 1),
+        height: 235,
+      });
+
+      const rows = [];
+      for (const [pol, stats] of Object.entries(t38Land)) {
+        rows.push({ regime: "T38 (80k sweep)", policy: pol, diag: Boolean(stats.diagnostic_only), med: stats.median_cost, p95: stats.p95_cost, collapses: stats.collapse_count ?? 0, extra: `mean min DO₂=${fmt(stats.mean_min_cerebral_do2_mL_per_s, 4)}` });
+      }
+      for (const [wk, wObj] of Object.entries(t39Land)) {
+        for (const [pol, stats] of Object.entries(wObj.by_policy || {})) {
+          rows.push({ regime: `T39 ${wk} (${(wObj.n_scenarios || 5000).toLocaleString()})`, policy: pol, diag: Boolean(stats.diagnostic_only), med: stats.median_cost, p95: stats.p95_cost, collapses: stats.collapse_count ?? 0, extra: "" });
+        }
+      }
+      landTblHost.innerHTML = "";
+      landTblHost.append(el("table", { class: "data-table" }, [
+        el("thead", {}, el("tr", {}, [
+          el("th", { text: "Sweep Slice" }),
+          el("th", { text: "Policy" }),
+          el("th", { text: "Median Cost" }),
+          el("th", { text: "p95 Cost" }),
+          el("th", { text: "Collapses" }),
+          el("th", { text: "Notes" }),
+        ])),
+        el("tbody", {}, rows.map((r) => el("tr", {}, [
+          el("td", { class: "mono xs", text: r.regime }),
+          el("td", { class: "mono xs" }, [r.policy, r.diag ? el("span", { class: "pill pill-amber", style: "margin-left:6px;", text: "diagnostic_only" }) : null]),
+          el("td", { class: "mono xs", text: fmt(r.med, 2) }),
+          el("td", { class: "mono xs", text: fmt(r.p95, 2) }),
+          el("td", {}, el("span", { class: `pill ${r.collapses > 0 ? "pill-rose" : "pill-emerald"}`, text: String(r.collapses) })),
+          el("td", { class: "xs muted", text: r.extra || "—" }),
+        ]))),
+      ]));
+    }
+    bP95.addEventListener("click", () => { landMetric = "p95_cost"; drawLandscape34b(); });
+    bMed.addEventListener("click", () => { landMetric = "median_cost"; drawLandscape34b(); });
+
+    // 3. Clickable 6 Mined Colab Counterexamples + Inline JSON & Cost Inspector
+    const ceInspector = el("div", { class: "card-subtle stack" });
+    const ceRowEls = [];
+
+    function renderCeInspector(idx, syncHash = false) {
+      selectedCeIdx = idx;
+      ceRowEls.forEach((tr, i) => tr.classList.toggle("row-selected", i === idx));
+      const c = ces[idx];
+      ceInspector.innerHTML = "";
+      if (!c) return;
+      if (syncHash) ctx.syncPresetHash(c.file);
+      const r = c.replay || {};
+      const cfg = c.config || {};
+      const replayCmd = `wombmodels closed-loop-ap-control-benchmark --root . --scenario-config examples/colab_counterexamples/${c.file} --out artifacts/replay-${idx + 1}`;
+      const chartCe = el("div", { class: "chart-wrap" });
+      renderBarChart(chartCe, {
+        title: `Counterexample #${idx + 1} Policy Cost Breakdown (${c.scenario_label})`,
+        yLabel: "Composite Cost",
+        categories: ["Open-Loop", "Reactive Bulk PI", "Sup. Bulk-Only", "Sup. Full", "Failover Guarded"],
+        series: [{
+          name: "Replay Cost",
+          values: [
+            r.open_loop_cost ?? 0,
+            r.reactive_bulk_pi_cost ?? 0,
+            r.supervisory_bulk_only_cost ?? 0,
+            r.supervisory_full_combined_cost ?? 0,
+            r.failover_guarded_cost ?? 0,
+          ],
+          colors: ["var(--muted)", "var(--rose)", "var(--amber)", "var(--cyan)", "var(--emerald)"],
+        }],
+        showValues: true,
+        valueFmt: (v) => fmt(v, 2),
+        height: 205,
+      });
+
+      const thetaStr = Array.isArray(cfg.theta_true) ? `[${cfg.theta_true.map((x) => fmt(x, 4)).join(", ")}]` : "—";
+      ceInspector.append(
+        el("div", { class: "card-header", style: "margin-bottom:4px;" }, [
+          el("div", {}, [
+            el("h4", { text: `Selected Counterexample Inspector — ${c.file}` }),
+            el("div", { class: "scope-badges" }, [
+              el("span", { class: "pill pill-amber", text: r.archetype || "counterexample" }),
+              el("span", { class: "pill pill-neutral", text: `θ_true = ${thetaStr}` }),
+              el("span", { class: "pill pill-neutral", text: `AR(1) ρ = ${cfg.ar1_rho} · k = ${cfg.confirm_samples}` }),
+              r.failover_tripped ? el("span", { class: "pill pill-emerald", text: `Failover tripped @ ${r.detection_time_s ?? "—"} s` }) : null,
+            ]),
+          ]),
+        ]),
+        el("p", { class: "xs muted", style: "margin:0;", text: cfg.source_provenance || "" }),
+        el("code", { class: "mono xs cli-code", text: replayCmd }),
+        el("div", { class: "grid-2" }, [
+          chartCe,
+          el("pre", { class: "json-pre", text: JSON.stringify(cfg, null, 2) }),
+        ]),
+      );
+
+      ctx.setExport({
+        json: () => ({ selected_counterexample: c, study_3_4b_landscapes: land, multi_fault: s5.multi_fault_separation, pump_assist_pareto: s5.pump_assist_pareto, ar1: s5.ar1_persistence_10k }),
+        csvRows: () => ces.map((x) => ({ file: x.file, archetype: x.replay?.archetype, open_loop: x.replay?.open_loop_cost, reactive_pi: x.replay?.reactive_bulk_pi_cost, supervisory_full: x.replay?.supervisory_full_combined_cost, failover_guarded: x.replay?.failover_guarded_cost })),
+        cliCommand: replayCmd,
+        briefMarkdown: () => [
+          `- **Active Counterexample:** \`${c.file}\` (\`${r.archetype}\`; \`θ_true = ${thetaStr}\`; \`AR(1) ρ = ${cfg.ar1_rho}\`, \`k = ${cfg.confirm_samples}\`)`,
+          `- **Verified Pure-Stdlib Replay Costs:** Open-Loop \`${fmt(r.open_loop_cost, 2)}\`, Reactive Bulk PI \`${fmt(r.reactive_bulk_pi_cost, 2)}\`, Supervisory Full \`${fmt(r.supervisory_full_combined_cost, 3)}\`, Failover Guarded \`${fmt(r.failover_guarded_cost, 3)}\` (\`failover_tripped = ${Boolean(r.failover_tripped)}\`).`,
+          `- **Study 3.4B 100k Landscape:** \`${(land.total_scenarios_evaluated || 100000).toLocaleString()}\` synthetic Ovis aries scenarios evaluated (\`oracle_ground_truth_available_in_deployment = false\`).`,
+        ].join("\n"),
+      });
+    }
+
     const ceTbl = el("table", { class: "data-table" }, [
       el("thead", {}, el("tr", {}, [
-        el("th", { text: "Mined Counterexample" }),
+        el("th", { text: "Mined Counterexample (Click Row to Inspect)" }),
         el("th", { text: "Archetype" }),
         el("th", { text: "Reactive Bulk PI Cost" }),
         el("th", { text: "Supervisory Bulk Cost" }),
         el("th", { text: "Supervisory Full Cost" }),
         el("th", { text: "Failover Guarded Cost" }),
       ])),
-      el("tbody", {}, ces.map((c) => {
+      el("tbody", {}, ces.map((c, idx) => {
         const r = c.replay || {};
-        return el("tr", {}, [
+        const tr = el("tr", { class: "row-clickable", tabindex: 0 }, [
           el("td", { class: "mono xs", text: c.file }),
           el("td", {}, el("span", { class: "pill pill-amber", text: r.archetype || "counterexample" })),
           el("td", { class: "mono xs", text: `${fmt(r.reactive_bulk_pi_cost, 2)}${r.reactive_bulk_pi_collapsed ? " [COLLAPSE]" : ""}` }),
@@ -268,10 +412,88 @@ export function initStudio5(container, data, ctx) {
           el("td", { class: "mono xs", text: fmt(r.supervisory_full_combined_cost, 3) }),
           el("td", { class: "mono xs", text: `${fmt(r.failover_guarded_cost, 3)}${r.failover_tripped ? " [TRIP]" : ""}` }),
         ]);
+        tr.addEventListener("click", () => renderCeInspector(idx, true));
+        tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); renderCeInspector(idx, true); } });
+        ceRowEls.push(tr);
+        return tr;
       })),
     ]);
 
-    // 3. Pump-Assist Cerebral Steal vs Hemolysis Pareto
+    // 4. Client-Side Custom --scenario-config JSON Validator / Nearest-Counterexample Comparator
+    const scArea = el("textarea", {
+      class: "overlay-textarea",
+      placeholder: '{"schema_version":1,"scenario_label":"custom_test","theta_true":[0.55,0.40,0.35,12.0],"ar1_rho":0.85,"confirm_samples":3,"dt_s":2.5,"horizon_s":30.0,"u_pump_max_mmHg":18.0}',
+      "aria-label": "Paste custom scenario-config JSON to validate client-side",
+    });
+    const scOut = el("div");
+    const scFileInp = el("input", { type: "file", accept: ".json,.txt" });
+
+    function validateCustomScenario(raw) {
+      scOut.innerHTML = "";
+      if (!raw.trim()) return;
+      const res = parseBoundedJson(raw, { maxBytes: 64 * 1024, maxDepth: 5 });
+      if (!res.ok) { scOut.append(el("p", { class: "xs", style: "color:var(--rose);margin:0;", text: `Rejected JSON: ${res.error}` })); return; }
+      const cfg = res.value;
+      const errs = [];
+      if (cfg?.schema_version !== 1) errs.push("schema_version must equal 1");
+      if (!Array.isArray(cfg?.theta_true) || cfg.theta_true.length !== 4 || cfg.theta_true.some((x) => !isFiniteNumber(x))) {
+        errs.push("theta_true must be a 4-number array [f_shunt, fouling, r_cer_share, delta_r_u]");
+      }
+      if (!isFiniteNumber(cfg?.ar1_rho) || cfg.ar1_rho < 0 || cfg.ar1_rho >= 1) errs.push("ar1_rho must be a finite number in [0, 1)");
+      if (!Number.isInteger(cfg?.confirm_samples) || cfg.confirm_samples < 1 || cfg.confirm_samples > 10) errs.push("confirm_samples must be integer 1..10");
+      if (!isFiniteNumber(cfg?.horizon_s) || cfg.horizon_s <= 0) errs.push("horizon_s must be a finite number > 0");
+      if (cfg?.dt_s !== undefined && (!isFiniteNumber(cfg.dt_s) || cfg.dt_s <= 0)) errs.push("dt_s must be a finite number > 0");
+      if (cfg?.u_pump_max_mmHg !== undefined && (!isFiniteNumber(cfg.u_pump_max_mmHg) || cfg.u_pump_max_mmHg < 0)) errs.push("u_pump_max_mmHg must be a finite number >= 0");
+      if (errs.length) {
+        scOut.append(el("p", { class: "xs", style: "color:var(--rose);margin:0;", text: `Validation failed: ${errs.join("; ")}` }));
+        return;
+      }
+      // Find nearest mined counterexample in normalized theta_true space
+      const scales = [1.0, 1.0, 1.0, 25.0];
+      let nearest = null;
+      let bestDist = Infinity;
+      for (const c of ces) {
+        const t = c.config?.theta_true;
+        if (!Array.isArray(t) || t.length !== 4) continue;
+        const d = Math.sqrt(t.reduce((acc, v, i) => acc + ((cfg.theta_true[i] - v) / scales[i]) ** 2, 0));
+        if (d < bestDist) { bestDist = d; nearest = c; }
+      }
+      const lbl = String(cfg.scenario_label || "custom_scenario").replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 48);
+      scOut.append(
+        el("div", { class: "banner banner-cyan" }, [
+          el("p", { class: "banner-title", text: `VALID schema_version=1 Scenario Config (${lbl}) · Browser-Only Check` }),
+          el("p", { text: nearest ? `Nearest mined Wave F counterexample: ${nearest.file} (${nearest.replay?.archetype}; normalized θ distance = ${fmt(bestDist, 3)}). Run locally with pure-stdlib verification:` : "Run locally with pure-stdlib verification:" }),
+          el("code", { class: "mono xs cli-code", text: `wombmodels closed-loop-ap-control-benchmark --root . --scenario-config ${lbl}.json --out artifacts/replay-${lbl}` }),
+        ]),
+      );
+    }
+
+    scFileInp.addEventListener("change", () => {
+      const f = scFileInp.files?.[0];
+      if (!f) return;
+      if (f.size > 64 * 1024) { scOut.textContent = "File exceeds 64 KB cap."; return; }
+      f.text().then((txt) => { scArea.value = txt; validateCustomScenario(txt); });
+    });
+
+    const scenarioDrawer = el("details", { class: "overlay-drawer" }, [
+      el("summary", {}, [
+        el("span", { text: "Local Client-Side Validator: Check Custom --scenario-config JSON vs Mined Counterexamples" }),
+        el("span", { class: "pill pill-amber", text: "Browser-Only · Strictly Non-Clinical" }),
+      ]),
+      el("div", { class: "overlay-body" }, [
+        el("p", { class: "xs muted", style: "margin:0;", text: "Paste a schema_version=1 scenario JSON (<= 64 KB) to validate bounds, find the nearest Wave F mined counterexample, and generate a reproducible CLI replay command." }),
+        scArea,
+        el("div", { class: "overlay-actions" }, [
+          el("button", { type: "button", class: "chip-btn active", text: "Validate Scenario JSON", onClick: () => validateCustomScenario(scArea.value) }),
+          el("button", { type: "button", class: "chip-btn", text: "Load Active Counterexample", onClick: () => { if (ces[selectedCeIdx]) { scArea.value = JSON.stringify(ces[selectedCeIdx].config, null, 2); validateCustomScenario(scArea.value); } } }),
+          el("button", { type: "button", class: "chip-btn", text: "Clear", onClick: () => { scArea.value = ""; scOut.innerHTML = ""; } }),
+          el("label", { class: "file-input-label" }, ["Choose JSON File", scFileInp]),
+        ]),
+        scOut,
+      ]),
+    ]);
+
+    // 5. Pump-Assist Cerebral Steal vs Hemolysis Pareto
     const paPts = s5.pump_assist_pareto.sweep_points || [];
     const chartPump = el("div", { class: "chart-wrap" });
     renderScatterChart(chartPump, {
@@ -290,7 +512,7 @@ export function initStudio5(container, data, ctx) {
       height: 235,
     });
 
-    // 4. AR(1) k=2 vs k=3 Persistence Sweep (10,000 replicates)
+    // 6. AR(1) k=2 vs k=3 Persistence Sweep (10,000 replicates)
     let ar1Regime = "replay_default_3p0_sigma";
     const ar1Bar = el("div", { class: "preset-bar" }, [el("span", { class: "bar-label", text: "AR(1) 10k Threshold Regime" })]);
     const b3s = el("button", { type: "button", class: "chip-btn active", text: "Replay Default (3.0σ)" });
@@ -305,7 +527,7 @@ export function initStudio5(container, data, ctx) {
       const rhos = Object.keys(byRho).sort();
       const rhoNum = (k) => Number(k.replace("rho_", ""));
       renderLineChart(chartAr1, {
-        title: `AR(1) Confirmation Persistence (10,000 Replicates) — Null False-Alarm Rate (%) vs Autocorrelation ρ`,
+        title: "AR(1) Confirmation Persistence (10,000 Replicates) — Null False-Alarm Rate (%) vs Autocorrelation ρ",
         xLabel: "AR(1) Noise Autocorrelation ρ",
         yLabel: "Null False-Alarm Rate (%)",
         series: [
@@ -318,7 +540,7 @@ export function initStudio5(container, data, ctx) {
     b3s.addEventListener("click", () => { ar1Regime = "replay_default_3p0_sigma"; drawAr1(); });
     b18s.addEventListener("click", () => { ar1Regime = "calibrated_1p8_sigma"; drawAr1(); });
 
-    // 5. T39 4-World Handoff Comparison
+    // 7. T39 4-World Handoff Comparison
     const t39Worlds = s5.t39_handoff_study.worlds || {};
     const t39Tbl = el("table", { class: "data-table" }, [
       el("thead", {}, el("tr", {}, [
@@ -339,9 +561,23 @@ export function initStudio5(container, data, ctx) {
 
     parent.append(
       el("div", { class: "card stack" }, [mfBar, chartMf, mfTblHost]),
-      el("div", { class: "card" }, [
-        el("h3", { text: "6 Mined Wave F Adversarial Counterexamples (Pure-Stdlib Verified Replays)", style: "margin-bottom:8px;" }),
+      el("div", { class: "card stack" }, [
+        el("div", { class: "card-header" }, [
+          el("h3", { text: `Wave F Study 3.4B — ${(land.total_scenarios_evaluated || 100000).toLocaleString()}-Scenario Adversarial Control Landscape` }),
+          el("span", { class: "pill pill-amber", text: "oracle_reference_bound = diagnostic_only" }),
+        ]),
+        landBar,
+        chartLand,
+        landTblHost,
+      ]),
+      el("div", { class: "card stack" }, [
+        el("div", { class: "card-header" }, [
+          el("h3", { text: "6 Mined Wave F Adversarial Counterexamples (Click Any Row for Full JSON & Cost Replay)" }),
+          el("span", { class: "pill pill-emerald", text: "Pure-Stdlib Verified" }),
+        ]),
         el("div", { class: "table-wrap" }, ceTbl),
+        ceInspector,
+        scenarioDrawer,
       ]),
       el("div", { class: "grid-2" }, [
         el("div", { class: "card" }, [chartPump]),
@@ -354,21 +590,21 @@ export function initStudio5(container, data, ctx) {
     );
 
     drawMf();
+    drawLandscape34b();
+    renderCeInspector(selectedCeIdx);
     drawAr1();
-    ctx.setExport({
-      json: () => ({ multi_fault: s5.multi_fault_separation, counterexamples: ces, pump_assist_pareto: s5.pump_assist_pareto, ar1: s5.ar1_persistence_10k }),
-      csvRows: () => ces.map((c) => ({ file: c.file, archetype: c.replay?.archetype, open_loop: c.replay?.open_loop_cost, reactive_pi: c.replay?.reactive_bulk_pi_cost, supervisory_full: c.replay?.supervisory_full_combined_cost, failover_guarded: c.replay?.failover_guarded_cost })),
-    });
-    ctx.setStatus("Studio 5 Closed-Loop Control: Full-combined supervisory control cuts 4-fault cost & avoids reactive PI collapse.");
+    ctx.setStatus("Studio 5 Closed-Loop Control: 100k Study 3.4B landscape & 6 clickable counterexamples loaded.");
   }
 
   root.append(ovineBanner, subBar, host);
   container.append(root);
-  setView("ridge");
+  const initSpec = resolveInitial(initialPreset);
+  setView(initSpec.view, initSpec.ceIdx, initSpec.hashPreset);
 
   return {
     applyPreset(id) {
-      if (vBtns[id]) setView(id);
+      const spec = resolveInitial(id);
+      setView(spec.view, spec.ceIdx, spec.hashPreset);
     },
   };
 }
