@@ -11,6 +11,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - run: python -m pip install -e .
       - run: python -W error::ResourceWarning -m unittest discover -s tests -v
       - run: wombmodels evidence-report --ledger config/evidence.json --out artifacts/evidence-ci
@@ -664,6 +667,44 @@ jobs:
           python -W error::ResourceWarning -m unittest tests.physics.test_colab_3d_diffusion_parity -v
           PYTHONPATH=src python scripts/colab/generate_wave_g_parity_reference.py --verify-receipt config/colab_studies/wave_g_2026_12_29/receipt.json
           echo "CI_WAVE_G_SMOKE_OK"
+      - name: Wave H + Wave I (D29) Live Explorer, Pre-Audit Briefs & 4 New Benchmarks CI checks
+        run: |
+          python -B scripts/build_explorer_data.py --check
+          node scripts/verify_explorer_parity.mjs
+          python -W error::ResourceWarning -m unittest tests.test_explorer_parity tests.test_pre_audit_2027_01_09_docs tests.engineering.test_mcl_benchtop_audit tests.engineering.test_oed_and_rtm_benchmarks tests.physics.test_vascular_onset_benchmark tests.engineering.test_colab_3d_cannula_cfd_parity -v
+          wombmodels benchtop-mcl-audit --root . --out artifacts/mcl-w-i-ci
+          wombmodels verify-bundle --bundle artifacts/mcl-w-i-ci --strict --receipt-out artifacts/mcl-w-i-ver.json
+          wombmodels vascular-onset-benchmark --root . --out artifacts/vascular-w-i-ci
+          wombmodels verify-bundle --bundle artifacts/vascular-w-i-ci --strict --receipt-out artifacts/vascular-w-i-ver.json
+          wombmodels oed-test-matrix-benchmark --root . --out artifacts/oed-w-i-ci
+          wombmodels verify-bundle --bundle artifacts/oed-w-i-ci --strict --receipt-out artifacts/oed-w-i-ver.json
+          wombmodels rtm-audit --root . --out artifacts/rtm-w-i-ci
+          wombmodels verify-bundle --bundle artifacts/rtm-w-i-ci --strict --receipt-out artifacts/rtm-w-i-ver.json
+          python - <<'PY'
+          import json, pathlib
+
+          checks = (
+              ("artifacts/mcl-w-i-ver.json", "artifacts/mcl-w-i-ci/benchtop_mcl_report.json", "failed_cases"),
+              ("artifacts/vascular-w-i-ver.json", "artifacts/vascular-w-i-ci/vascular_onset_report.json", "failed_checks"),
+              ("artifacts/oed-w-i-ver.json", "artifacts/oed-w-i-ci/oed_matrix_report.json", "failed_cases"),
+              ("artifacts/rtm-w-i-ver.json", "artifacts/rtm-w-i-ci/rtm_report.json", "failed_cases"),
+          )
+          for ver_path, rep_path, fail_key in checks:
+              raw = pathlib.Path(ver_path).read_bytes()
+              assert len(raw) < 6000, f"verification receipt bloated ({len(raw)} B): {ver_path}"
+              assert b'"_decoded"' not in raw, f"_decoded leaked into {ver_path}"
+              rep = json.loads(pathlib.Path(rep_path).read_bytes())
+              assert rep["all_verification_gates_passed"] is True, f"gates failed: {rep_path}"
+              assert rep["verification_suite"][fail_key] == [], f"{fail_key} non-empty: {rep_path}"
+              assert rep["guardrails"]["biological_gates_advanced"] == 0, f"gates moved: {rep_path}"
+              assert rep["artifacts_directory_consulted"] is False, f"artifacts consulted: {rep_path}"
+
+          rtm_rep = json.loads(pathlib.Path("artifacts/rtm-w-i-ci/rtm_report.json").read_bytes())
+          ar = rtm_rep["artifacts_and_receipts"]
+          assert ar["d29_specs_covered"] == 11 and ar["d29_specs_total"] == 11, f"RTM D29 coverage mismatch: {ar}"
+          assert rtm_rep["all_prices_null"] is True and rtm_rep["procurement_authorized"] is False
+          PY
+          echo "CI_WAVE_HI_SMOKE_OK"
       - name: Comprehensive audit-inventory v5 governance CI checks
         run: |
           wombmodels audit-inventory --root . --out artifacts/inventory-audit-ci
@@ -724,14 +765,14 @@ jobs:
           assert gov["non_redistribution"]["clean"] is True and len(gov["non_redistribution"]["forbidden_extensions"]) >= 22, (
               f"non_redistribution failed: {gov['non_redistribution']}"
           )
-          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 126 and gov["markdown_links"]["checked_anchors"] >= 9, (
+          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 127 and gov["markdown_links"]["checked_anchors"] >= 9, (
               f"markdown_links failed: {gov['markdown_links']}"
           )
           parity = gov["cli_readme_parity"]
-          assert parity["clean"] is True and parity["cli_command_count"] >= 99 and parity["readme_command_count"] == parity["cli_command_count"], (
+          assert parity["clean"] is True and parity["cli_command_count"] >= 103 and parity["readme_command_count"] == parity["cli_command_count"], (
               f"cli_readme_parity failed: {parity}"
           )
-          assert len(RERUN_ENTRY_POINTS) >= 46, f"expected >= 46 rerun entry points, got {len(RERUN_ENTRY_POINTS)}"
+          assert len(RERUN_ENTRY_POINTS) >= 50, f"expected >= 50 rerun entry points, got {len(RERUN_ENTRY_POINTS)}"
           assert rep["artifacts_directory_consulted"] is False, "audit-inventory must not consult artifacts/"
           PY
           echo "CI_GOVERNANCE_AUDIT_OK"

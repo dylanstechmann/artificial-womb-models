@@ -150,3 +150,15 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [RECENT_LITERATURE_SCREEN_2026-12-06.md](RECENT_LITERATURE_SCREEN_2026-12-06.md) | Recent literature and research-group screen (2026-12-06): 21 verified DOIs, GSE263528/Bi et al. linkage resolution, ClinicalTrials.gov v2 screen |
 | [SCHALKWIJK_2016_DOLUTEGRAVIR_ACCESS_SCREEN_2026-10-10.md](SCHALKWIJK_2016_DOLUTEGRAVIR_ACCESS_SCREEN_2026-10-10.md) | Schalkwijk 2016: dolutegravir perfusion access screen |
 | [SPIESS_2023_PERFUSION_SUPPLEMENT_SCREEN_2026-10-10.md](SPIESS_2023_PERFUSION_SUPPLEMENT_SCREEN_2026-10-10.md) | Spiess et al. 2023: placental-perfusion supplement screen |
+
+## Subdirectory specifications and `2027-01-09` pre-audit package (`docs/`)
+
+| Document | What it is |
+| --- | --- |
+| [docs/BENCHTOP_MCL_TEST_RIG_SPEC.md](docs/BENCHTOP_MCL_TEST_RIG_SPEC.md) | Non-biological mock-circulation-loop (MCL) benchtop test-rig engineering specification, unpriced sensor/port map, and E1–E6 benchtop protocols (`Hb = 0 g/dL`, `all_prices_null = true`, `procurement_authorized = false`) |
+| [docs/pre_audit_2027_01_09/OWNER_DECISION_BALLOT_2027-01-09.md](docs/pre_audit_2027_01_09/OWNER_DECISION_BALLOT_2027-01-09.md) | Actionable 1-page owner decision ballot for the `2027-01-09` 90-day audit (`R-17`–`R-28`, `T05`/`T06`, `U06`/`U09`/`U13`, GitHub Pages & PR sequencing; advisory only, `biological_gates_advanced: 0`) |
+| [docs/pre_audit_2027_01_09/T06_BRIEF_1_EMBRYOLOGY_DIFFUSION.md](docs/pre_audit_2027_01_09/T06_BRIEF_1_EMBRYOLOGY_DIFFUSION.md) | Unsent `T06` Role 1 specialist review brief: Embryology, Avascular Diffusion, 3D Morphometry & Niche Mechanics (`no_author_contact = true`) |
+| [docs/pre_audit_2027_01_09/T06_BRIEF_2_PLACENTA_METABOLISM.md](docs/pre_audit_2027_01_09/T06_BRIEF_2_PLACENTA_METABOLISM.md) | Unsent `T06` Role 2 specialist review brief: Ex-Vivo Placental Transport & ¹³C Metabolic Partitioning (`no_author_contact = true`) |
+| [docs/pre_audit_2027_01_09/T06_BRIEF_3_AP_OXYGENATOR_HYDRAULICS.md](docs/pre_audit_2027_01_09/T06_BRIEF_3_AP_OXYGENATOR_HYDRAULICS.md) | Unsent `T06` Role 3 specialist review brief: AP Oxygenator, Cannulation Hydraulics & 100k Pareto Cliff (`no_author_contact = true`) |
+| [docs/pre_audit_2027_01_09/T06_BRIEF_4_CONTROLS_OBSERVABILITY_BENCH.md](docs/pre_audit_2027_01_09/T06_BRIEF_4_CONTROLS_OBSERVABILITY_BENCH.md) | Unsent `T06` Role 4 specialist review brief: Controls, Observability, Banana Ridge & Non-Biological Benchtop MCL (`no_author_contact = true`) |
+| [docs/pre_audit_2027_01_09/DATASET_STATUS_RECHECK_2027-01-02.md](docs/pre_audit_2027_01_09/DATASET_STATUS_RECHECK_2027-01-02.md) | Dated `2027-01-02` dataset & preprint status recheck (`GSE263528`, `PRJNA1097989`, `Lokshtanov 2026`, `Gurhan`, `Tan, Yao, Sun`; `no_author_contact = true`) |
