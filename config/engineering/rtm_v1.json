@@ -1,0 +1,847 @@
+{
+  "schema_version": 1,
+  "rtm_id": "artificial-womb-models-engineering-rtm-v1",
+  "title": "Unified Machine-Checkable Requirements-to-Verification Traceability Matrix (RTM v1)",
+  "decision_authorization": "D29",
+  "guardrails": {
+    "all_prices_null": true,
+    "procurement_authorized": false,
+    "clinical_setpoints": false,
+    "protocol_instruction": false,
+    "cross_species_pooling": false,
+    "biological_gates_advanced": 0,
+    "biological_validation_claim": false,
+    "simulation_only": true
+  },
+  "verification_tiers": {
+    "software_verified": "Deterministic in-silico mathematical, numerical, schema, or receipt-integrity verification only; establishes zero physical, benchtop, or biological validity.",
+    "benchtop_mcl_testable_open": "Physically testable on a zero-biology water/glycerol mock-circulation loop (MCL) or inert phantom metrology rig; open until non-biological benchtop runs execute.",
+    "biological_clinical_open_requires_wetlab": "Requires empirical biological, wet-lab, clinical, regulatory, or independent specialist review; never advanced by software or non-biological bench tests."
+  },
+  "schematics_audit_contract": {
+    "schematics": [
+      {
+        "schematic_id": "ectogenesis_platform_v1",
+        "path": "config/schematics/ectogenesis_platform_v1.json",
+        "lumped_sensor_node_id": "sensors",
+        "has_research_lane": false
+      },
+      {
+        "schematic_id": "early_exchange_system_v2",
+        "path": "config/schematics/early_exchange_system_v2.json",
+        "lumped_sensor_node_id": "inline_sensors",
+        "has_research_lane": true
+      },
+      {
+        "schematic_id": "whole_interval_system_v3",
+        "path": "config/schematics/whole_interval_system_v3.json",
+        "lumped_sensor_node_id": "inline_sensors",
+        "has_research_lane": true
+      }
+    ],
+    "required_disaggregated_sensor_roles": [
+      "pre_remixing_exchange",
+      "regional_do2",
+      "redundant_secondary_sensors",
+      "metered_actuator_telemetry"
+    ],
+    "m15_continuity_component_ids": [
+      "pump_b",
+      "heater",
+      "gas_supply",
+      "power"
+    ],
+    "control_sink_component_ids": [
+      "controller",
+      "state_estimation",
+      "daq",
+      "alarms"
+    ]
+  },
+  "wave_fg_receipts": [
+    {
+      "wave_id": "wave-f-colab-pareto-and-bayesian-identifiability-2026-12-29",
+      "receipt_path": "config/colab_studies/wave_f_2026_12_29/receipt.json",
+      "tracked_files_key": "tracked_wave_f_files"
+    },
+    {
+      "wave_id": "wave-g-colab-3d-reaction-diffusion-validation-2026-12-29",
+      "receipt_path": "config/colab_studies/wave_g_2026_12_29/receipt.json",
+      "tracked_files_key": "tracked_wave_g_files"
+    }
+  ],
+  "gates": [
+    {
+      "id": "G0",
+      "expected_roadmap_status": "defined",
+      "domain": "planning",
+      "verification_tier": "software_verified",
+      "biological_gate_advanced": false
+    },
+    {
+      "id": "G1",
+      "expected_roadmap_status": "not_selected",
+      "domain": "planning",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "biological_gate_advanced": false
+    },
+    {
+      "id": "G2",
+      "expected_roadmap_status": "not_established",
+      "domain": "biological",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "biological_gate_advanced": false
+    },
+    {
+      "id": "G3",
+      "expected_roadmap_status": "not_established",
+      "domain": "biological",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "biological_gate_advanced": false
+    },
+    {
+      "id": "G4",
+      "expected_roadmap_status": "not_established",
+      "domain": "biological",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "biological_gate_advanced": false
+    },
+    {
+      "id": "G5",
+      "expected_roadmap_status": "unassessed",
+      "domain": "clinical",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "biological_gate_advanced": false
+    },
+    {
+      "id": "G6",
+      "expected_roadmap_status": "not_established",
+      "domain": "clinical",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "biological_gate_advanced": false
+    },
+    {
+      "id": "G7",
+      "expected_roadmap_status": "not_established",
+      "domain": "engineering",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "biological_gate_advanced": false
+    },
+    {
+      "id": "G8",
+      "expected_roadmap_status": "not_established",
+      "domain": "clinical",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "biological_gate_advanced": false
+    },
+    {
+      "id": "G9",
+      "expected_roadmap_status": "deferred",
+      "domain": "engineering",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "out_of_scope_private_track": true,
+      "biological_gate_advanced": false
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R01",
+      "gate_id": "G6",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": false,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T01", "T04", "T17", "T18"],
+      "mapped_d29_bundles": [
+        "dimensional_avascular_diffusion_benchmark",
+        "dimensional_niche_relaxation_benchmark",
+        "dimensional_vascular_onset_benchmark"
+      ],
+      "mapped_other_bundles": ["machine_schematic", "reviewed_evidence_map"],
+      "mapped_files": [
+        "config/program/roadmap.json",
+        "config/schematics/early_exchange_system_v2.json",
+        "src/wombmodels/physics/reaction_diffusion.py",
+        "src/wombmodels/physics/vascular_onset.py"
+      ],
+      "schematic_component_ids": ["early_habitat", "living_interface", "synthetic_exchange"],
+      "quantitative_failure_walls": [
+        "Human CS5-CS10 avascular O2 ceiling ~122 um at Jauniaux 17.9 mmHg (Mod 2A-diffusion)",
+        "Zero continuous human external gestation demonstration from declared starting boundary"
+      ],
+      "open_benchtop_test_ids": [],
+      "price": null
+    },
+    {
+      "id": "R02",
+      "gate_id": "G2",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": true,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T17", "T18", "T24", "T25", "T32"],
+      "mapped_d29_bundles": ["dimensional_causal_state_estimation_benchmark"],
+      "mapped_other_bundles": ["dimensionless_measurement_ledger", "dimensionless_station_observability"],
+      "mapped_files": [
+        "config/schematics/early_exchange_system_v2.json",
+        "config/schematics/whole_interval_system_v3.json",
+        "src/wombmodels/measurement_ledger.py"
+      ],
+      "schematic_component_ids": ["unit_registry", "destructive_branch"],
+      "quantitative_failure_walls": [
+        "T32 shared-station queue vs outage confounding without active-unit and operational-state telemetry",
+        "Module 3B cross-sectional eligibility gate rejects group-mean-only tables lacking unit IDs"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-06"],
+      "price": null
+    },
+    {
+      "id": "R03",
+      "gate_id": "G2",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": true,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T17", "T24", "T33", "T34"],
+      "mapped_d29_bundles": [
+        "dimensional_niche_relaxation_benchmark",
+        "dimensional_avascular_diffusion_benchmark",
+        "dimensional_carbon_partitioning_benchmark",
+        "dimensional_oed_test_matrix_benchmark"
+      ],
+      "mapped_other_bundles": ["dimensionless_cue_divergence", "dimensionless_mechanical_cue"],
+      "mapped_files": [
+        "src/wombmodels/physics/niche_mechanics.py",
+        "src/wombmodels/physics/reaction_diffusion.py",
+        "src/wombmodels/physics/metabolic_partitioning.py"
+      ],
+      "schematic_component_ids": ["early_habitat", "m_readout", "p_staging"],
+      "quantitative_failure_walls": [
+        "Mod 1B 40 s hold truncation confounds poroelastic (25x at 15 vs 3 um) vs viscoelastic relaxation",
+        "Mod 2A-diffusion Wave G 33.3%-37.6% acidotic-yet-normoxic volume under hyperoxia/fixed-5% CO2",
+        "Mod 2B Cit+Suc+Mal without Glutamate is rank-4 deficient (T3 pre- vs post-AKGDH confounding)"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-07", "MCL-BT-08"],
+      "price": null
+    },
+    {
+      "id": "R04",
+      "gate_id": "G2",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": true,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T17", "T18", "T24", "T25", "T36", "T37", "T38"],
+      "mapped_d29_bundles": [
+        "dimensional_placental_transport_benchmark",
+        "dimensional_vascular_onset_benchmark",
+        "dimensional_ap_oxygenator_benchmark",
+        "dimensional_causal_state_estimation_benchmark",
+        "dimensional_benchtop_mcl_audit",
+        "dimensional_oed_test_matrix_benchmark"
+      ],
+      "mapped_other_bundles": ["dimensional_measurement_ledger"],
+      "mapped_files": [
+        "src/wombmodels/benchmarks/placental_transport.py",
+        "src/wombmodels/engineering/ap_oxygenator_hydraulics.py",
+        "src/wombmodels/engineering/causal_state_estimation.py"
+      ],
+      "schematic_component_ids": ["living_interface", "synthetic_exchange", "sustained_exchange", "d_probe", "oxygenator"],
+      "quantitative_failure_walls": [
+        "Mod 2A-placental Ashley 2022: naive maternal-loss ratios overestimate fetal delivery 3.88x-32.51x",
+        "Mod 3A periviable 24-wk cannula d^-4 resistance wall (~11.48x vs term) and hemolysis trade-off",
+        "T38 / Mod 3B bulk-only sensing is FIM rank 2/4 (confounding shunt vs fouling & redistribution)"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-01", "MCL-BT-02", "MCL-BT-03"],
+      "price": null
+    },
+    {
+      "id": "R05",
+      "gate_id": "G3",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": true,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T18", "T33", "T35", "T38"],
+      "mapped_d29_bundles": [
+        "dimensional_carbon_partitioning_benchmark",
+        "dimensional_causal_state_estimation_benchmark",
+        "dimensional_closed_loop_ap_control_benchmark"
+      ],
+      "mapped_other_bundles": ["dimensionless_shunt_redistribution", "dimensional_ovine_observability"],
+      "mapped_files": [
+        "src/wombmodels/shunt_redistribution.py",
+        "src/wombmodels/ovine_observability.py",
+        "src/wombmodels/engineering/closed_loop_ap_control.py"
+      ],
+      "schematic_component_ids": ["maturation_endpoints", "internal_delivery", "growth_chamber"],
+      "quantitative_failure_walls": [
+        "T35 & T38 prove bulk systemic flow/pO2 masks cerebral-vs-visceral redistribution and edema",
+        "Mod 3C pump-assist arterial unloading induces cerebral DO2 steal if unmonitored"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-03"],
+      "price": null
+    },
+    {
+      "id": "R06",
+      "gate_id": "G3",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": true,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T18", "T37", "T39"],
+      "mapped_d29_bundles": ["dimensional_closed_loop_ap_control_benchmark"],
+      "mapped_other_bundles": ["dimensional_ovine_handoff_compatibility", "dimensional_measurement_ledger"],
+      "mapped_files": [
+        "src/wombmodels/ovine_handoff_compatibility.py",
+        "src/wombmodels/dimensional_measurement_ledger.py",
+        "src/wombmodels/engineering/closed_loop_ap_control.py"
+      ],
+      "schematic_component_ids": ["stage_boundary", "inbound_early", "boundary_probe"],
+      "quantitative_failure_walls": [
+        "T39 post-settle bulk states are binary64 0.0 identical across staged/abrupt/late/overshoot worlds",
+        "Wave F Study 3.2: post-settle-only sampling collapses overshoot contraction from 0.9325 to 0.0376"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-04"],
+      "price": null
+    },
+    {
+      "id": "R07",
+      "gate_id": "G4",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": false,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T18"],
+      "mapped_d29_bundles": ["dimensional_closed_loop_ap_control_benchmark"],
+      "mapped_other_bundles": ["machine_schematic"],
+      "mapped_files": [
+        "config/schematics/whole_interval_system_v3.json",
+        "config/schematics/ectogenesis_platform_v1.json"
+      ],
+      "schematic_component_ids": ["transition", "transition_station", "transition_readiness"],
+      "quantitative_failure_walls": [
+        "Neonatal pulmonary/circulatory transition readiness remains unmodeled biologically; zero countdown inference allowed"
+      ],
+      "open_benchtop_test_ids": [],
+      "price": null
+    },
+    {
+      "id": "R08",
+      "gate_id": "G4",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": false,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T04", "T18"],
+      "mapped_d29_bundles": ["dimensional_causal_state_estimation_benchmark"],
+      "mapped_other_bundles": ["reviewed_evidence_map"],
+      "mapped_files": [
+        "config/program/roadmap.json",
+        "config/evidence.json"
+      ],
+      "schematic_component_ids": ["unit_registry", "maturation_endpoints"],
+      "quantitative_failure_walls": [
+        "Zero complete-cohort external nonhuman whole-gestation replication exists across the evidence ledger"
+      ],
+      "open_benchtop_test_ids": [],
+      "price": null
+    },
+    {
+      "id": "R09",
+      "gate_id": "G5",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": false,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T05", "T06", "T08"],
+      "mapped_d29_bundles": [
+        "dimensional_placental_transport_benchmark",
+        "dimensional_avascular_diffusion_benchmark",
+        "dimensional_vascular_onset_benchmark",
+        "dimensional_ap_oxygenator_benchmark"
+      ],
+      "mapped_other_bundles": ["reviewed_evidence_map"],
+      "mapped_files": [
+        "config/program/roadmap.json",
+        "config/evidence.json"
+      ],
+      "schematic_component_ids": ["human_override", "unit_registry"],
+      "quantitative_failure_walls": [
+        "Strict non-pooling rule: Ovis aries / Sus scrofa / Mus musculus models cannot certify Homo sapiens translation",
+        "T05 specialist challenge and T06 institutional packet remain unreviewed/unsent"
+      ],
+      "open_benchtop_test_ids": [],
+      "price": null
+    },
+    {
+      "id": "R10",
+      "gate_id": "G8",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": false,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T08", "T18"],
+      "mapped_d29_bundles": ["dimensional_closed_loop_ap_control_benchmark"],
+      "mapped_other_bundles": ["research_program_status"],
+      "mapped_files": [
+        "config/program/roadmap.json",
+        "src/wombmodels/program_status.py"
+      ],
+      "schematic_component_ids": ["growth_chamber", "controller", "human_override"],
+      "quantitative_failure_walls": [
+        "Requires G6, G7, and G8 jointly; all remain not_established"
+      ],
+      "open_benchtop_test_ids": [],
+      "price": null
+    },
+    {
+      "id": "R11",
+      "gate_id": "G7",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": true,
+      "requires_biological_wetlab": false,
+      "roadmap_tasks": ["T08", "T24", "T25", "T29", "T36", "T37", "T38", "T39"],
+      "mapped_d29_bundles": [
+        "dimensional_ap_oxygenator_benchmark",
+        "dimensional_causal_state_estimation_benchmark",
+        "dimensional_closed_loop_ap_control_benchmark",
+        "dimensional_benchtop_mcl_audit",
+        "dimensional_oed_test_matrix_benchmark",
+        "engineering_requirements_traceability_audit"
+      ],
+      "mapped_other_bundles": [
+        "dimensionless_measurement_ledger",
+        "dimensional_measurement_ledger",
+        "dimensionless_common_cause_fault"
+      ],
+      "mapped_files": [
+        "config/schematics/early_exchange_system_v2.json",
+        "config/schematics/whole_interval_system_v3.json",
+        "config/schematics/benchtop_mcl_phantom_v1.json",
+        "config/engineering/rtm_v1.json",
+        "src/wombmodels/engineering/ap_oxygenator_hydraulics.py",
+        "src/wombmodels/engineering/causal_state_estimation.py",
+        "src/wombmodels/engineering/closed_loop_ap_control.py",
+        "src/wombmodels/engineering/mcl_benchtop_bridge.py",
+        "src/wombmodels/engineering/experimental_design.py",
+        "src/wombmodels/engineering/requirements_traceability.py",
+        "src/wombmodels/common_cause_fault.py"
+      ],
+      "schematic_component_ids": ["pump_a", "pump_b", "oxygenator", "heater", "gas_supply", "power", "inline_sensors", "state_estimation", "controller", "alarms"],
+      "quantitative_failure_walls": [
+        "Schematic v2/v3 lumped inline_sensors node is rank-2 deficient against T38/3B/3C (requires port-level disaggregation)",
+        "Wave F Study 3.2 Cell 6: stealth flow-sensor bias shifts delta_r_u by -1.115 mmHg*s/mL (0/1 in 90% CI)",
+        "M15 hardware continuity transients (pump_b switchover, gas outage, UPS) not yet bench-verified"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-01", "MCL-BT-02", "MCL-BT-03", "MCL-BT-04", "MCL-BT-05", "MCL-BT-06"],
+      "price": null
+    },
+    {
+      "id": "R12",
+      "gate_id": "G8",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": false,
+      "benchtop_mcl_testable": false,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T18"],
+      "mapped_d29_bundles": [],
+      "mapped_other_bundles": ["research_program_status"],
+      "mapped_files": ["config/program/roadmap.json"],
+      "schematic_component_ids": ["unit_registry", "transition_readiness"],
+      "quantitative_failure_walls": [
+        "Outcome requirement depends on biological/clinical gates G2-G8"
+      ],
+      "open_benchtop_test_ids": [],
+      "price": null
+    },
+    {
+      "id": "R13",
+      "gate_id": "G8",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": true,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T32"],
+      "mapped_d29_bundles": [],
+      "mapped_other_bundles": ["dimensionless_multi_unit_contention", "dimensionless_station_observability"],
+      "mapped_files": [
+        "src/wombmodels/multi_unit_contention.py",
+        "src/wombmodels/station_observability.py"
+      ],
+      "schematic_component_ids": ["robot_service", "unit_registry"],
+      "quantitative_failure_walls": [
+        "Aspirational concurrency only; shared-station contention requires T32 occupancy telemetry"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-06"],
+      "price": null
+    },
+    {
+      "id": "R14",
+      "gate_id": "G0",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "software_evidence_present": true,
+      "benchtop_mcl_testable": false,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": ["T08"],
+      "mapped_d29_bundles": [],
+      "mapped_other_bundles": ["research_program_status"],
+      "mapped_files": ["config/program/roadmap.json"],
+      "schematic_component_ids": ["unit_registry"],
+      "quantitative_failure_walls": [
+        "Owner upstream embryo premise is explicitly separated from verified stock (embryo_inventory_verified=false)"
+      ],
+      "open_benchtop_test_ids": [],
+      "price": null
+    },
+    {
+      "id": "R15",
+      "gate_id": "G9",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "out_of_scope_private_track": true,
+      "software_evidence_present": false,
+      "benchtop_mcl_testable": false,
+      "requires_biological_wetlab": true,
+      "roadmap_tasks": [],
+      "mapped_d29_bundles": [],
+      "mapped_other_bundles": ["research_program_status"],
+      "mapped_files": ["config/program/roadmap.json"],
+      "schematic_component_ids": [],
+      "quantitative_failure_walls": [
+        "Tracked in separate private ai-robot-parenting repository; out of scope for public repo"
+      ],
+      "open_benchtop_test_ids": [],
+      "price": null
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M12",
+      "gate_id": "G1",
+      "expected_roadmap_status": "deferred",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "mapped_d29_bundles": [
+        "dimensional_placental_transport_benchmark",
+        "dimensional_avascular_diffusion_benchmark",
+        "dimensional_vascular_onset_benchmark"
+      ],
+      "mapped_files": [
+        "WHOLE_SYSTEM_INSILICO_DESIGN_2026-10-17.md",
+        "config/schematics/early_exchange_system_v2.json"
+      ],
+      "open_benchtop_test_ids": [],
+      "price": null
+    },
+    {
+      "id": "M13",
+      "gate_id": "G2",
+      "expected_roadmap_status": "deferred",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "mapped_d29_bundles": [
+        "dimensional_niche_relaxation_benchmark",
+        "dimensional_placental_transport_benchmark",
+        "dimensional_avascular_diffusion_benchmark",
+        "dimensional_vascular_onset_benchmark",
+        "dimensional_carbon_partitioning_benchmark"
+      ],
+      "mapped_files": [
+        "src/wombmodels/physics/niche_mechanics.py",
+        "src/wombmodels/benchmarks/placental_transport.py",
+        "src/wombmodels/physics/reaction_diffusion.py",
+        "src/wombmodels/physics/metabolic_partitioning.py"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-07", "MCL-BT-08"],
+      "price": null
+    },
+    {
+      "id": "M14",
+      "gate_id": "G2",
+      "expected_roadmap_status": "deferred",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "mapped_d29_bundles": [
+        "dimensional_causal_state_estimation_benchmark",
+        "dimensional_ap_oxygenator_benchmark",
+        "dimensional_benchtop_mcl_audit",
+        "dimensional_oed_test_matrix_benchmark"
+      ],
+      "mapped_files": [
+        "src/wombmodels/measurement_ledger.py",
+        "src/wombmodels/dimensional_measurement_ledger.py",
+        "src/wombmodels/engineering/causal_state_estimation.py"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-02", "MCL-BT-03", "MCL-BT-04", "MCL-BT-07", "MCL-BT-08"],
+      "price": null
+    },
+    {
+      "id": "M15",
+      "gate_id": "G3",
+      "expected_roadmap_status": "deferred",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "mapped_d29_bundles": [
+        "dimensional_closed_loop_ap_control_benchmark",
+        "dimensional_benchtop_mcl_audit"
+      ],
+      "mapped_files": [
+        "src/wombmodels/common_cause_fault.py",
+        "src/wombmodels/sensor_failover.py",
+        "src/wombmodels/engineering/closed_loop_ap_control.py",
+        "config/schematics/whole_interval_system_v3.json"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-05", "MCL-BT-06"],
+      "price": null
+    },
+    {
+      "id": "M16",
+      "gate_id": "G3",
+      "expected_roadmap_status": "deferred",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "mapped_d29_bundles": [
+        "dimensional_ap_oxygenator_benchmark",
+        "dimensional_causal_state_estimation_benchmark",
+        "dimensional_closed_loop_ap_control_benchmark",
+        "dimensional_benchtop_mcl_audit"
+      ],
+      "mapped_files": [
+        "src/wombmodels/engineering/ap_oxygenator_hydraulics.py",
+        "src/wombmodels/engineering/causal_state_estimation.py",
+        "src/wombmodels/engineering/closed_loop_ap_control.py"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-01", "MCL-BT-02", "MCL-BT-03", "MCL-BT-04", "MCL-BT-05", "MCL-BT-06"],
+      "price": null
+    },
+    {
+      "id": "M17",
+      "gate_id": "G5",
+      "expected_roadmap_status": "deferred",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "mapped_d29_bundles": ["dimensional_ap_oxygenator_benchmark"],
+      "mapped_files": [
+        "config/schematics/ectogenesis_platform_v1.json",
+        "config/schematics/whole_interval_system_v3.json"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-01", "MCL-BT-06"],
+      "price": null
+    },
+    {
+      "id": "M18",
+      "gate_id": "G4",
+      "expected_roadmap_status": "deferred",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "mapped_d29_bundles": [],
+      "mapped_files": ["config/schematics/whole_interval_system_v3.json"],
+      "open_benchtop_test_ids": [],
+      "price": null
+    },
+    {
+      "id": "M19",
+      "gate_id": "G8",
+      "expected_roadmap_status": "deferred",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "mapped_d29_bundles": [],
+      "mapped_files": [
+        "src/wombmodels/multi_unit_contention.py",
+        "src/wombmodels/station_observability.py"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-06"],
+      "price": null
+    },
+    {
+      "id": "M20",
+      "gate_id": "G8",
+      "expected_roadmap_status": "deferred",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "mapped_d29_bundles": [],
+      "mapped_files": ["config/program/roadmap.json"],
+      "open_benchtop_test_ids": [],
+      "price": null
+    },
+    {
+      "id": "M21",
+      "gate_id": "G9",
+      "expected_roadmap_status": "deferred",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "out_of_scope_private_track": true,
+      "mapped_d29_bundles": [],
+      "mapped_files": ["config/program/roadmap.json"],
+      "open_benchtop_test_ids": [],
+      "price": null
+    },
+    {
+      "id": "M22",
+      "gate_id": "G1",
+      "expected_roadmap_status": "complete",
+      "verification_tier": "software_verified",
+      "mapped_d29_bundles": [
+        "dimensional_placental_transport_benchmark",
+        "dimensional_niche_relaxation_benchmark",
+        "dimensional_avascular_diffusion_benchmark",
+        "dimensional_carbon_partitioning_benchmark",
+        "dimensional_ap_oxygenator_benchmark",
+        "dimensional_causal_state_estimation_benchmark",
+        "dimensional_closed_loop_ap_control_benchmark",
+        "dimensional_benchtop_mcl_audit",
+        "dimensional_vascular_onset_benchmark",
+        "dimensional_oed_test_matrix_benchmark",
+        "engineering_requirements_traceability_audit"
+      ],
+      "mapped_files": [
+        "src/wombmodels/artifacts.py",
+        "src/wombmodels/bundle_verification.py",
+        "config/colab_studies/wave_f_2026_12_29/receipt.json",
+        "config/colab_studies/wave_g_2026_12_29/receipt.json"
+      ],
+      "open_benchtop_test_ids": ["MCL-BT-01", "MCL-BT-02", "MCL-BT-03", "MCL-BT-04", "MCL-BT-05"],
+      "price": null
+    },
+    {
+      "id": "M23",
+      "gate_id": "G2",
+      "expected_roadmap_status": "deferred",
+      "verification_tier": "biological_clinical_open_requires_wetlab",
+      "mapped_d29_bundles": [
+        "dimensional_causal_state_estimation_benchmark",
+        "dimensional_closed_loop_ap_control_benchmark"
+      ],
+      "mapped_files": ["config/program/roadmap.json"],
+      "open_benchtop_test_ids": ["MCL-BT-03", "MCL-BT-04", "MCL-BT-05"],
+      "price": null
+    }
+  ],
+  "functional_allocations": [
+    {"id": "F1", "name": "Unit identity and containment", "v2_v3_components": ["early_habitat", "growth_chamber", "unit_registry"], "requirements": ["R01", "R02"], "verification_tier": "software_verified"},
+    {"id": "F2", "name": "Material delivery (D)", "v2_v3_components": ["reservoir", "pump_a", "pump_b", "oxygenator", "gas_supply"], "requirements": ["R04", "R11"], "verification_tier": "benchtop_mcl_testable_open"},
+    {"id": "F3", "name": "Interface exchange", "v2_v3_components": ["living_interface", "synthetic_exchange", "sustained_exchange", "d_probe"], "requirements": ["R01", "R04"], "verification_tier": "biological_clinical_open_requires_wetlab"},
+    {"id": "F4", "name": "Waste removal and inventory closure", "v2_v3_components": ["dialyzer", "reservoir"], "requirements": ["R04", "R11"], "verification_tier": "benchtop_mcl_testable_open"},
+    {"id": "F5", "name": "Thermal and mechanical context", "v2_v3_components": ["heater", "early_habitat", "growth_chamber"], "requirements": ["R03", "R11"], "verification_tier": "benchtop_mcl_testable_open"},
+    {"id": "F6", "name": "Operational monitoring", "v2_v3_components": ["inline_sensors", "state_estimation"], "requirements": ["R04", "R05", "R06", "R11"], "verification_tier": "benchtop_mcl_testable_open"},
+    {"id": "F7", "name": "Closed-loop support control", "v2_v3_components": ["controller", "pump_a", "pump_b", "oxygenator"], "requirements": ["R06", "R11"], "verification_tier": "benchtop_mcl_testable_open"},
+    {"id": "F8", "name": "Fault detection and escalation", "v2_v3_components": ["alarms", "power", "human_override"], "requirements": ["R11"], "verification_tier": "benchtop_mcl_testable_open"},
+    {"id": "F9", "name": "Robotic servicing", "v2_v3_components": ["robot_service"], "requirements": ["R11", "R13"], "verification_tier": "benchtop_mcl_testable_open"},
+    {"id": "F10", "name": "Human oversight and override", "v2_v3_components": ["human_override"], "requirements": ["R09", "R10", "R11"], "verification_tier": "benchtop_mcl_testable_open"},
+    {"id": "F11", "name": "Independent research observation (D/M/P)", "v2_v3_components": ["d_probe", "m_readout", "p_staging", "boundary_probe", "internal_delivery", "maturation_endpoints", "transition_readiness"], "requirements": ["R02", "R03", "R05", "R06", "R07"], "verification_tier": "biological_clinical_open_requires_wetlab"},
+    {"id": "F12", "name": "Complete disposition registry", "v2_v3_components": ["unit_registry", "destructive_branch"], "requirements": ["R02", "R08"], "verification_tier": "software_verified"}
+  ],
+  "open_benchtop_test_queue": [
+    {
+      "test_id": "MCL-BT-01",
+      "title": "Non-biological glycerol-analog VA vs VAA d^-4 Poiseuille & quadratic minor-loss sweep",
+      "linked_requirements": ["R04", "R11"],
+      "linked_milestones": ["M16", "M17", "M22"],
+      "linked_d29_module": "module_3a_ap_oxygenator_hydraulics",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "working_fluid_or_phantom": "38 wt% aqueous glycerol at 37 C (Hb=0, zero biological fluid)",
+      "falsifiable_pass_criterion": "Multi-flow Q in [20, 140] mL/min achieves rank-2 separation of R_visc*Q vs K_minor*Q^2 and exact 0.50x VA->VAA viscous resistance halving within calibration uncertainty",
+      "closes_schematic_drift": false,
+      "biological_measurements": false,
+      "clinical_setpoints": false,
+      "procurement_authorized": false,
+      "price": null
+    },
+    {
+      "test_id": "MCL-BT-02",
+      "title": "Non-biological Henry-law (Hb=0) multi-flow Wilson-plot k_blood vs k_mem oxygenator gas transfer",
+      "linked_requirements": ["R04", "R11"],
+      "linked_milestones": ["M14", "M16", "M22"],
+      "linked_d29_module": "module_3a_ap_oxygenator_hydraulics",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "working_fluid_or_phantom": "Deoxygenated water/glycerol at 37 C (Hb=0) with O2/CO2/N2 sweep gas",
+      "falsifiable_pass_criterion": "Sweeping (Q_b, Q_g/Q_b) with V_draw < 5% prime separates k_blood vs k_mem (FIM rank 2) and matches NTU-effectiveness within sensor calibration bounds",
+      "closes_schematic_drift": false,
+      "biological_measurements": false,
+      "clinical_setpoints": false,
+      "procurement_authorized": false,
+      "price": null
+    },
+    {
+      "test_id": "MCL-BT-03",
+      "title": "Port-level disaggregated sensing vs lumped inline_sensors T38 4-world FIM rank 2->4 test",
+      "linked_requirements": ["R04", "R05", "R11"],
+      "linked_milestones": ["M14", "M16", "M22", "M23"],
+      "linked_d29_module": "module_3b_causal_state_estimation",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "working_fluid_or_phantom": "Non-biological twin-branch mock circulation loop with bypass needle valve and branch pinch valves",
+      "falsifiable_pass_criterion": "Adding pre-remixing post-oxygenator and twin-branch flow/O2 ports resolves matched-resistance redistribution and shunt-vs-fouling worlds where lumped inline_sensors remains rank 2/4",
+      "closes_schematic_drift": true,
+      "biological_measurements": false,
+      "clinical_setpoints": false,
+      "procurement_authorized": false,
+      "price": null
+    },
+    {
+      "test_id": "MCL-BT-04",
+      "title": "T39 pinch-valve handoff transient Phase-1 knot capture vs post-settle washout verification",
+      "linked_requirements": ["R06", "R11"],
+      "linked_milestones": ["M14", "M16", "M22", "M23"],
+      "linked_d29_module": "module_3c_closed_loop_ap_control",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "working_fluid_or_phantom": "Non-biological MCL with programmable pinch-valve resistance schedule R_u(t)",
+      "falsifiable_pass_criterion": "Phase-1 transient arterial_pressure_mmHg + pre-remixing + branch telemetry separate staged vs abrupt/late/overshoot schedules that become indistinguishable post-settle",
+      "closes_schematic_drift": true,
+      "biological_measurements": false,
+      "clinical_setpoints": false,
+      "procurement_authorized": false,
+      "price": null
+    },
+    {
+      "test_id": "MCL-BT-05",
+      "title": "Empirical AR(1) sensor noise/drift characterization, k=3 failover, and T29 common-cause injection",
+      "linked_requirements": ["R11"],
+      "linked_milestones": ["M15", "M16", "M22", "M23"],
+      "linked_d29_module": "module_3c_closed_loop_ap_control",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "working_fluid_or_phantom": "Non-biological MCL with dual independent flow/pO2 probes and metered pump actuator",
+      "falsifiable_pass_criterion": "Redundant secondary probes + k=3 persistence + metered-actuator shadow mass balance catch stealth flow bias without reactive windup collapse and reduce null false alarms vs k=2",
+      "closes_schematic_drift": true,
+      "biological_measurements": false,
+      "clinical_setpoints": false,
+      "procurement_authorized": false,
+      "price": null
+    },
+    {
+      "test_id": "MCL-BT-06",
+      "title": "M15 continuity transients: pump_a->pump_b hot standby, sweep-gas outage, heater excursion, and UPS switchover",
+      "linked_requirements": ["R02", "R11", "R13"],
+      "linked_milestones": ["M15", "M16", "M17", "M19"],
+      "linked_d29_module": "module_3c_closed_loop_ap_control",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "working_fluid_or_phantom": "Non-biological MCL with dual pumps, gas-supply valve, thermal bath, and UPS transfer switch",
+      "falsifiable_pass_criterion": "Hot-standby switchover latency, flow/pressure dip, thermal recovery, and station-occupancy logging stay within declared stability envelopes with zero silent state-estimate freeze",
+      "closes_schematic_drift": false,
+      "biological_measurements": false,
+      "clinical_setpoints": false,
+      "procurement_authorized": false,
+      "price": null
+    },
+    {
+      "test_id": "MCL-BT-07",
+      "title": "Inert hydrogel paired-probe (3 um vs 15 um, T_hold >= 500-1000 s) 25x poroelastic vs 1x viscoelastic check",
+      "linked_requirements": ["R03"],
+      "linked_milestones": ["M13", "M14"],
+      "linked_d29_module": "module_1b_niche_mechanics",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "working_fluid_or_phantom": "Inert synthetic agarose/alginate hydrogel phantom (zero biological tissue)",
+      "falsifiable_pass_criterion": "Paired 3 um and 15 um indentation holds >= 500 s separate tau ~ R^2 (25x) poroelastic relaxation from scale-invariant (1x) viscoelasticity at Delta NLL > 3.84",
+      "closes_schematic_drift": false,
+      "biological_measurements": false,
+      "clinical_setpoints": false,
+      "procurement_authorized": false,
+      "price": null
+    },
+    {
+      "test_id": "MCL-BT-08",
+      "title": "Inert hydrogel phantom paired radial (r=0, R/2) O2/pH optodes under fixed-5% vs isocapnic 3.42% CO2",
+      "linked_requirements": ["R03"],
+      "linked_milestones": ["M13", "M14"],
+      "linked_d29_module": "module_2a_avascular_diffusion",
+      "verification_tier": "benchtop_mcl_testable_open",
+      "working_fluid_or_phantom": "Inert buffered hydrogel sphere phantom with O2/pH micro-optodes (zero cells/embryos)",
+      "falsifiable_pass_criterion": "Hyperbaric 6.5 psi fixed-5% CO2 induces ~0.165 pH bath drop rescued by isocapnic 3.42% CO2, validating Henry/Davenport optode calibration without biological material",
+      "closes_schematic_drift": false,
+      "biological_measurements": false,
+      "clinical_setpoints": false,
+      "procurement_authorized": false,
+      "price": null
+    }
+  ]
+}

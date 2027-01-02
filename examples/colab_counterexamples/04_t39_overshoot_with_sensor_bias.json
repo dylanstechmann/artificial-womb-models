@@ -1,0 +1,25 @@
+{
+  "ar1_rho": 0.357,
+  "bias_onset_s": 12.5,
+  "confirm_samples": 3,
+  "handoff_world": "overshoot_settle",
+  "scenario_label": "wave_f_34b_t39_overshoot_bias_cand_3",
+  "schema_version": 1,
+  "seed": 20265232,
+  "sensor_bias": {
+    "arterial_po2_mmHg": 8.188,
+    "umbilical_mL_per_s": -0.2458
+  },
+  "source_provenance": "Wave F Colab Study 3.4B (JAX float64 100k sweep, T39 overshoot_settle + sensor bias)",
+  "theta_true": [
+    0.3053,
+    0.8899,
+    0.5818,
+    0.0
+  ],
+  "u_gas_bounds_mmHg": [
+    -30.0,
+    120.0
+  ],
+  "u_pump_max_mmHg": 19.71
+}

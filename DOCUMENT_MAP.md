@@ -54,6 +54,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | --- | --- |
 | [EVIDENCE.md](EVIDENCE.md) | Evidence ledger: bounded map of sources and claims (baseline reviewed 2026-10-11; owner-reviewed additions 2026-12-08; independent external review pending) |
 | [OWNER_REVIEW_LOG_2026-12-08.md](OWNER_REVIEW_LOG_2026-12-08.md) | Dated 2026-12-08 owner review log: item-by-item dispositions (3 enriched, 26 promoted to EVIDENCE.md, 8 held, R-01–R-16 rubric; external review T05/T06 still pending, 0 gates moved) |
+| [AGENT_PRE_AUDIT_DOSSIER_R17_R22_2026-12-13.md](AGENT_PRE_AUDIT_DOSSIER_R17_R22_2026-12-13.md) | AI-assisted agent-run pre-audit dossier preparing the 2027-01-09 90-day audit for rubric items R-17–R-22 (plus Wave D candidates R-23–R-24); advisory only, zero edits to EVIDENCE.md or pinned inventories, external review T05/T06 still pending |
 | [SOURCE_QUALIFICATION.md](SOURCE_QUALIFICATION.md) | Placental interface source qualification |
 | [SOURCE_MAPPING_2026-10-09.md](SOURCE_MAPPING_2026-10-09.md) | Bounded public source mapping: source coverage and linkage, not a biological analysis |
 | [NICHE_SOURCE_QUALIFICATION.md](NICHE_SOURCE_QUALIFICATION.md) | Niche mechanics and developmental outcomes: source qualification |
@@ -108,7 +109,7 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [COMMON_DATE_READINESS_CONTRACT_2026-10-11.md](COMMON_DATE_READINESS_CONTRACT_2026-10-11.md) | Common-date birth and readiness contract (an aspiration) |
 | [COMPUTE_CALIBRATION_T07_2026-10-11.md](COMPUTE_CALIBRATION_T07_2026-10-11.md) | T07 local compute calibration |
 | [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-10-11.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-10-11.md) | Unsent technical-review packet draft (v1, 2026-10-11): internal preparation only, not addressed or sent |
-| [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md) | Unsent technical-review packet draft (v2, 2026-12-06, updated 2026-12-10): consolidates T01–T39, fault/persistence benchmarks, dimensionless & dimensional measurement ledgers, late-2026 & Wave 12–15 forensic audits, 2026-12-08 owner-review disposition, and D29 Wave A+B 54-source atlas & E4 empirical benchmarks (`R-19`/`R-20`); internal preparation only |
+| [UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md](UNSENT_TECHNICAL_REVIEW_PACKET_DRAFT_2026-12-06.md) | Unsent technical-review packet draft (v2, 2026-12-06, updated 2026-12-13): consolidates T01–T39, fault/persistence benchmarks, dimensionless & dimensional measurement ledgers, late-2026 & Wave 12–15 forensic audits, 2026-12-08 owner-review disposition, and D29 Wave A–D empirical & engineering benchmarks (`R-19`–`R-24`); internal preparation only |
 | [USUDA_SOURCE_AUDIT_REPRODUCTION_2026-10-11.md](USUDA_SOURCE_AUDIT_REPRODUCTION_2026-10-11.md) | Usuda terminal source-audit reproduction (cycle 347) |
 
 ## Source screens: early development, implantation and placental demand
@@ -149,3 +150,16 @@ Every Markdown document in the repository root, grouped by purpose. The [README]
 | [RECENT_LITERATURE_SCREEN_2026-12-06.md](RECENT_LITERATURE_SCREEN_2026-12-06.md) | Recent literature and research-group screen (2026-12-06): 21 verified DOIs, GSE263528/Bi et al. linkage resolution, ClinicalTrials.gov v2 screen |
 | [SCHALKWIJK_2016_DOLUTEGRAVIR_ACCESS_SCREEN_2026-10-10.md](SCHALKWIJK_2016_DOLUTEGRAVIR_ACCESS_SCREEN_2026-10-10.md) | Schalkwijk 2016: dolutegravir perfusion access screen |
 | [SPIESS_2023_PERFUSION_SUPPLEMENT_SCREEN_2026-10-10.md](SPIESS_2023_PERFUSION_SUPPLEMENT_SCREEN_2026-10-10.md) | Spiess et al. 2023: placental-perfusion supplement screen |
+
+## Subdirectory specifications and `2027-01-09` pre-audit package (`docs/`)
+
+| Document | What it is |
+| --- | --- |
+| [docs/BENCHTOP_MCL_TEST_RIG_SPEC.md](docs/BENCHTOP_MCL_TEST_RIG_SPEC.md) | Non-biological mock-circulation-loop (MCL) benchtop test-rig engineering specification, unpriced sensor/port map, and E1–E6 benchtop protocols (`Hb = 0 g/dL`, `all_prices_null = true`, `procurement_authorized = false`) |
+| [docs/COLAB_3D_CANNULA_CFD_VALIDATION_2027-01-02.md](docs/COLAB_3D_CANNULA_CFD_VALIDATION_2027-01-02.md) | Wave I Study 3.3 external Colab Tesla T4 `JAX float64` 3D cannula taper, Y-connector & Carreau–Yasuda manifold header CFD audit (`35` 3D open + `7` periodic solves, `1.48 CU`, `11/11` stdlib parity tests, `0` gates moved) |
+| [docs/pre_audit_2027_01_09/OWNER_DECISION_BALLOT_2027-01-09.md](docs/pre_audit_2027_01_09/OWNER_DECISION_BALLOT_2027-01-09.md) | Actionable 1-page owner decision ballot for the `2027-01-09` 90-day audit (`R-17`–`R-28`, `T05`/`T06`, `U06`/`U09`/`U13`, GitHub Pages & PR sequencing; advisory only, `biological_gates_advanced: 0`) |
+| [docs/pre_audit_2027_01_09/T06_BRIEF_1_EMBRYOLOGY_DIFFUSION.md](docs/pre_audit_2027_01_09/T06_BRIEF_1_EMBRYOLOGY_DIFFUSION.md) | Unsent `T06` Role 1 specialist review brief: Embryology, Avascular Diffusion, 3D Morphometry & Niche Mechanics (`no_author_contact = true`) |
+| [docs/pre_audit_2027_01_09/T06_BRIEF_2_PLACENTA_METABOLISM.md](docs/pre_audit_2027_01_09/T06_BRIEF_2_PLACENTA_METABOLISM.md) | Unsent `T06` Role 2 specialist review brief: Ex-Vivo Placental Transport & ¹³C Metabolic Partitioning (`no_author_contact = true`) |
+| [docs/pre_audit_2027_01_09/T06_BRIEF_3_AP_OXYGENATOR_HYDRAULICS.md](docs/pre_audit_2027_01_09/T06_BRIEF_3_AP_OXYGENATOR_HYDRAULICS.md) | Unsent `T06` Role 3 specialist review brief: AP Oxygenator, Cannulation Hydraulics & 100k Pareto Cliff (`no_author_contact = true`) |
+| [docs/pre_audit_2027_01_09/T06_BRIEF_4_CONTROLS_OBSERVABILITY_BENCH.md](docs/pre_audit_2027_01_09/T06_BRIEF_4_CONTROLS_OBSERVABILITY_BENCH.md) | Unsent `T06` Role 4 specialist review brief: Controls, Observability, Banana Ridge & Non-Biological Benchtop MCL (`no_author_contact = true`) |
+| [docs/pre_audit_2027_01_09/DATASET_STATUS_RECHECK_2027-01-02.md](docs/pre_audit_2027_01_09/DATASET_STATUS_RECHECK_2027-01-02.md) | Dated `2027-01-02` dataset & preprint status recheck (`GSE263528`, `PRJNA1097989`, `Lokshtanov 2026`, `Gurhan`, `Tan, Yao, Sun`; `no_author_contact = true`) |

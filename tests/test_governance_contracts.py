@@ -105,7 +105,7 @@ def _extract_cli_source_commands(cli_path: Path) -> dict[str, set[str]]:
 class GovernanceContractTests(unittest.TestCase):
     def test_all_source_bundle_kind_literals_are_registered_in_known_bundle_kinds(self):
         discovered = _extract_bundle_kind_literals(SRC_DIR)
-        self.assertGreaterEqual(len(discovered), 92, "AST sweep discovered unexpectedly few bundle kind literals")
+        self.assertGreaterEqual(len(discovered), 96, "AST sweep discovered unexpectedly few bundle kind literals")
         unregistered = [
             (mod, target, kind)
             for mod, target, kind in discovered
@@ -153,14 +153,14 @@ class GovernanceContractTests(unittest.TestCase):
         viz_kinds = set(visualizations.SOURCE_KINDS)
         dim_viz_kinds = set(visualizations.DIMENSIONAL_SOURCE_KINDS)
 
-        self.assertGreaterEqual(len(reproduction.RERUN_ENTRY_POINTS), 39)
+        self.assertGreaterEqual(len(reproduction.RERUN_ENTRY_POINTS), 50)
         self.assertTrue(
             rerun_kinds <= known,
             f"RERUN_ENTRY_POINTS outside KNOWN_BUNDLE_KINDS: {sorted(rerun_kinds - known)}",
         )
         self.assertGreaterEqual(len(visualizations.SOURCE_KINDS), 17)
         self.assertGreaterEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 4)
-        self.assertGreaterEqual(len(dimensional), 8)
+        self.assertGreaterEqual(len(dimensional), 17)
         self.assertEqual(synth_dim | empirical_dim, dimensional)
         self.assertTrue(synth_dim.isdisjoint(empirical_dim))
         self.assertTrue(empirical_dim <= known)
@@ -237,7 +237,7 @@ class GovernanceContractTests(unittest.TestCase):
         live_parser = captured["parser"]
 
         known = sorted(bundle_verification.KNOWN_BUNDLE_KINDS)
-        self.assertGreaterEqual(len(known), 60)
+        self.assertGreaterEqual(len(known), 71)
         for kind in known:
             with self.subTest(bundle_kind=kind):
                 plan = artifacts.reproduction_plan(kind, {}, {})
@@ -270,8 +270,57 @@ class GovernanceContractTests(unittest.TestCase):
         for kind, meta in (
             ("dimensional_placental_transport_benchmark", {"opt_in_mathiesen_supplied": True}),
             ("dimensional_niche_relaxation_benchmark", {"opt_in_guo_profile_supplied": True}),
+            ("dimensional_avascular_diffusion_benchmark", {"opt_in_bondarenko_dims_supplied": True}),
+            ("dimensional_carbon_partitioning_benchmark", {"opt_in_solmonson_fig2_supplied": True}),
+            ("dimensional_carbon_partitioning_benchmark", {"opt_in_solmonson_edfig5_supplied": True}),
+            (
+                "dimensional_carbon_partitioning_benchmark",
+                {"opt_in_solmonson_fig2_supplied": True, "opt_in_solmonson_edfig5_supplied": True},
+            ),
+            (
+                "dimensional_ap_oxygenator_benchmark",
+                {
+                    "opt_in_hoyos_xml_supplied": True,
+                    "opt_in_blauvelt_xml_supplied": True,
+                    "opt_in_blauvelt_docx_supplied": True,
+                    "opt_in_schubert_xml_supplied": True,
+                    "opt_in_heyer2025_xml_supplied": True,
+                    "opt_in_heyer2026_xml_supplied": True,
+                },
+            ),
+            (
+                "dimensional_causal_state_estimation_benchmark",
+                {
+                    "opt_in_mathiesen_supplied": True,
+                    "opt_in_villanueva_s2_supplied": True,
+                },
+            ),
+            (
+                "dimensional_closed_loop_ap_control_benchmark",
+                {
+                    "opt_in_scenario_config_supplied": True,
+                    "opt_in_cao_xml_supplied": True,
+                    "opt_in_castaldi_xml_supplied": True,
+                    "opt_in_kosaka_xml_supplied": True,
+                    "opt_in_charest_xml_supplied": True,
+                },
+            ),
+            (
+                "dimensional_benchtop_mcl_audit",
+                {
+                    "opt_in_mcl_csv_supplied": True,
+                    "opt_in_calibration_json_supplied": True,
+                    "opt_in_rig_config_json_supplied": True,
+                },
+            ),
+            (
+                "engineering_requirements_traceability_audit",
+                {
+                    "opt_in_rtm_config_supplied": True,
+                },
+            ),
         ):
-            with self.subTest(opt_in_bundle_kind=kind):
+            with self.subTest(opt_in_bundle_kind=kind, meta=meta):
                 opt_cmd = artifacts.reproduction_plan(kind, {}, meta)["command"]
                 opt_tokens = shlex.split(opt_cmd)
                 self.assertEqual(opt_tokens[0], "wombmodels")
@@ -382,7 +431,19 @@ class GovernanceContractTests(unittest.TestCase):
         live_mods = fast_tests.discover_fast_modules()
         self.assertIn("test_placental_transport_benchmark", live_mods)
         self.assertIn("test_niche_relaxation_benchmark", live_mods)
+        self.assertIn("test_avascular_diffusion_benchmark", live_mods)
+        self.assertIn("test_carbon_partitioning_benchmark", live_mods)
+        self.assertIn("benchmarks.test_d29_parity_and_hygiene", live_mods)
+        self.assertIn("engineering.test_ap_oxygenator_benchmark", live_mods)
+        self.assertIn("engineering.test_ekf_state_estimation_benchmark", live_mods)
+        self.assertIn("engineering.test_closed_loop_ap_control_benchmark", live_mods)
+        self.assertIn("engineering.test_mcl_benchtop_audit", live_mods)
+        self.assertIn("engineering.test_oed_and_rtm_benchmarks", live_mods)
+        self.assertIn("physics.test_vascular_onset_benchmark", live_mods)
+        self.assertIn("test_explorer_parity", live_mods)
+        self.assertIn("test_pre_audit_2027_01_09_docs", live_mods)
         self.assertNotIn("test_reproduction", live_mods)
+        self.assertNotIn("test_reproduction_d29_benchmarks", live_mods)
         list_buf = io.StringIO()
         with contextlib.redirect_stdout(list_buf):
             rc = fast_tests.main(["--list"])

@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from local_evidence import requires_local_evidence
 from wombmodels.artifacts import (
@@ -17,6 +18,7 @@ from wombmodels.artifacts import (
     EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
     SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
+    VerificationGateError,
 )
 from wombmodels.benchmarks import guo_relaxation_audit as gra
 from wombmodels.bundle_verification import (
@@ -28,6 +30,11 @@ from wombmodels.cli import main
 from wombmodels.physics import niche_mechanics as nm
 
 ROOT = Path(__file__).resolve().parents[1]
+
+try:
+    from tests.host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
+except ModuleNotFoundError:
+    from host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
 
 
 class NicheMechanicsPhysicsTests(unittest.TestCase):
@@ -283,12 +290,16 @@ class NicheRelaxationBenchmarkTests(unittest.TestCase):
         self.assertGreater(mb["predicted_poroelastic_ratio_gap_vs_indent"]["min_gap300um_over_L15um"], 350.0)
         self.assertGreater(mb["predicted_poroelastic_ratio_plate_radius_vs_indent"]["min_R12500um_over_L15um"], 5e5)
 
-        # No host paths leaked in any bundle file
+        # No host paths leaked in any bundle file & Wave B REPORT.md gate summary + bullets
         for path in sorted(self.out.iterdir()):
             if path.is_file():
-                raw = path.read_bytes()
-                self.assertNotIn(str(ROOT).encode("utf-8"), raw, path.name)
-                self.assertNotIn(self.temp.name.encode("utf-8"), raw, path.name)
+                _assert_no_host_path_leak(
+                    self, path.read_bytes(), ROOT, Path(self.temp.name), label=path.name
+                )
+        md = (self.out / "REPORT.md").read_text(encoding="utf-8")
+        self.assertIn("all_verification_gates_passed = True", md)
+        for chk in self.report["verification_suite"]["checks"]:
+            self.assertIn(f"- Gate `{chk['case']}`: `passed=True`", md)
 
     def test_rejects_existing_destination_and_malformed_or_symlinked_guo_csv(self):
         with self.assertRaisesRegex(InputError, "already exists"):
@@ -385,9 +396,23 @@ class NicheRelaxationBenchmarkTests(unittest.TestCase):
             self.assertIn("external opt-in local CSV (not bundled)", slow_plan["inputs"])
             for p in sorted(slow_out.iterdir()):
                 if p.is_file():
-                    raw = p.read_bytes()
-                    self.assertNotIn(str(ROOT).encode("utf-8"), raw, p.name)
-                    self.assertNotIn(tmp.encode("utf-8"), raw, p.name)
+                    _assert_no_host_path_leak(self, p.read_bytes(), ROOT, Path(tmp), label=p.name)
+
+            # Verification gate failure publishes diagnostic bundle and raises VerificationGateError
+            real_conv = nm.verify_ramp_convolution_convergence
+
+            def _bad_conv(*args, **kwargs):
+                res = real_conv(*args, **kwargs)
+                if kwargs.get("analytic_reference") is not None:
+                    res["finest_max_abs_error"] = 1.0
+                return res
+
+            gate_fail_out = Path(tmp) / "niche_gate_fail"
+            with mock.patch.object(nm, "verify_ramp_convolution_convergence", side_effect=_bad_conv):
+                with self.assertRaises(VerificationGateError):
+                    gra.niche_relaxation_benchmark(gate_fail_out)
+            self.assertTrue((gate_fail_out / "niche_relaxation_report.json").is_file())
+            self.assertIn("all_verification_gates_passed = False", (gate_fail_out / "REPORT.md").read_text(encoding="utf-8"))
 
     @requires_local_evidence("guo-niche-audit-2026-10-10-v12")
     def test_opt_in_local_guo_2026_profile_fit_and_disclosures(self):
@@ -426,7 +451,7 @@ class NicheRelaxationBenchmarkTests(unittest.TestCase):
             # Verify zero host path leaked into bundle when opt-in local CSV is supplied
             for path in sorted(out.iterdir()):
                 if path.is_file():
-                    self.assertNotIn(str(ROOT).encode("utf-8"), path.read_bytes(), path.name)
+                    _assert_no_host_path_leak(self, path.read_bytes(), ROOT, Path(tmp), label=path.name)
 
             with (out / "guo_2026_constitutive_fits.csv").open(encoding="utf-8", newline="") as fh:
                 rows = list(csv.DictReader(fh))

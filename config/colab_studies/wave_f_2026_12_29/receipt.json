@@ -1,0 +1,89 @@
+{
+  "guardrails": {
+    "biological_gates_advanced": 0,
+    "clinical_setpoints": false,
+    "cross_species_pooling": false,
+    "oracle_ground_truth_available_in_deployment": false,
+    "procurement_authorized": false,
+    "simulation_only": true
+  },
+  "kind": "external_colab_gpu_counterexample_receipt",
+  "pinned_core_stdlib_inputs": {
+    "examples/ovine_handoff_compatibility_fixture.json": {
+      "bytes": 4258,
+      "sha256": "95450b0f645cb1bd80229b85bec747d78e63e47af7f387b7f57ebd0286c286b1"
+    },
+    "examples/ovine_observability_fixture.json": {
+      "bytes": 3984,
+      "sha256": "9bfc5e26b2256b5a2a62e29e1e7d3e090f014b93f6edc8e81dd62b2215df3007"
+    },
+    "src/wombmodels/benchmarks/closed_loop_control_audit.py": {
+      "bytes": 33991,
+      "sha256": "35d09cc3316021ab0d6d713c7942135fbd1b520435aaf7cbf9fab73257cf8db3"
+    },
+    "src/wombmodels/engineering/_t37_t38_adapter.py": {
+      "bytes": 25326,
+      "sha256": "f43e31dd3da3ca86b7443adb35c45d2e2735e06da4b53bed915c62dc2ee62a2a"
+    },
+    "src/wombmodels/engineering/ap_oxygenator_hydraulics.py": {
+      "bytes": 86645,
+      "sha256": "d756deec71ff13ffa4fb8a0295243f7de65ec228fd4e75fee88e79cb120e5b65"
+    },
+    "src/wombmodels/engineering/causal_state_estimation.py": {
+      "bytes": 117458,
+      "sha256": "76209b599f714833db0aa0a7a07f25b6fcb7290d871fe0d638ff462c28cfe33a"
+    },
+    "src/wombmodels/engineering/closed_loop_ap_control.py": {
+      "bytes": 91685,
+      "sha256": "519e43d871fe8c398a50ceb306a951384864834cb63f97a5b0c72baf4ff1c9db"
+    }
+  },
+  "schema_version": 1,
+  "tracked_wave_f_files": {
+    "config/colab_studies/wave_f_2026_12_29/study_3_2_nuts_identifiability_summary.json": {
+      "bytes": 60334,
+      "sha256": "6f69e75fe05ed2c0d2fb8c75359a81202817601ecd2b7bf5d3e26538ceaa1547"
+    },
+    "config/colab_studies/wave_f_2026_12_29/study_3_4_pareto_summary.json": {
+      "bytes": 65988,
+      "sha256": "13ece737556a3f23ee2463813a32421d76ae16dc97b1f18590cfc845355e3ee1"
+    },
+    "examples/colab_counterexamples/01_high_shunt_fouling_cerebral_steal_wall.json": {
+      "bytes": 521,
+      "sha256": "f18b8fb1f14be0b23f91942f3d474bf6030bc8e081e746a64911c854d46c647c"
+    },
+    "examples/colab_counterexamples/02_stealth_flow_bias_reactive_pi_collapse.json": {
+      "bytes": 602,
+      "sha256": "2a6175f560e8a99a91df1c99cb7eb1f75c09d9cb79eeda9703b78509fd98a89b"
+    },
+    "examples/colab_counterexamples/03_high_rho_ar1_failover_stress.json": {
+      "bytes": 594,
+      "sha256": "5ac5fc053f668f2f3252013f799d5cd6551583a9b0ec9d2228d26ffef1f186de"
+    },
+    "examples/colab_counterexamples/04_t39_overshoot_with_sensor_bias.json": {
+      "bytes": 560,
+      "sha256": "b565717705ca42eec3225bd1e15ca1a1e5e968effe78fee4f731be104d2f74bb"
+    },
+    "examples/colab_counterexamples/05_bulk_only_shunt_fouling_ridge_twin_a.json": {
+      "bytes": 535,
+      "sha256": "53a4601c20ee9a2ef9aa406cced255c63cde9bd5c9c91d2ee3a10a035f6bdc3b"
+    },
+    "examples/colab_counterexamples/06_bulk_only_shunt_fouling_ridge_twin_b.json": {
+      "bytes": 539,
+      "sha256": "47507fba840eb1eb9b8d70df35f8eb994e15226f29ee33eb74024bd4a13ee611"
+    },
+    "scripts/colab/generate_parity_reference.py": {
+      "bytes": 44933,
+      "sha256": "5aef41ab97c7ef5999a0ce3b7de41032aa09512f925351e6a5ea82299579c47d"
+    },
+    "scripts/colab/study_3_2_bayesian_nuts_identifiability.py": {
+      "bytes": 47569,
+      "sha256": "2c4824335438d1a8385a95bb4b10d3dc9db923e16eef03a19a3a2529725e4687"
+    },
+    "scripts/colab/study_3_4_pareto_and_control_sweep.py": {
+      "bytes": 91409,
+      "sha256": "e0a3219fcc97cc2f6c95b66746a2aa7ab9010471a0773c01c138cc17f4e0c271"
+    }
+  },
+  "wave_id": "wave-f-colab-pareto-and-bayesian-identifiability-2026-12-29"
+}

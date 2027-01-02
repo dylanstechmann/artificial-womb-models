@@ -9,10 +9,9 @@ security sandbox for untrusted code.
 from __future__ import annotations
 
 import argparse
-import re
-import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,19 +25,29 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from wombmodels import __version__
+from wombmodels import __version__, artifacts
 from wombmodels.artifacts import (
+    D29_BENCHMARK_SPECS,
+    D29_OPT_IN_METADATA_FLAGS,
+    D29_RERUN_ENTRY_POINTS,
+    EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
+    MAX_JSON_BYTES,
     SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
+    TrackedInputMissingError,
+    VerificationGateError,
     decode_json,
     implementation_hashes,
     json_bytes,
     publish_bundle,
+    read_bounded_regular_file,
     read_json,
     reproduction_plan,
+    require_repo_root_dir,
     sha256,
+    validate_explicit_repo_root,
 )
-from wombmodels.bundle_verification import DIMENSIONAL_BUNDLE_KINDS, verify_bundle
+from wombmodels.bundle_verification import MAX_FILE_BYTES, verify_bundle
 
 
 RERUN_ENTRY_POINTS = {
@@ -81,7 +90,27 @@ RERUN_ENTRY_POINTS = {
     "machine_schematic": "schematics/1",
     "dimensionless_settlement_perfusion_bridge": "settlement-contribution/1",
     "dimensionless_habitat_occupancy_rollup": "habitat-occupancy-rollup/1",
+    **D29_RERUN_ENTRY_POINTS,
 }
+_EXIT_CODE_FAILURE_CATEGORIES = {
+    2: "input_or_staging_error",
+    3: "tracked_repo_input_missing",
+    4: "benchmark_verification_gate_failed",
+    5: "os_error",
+}
+_D29_ENTRY_POINT_VALUES = frozenset(D29_RERUN_ENTRY_POINTS.values())
+_D29_TRACKED_INPUT_PATHS: dict[str, frozenset[str]] = {
+    kind: frozenset(spec.tracked_inputs) for kind, spec in D29_BENCHMARK_SPECS.items()
+}
+_D29_ZERO_TRACKED_INPUT_ENTRY_POINTS = frozenset(
+    spec.entry_point for spec in D29_BENCHMARK_SPECS.values() if not spec.tracked_inputs
+)
+_STATE_EST_TRACKED_TOP_KEYS = frozenset({
+    "t38_ovine_observability_fixture",
+    "eliesen_2024_table_s3",
+    "mandelbrot_2019_s1",
+    "cross_sectional_eligibility_cards",
+})
 REPRODUCTION_BUNDLE_KIND = "synthetic_bundle_reproduction_check"  # SECRETS-GUARD-IGNORE: public schema identifier, not a credential
 RERUN_TIMEOUT_SECONDS = 120
 MAX_CAPTURED_STREAM_BYTES = 65_536
@@ -137,6 +166,7 @@ _DECLARED_INPUTS = {
         "input_farm_water_fixture.json",
     ],
     "dimensionless_habitat_occupancy_rollup": ["input_interface.json"],
+    **{kind: ["input_manifest.json"] for kind in D29_BENCHMARK_SPECS},
 }
 _INPUT_MAPPINGS = {
     "synthetic_exchange_software_fixture": {"input_config.json": "config.json"},
@@ -198,6 +228,7 @@ _INPUT_MAPPINGS = {
         "input_farm_water_fixture.json": "habitat_farm_water_fixture.json",
     },
     "dimensionless_habitat_occupancy_rollup": {"input_interface.json": "interface.json"},
+    **{kind: {"input_manifest.json": "input_manifest.json"} for kind in D29_BENCHMARK_SPECS},
 }
 _EXPECTED_DECLARED_OUTPUTS = {
     "synthetic_exchange_software_fixture": {
@@ -339,6 +370,102 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "REPORT.md",
         "reproduction_plan.json",
     },
+    "dimensional_placental_transport_benchmark": {
+        "input_manifest.json",
+        "placental_transport_report.json",
+        "open_circuit_fits.csv",
+        "closed_circuit_fits.csv",
+        "profile_likelihood_ridges.csv",
+        "ashley_mass_balance.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_niche_relaxation_benchmark": {
+        "input_manifest.json",
+        "niche_relaxation_report.json",
+        "hold_window_comparison.csv",
+        "ramp_convolution_convergence.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_avascular_diffusion_benchmark": {
+        "input_manifest.json",
+        "avascular_diffusion_report.json",
+        "analytic_verification.csv",
+        "critical_radii_envelope.csv",
+        "morphometry_comparison.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_carbon_partitioning_benchmark": {
+        "input_manifest.json",
+        "carbon_partitioning_report.json",
+        "identifiability_theorems.csv",
+        "tca_fits_and_bounds.csv",
+        "kinetic_and_g6p_summary.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_ap_oxygenator_benchmark": {
+        "input_manifest.json",
+        "ap_oxygenator_report.json",
+        "pareto_design_space.csv",
+        "species_sensitivity.csv",
+        "verification_suite.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_causal_state_estimation_benchmark": {
+        "input_manifest.json",
+        "state_estimation_report.json",
+        "fim_crlb_summary.csv",
+        "filter_benchmark_summary.csv",
+        "verification_suite.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_closed_loop_ap_control_benchmark": {
+        "input_manifest.json",
+        "closed_loop_ap_control_report.json",
+        "policy_comparison_summary.csv",
+        "handoff_closed_loop_summary.csv",
+        "failover_ar1_summary.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_benchtop_mcl_audit": {
+        "input_manifest.json",
+        "benchtop_mcl_report.json",
+        "mcl_discrepancy_summary.csv",
+        "mcl_fault_injection_matrix.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_vascular_onset_benchmark": {
+        "input_manifest.json",
+        "vascular_onset_report.json",
+        "vascular_onset_regimes.csv",
+        "murray_shear_starling_sweep.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_oed_test_matrix_benchmark": {
+        "input_manifest.json",
+        "oed_matrix_report.json",
+        "oed_test_matrix.csv",
+        "sensor_addition_curve.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "engineering_requirements_traceability_audit": {
+        "input_manifest.json",
+        "rtm_report.json",
+        "rtm_matrix.csv",
+        "channel_observability_contract.csv",
+        "open_benchtop_test_queue.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
 }
 _LEGACY_PRE_ATLAS_EVIDENCE_OUTPUTS = {
     "input_ledger.json", "evidence_report.json", "claims.csv", "stage_map.csv",
@@ -413,6 +540,30 @@ _VARIANT_WORLD_OUTPUT_SPECS = {
         ("balanced_perfusion", "shunt_redistribution", "edema_masked_hypoperfusion"),
     ),
 }
+_D29_COMMON_METADATA_FIELDS = frozenset({
+    "decision_authorization",
+    "species_and_material_scope",
+    "developmental_stage",
+    "execution_mode",
+    "biological_gates_advanced",
+    "biological_validation_claim",
+    "clinical_setpoints",
+    "procurement_authorized",
+    "protocol_instruction",
+    "cross_species_pooling",
+    "author_contacted",
+    "artifacts_directory_consulted",
+    "scientific_review",
+})
+_D29_COMMON_LIMITATION_FIELDS = (
+    "biological_validation_claim",
+    "clinical_setpoints",
+    "procurement_authorized",
+    "protocol_instruction",
+    "cross_species_pooling",
+    "author_contacted",
+    "artifacts_directory_consulted",
+)
 _RECEIPT_FIELDS = {
     "schema_version", "bundle_kind", "package_version", "python_version", "input_sha256",
     "implementation_sha256", "outputs", "metadata", "publication_contract",
@@ -584,6 +735,197 @@ _METADATA_FIELDS = {
         "readiness_or_safety_score_emitted", "undeclared_marker_policy",
         "n_sites", "n_autonomy_cases", "n_occupancy_cases", "source_schema",
     },
+    "dimensional_placental_transport_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "species",
+            "cross_lab_parameter_borrowing",
+            "opt_in_mathiesen_supplied",
+            "all_verification_gates_passed",
+        }
+    ),
+    "dimensional_niche_relaxation_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "opt_in_guo_profile_supplied",
+            "all_verification_gates_passed",
+        }
+    ),
+    "dimensional_avascular_diffusion_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "opt_in_bondarenko_dims_supplied",
+            "all_analytic_verifications_passed",
+        }
+    ),
+    "dimensional_carbon_partitioning_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "opt_in_solmonson_fig2_supplied",
+            "opt_in_solmonson_edfig5_supplied",
+            "all_identifiability_theorems_passed",
+        }
+    ),
+    "dimensional_ap_oxygenator_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | set(D29_OPT_IN_METADATA_FLAGS["dimensional_ap_oxygenator_benchmark"])
+        | {
+            "all_verification_gates_passed",
+            "n_pareto_candidates_24wk",
+            "n_pareto_frontier_24wk",
+            "n_pareto_candidates_28wk",
+            "n_pareto_frontier_28wk",
+        }
+    ),
+    "dimensional_causal_state_estimation_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | set(D29_OPT_IN_METADATA_FLAGS["dimensional_causal_state_estimation_benchmark"])
+        | {
+            "oracle_ground_truth_available_in_deployment",
+            "all_verification_gates_passed",
+            "fim_rank_bulk_only",
+            "fim_rank_full_combined",
+            "n_tracked_perfusion_series",
+            "n_cross_sectional_cards_rejected",
+        }
+    ),
+    "dimensional_closed_loop_ap_control_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | set(D29_OPT_IN_METADATA_FLAGS["dimensional_closed_loop_ap_control_benchmark"])
+        | {
+            "oracle_ground_truth_available_in_deployment",
+            "all_verification_gates_passed",
+            "n_verification_gates",
+            "n_handoff_worlds",
+            "n_pump_pareto_points",
+            "n_ar1_failover_cells",
+        }
+    ),
+    "dimensional_benchtop_mcl_audit": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | set(D29_OPT_IN_METADATA_FLAGS["dimensional_benchtop_mcl_audit"])
+        | {
+            "scope",
+            "biological_measurements",
+            "all_prices_null",
+            "price_totals_computed",
+            "oracle_ground_truth_available_in_deployment",
+            "all_verification_gates_passed",
+            "n_verification_gates",
+            "n_working_fluids",
+            "n_discrepancy_runs",
+            "n_fault_matrix_rows",
+        }
+    ),
+    "dimensional_vascular_onset_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "all_prices_null",
+            "simulation_only",
+            "all_verification_gates_passed",
+            "n_regimes_evaluated",
+            "n_murray_starling_rows",
+        }
+    ),
+    "dimensional_oed_test_matrix_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "simulation_only",
+            "all_prices_null",
+            "all_verification_gates_passed",
+            "n_verification_gates",
+            "n_domains",
+            "n_test_matrix_rows",
+            "n_sensor_addition_steps",
+        }
+    ),
+    "engineering_requirements_traceability_audit": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | set(D29_OPT_IN_METADATA_FLAGS["engineering_requirements_traceability_audit"])
+        | {
+            "all_prices_null",
+            "simulation_only",
+            "all_verification_gates_passed",
+            "n_verification_gates",
+            "n_requirements_audited",
+            "n_milestones_audited",
+            "n_channels_contracted",
+            "n_critical_observability_drifts",
+            "n_open_benchtop_tests",
+        }
+    ),
+}
+_LEGACY_WAVE_BC_METADATA_FIELDS: dict[str, tuple[frozenset[str], ...]] = {
+    "dimensional_placental_transport_benchmark": (
+        frozenset({
+            "decision_authorization",
+            "species",
+            "developmental_stage",
+            "biological_validation_claim",
+            "clinical_setpoints",
+            "procurement_authorized",
+            "protocol_instruction",
+            "cross_lab_parameter_borrowing",
+            "author_contacted",
+            "artifacts_directory_consulted",
+            "opt_in_mathiesen_supplied",
+            "scientific_review",
+        }),
+    ),
+    "dimensional_niche_relaxation_benchmark": (
+        frozenset({
+            "decision_authorization",
+            "species_and_material_scope",
+            "developmental_stage",
+            "biological_validation_claim",
+            "clinical_setpoints",
+            "procurement_authorized",
+            "protocol_instruction",
+            "author_contacted",
+            "artifacts_directory_consulted",
+            "opt_in_guo_profile_supplied",
+            "scientific_review",
+        }),
+        frozenset({
+            "decision_authorization",
+            "species_and_material_scope",
+            "biological_validation_claim",
+            "clinical_setpoints",
+            "procurement_authorized",
+            "protocol_instruction",
+            "author_contacted",
+            "artifacts_directory_consulted",
+            "opt_in_guo_profile_supplied",
+            "scientific_review",
+        }),
+    ),
+    "dimensional_avascular_diffusion_benchmark": (
+        frozenset({
+            "decision_authorization",
+            "species_and_material_scope",
+            "developmental_stage",
+            "biological_validation_claim",
+            "clinical_setpoints",
+            "procurement_authorized",
+            "protocol_instruction",
+            "cross_species_pooling",
+            "author_contacted",
+            "artifacts_directory_consulted",
+            "opt_in_bondarenko_dims_supplied",
+            "scientific_review",
+            "all_analytic_verifications_passed",
+        }),
+    ),
+    "dimensional_carbon_partitioning_benchmark": (
+        frozenset(
+            _D29_COMMON_METADATA_FIELDS
+            | {
+                "opt_in_solmonson_fig2_supplied",
+                "opt_in_solmonson_edfig5_supplied",
+                "all_identifiability_theorems_passed",
+            }
+        ),
+    ),
 }
 _OPTIONAL_METADATA_FIELDS = {
     "dimensionless_fault_detector_benchmark": {
@@ -724,6 +1066,31 @@ _LIMITATION_FIELDS = {
         "life_support_validation", "culture_chamber_specification", "real_habitat_coupling",
         "readiness_or_safety_score_emitted",
     ),
+    "dimensional_placental_transport_benchmark": (
+        *_D29_COMMON_LIMITATION_FIELDS,
+        "cross_lab_parameter_borrowing",
+    ),
+    "dimensional_niche_relaxation_benchmark": _D29_COMMON_LIMITATION_FIELDS,
+    "dimensional_avascular_diffusion_benchmark": _D29_COMMON_LIMITATION_FIELDS,
+    "dimensional_carbon_partitioning_benchmark": _D29_COMMON_LIMITATION_FIELDS,
+    "dimensional_ap_oxygenator_benchmark": _D29_COMMON_LIMITATION_FIELDS,
+    "dimensional_causal_state_estimation_benchmark": (
+        *_D29_COMMON_LIMITATION_FIELDS,
+        "oracle_ground_truth_available_in_deployment",
+    ),
+    "dimensional_closed_loop_ap_control_benchmark": (
+        *_D29_COMMON_LIMITATION_FIELDS,
+        "oracle_ground_truth_available_in_deployment",
+    ),
+    "dimensional_benchtop_mcl_audit": (
+        *_D29_COMMON_LIMITATION_FIELDS,
+        "biological_measurements",
+        "price_totals_computed",
+        "oracle_ground_truth_available_in_deployment",
+    ),
+    "dimensional_vascular_onset_benchmark": _D29_COMMON_LIMITATION_FIELDS,
+    "dimensional_oed_test_matrix_benchmark": _D29_COMMON_LIMITATION_FIELDS,
+    "engineering_requirements_traceability_audit": _D29_COMMON_LIMITATION_FIELDS,
 }
 _PUBLICATION_CONTRACT = "Exclusive directory; atomic files; receipt published last."
 _INTERPRETATION_LIMITS = [
@@ -757,22 +1124,27 @@ def _validate_destination(output: Path, source: Path) -> Path:
 
 def _require_exact_root_inventory(root: Path, receipt: dict):
     outputs = _validated_output_inventory(receipt, "Bundle receipt")
-    expected = set(outputs) | {"receipt.json"}
-    observed = {path.name for path in root.iterdir()}
-    if observed != expected:
+    remaining = set(outputs) | {"receipt.json"}
+    with os.scandir(root) as entries:
+        for entry in entries:
+            if entry.name not in remaining:
+                raise InputError("Bundle directory inventory contains unsafe or undeclared entries")
+            remaining.remove(entry.name)
+    if remaining:
         raise InputError("Bundle directory inventory contains unsafe or undeclared entries")
 
 
 def _read_declared_input(root: Path, receipt: dict, name: str) -> bytes:
-    path = root / name
-    try:
-        raw = path.read_bytes()
-    except OSError:
-        raise InputError("A declared rerun input could not be read") from None
     outputs = _validated_output_inventory(receipt, "Source receipt")
     entry = outputs.get(name)
     if entry is None:
         raise InputError("A declared rerun input has no receipt entry")
+    try:
+        raw = read_bounded_regular_file(
+            root / name, "declared rerun input", max_bytes=min(entry["size_bytes"], MAX_FILE_BYTES),
+        )
+    except (InputError, OSError):
+        raise InputError("A declared rerun input could not be read as a bounded regular file") from None
     if entry["sha256"] != sha256(raw) or entry["size_bytes"] != len(raw):
         raise InputError("A declared rerun input changed during preflight")
     return raw
@@ -1125,12 +1497,169 @@ def _expected_outputs_for_bundle(kind: str, inputs: dict[str, bytes], metadata: 
     raise InputError(f"Bundle kind has no output specification: {kind}")
 
 
-def _load_rerun_source(bundle: Path) -> dict:
+def _parse_tracked_entry_dict(value: object, label: str) -> tuple[str, str, int | None]:
+    if not isinstance(value, dict):
+        raise InputError(f"D29 benchmark {label} must be an object")
+    rel = value.get("path")
+    digest = value.get("sha256")
+    size = value.get("size_bytes")
+    if not isinstance(rel, str) or not _is_digest(digest):
+        raise InputError(f"D29 benchmark {label} entry is invalid")
+    if size is not None and (type(size) is not int or size < 0):
+        raise InputError(f"D29 benchmark {label} size_bytes is invalid")
+    return rel, digest, size
+
+
+def _collect_tracked_input_entries(
+    kind: str,
+    tracked: object,
+    *,
+    require_complete: bool = True,
+) -> list[tuple[str, str, int | None]]:
+    """Extract and strictly allowlist (rel_path, expected_sha256, expected_size_bytes)."""
+    allowed = _D29_TRACKED_INPUT_PATHS[kind]
+    if not allowed:
+        if tracked is None:
+            return []
+        if not isinstance(tracked, dict):
+            raise InputError("D29 benchmark input_manifest.json tracked_inputs must be an object")
+        if tracked:
+            raise InputError(f"D29 benchmark {kind} forbids tracked_inputs entries")
+        return []
+    if not isinstance(tracked, dict) or not tracked:
+        raise InputError(
+            f"D29 benchmark {kind} input_manifest.json tracked_inputs must be a non-empty object"
+        )
+    entries: list[tuple[str, str, int | None]] = []
+    if kind == "dimensional_causal_state_estimation_benchmark":
+        if not set(tracked) <= _STATE_EST_TRACKED_TOP_KEYS:
+            raise InputError(
+                f"D29 benchmark {kind} tracked_inputs contains unexpected top-level keys"
+            )
+        cards = tracked.get("cross_sectional_eligibility_cards")
+        if "cross_sectional_eligibility_cards" in tracked and not isinstance(cards, dict):
+            raise InputError(
+                f"D29 benchmark {kind} tracked_inputs.cross_sectional_eligibility_cards must be an object"
+            )
+        flat_count = sum(
+            len(value) if key == "cross_sectional_eligibility_cards" else 1
+            for key, value in tracked.items()
+        )
+        if flat_count > len(allowed):
+            raise InputError(
+                f"D29 benchmark {kind} tracked_inputs exceeds maximum entry count ({len(allowed)})"
+            )
+        for key, value in sorted(tracked.items()):
+            if key == "cross_sectional_eligibility_cards":
+                for sub_key, sub_val in sorted(value.items()):
+                    if not isinstance(sub_key, str) or not sub_key:
+                        raise InputError(
+                            "D29 benchmark nested tracked_inputs key must be a non-empty string"
+                        )
+                    entries.append(
+                        _parse_tracked_entry_dict(sub_val, f"nested tracked_inputs {key}.{sub_key}")
+                    )
+            else:
+                entries.append(_parse_tracked_entry_dict(value, f"tracked_inputs {key!r}"))
+    else:
+        if len(tracked) > len(allowed):
+            raise InputError(
+                f"D29 benchmark {kind} tracked_inputs exceeds maximum entry count ({len(allowed)})"
+            )
+        for key, value in sorted(tracked.items()):
+            if not isinstance(key, str) or not key:
+                raise InputError("D29 benchmark tracked_inputs key must be a non-empty string")
+            if isinstance(value, str):
+                if not _is_digest(value):
+                    raise InputError(f"D29 benchmark tracked_inputs digest is invalid for {key!r}")
+                entries.append((key, value, None))
+            elif isinstance(value, dict):
+                entries.append(_parse_tracked_entry_dict(value, f"tracked_inputs {key!r}"))
+            else:
+                raise InputError(f"D29 benchmark tracked_inputs entry has invalid type for {key!r}")
+
+    seen_rels: set[str] = set()
+    for rel, _, _ in entries:
+        if not _is_safe_implementation_key(rel):
+            raise InputError(f"D29 benchmark tracked_inputs contains an unsafe relative path: {rel!r}")
+        if rel not in allowed:
+            raise InputError(f"D29 benchmark {kind} tracked_inputs contains unlisted path: {rel!r}")
+        if rel in seen_rels:
+            raise InputError(f"D29 benchmark {kind} tracked_inputs contains duplicate path: {rel!r}")
+        seen_rels.add(rel)
+    if require_complete and seen_rels != allowed:
+        missing = sorted(allowed - seen_rels)
+        raise InputError(
+            f"D29 benchmark {kind} tracked_inputs is missing required paths: {missing!r}"
+        )
+    return entries
+
+
+def _verify_tracked_inputs(
+    tracked: object,
+    repo_root: Path | None,
+    kind: str,
+    *,
+    require_complete: bool = True,
+) -> None:
+    entries = _collect_tracked_input_entries(kind, tracked, require_complete=require_complete)
+    if not entries:
+        return
+    if repo_root is None:
+        raise TrackedInputMissingError(
+            f"D29 benchmark repository root is unavailable for tracked-input check: {kind}"
+        )
+    require_repo_root_dir(
+        repo_root,
+        missing_message=(
+            f"D29 benchmark repository root is unavailable for tracked-input check: {kind}"
+        ),
+    )
+
+    for rel, expected_digest, expected_size in entries:
+        target = repo_root.joinpath(*rel.split("/"))
+        try:
+            raw = read_bounded_regular_file(
+                target,
+                f"tracked input {rel}",
+                max_bytes=MAX_JSON_BYTES,
+                repo_root=repo_root,
+                root_hint=True,
+            )
+        except TrackedInputMissingError:
+            raise
+        except InputError as exc:
+            raise InputError(
+                f"D29 benchmark tracked input verification failed for {kind} ({rel}): {exc}"
+            ) from None
+        if sha256(raw) != expected_digest or (expected_size is not None and len(raw) != expected_size):
+            raise InputError(
+                f"D29 benchmark tracked input SHA-256 mismatch for {kind} ({rel}); "
+                "ambient checkout drifted from recorded input_manifest.json"
+            )
+
+
+def _load_rerun_source(bundle: Path, *, repo_root: Path | None = None) -> dict:
     root = Path(bundle)
-    verification = verify_bundle(root, strict=True)
+    if root.is_symlink() or not root.is_dir():
+        raise InputError(f"Bundle directory does not exist: {root}")
+    receipt_path = root / "receipt.json"
+    if receipt_path.is_symlink() or not receipt_path.is_file():
+        raise InputError(f"Bundle has no receipt.json: {root}")
+    try:
+        receipt, receipt_raw = read_json(receipt_path)
+    except (InputError, OSError) as exc:
+        raise InputError(f"Bundle receipt is not readable bounded JSON: {exc}") from None
+    implementation, implementation_match = _implementation_comparison(receipt)
+    verification = verify_bundle(
+        root,
+        strict=True,
+        allow_legacy_pre_wave_d_gates=not implementation_match,
+    )
     if not verification["bytes_verified"]:
         raise InputError("Source bundle failed strict verification")
-    receipt, receipt_raw = read_json(root / "receipt.json")
+    if verification["receipt_sha256"] != sha256(receipt_raw):
+        raise InputError("Source bundle receipt changed during preflight")
     kind = receipt.get("bundle_kind")
     if not isinstance(kind, str) or kind not in RERUN_ENTRY_POINTS:
         raise InputError(f"Bundle kind is not supported for rerun: {kind}")
@@ -1140,12 +1669,31 @@ def _load_rerun_source(bundle: Path) -> dict:
     metadata = receipt.get("metadata")
     if not isinstance(metadata, dict):
         raise InputError("Source receipt metadata must be an object")
+    if receipt.get("publication_contract") != _PUBLICATION_CONTRACT:
+        raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
     required_meta = _METADATA_FIELDS[kind]
     optional_meta = _OPTIONAL_METADATA_FIELDS.get(kind, set())
-    if (not (required_meta <= set(metadata) <= (required_meta | optional_meta))
-            or receipt.get("publication_contract") != _PUBLICATION_CONTRACT):
+    legacy_meta_sets = _LEGACY_WAVE_BC_METADATA_FIELDS.get(kind, ())
+    legacy_metadata_used = False
+    if required_meta <= set(metadata) <= (required_meta | optional_meta):
+        pass
+    elif not implementation_match and any(set(metadata) == ks for ks in legacy_meta_sets):
+        legacy_metadata_used = True
+    else:
         raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
-    implementation, implementation_match = _implementation_comparison(receipt)
+    if kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS:
+        opt_flags = D29_OPT_IN_METADATA_FLAGS.get(kind, ())
+        active_flags = [flag for flag in opt_flags if metadata.get(flag) is not False]
+        if active_flags:
+            raise InputError(
+                f"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: {kind} "
+                f"(active flags: {', '.join(active_flags)}); "
+                "re-run the command in reproduction_plan.json with the required external input flags"
+            )
+        if metadata.get("artifacts_directory_consulted") is not False:
+            raise InputError(
+                f"D29 benchmark bundles that consulted artifacts/ cannot be rerun standalone: {kind}"
+            )
     if kind in _EXPECTED_DECLARED_OUTPUTS:
         allowed_output_sets = [_EXPECTED_DECLARED_OUTPUTS[kind]]
         if kind == "reviewed_evidence_map" and not implementation_match:
@@ -1153,16 +1701,18 @@ def _load_rerun_source(bundle: Path) -> dict:
         if set(outputs) not in allowed_output_sets:
             raise InputError("Source receipt does not match the fixed synthetic bundle inventory")
     _validate_version_metadata(receipt, "Source receipt")
-    _validate_limitations(metadata, kind, "Source receipt metadata")
+    if legacy_metadata_used:
+        for field in _LIMITATION_FIELDS[kind]:
+            if field in metadata and metadata.get(field) is not False:
+                raise InputError(f"Source receipt metadata {field} must be the literal boolean false")
+    else:
+        _validate_limitations(metadata, kind, "Source receipt metadata")
     required_ancestry = ("resolved" if kind == "synthetic_exchange_observability_diagnostic"
                          else "no_parent_declared")
     if verification["ancestry_resolved"] != required_ancestry:
         raise InputError("Source bundle ancestry does not meet the rerun contract")
     _require_exact_root_inventory(root, receipt)
-    plan_path = root / "reproduction_plan.json"
-    if not plan_path.is_file() or plan_path.is_symlink():
-        raise InputError("Source bundle has no safe reproduction plan")
-    plan, plan_raw = read_json(plan_path)
+    plan, plan_raw = read_json_from_bytes(_read_declared_input(root, receipt, "reproduction_plan.json"))
     _validate_version_metadata(plan, "Source reproduction plan")
     if kind == "mouse_embryo_length_split_audit":
         if metadata.get("workbook_verification") != {"status": "not_supplied"}:
@@ -1175,7 +1725,27 @@ def _load_rerun_source(bundle: Path) -> dict:
     # reportable package/implementation compatibility result.
     expected_plan["package_version"] = receipt["package_version"]
     expected_plan["python_version"] = receipt["python_version"]
-    if plan != expected_plan:
+    if implementation_match:
+        if plan != expected_plan:
+            raise InputError("Source reproduction plan does not match the fixed rerun contract")
+        if plan.get("entry_point") != RERUN_ENTRY_POINTS[kind]:
+            raise InputError("Source reproduction plan entry_point does not match the fixed rerun contract")
+    elif kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS:
+        legacy_plan = {
+            k: v for k, v in expected_plan.items()
+            if k not in {"entry_point", "input_mapping", "report_kind"}
+        }
+        allowed_plans = [expected_plan, legacy_plan]
+        if kind == "dimensional_niche_relaxation_benchmark":
+            legacy_niche_cmd = legacy_plan["command"].replace(
+                "niche-relaxation-benchmark --root <repo-root> ",
+                "niche-relaxation-benchmark ",
+                1,
+            )
+            allowed_plans.append({**legacy_plan, "command": legacy_niche_cmd})
+        if plan not in allowed_plans:
+            raise InputError("Source reproduction plan does not match the fixed rerun contract")
+    elif plan != expected_plan:
         raise InputError("Source reproduction plan does not match the fixed rerun contract")
     inputs = {name: _read_declared_input(root, receipt, name) for name in _DECLARED_INPUTS[kind]}
     expected_outputs = _expected_outputs_for_bundle(kind, inputs, metadata)
@@ -1250,6 +1820,63 @@ def _load_rerun_source(bundle: Path) -> dict:
     elif kind == "dimensionless_habitat_occupancy_rollup":
         if metadata.get("undeclared_marker_policy") != "explicit":
             raise InputError("Habitat occupancy rollup receipt must keep undeclared_marker_policy as explicit")
+    resolved_repo_root: Path | None = None
+    if kind in EMPIRICAL_BENCHMARK_BUNDLE_KINDS:
+        if (
+            metadata.get("decision_authorization") != "D29"
+            or (not legacy_metadata_used and (
+                type(metadata.get("biological_gates_advanced")) is not int
+                or metadata.get("biological_gates_advanced") != 0
+            ))
+            or metadata.get("scientific_review") != "not_established_by_this_tool"
+        ):
+            raise InputError(f"D29 benchmark receipt metadata violates D29 guardrails: {kind}")
+        manifest_obj, _ = read_json_from_bytes(inputs["input_manifest.json"])
+        if manifest_obj.get("benchmark") != kind:
+            raise InputError(f"D29 benchmark input_manifest.json benchmark disagrees with {kind}")
+        if manifest_obj.get("opt_in_external_inputs") != {}:
+            raise InputError(
+                f"D29 benchmark bundles with opt_in_external_inputs cannot be rerun standalone: {kind}"
+            )
+        explicit_repo_root = validate_explicit_repo_root(repo_root)
+        allowed_tracked = _D29_TRACKED_INPUT_PATHS[kind]
+        if implementation_match:
+            if not allowed_tracked:
+                _verify_tracked_inputs(
+                    manifest_obj.get("tracked_inputs"),
+                    None,
+                    kind,
+                    require_complete=True,
+                )
+                resolved_repo_root = (
+                    explicit_repo_root.resolve() if explicit_repo_root is not None else None
+                )
+            else:
+                candidate_root = (
+                    explicit_repo_root
+                    if explicit_repo_root is not None
+                    else artifacts.resolve_repo_root(Path("."))
+                )
+                if explicit_repo_root is None:
+                    require_repo_root_dir(
+                        candidate_root,
+                        missing_message=(
+                            f"D29 benchmark repository root is unavailable for tracked-input check: {kind}"
+                        ),
+                    )
+                resolved_repo_root = candidate_root.resolve()
+                _verify_tracked_inputs(
+                    manifest_obj.get("tracked_inputs"),
+                    resolved_repo_root,
+                    kind,
+                    require_complete=True,
+                )
+        else:
+            _collect_tracked_input_entries(
+                kind,
+                manifest_obj.get("tracked_inputs"),
+                require_complete=False,
+            )
     return {
         "root": root,
         "kind": kind,
@@ -1261,6 +1888,7 @@ def _load_rerun_source(bundle: Path) -> dict:
         "verification": verification,
         "implementation": implementation,
         "implementation_match": implementation_match,
+        "repo_root": resolved_repo_root,
     }
 
 
@@ -1293,13 +1921,22 @@ def _empty_stream_summary() -> dict:
             "total_bytes_observed": 0, "truncated": False}
 
 
-def _execute_entry_point(entry_point: str, staging: Path, output: Path, *, timeout: float) -> dict:
+def _execute_entry_point(
+    entry_point: str,
+    staging: Path,
+    output: Path,
+    *,
+    timeout: float,
+    repo_root: Path | None = None,
+) -> dict:
     """Execute only the current trusted runner with bounded captured output."""
     if entry_point not in set(RERUN_ENTRY_POINTS.values()):
         return {"outcome": "start_error", "returncode": None,
                 "stdout": _empty_stream_summary(), "stderr": _empty_stream_summary()}
     command = [sys.executable, "-I", "-B", str(Path(__file__).resolve()),
                "--entry-point", entry_point, "--staged", str(staging), "--out", str(output)]
+    if entry_point in _D29_ENTRY_POINT_VALUES and repo_root is not None:
+        command.extend(["--repo-root", str(Path(repo_root).resolve())])
     environment = {"LC_ALL": "C", "LANG": "C", "TZ": "UTC"}
     try:
         process = subprocess.Popen(
@@ -1312,15 +1949,23 @@ def _execute_entry_point(entry_point: str, staging: Path, output: Path, *, timeo
                 "stdout": _empty_stream_summary(), "stderr": _empty_stream_summary()}
 
     overflow = threading.Event()
-    states = {}
-    streams = {}
+    states_lock = threading.Lock()
+    states: dict[str, dict] = {
+        "stdout": _empty_stream_summary(),
+        "stderr": _empty_stream_summary(),
+    }
+    streams: dict[str, threading.Thread] = {}
+    pipes = {"stdout": getattr(process, "stdout", None), "stderr": getattr(process, "stderr", None)}
 
-    def consume(stream, summary):
+    def consume(stream, name: str):
         captured = bytearray()
         total = 0
         try:
             while True:
-                chunk = stream.read(65_536)
+                try:
+                    chunk = stream.read(65_536)
+                except (OSError, ValueError):
+                    break
                 if not chunk:
                     break
                 total += len(chunk)
@@ -1329,48 +1974,117 @@ def _execute_entry_point(entry_point: str, staging: Path, output: Path, *, timeo
                     captured.extend(chunk[:remaining])
                 if total > MAX_CAPTURED_STREAM_BYTES:
                     overflow.set()
+                    break
         finally:
-            stream.close()
-        summary.update({
-            "captured_sha256": sha256(bytes(captured)),
-            "captured_size_bytes": len(captured),
-            "total_bytes_observed": total,
-            "truncated": total > len(captured),
-        })
+            try:
+                stream.close()
+            except (OSError, ValueError):
+                pass
+            with states_lock:
+                states[name] = {
+                    "captured_sha256": sha256(bytes(captured)),
+                    "captured_size_bytes": len(captured),
+                    "total_bytes_observed": total,
+                    "truncated": total > len(captured),
+                }
 
-    for name, stream in (("stdout", process.stdout), ("stderr", process.stderr)):
-        states[name] = _empty_stream_summary()
-        thread = threading.Thread(target=consume, args=(stream, states[name]), daemon=True)
-        streams[name] = thread
-        thread.start()
-
-    deadline = time.monotonic() + timeout
+    reaped = False
     outcome = None
     returncode = None
-    while True:
-        if overflow.is_set():
-            process.kill()
-            outcome = "output_limit"
-            returncode = process.wait()
-            break
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            process.kill()
-            outcome = "timeout"
-            returncode = process.wait()
-            break
-        try:
-            returncode = process.wait(timeout=min(0.05, remaining))
-            break
-        except subprocess.TimeoutExpired:
-            continue
-    for thread in streams.values():
-        thread.join(timeout=5)
+    try:
+        for name, stream in (("stdout", pipes["stdout"]), ("stderr", pipes["stderr"])):
+            thread = threading.Thread(target=consume, args=(stream, name), daemon=True)
+            thread.start()
+            streams[name] = thread
+
+        deadline = time.monotonic() + timeout
+        while True:
+            if overflow.is_set():
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+                outcome = "output_limit"
+                try:
+                    returncode = process.wait(timeout=5.0)
+                    reaped = True
+                except subprocess.TimeoutExpired:
+                    returncode = process.poll() if hasattr(process, "poll") else None
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+                outcome = "timeout"
+                try:
+                    returncode = process.wait(timeout=5.0)
+                    reaped = True
+                except subprocess.TimeoutExpired:
+                    returncode = process.poll() if hasattr(process, "poll") else None
+                break
+            try:
+                returncode = process.wait(timeout=min(0.05, remaining))
+                reaped = True
+                break
+            except subprocess.TimeoutExpired:
+                continue
+    finally:
+        if not reaped:
+            alive = process.poll() is None if hasattr(process, "poll") else True
+            if alive:
+                terminate_fn = getattr(process, "terminate", None) or getattr(process, "kill", None)
+                if callable(terminate_fn):
+                    try:
+                        terminate_fn()
+                    except OSError:
+                        pass
+                try:
+                    process.wait(timeout=2.0)
+                    reaped = True
+                except Exception:
+                    kill_fn = getattr(process, "kill", None)
+                    if callable(kill_fn):
+                        try:
+                            kill_fn()
+                        except OSError:
+                            pass
+                    try:
+                        process.wait(timeout=5.0)
+                        reaped = True
+                    except Exception:
+                        pass
+            else:
+                try:
+                    process.wait(timeout=5.0)
+                    reaped = True
+                except Exception:
+                    pass
+        for thread in streams.values():
+            thread.join(timeout=2.0)
+        for name, pipe in pipes.items():
+            thread = streams.get(name)
+            if thread is not None and thread.is_alive():
+                continue
+            close_fn = getattr(pipe, "close", None)
+            if callable(close_fn) and not getattr(pipe, "closed", False):
+                try:
+                    close_fn()
+                except (OSError, ValueError):
+                    pass
     if outcome is None and overflow.is_set():
         outcome = "output_limit"
     if outcome is None:
         outcome = "completed" if returncode == 0 else "nonzero_exit"
-    return {"outcome": outcome, "returncode": returncode, **states}
+    with states_lock:
+        stream_states = {name: dict(summary) for name, summary in states.items()}
+    result = {"outcome": outcome, "returncode": returncode, **stream_states}
+    if outcome == "nonzero_exit":
+        result["failure_category"] = _EXIT_CODE_FAILURE_CATEGORIES.get(
+            returncode, "child_execution_failed"
+        )
+    return result
 
 
 def _inventory(files: dict[str, bytes]) -> dict:
@@ -1454,6 +2168,10 @@ def _actual_inventory(actual: Path, kind: str, ancestry: str) -> dict:
 
 def _markdown_report(report: dict) -> bytes:
     comparison = report["comparison"]
+    execution = report.get("execution") if isinstance(report.get("execution"), dict) else {}
+    exec_outcome = execution.get("outcome")
+    failure_category = execution.get("failure_category")
+    generated_bundle_error = execution.get("generated_bundle_error")
     lines = [
         "# Synthetic bundle reproduction check",
         "",
@@ -1465,13 +2183,21 @@ def _markdown_report(report: dict) -> bytes:
         f"- Stored/current package: `{report['stored_package_version']}` / `{report['current_package_version']}`",
         f"- Stored/current Python: `{report['stored_python_version']}` / `{report['current_python_version']}`",
         f"- Implementation match: `{report['implementation_match']}`",
+    ]
+    if exec_outcome:
+        lines.append(f"- Execution outcome: `{exec_outcome}`")
+    if failure_category:
+        lines.append(f"- Execution failure category: `{failure_category}`")
+    if generated_bundle_error:
+        lines.append(f"- Generated bundle error: `{generated_bundle_error}`")
+    lines.extend([
         f"- Expected/actual full-inventory files: {comparison['expected_inventory']['count']} / {comparison['actual_inventory']['count']}",
         f"- Missing/extra/changed mismatches: {len(comparison['missing'])} / {len(comparison['extra'])} / {len(comparison['changed'])} (bounded lists)",
         f"- Payload-only exact match (diagnostic only): `{report['payload_diagnostic']['exact_match']}`",
         "",
         "## Interpretation limits",
         "",
-    ]
+    ])
     lines.extend(f"- {item}" for item in report["interpretation_limits"])
     return ("\n".join(lines) + "\n").encode("utf-8")
 
@@ -1512,10 +2238,18 @@ def _publish_reproduction_report(source: dict, output: Path, manifest: dict,
     return report
 
 
-def rerun_bundle(bundle: Path, output: Path) -> dict:
-    """Strictly verify, conditionally rerun, compare, and publish a report."""
+def rerun_bundle(bundle: Path, output: Path, *, repo_root: Path | None = None) -> dict:
+    """Strictly verify, conditionally rerun, compare, and publish a report.
+
+    For Decision D29 empirical benchmarks that consume tracked repository files,
+    ``repo_root`` specifies the checkout root used for pre-spawn tracked-input
+    SHA-256 verification and passed to the isolated child runner (required when
+    running from an installed wheel outside a checkout; zero-tracked-input
+    benchmarks do not require it). Passing ``None`` or ``Path(".")`` auto-detects
+    the checkout.
+    """
     destination = _validate_destination(Path(output), Path(bundle))
-    source = _load_rerun_source(Path(bundle))
+    source = _load_rerun_source(Path(bundle), repo_root=repo_root)
     expected_inventory = _source_inventory(source)
     with tempfile.TemporaryDirectory(prefix="wombmodels-rerun-") as temporary:
         workspace = Path(temporary)
@@ -1532,8 +2266,21 @@ def rerun_bundle(bundle: Path, output: Path) -> dict:
         generated_bundle_bytes_verified = False
         if source["implementation_match"]:
             try:
-                execution = _execute_entry_point(source["entry_point"], staging, actual,
-                                                 timeout=RERUN_TIMEOUT_SECONDS)
+                if source.get("repo_root") is not None:
+                    execution = _execute_entry_point(
+                        source["entry_point"],
+                        staging,
+                        actual,
+                        timeout=RERUN_TIMEOUT_SECONDS,
+                        repo_root=source["repo_root"],
+                    )
+                else:
+                    execution = _execute_entry_point(
+                        source["entry_point"],
+                        staging,
+                        actual,
+                        timeout=RERUN_TIMEOUT_SECONDS,
+                    )
             except OSError:
                 execution = {"outcome": "start_error", "returncode": None,
                              "stdout": _empty_stream_summary(), "stderr": _empty_stream_summary()}
@@ -1590,12 +2337,21 @@ def rerun_bundle(bundle: Path, output: Path) -> dict:
         return _publish_reproduction_report(source, destination, manifest, report)
 
 
+def _classify_input_error(exc: InputError) -> int:
+    if isinstance(exc, VerificationGateError):
+        return 4
+    if isinstance(exc, TrackedInputMissingError):
+        return 3
+    return 2
+
+
 def _runner_main(argv=None) -> int:
     """Trusted process target; arguments are supplied only by _execute_entry_point."""
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--entry-point", required=True, choices=set(RERUN_ENTRY_POINTS.values()))
     parser.add_argument("--staged", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--repo-root", type=Path, default=None)
     args = parser.parse_args(argv)
     try:
         if args.entry_point == "simulate/1":
@@ -1753,11 +2509,64 @@ def _runner_main(argv=None) -> int:
         elif args.entry_point == "habitat-occupancy-rollup/1":
             from wombmodels.habitat_occupancy import habitat_occupancy_rollup
             habitat_occupancy_rollup(args.staged / "interface.json", args.out)
+        elif args.entry_point in _D29_ENTRY_POINT_VALUES:
+            if args.entry_point in _D29_ZERO_TRACKED_INPUT_ENTRY_POINTS:
+                repo_root = args.repo_root
+            else:
+                repo_root = (
+                    args.repo_root
+                    if args.repo_root is not None
+                    else artifacts.resolve_repo_root(Path("."))
+                )
+            if args.entry_point == "placental-transport-benchmark/1":
+                from wombmodels.benchmarks.placental_transport import placental_transport_benchmark
+                placental_transport_benchmark(repo_root, args.out)
+            elif args.entry_point == "niche-relaxation-benchmark/1":
+                from wombmodels.benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
+                niche_relaxation_benchmark(args.out, repo_root=repo_root)
+            elif args.entry_point == "avascular-diffusion-benchmark/1":
+                from wombmodels.benchmarks.avascular_diffusion_audit import avascular_diffusion_benchmark
+                avascular_diffusion_benchmark(repo_root, args.out)
+            elif args.entry_point == "carbon-partitioning-benchmark/1":
+                from wombmodels.benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
+                carbon_partitioning_benchmark(args.out, repo_root=repo_root)
+            elif args.entry_point == "ap-oxygenator-benchmark/1":
+                from wombmodels.benchmarks.ap_oxygenator_audit import ap_oxygenator_benchmark
+                ap_oxygenator_benchmark(repo_root, args.out)
+            elif args.entry_point == "causal-state-estimation-benchmark/1":
+                from wombmodels.benchmarks.state_estimation_audit import causal_state_estimation_benchmark
+                causal_state_estimation_benchmark(repo_root, args.out)
+            elif args.entry_point == "closed-loop-ap-control-benchmark/1":
+                from wombmodels.benchmarks.closed_loop_control_audit import closed_loop_ap_control_benchmark
+                closed_loop_ap_control_benchmark(repo_root, args.out)
+            elif args.entry_point == "benchtop-mcl-audit/1":
+                from wombmodels.benchmarks.mcl_benchtop_audit import benchtop_mcl_audit
+                benchtop_mcl_audit(repo_root, args.out)
+            elif args.entry_point == "vascular-onset-benchmark/1":
+                from wombmodels.benchmarks.vascular_onset_audit import vascular_onset_benchmark
+                vascular_onset_benchmark(repo_root, args.out)
+            elif args.entry_point == "oed-test-matrix-benchmark/1":
+                from wombmodels.benchmarks.oed_matrix_audit import oed_test_matrix_benchmark
+                oed_test_matrix_benchmark(repo_root, args.out)
+            elif args.entry_point == "rtm-audit/1":
+                from wombmodels.benchmarks.rtm_audit import rtm_audit
+                rtm_audit(repo_root, args.out)
+            else:
+                raise InputError(f"Unsupported rerun entry point: {args.entry_point}")
         else:
             raise InputError(f"Unsupported rerun entry point: {args.entry_point}")
-    except (InputError, OSError):
-        print("trusted rerun rejected its staged inputs or destination", file=sys.stderr)
-        return 2
+    except InputError as exc:
+        code = _classify_input_error(exc)
+        if code == 4:
+            print("trusted rerun benchmark verification gate failed", file=sys.stderr)
+        elif code == 3:
+            print("trusted rerun tracked repository root or input file is missing", file=sys.stderr)
+        else:
+            print("trusted rerun rejected its staged inputs or destination", file=sys.stderr)
+        return code
+    except OSError:
+        print("trusted rerun encountered an operating system error", file=sys.stderr)
+        return 5
     return 0
 
 

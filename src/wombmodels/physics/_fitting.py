@@ -6,12 +6,182 @@ SHA-256 pins remain untouched.
 from __future__ import annotations
 
 import math
+import sys
 from typing import Callable
 
 from ..artifacts import InputError
 
 MAX_OBS_MAGNITUDE = 1e100
 _GOLDEN_PHI = (math.sqrt(5.0) - 1.0) / 2.0
+_LN10 = math.log(10.0)
+_DAVENPORT_EXP_HIGH = 12.0
+_DAVENPORT_EXP_LOW = -30.0
+_DAVENPORT_POW12 = 10.0 ** 12.0
+
+
+def _davenport_term_and_deriv(ph: float, c_co2: float, pk1: float) -> tuple[float, float]:
+    """Evaluate ``c_co2 * 10^(ph - pk1)`` and its derivative with C1 overflow/underflow guards."""
+    exp_arg = ph - pk1
+    if exp_arg > _DAVENPORT_EXP_HIGH:
+        term = c_co2 * _DAVENPORT_POW12 * (1.0 + _LN10 * (exp_arg - _DAVENPORT_EXP_HIGH))
+        return term, c_co2 * _DAVENPORT_POW12 * _LN10
+    if exp_arg < _DAVENPORT_EXP_LOW:
+        return 0.0, 0.0
+    term = c_co2 * (10.0 ** exp_arg)
+    return term, _LN10 * term
+
+
+def _solve_davenport_buffer_ph_core(
+    c_co2: float,
+    target: float,
+    ph_r: float,
+    beta: float,
+    pk1: float,
+    tol: float = 1e-13,
+    max_iter: int = 80,
+    min_ph: float | None = 1.0,
+    max_ph: float | None = 13.0,
+) -> tuple[float, float]:
+    """Unvalidated inner Davenport buffer solver kernel (callers validate inputs first).
+
+    When ``min_ph`` or ``max_ph`` is ``None``, that side of the search bracket is
+    unbounded (matching the globally monotone ``F'(pH) >= beta > 0`` contract).
+    """
+    if c_co2 == 0.0:
+        ph0 = ph_r + target / beta
+        if min_ph is not None and ph0 < min_ph:
+            ph0 = min_ph
+        if max_ph is not None and ph0 > max_ph:
+            ph0 = max_ph
+        if not math.isfinite(ph0):
+            raise InputError("Davenport pH root is outside the finite float range")
+        return ph0, 0.0
+
+    lo = ph_r - 2.0
+    hi = ph_r + 1.0
+    if min_ph is not None:
+        lo = max(min_ph, min(ph_r, max_ph if max_ph is not None else ph_r) - 2.0)
+    if max_ph is not None:
+        hi = min(max_ph, max(ph_r, min_ph if min_ph is not None else ph_r) + 1.0)
+    if lo >= hi:
+        if min_ph is not None:
+            lo, hi = min_ph, max_ph if max_ph is not None else min_ph + 1.0
+        elif max_ph is not None:
+            lo, hi = max_ph - 2.0, max_ph
+
+    t_lo, _ = _davenport_term_and_deriv(lo, c_co2, pk1)
+    f_lo = t_lo + beta * (lo - ph_r) - target
+    for _ in range(40):
+        if f_lo <= 0.0 or (min_ph is not None and lo <= min_ph):
+            break
+        step_lo = max(2.0, abs(f_lo) / beta)
+        trial = max(min_ph, lo - step_lo) if min_ph is not None else lo - step_lo
+        term, _ = _davenport_term_and_deriv(trial, c_co2, pk1)
+        value = term + beta * (trial - ph_r) - target
+        if min_ph is None and not math.isfinite(value):
+            # A very small linear slope can overestimate the necessary step.
+            # Try geometric growth rather than discarding a finite root.
+            trial = lo - max(2.0, abs(lo - ph_r))
+            term, _ = _davenport_term_and_deriv(trial, c_co2, pk1)
+            value = term + beta * (trial - ph_r) - target
+        lo, f_lo = trial, value
+
+    t_hi, _ = _davenport_term_and_deriv(hi, c_co2, pk1)
+    f_hi = t_hi + beta * (hi - ph_r) - target
+    for _ in range(40):
+        if f_hi >= 0.0 or (max_ph is not None and hi >= max_ph):
+            break
+        step_hi = max(1.0, abs(f_hi) / beta)
+        trial = min(max_ph, hi + step_hi) if max_ph is not None else hi + step_hi
+        term, _ = _davenport_term_and_deriv(trial, c_co2, pk1)
+        value = term + beta * (trial - ph_r) - target
+        if max_ph is None and not math.isfinite(value):
+            trial = hi + max(1.0, abs(hi - ph_r))
+            term, _ = _davenport_term_and_deriv(trial, c_co2, pk1)
+            value = term + beta * (trial - ph_r) - target
+        hi, f_hi = trial, value
+
+    if not all(map(math.isfinite, (lo, hi, f_lo, f_hi))) or f_lo > 0.0 or f_hi < 0.0:
+        lo_str = "-inf" if min_ph is None else str(min_ph)
+        hi_str = "+inf" if max_ph is None else str(max_ph)
+        raise InputError(
+            f"Failed to bracket Davenport pH root within [{lo_str}, {hi_str}] at c_co2={c_co2}"
+        )
+
+    ph = _clamp(ph_r, lo, hi)
+    resid_scale = max(tol, 1e-12 * max(1.0, abs(target)))
+    for _ in range(max_iter):
+        term, dterm = _davenport_term_and_deriv(ph, c_co2, pk1)
+        f_val = term + beta * (ph - ph_r) - target
+        if abs(f_val) <= tol:
+            return ph, max(0.0, term)
+        if f_val < 0.0:
+            lo = ph
+        else:
+            hi = ph
+        df_val = dterm + beta
+        cand = ph - f_val / df_val
+        if cand == ph:
+            # The Newton step is below one ulp of pH, so this is the root. ``ph`` is
+            # also the bracket end just moved, and bisecting from here would jump
+            # back toward the far end and discard a converged result.
+            return ph, max(0.0, term)
+        if cand <= lo or cand >= hi or not math.isfinite(cand):
+            cand = 0.5 * (lo + hi)
+        if abs(cand - ph) <= 1e-14 * max(1.0, abs(ph)):
+            term_c, dterm_c = _davenport_term_and_deriv(cand, c_co2, pk1)
+            f_c = term_c + beta * (cand - ph_r) - target
+            ulp_floor_c = 8.0 * abs(dterm_c + beta) * sys.float_info.epsilon * max(1.0, abs(cand))
+            if abs(f_c) <= max(resid_scale, ulp_floor_c):
+                return cand, max(0.0, term_c)
+        ph = cand
+
+    term_f, dterm_f = _davenport_term_and_deriv(ph, c_co2, pk1)
+    f_final = term_f + beta * (ph - ph_r) - target
+    final_tol = max(
+        1e-11 * max(1.0, abs(target)),
+        8.0 * abs(dterm_f + beta) * sys.float_info.epsilon * max(1.0, abs(ph)),
+    )
+    if not math.isfinite(f_final) or abs(f_final) > final_tol:
+        raise InputError(f"Davenport pH Newton failed to converge (residual={f_final:.3e})")
+    return ph, max(0.0, term_f)
+
+
+def solve_davenport_buffer_ph(
+    c_co2_mM: float,
+    target_hco3_mM: float,
+    ph_ref: float,
+    beta_mM_per_pH: float,
+    pk1_prime: float = 6.10,
+    *,
+    tol: float = 1e-13,
+    max_iter: int = 80,
+    min_ph: float | None = 1.0,
+    max_ph: float | None = 13.0,
+) -> tuple[float, float]:
+    """Solve the strictly monotone Davenport buffer equation for ``(pH, hco3_mM)``.
+
+    Residual:
+        F(pH) = c_CO2 * 10^(pH - pK1') + beta * (pH - pH_ref) - target_hco3_mM = 0
+
+    Always validates inputs fail-closed. Uses adaptive bracketing optionally clamped
+    to ``[min_ph, max_ph]`` (pass ``None`` on either side for unbounded global root
+    finding) and safeguarded Newton-bisection. The zero-CO2 limit retains the
+    existing convention of clipping the closed-form result to supplied bounds.
+    """
+    c_co2 = _validate_finite_float(c_co2_mM, "c_co2_mM", nonneg=True, max_abs=1e6)
+    target = _validate_finite_float(target_hco3_mM, "target_hco3_mM", max_abs=2e6)
+    ph_r = _validate_finite_float(ph_ref, "ph_ref", positive=True, max_abs=14.0)
+    beta = _validate_finite_float(beta_mM_per_pH, "beta_mM_per_pH", positive=True, max_abs=1e6)
+    pk1 = _validate_finite_float(pk1_prime, "pk1_prime", positive=True, max_abs=14.0)
+    tol_f = _validate_finite_float(tol, "tol", positive=True, max_abs=1e-2)
+    min_p = None if min_ph is None else _validate_finite_float(min_ph, "min_ph", max_abs=14.0)
+    max_p = None if max_ph is None else _validate_finite_float(max_ph, "max_ph", max_abs=14.0)
+    if min_p is not None and max_p is not None and max_p <= min_p:
+        raise InputError(f"max_ph ({max_p}) must exceed min_ph ({min_p})")
+    if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 1:
+        raise InputError(f"max_iter must be a positive integer: {max_iter!r}")
+    return _solve_davenport_buffer_ph_core(c_co2, target, ph_r, beta, pk1, tol_f, max_iter, min_p, max_p)
 
 
 def _clamp(value: float, low: float, high: float) -> float:
@@ -233,3 +403,185 @@ def _golden_section_1d(
     if grid_scores[best_idx] < best_s:
         return grid_vals[best_idx]
     return best_x
+
+
+def symmetric_jacobi_eigen(
+    matrix: list[list[float]],
+    *,
+    tol: float = 1e-14,
+    max_sweeps: int = 100,
+) -> tuple[list[float], list[list[float]]]:
+    """Pure-stdlib cyclic/max-pivot Jacobi eigendecomposition for real symmetric matrices.
+
+    Returns ``(eigenvalues, eigenvectors)`` sorted by descending eigenvalue such that
+    ``A @ V = V @ diag(eigenvalues)`` where column ``j`` of ``eigenvectors``
+    (``[eigenvectors[i][j] for i in range(n)]``) is the unit eigenvector for
+    ``eigenvalues[j]``.
+    """
+    if not isinstance(matrix, (list, tuple)) or not matrix:
+        raise InputError("symmetric_jacobi_eigen requires a non-empty square matrix")
+    if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not math.isfinite(tol) or tol <= 0.0:
+        raise InputError(f"tol must be positive finite: {tol!r}")
+    if isinstance(max_sweeps, bool) or not isinstance(max_sweeps, int) or max_sweeps < 1:
+        raise InputError(f"max_sweeps must be a positive integer: {max_sweeps!r}")
+
+    n = len(matrix)
+    a: list[list[float]] = []
+    max_abs = 0.0
+    for i, row in enumerate(matrix):
+        if not isinstance(row, (list, tuple)) or len(row) != n:
+            raise InputError(f"Matrix must be square ({n}x{n}); row {i} has wrong shape")
+        parsed_row: list[float] = []
+        for j, val in enumerate(row):
+            fv = _validate_finite_float(val, f"matrix[{i}][{j}]")
+            if abs(fv) > max_abs:
+                max_abs = abs(fv)
+            parsed_row.append(fv)
+        a.append(parsed_row)
+
+    v: list[list[float]] = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+    if max_abs == 0.0:
+        return [0.0] * n, v
+
+    sym_tol = 1e-10 * max_abs
+    for i in range(n):
+        for j in range(i + 1, n):
+            if abs(a[i][j] - a[j][i]) > sym_tol:
+                raise InputError(
+                    f"Matrix is not symmetric at ({i},{j}): {a[i][j]} vs {a[j][i]}"
+                )
+            avg = 0.5 * (a[i][j] + a[j][i])
+            a[i][j] = avg
+            a[j][i] = avg
+
+    if n == 1:
+        return [a[0][0]], v
+
+    max_rotations = max_sweeps * (n * (n - 1) // 2)
+    converged = False
+    for _ in range(max_rotations + 1):
+        p = 0
+        q = 1
+        max_off = abs(a[0][1])
+        for i in range(n):
+            row_i = a[i]
+            for j in range(i + 1, n):
+                val = abs(row_i[j])
+                if val > max_off:
+                    max_off = val
+                    p = i
+                    q = j
+        diag_scale = max(abs(a[i][i]) for i in range(n))
+        ref_scale = diag_scale if diag_scale > max_abs else max_abs
+        if max_off <= tol * ref_scale:
+            converged = True
+            break
+
+        apq = a[p][q]
+        if apq == 0.0:
+            converged = True
+            break
+        app = a[p][p]
+        aqq = a[q][q]
+        tau = (aqq - app) / (2.0 * apq)
+        if abs(tau) > 1e8:
+            t = 0.5 / tau
+        else:
+            sign = 1.0 if tau >= 0.0 else -1.0
+            t = sign / (abs(tau) + math.hypot(1.0, tau))
+        c = 1.0 / math.hypot(1.0, t)
+        s = t * c
+        rho = s / (1.0 + c)
+
+        a[p][p] = app - t * apq
+        a[q][q] = aqq + t * apq
+        a[p][q] = 0.0
+        a[q][p] = 0.0
+
+        for k in range(n):
+            if k == p or k == q:
+                continue
+            akp = a[k][p]
+            akq = a[k][q]
+            new_kp = akp - s * (akq + rho * akp)
+            new_kq = akq + s * (akp - rho * akq)
+            a[k][p] = new_kp
+            a[p][k] = new_kp
+            a[k][q] = new_kq
+            a[q][k] = new_kq
+
+        for k in range(n):
+            vkp = v[k][p]
+            vkq = v[k][q]
+            v[k][p] = vkp - s * (vkq + rho * vkp)
+            v[k][q] = vkq + s * (vkp - rho * vkq)
+
+    if not converged:
+        raise InputError(f"symmetric_jacobi_eigen did not converge within {max_sweeps} sweeps")
+
+    order = sorted(range(n), key=lambda idx: a[idx][idx], reverse=True)
+    eigvals = [a[idx][idx] for idx in order]
+    eigvecs = [[v[row_idx][col_idx] for col_idx in order] for row_idx in range(n)]
+    return eigvals, eigvecs
+
+
+def solve_dense_linear(
+    matrix: list[list[float]],
+    rhs: list[float],
+    *,
+    pivot_tol: float = 1e-14,
+) -> list[float]:
+    """Pure-stdlib dense linear solver ``A x = b`` via Gaussian elimination with partial pivoting."""
+    if not isinstance(matrix, (list, tuple)) or not matrix:
+        raise InputError("solve_dense_linear requires a non-empty square matrix")
+    n = len(matrix)
+    if not isinstance(rhs, (list, tuple)) or len(rhs) != n:
+        raise InputError(f"RHS length mismatch: expected {n}")
+    if isinstance(pivot_tol, bool) or not isinstance(pivot_tol, (int, float)) or not math.isfinite(pivot_tol) or pivot_tol <= 0.0:
+        raise InputError(f"pivot_tol must be positive finite: {pivot_tol!r}")
+
+    aug: list[list[float]] = []
+    scale = 0.0
+    for i in range(n):
+        row = matrix[i]
+        if not isinstance(row, (list, tuple)) or len(row) != n:
+            raise InputError(f"Matrix must be square ({n}x{n}); row {i} has wrong shape")
+        parsed = [_validate_finite_float(row[j], f"matrix[{i}][{j}]") for j in range(n)]
+        for val in parsed:
+            if abs(val) > scale:
+                scale = abs(val)
+        parsed.append(_validate_finite_float(rhs[i], f"rhs[{i}]"))
+        aug.append(parsed)
+
+    if scale == 0.0:
+        raise InputError("Singular zero matrix in solve_dense_linear")
+    min_pivot = pivot_tol * scale
+    for col in range(n):
+        piv_row = max(range(col, n), key=lambda r: abs(aug[r][col]))
+        piv_val = aug[piv_row][col]
+        if abs(piv_val) <= min_pivot:
+            raise InputError(f"Singular or ill-conditioned linear system at column {col} (pivot={piv_val:.3e})")
+        if piv_row != col:
+            aug[col], aug[piv_row] = aug[piv_row], aug[col]
+        row_c = aug[col]
+        inv_piv = 1.0 / piv_val
+        for r in range(col + 1, n):
+            row_r = aug[r]
+            factor = row_r[col] * inv_piv
+            if factor == 0.0:
+                continue
+            row_r[col] = 0.0
+            for j in range(col + 1, n + 1):
+                row_r[j] -= factor * row_c[j]
+
+    sol = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        row_i = aug[i]
+        acc = row_i[n]
+        for j in range(i + 1, n):
+            acc -= row_i[j] * sol[j]
+        val = acc / row_i[i]
+        if not math.isfinite(val):
+            raise InputError(f"Non-finite linear solution component at index {i}")
+        sol[i] = val
+    return sol

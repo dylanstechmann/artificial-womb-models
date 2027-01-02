@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from local_evidence import requires_local_evidence
 from wombmodels.artifacts import (
@@ -17,6 +18,8 @@ from wombmodels.artifacts import (
     EMPIRICAL_BENCHMARK_BUNDLE_KINDS,
     SYNTHETIC_DIMENSIONAL_BUNDLE_KINDS,
     InputError,
+    TrackedInputMissingError,
+    VerificationGateError,
 )
 from wombmodels.benchmarks import placental_transport as pt
 from wombmodels.bundle_verification import (
@@ -27,6 +30,11 @@ from wombmodels.bundle_verification import (
 from wombmodels.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
+
+try:
+    from tests.host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
+except ModuleNotFoundError:
+    from host_path_helpers import assert_no_host_path_leak as _assert_no_host_path_leak
 
 
 class PlacentalTransportSolverTests(unittest.TestCase):
@@ -235,6 +243,48 @@ class PlacentalTransportSolverTests(unittest.TestCase):
                     self.assertIsNone(row["K_tissue_equiv"])
                     self.assertIsNone(row["distribution_capacity_proxy"])
 
+    def test_minimal_six_column_mandelbrot_csv_and_present_status_fail_closed(self):
+        times = [0.0, 15.0, 30.0, 60.0, 120.0, 180.0]
+        dtg_m, dtg_f = pt.solve_closed_m2(times, 2000.0, 0.0012, 0.0012, 0.0008)
+        ap_m, ap_f = pt.solve_closed_m0(times, 50.0, 0.01, 0.01)
+        header_6col = (
+            "perfusion_label,measurement_time_min_numeric,dtg_maternal_ng_ml_value_numeric,"
+            "dtg_fetal_ng_ml_value_numeric,antipyrine_maternal_mg_l_value_numeric,"
+            "antipyrine_fetal_mg_l_value_numeric\n"
+        )
+        rows_6col = [
+            f"Placenta 1,{t},{cm:.4f},{cf:.4f},{am:.4f},{af:.4f}\n"
+            for t, cm, cf, am, af in zip(times, dtg_m, dtg_f, ap_m, ap_f)
+        ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_6col = Path(tmp) / "mandelbrot_6col.csv"
+            csv_6col.write_text(header_6col + "".join(rows_6col), encoding="utf-8")
+            res = pt.analyze_mandelbrot_closed_circuit(csv_6col)
+            self.assertEqual(res["total_csv_rows"], len(times))
+            self.assertEqual(len(res["per_placenta_fits"]), 1)
+            self.assertEqual(res["per_placenta_fits"][0]["placenta_label"], "Placenta 1")
+
+            # Including dtg_*_measurement_status with "source_blank" or "" must still fail closed.
+            header_with_status = (
+                "perfusion_label,measurement_time_min_numeric,dtg_maternal_ng_ml_value_numeric,"
+                "dtg_fetal_ng_ml_value_numeric,dtg_maternal_ng_ml_measurement_status,"
+                "dtg_fetal_ng_ml_measurement_status,"
+                "antipyrine_maternal_mg_l_value_numeric,antipyrine_fetal_mg_l_value_numeric\n"
+            )
+            for bad_status in ("source_blank", ""):
+                with self.subTest(bad_status=bad_status):
+                    bad_csv = Path(tmp) / f"mandelbrot_bad_status_{bad_status or 'empty'}.csv"
+                    bad_rows = [
+                        f"Placenta 1,{t},{cm:.4f},{cf:.4f},"
+                        f"{bad_status if i == len(times) - 1 else 'reported_numeric'},"
+                        f"reported_numeric,{am:.4f},{af:.4f}\n"
+                        for i, (t, cm, cf, am, af) in enumerate(zip(times, dtg_m, dtg_f, ap_m, ap_f))
+                    ]
+                    bad_csv.write_text(header_with_status + "".join(bad_rows), encoding="utf-8")
+                    with self.assertRaises(InputError):
+                        pt.analyze_mandelbrot_closed_circuit(bad_csv)
+
 
 class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
     """End-to-end clean-checkout tests against tracked Git perfusion datasets (zero artifacts/ access)."""
@@ -293,9 +343,14 @@ class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
         self.assertEqual(self.report["scientific_review"], "not_established_by_this_tool")
         for path in sorted(self.out.iterdir()):
             if path.is_file():
-                raw = path.read_bytes()
-                self.assertNotIn(str(ROOT).encode("utf-8"), raw, path.name)
-                self.assertNotIn(self.temp.name.encode("utf-8"), raw, path.name)
+                _assert_no_host_path_leak(
+                    self, path.read_bytes(), ROOT, Path(self.temp.name), label=path.name
+                )
+        md = (self.out / "REPORT.md").read_text(encoding="utf-8")
+        self.assertIn("## Verification Gates", md)
+        self.assertIn("all_verification_gates_passed=True", md)
+        for ck in self.report["verification_suite"]["checks"]:
+            self.assertIn(f"`{ck['case']}`: `passed=True`", md)
 
     def test_2a_i_open_circuit_faure_bardon_results(self):
         fb = self.report["sub_benchmarks"]["2A_i_open_circuit_faure_bardon"]
@@ -493,9 +548,7 @@ class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
             self.assertIn("run-10", md_m)
             for p in sorted(out_m.iterdir()):
                 if p.is_file():
-                    raw = p.read_bytes()
-                    self.assertNotIn(str(ROOT).encode("utf-8"), raw, p.name)
-                    self.assertNotIn(tmp.encode("utf-8"), raw, p.name)
+                    _assert_no_host_path_leak(self, p.read_bytes(), ROOT, Path(tmp), label=p.name)
 
     def test_2a_iii_ashley_4part_mass_balance_closes_to_1e12(self):
         ash = self.report["sub_benchmarks"]["2A_iii_ashley_mass_balance"]
@@ -513,6 +566,27 @@ class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
             pt.placental_transport_benchmark(ROOT, self.out)
 
         with tempfile.TemporaryDirectory() as tmp:
+            # Missing repository root raises TrackedInputMissingError
+            with self.assertRaises(TrackedInputMissingError):
+                pt.placental_transport_benchmark(Path(tmp) / "missing_root", Path(tmp) / "out_missing_root")
+
+            # Verification gate failure publishes diagnostic bundle and raises VerificationGateError
+            real_ashley = pt.analyze_ashley_mass_balance
+
+            def _bad_ashley(*args, **kwargs):
+                res = real_ashley(*args, **kwargs)
+                res["conservation_closed_within_1e12"] = False
+                res["max_conservation_abs_residual_pmol_min_g"] = 1.0
+                return res
+
+            gate_fail_out = Path(tmp) / "gate_fail_out"
+            with mock.patch.object(pt, "analyze_ashley_mass_balance", side_effect=_bad_ashley):
+                with self.assertRaises(VerificationGateError):
+                    pt.placental_transport_benchmark(ROOT, gate_fail_out)
+            self.assertTrue((gate_fail_out / "placental_transport_report.json").is_file())
+            fail_md = (gate_fail_out / "REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("all_verification_gates_passed=False", fail_md)
+
             # Malformed Ashley JSON with broken mass conservation (> 1e-12) rejected
             bad_ash = Path(tmp) / "bad_ashley.json"
             data = json.loads((ROOT / pt.ASHLEY_REL).read_text(encoding="utf-8"))
@@ -654,9 +728,7 @@ class PlacentalTransportTrackedBenchmarkTests(unittest.TestCase):
             # Zero host path leaked when opt-in artifacts/ CSV is supplied
             for p in sorted(out.iterdir()):
                 if p.is_file():
-                    raw = p.read_bytes()
-                    self.assertNotIn(str(ROOT).encode("utf-8"), raw, p.name)
-                    self.assertNotIn(tmp.encode("utf-8"), raw, p.name)
+                    _assert_no_host_path_leak(self, p.read_bytes(), ROOT, Path(tmp), label=p.name)
 
             res = rep["sub_benchmarks"]["2A_ii_closed_circuit"]["mathiesen_2020_optional"]
             self.assertEqual(res["total_csv_rows"], 3190)

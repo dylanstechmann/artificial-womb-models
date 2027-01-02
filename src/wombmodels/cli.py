@@ -104,6 +104,15 @@ from .phenotype_intake import phenotype_report
 from .transport_identifiability import transport_identifiability
 from .benchmarks.placental_transport import placental_transport_benchmark
 from .benchmarks.guo_relaxation_audit import niche_relaxation_benchmark
+from .benchmarks.avascular_diffusion_audit import avascular_diffusion_benchmark
+from .benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
+from .benchmarks.ap_oxygenator_audit import ap_oxygenator_benchmark
+from .benchmarks.state_estimation_audit import causal_state_estimation_benchmark
+from .benchmarks.closed_loop_control_audit import closed_loop_ap_control_benchmark
+from .benchmarks.mcl_benchtop_audit import benchtop_mcl_audit
+from .benchmarks.vascular_onset_audit import vascular_onset_benchmark
+from .benchmarks.oed_matrix_audit import oed_test_matrix_benchmark
+from .benchmarks.rtm_audit import rtm_audit
 
 
 def main(argv=None) -> int:
@@ -268,15 +277,27 @@ def main(argv=None) -> int:
         "verify-bundle",
         help="Verify a published bundle's receipt, files, parent ancestry and declared dependencies")
     verify_bundle_parser.add_argument("--bundle", type=Path, required=True)
-    verify_bundle_parser.add_argument("--strict", action="store_true",
-                                      help="also fail on undeclared files and unknown bundle kinds")
+    verify_bundle_parser.add_argument(
+        "--strict",
+        action="store_true",
+        help=(
+            "also fail on undeclared files, unknown bundle kinds, and legacy pre-Wave-D "
+            "placental/niche bundles that omit Wave D verification gates"
+        ),
+    )
     verify_bundle_parser.add_argument("--receipt-out", type=Path,
                                       help="new external file for a deterministic verification receipt")
     rerun = commands.add_parser(
         "rerun-bundle",
-        help="Bounded offline exact-byte rerun of a supported synthetic bundle")
+        help="Bounded offline exact-byte rerun of a supported synthetic or clean-checkout D29 benchmark bundle (records execution.failure_category on nonzero child exits)")
     rerun.add_argument("--bundle", type=Path, required=True)
     rerun.add_argument("--out", type=Path, required=True, help="new report directory")
+    rerun.add_argument(
+        "--root",
+        type=Path,
+        default=None,
+        help="repository checkout root for D29 tracked-input reruns (needed for wheel installs; zero-tracked-input benchmarks do not require it)",
+    )
     multi = commands.add_parser("multi-unit-contention-model",
                                 help="Run the multi-unit shared-reservoir contention experiment")
     multi.add_argument("--config", type=Path, required=True)
@@ -521,7 +542,7 @@ def main(argv=None) -> int:
         "--root",
         type=Path,
         default=Path("."),
-        help="Repository root containing tracked config/perfusion_observations and config/observations inputs (default: .)",
+        help="Repository root containing tracked config/perfusion_observations and config/observations inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
     )
     plac_bench.add_argument(
         "--mathiesen",
@@ -539,6 +560,12 @@ def main(argv=None) -> int:
         "niche-relaxation-benchmark",
         help="Run Module 1B (D29): viscoelastic/poroelastic niche mechanics & Guo (2026) hold-window truncation vs L^2/D benchmark (optional --guo-profile local extension)")
     niche_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root used only to classify whether opt-in files sit under artifacts/ (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    niche_bench.add_argument(
         "--guo-profile",
         type=Path,
         default=None,
@@ -549,6 +576,240 @@ def main(argv=None) -> int:
         type=Path,
         required=True,
         help="Exclusive new output directory for the published Module 1B bundle",
+    )
+    avasc_bench = commands.add_parser(
+        "avascular-diffusion-benchmark",
+        help="Run Module 2A (D29): 1D coupled O2/Glucose/Lactate/CO2 reaction-diffusion & Krogh-radius benchmark (optional --bondarenko-dims local extension)",
+    )
+    avasc_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/observations inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    avasc_bench.add_argument(
+        "--bondarenko-dims",
+        type=Path,
+        default=None,
+        help="Optional external Bondarenko 2023 Fig. 1g embryo dimensions CSV path (never auto-read from artifacts/)",
+    )
+    avasc_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 2A bundle",
+    )
+    carbon_bench = commands.add_parser(
+        "carbon-partitioning-benchmark",
+        help="Run the Wave C Module 2B 13C carbon-partitioning and flux-identifiability benchmark (optional local Solmonson 2022 Fig 2 / ED Fig 5 workbooks; never read unless explicitly passed)",
+    )
+    carbon_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root used only to classify whether opt-in workbooks sit under artifacts/ (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    carbon_bench.add_argument(
+        "--solmonson-fig2",
+        type=Path,
+        default=None,
+        help="Optional local Solmonson et al. (2022) MOESM5 Figure 2 .xlsx workbook (never read unless explicitly passed)",
+    )
+    carbon_bench.add_argument(
+        "--solmonson-edfig5",
+        type=Path,
+        default=None,
+        help="Optional local Solmonson et al. (2022) MOESM10 Extended Data Fig 5 .xlsx workbook (never read unless explicitly passed)",
+    )
+    carbon_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 2B bundle",
+    )
+    ap_oxy_bench = commands.add_parser(
+        "ap-oxygenator-benchmark",
+        help="Run Module 3A (D29): Artificial Placenta oxygenator gas-exchange (NTU-eps + 1D axial RK4 ODE), umbilical-cannulation hydraulics (VA vs VAA, term vs periviable wall), wall-shear hemolysis envelope, and Pareto frontier benchmark",
+    )
+    ap_oxy_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/observations inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    ap_oxy_bench.add_argument("--hoyos-xml", type=Path, default=None, help="Optional external Hoyos Banchon 2025 JATS XML (never auto-read from artifacts/)")
+    ap_oxy_bench.add_argument("--blauvelt-xml", type=Path, default=None, help="Optional external Blauvelt/Roy 2025 JATS XML (never auto-read from artifacts/)")
+    ap_oxy_bench.add_argument("--blauvelt-docx", type=Path, default=None, help="Optional external Blauvelt/Roy 2025 DATA S1 DOCX (never auto-read from artifacts/)")
+    ap_oxy_bench.add_argument("--schubert-xml", type=Path, default=None, help="Optional external Schubert 2026 A-Maze-Ox JATS XML (never auto-read from artifacts/)")
+    ap_oxy_bench.add_argument("--heyer2025-xml", type=Path, default=None, help="Optional external Heyer 2025 hemolysis JATS XML (never auto-read from artifacts/)")
+    ap_oxy_bench.add_argument("--heyer2026-xml", type=Path, default=None, help="Optional external Heyer 2026 umbilical hemolysis JATS XML (never auto-read from artifacts/)")
+    ap_oxy_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 3A bundle",
+    )
+    state_est_bench = commands.add_parser(
+        "causal-state-estimation-benchmark",
+        help="Run Module 3B (D29): continuous-discrete EKF/UKF & FIM/CRLB structural observability over read-only T37/T38 ovine dynamics, fail-closed cross-sectional dataset rejection, and tracked/opt-in real time-series state estimation",
+    )
+    state_est_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked examples/ and config/ inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    state_est_bench.add_argument(
+        "--mathiesen",
+        type=Path,
+        default=None,
+        help="Optional external Mathiesen 2020 cell_observations.csv (never auto-read from artifacts/)",
+    )
+    state_est_bench.add_argument(
+        "--villanueva-s2",
+        type=Path,
+        default=None,
+        help="Optional external Villanueva-Baxarias 2025 Dataset_S2.csv fetal Doppler waveforms (never auto-read from artifacts/)",
+    )
+    state_est_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 3B bundle",
+    )
+    closed_loop_bench = commands.add_parser(
+        "closed-loop-ap-control-benchmark",
+        help="Run Module 3C (D29): coupled closed-loop AP control, hemolysis/cerebral-steal Pareto, T39 handoff transient shaping, and AR(1) post-alarm failover over read-only T37/T38/T39 + Module 3A/3B",
+    )
+    closed_loop_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked examples/ and config/source_inventories/ inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    closed_loop_bench.add_argument(
+        "--scenario-config",
+        type=Path,
+        default=None,
+        help="Optional external counterexample scenario JSON for deterministic replay across all 5 policies (never auto-read from artifacts/)",
+    )
+    closed_loop_bench.add_argument(
+        "--cao-xml",
+        type=Path,
+        default=None,
+        help="Optional external Cao 2025 EXTEND circuit-resistance JATS XML (never auto-read from artifacts/)",
+    )
+    closed_loop_bench.add_argument(
+        "--castaldi-xml",
+        type=Path,
+        default=None,
+        help="Optional external Castaldi 2025 EXTEND cord-traction JATS XML (never auto-read from artifacts/)",
+    )
+    closed_loop_bench.add_argument(
+        "--kosaka-xml",
+        type=Path,
+        default=None,
+        help="Optional external Kosaka 2025 heparin-free EXTEND JATS XML (never auto-read from artifacts/)",
+    )
+    closed_loop_bench.add_argument(
+        "--charest-xml",
+        type=Path,
+        default=None,
+        help="Optional external Charest-Pekeski 2022 pig AP JATS XML (never auto-read from artifacts/)",
+    )
+    closed_loop_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 3C bundle",
+    )
+    benchtop_mcl = commands.add_parser(
+        "benchtop-mcl-audit",
+        help="Run Module 3D (D29): non-biological mock-circulation-loop (MCL) digital twin, benchtop DAQ CSV M22 ingestion, probe-lag EKF, T29 fault isolation, and M15 continuity drills",
+    )
+    benchtop_mcl.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/schematics/ and examples/ inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    benchtop_mcl.add_argument(
+        "--mcl-csv",
+        type=Path,
+        default=None,
+        help="Optional external non-biological benchtop DAQ CSV log (never auto-read from artifacts/)",
+    )
+    benchtop_mcl.add_argument(
+        "--calibration-json",
+        type=Path,
+        default=None,
+        help="Optional external unpriced sensor calibration JSON record (never auto-read from artifacts/)",
+    )
+    benchtop_mcl.add_argument(
+        "--rig-config",
+        type=Path,
+        default=None,
+        help="Optional external non-biological MCL rig geometry/fluid config JSON (never auto-read from artifacts/)",
+    )
+    benchtop_mcl.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 3D benchtop MCL bundle",
+    )
+    vascular_onset_bench = commands.add_parser(
+        "vascular-onset-benchmark",
+        help="Run Module 2C (D29): early vascular-onset axial-radial Krogh perfusion-diffusion, Murray microvascular shear, non-cannulability wall, and Starling edema benchmark (strictly species-separated)",
+    )
+    vascular_onset_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/observations/ and config/source_inventories/ inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    vascular_onset_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 2C vascular-onset bundle",
+    )
+    oed_matrix_bench = commands.add_parser(
+        "oed-test-matrix-benchmark",
+        help="Run OED benchmark (D29): cross-domain Fisher-information (D/A/E-optimal) and Gaussian Delta-NLL/BIC falsifiable discriminating-experiment test matrix across Modules 1B-3C and Wave F/G summaries",
+    )
+    oed_matrix_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked examples/, config/observations/, and config/colab_studies/ inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    oed_matrix_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published OED test-matrix bundle",
+    )
+    rtm_audit_cmd = commands.add_parser(
+        "rtm-audit",
+        help="Run unified engineering RTM audit (D29): machine-checkable roadmap alignment, 3-tier verification split, programmatic schematic-vs-observability drift detection, and unpriced channel contract",
+    )
+    rtm_audit_cmd.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/engineering/rtm_v1.json, config/program/roadmap.json, config/schematics/, and examples/ inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    rtm_audit_cmd.add_argument(
+        "--rtm-config",
+        type=Path,
+        default=None,
+        help="Optional external RTM JSON configuration to audit instead of tracked config/engineering/rtm_v1.json (never auto-read from artifacts/)",
+    )
+    rtm_audit_cmd.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published RTM audit bundle",
     )
     interface = commands.add_parser(
         "habitat-interface",
@@ -847,10 +1108,20 @@ def main(argv=None) -> int:
             print(json.dumps(payload, indent=2))
             return 0
         if args.command == "rerun-bundle":
-            report = rerun_bundle(args.bundle, args.out)
-            print(json.dumps({"output": str(args.out),
-                              "reproduction_status": report["reproduction_status"],
-                              "source_receipt_sha256": report["source_receipt_sha256"]}, indent=2))
+            report = rerun_bundle(args.bundle, args.out, repo_root=args.root)
+            execution = report.get("execution") if isinstance(report.get("execution"), dict) else {}
+            payload = {
+                "output": str(args.out),
+                "reproduction_status": report["reproduction_status"],
+                "source_receipt_sha256": report["source_receipt_sha256"],
+            }
+            if execution.get("outcome"):
+                payload["execution_outcome"] = execution["outcome"]
+            if execution.get("failure_category"):
+                payload["execution_failure_category"] = execution["failure_category"]
+            if execution.get("generated_bundle_error"):
+                payload["generated_bundle_error"] = execution["generated_bundle_error"]
+            print(json.dumps(payload, indent=2))
             return 0 if report["reproduction_status"] == "reproduced_exact" else 1
         if args.command == "verify-bundle":
             if args.receipt_out is None:
@@ -1060,7 +1331,68 @@ def main(argv=None) -> int:
         elif args.command == "placental-transport-benchmark":
             receipt = placental_transport_benchmark(args.root, args.out, mathiesen_csv=args.mathiesen)
         elif args.command == "niche-relaxation-benchmark":
-            receipt = niche_relaxation_benchmark(args.out, guo_profile_csv=args.guo_profile)
+            receipt = niche_relaxation_benchmark(
+                args.out,
+                guo_profile_csv=args.guo_profile,
+                repo_root=args.root,
+            )
+        elif args.command == "avascular-diffusion-benchmark":
+            receipt = avascular_diffusion_benchmark(
+                args.root, args.out, bondarenko_dims_csv=args.bondarenko_dims
+            )
+        elif args.command == "carbon-partitioning-benchmark":
+            receipt = carbon_partitioning_benchmark(
+                args.out,
+                repo_root=args.root,
+                solmonson_fig2_xlsx=args.solmonson_fig2,
+                solmonson_edfig5_xlsx=args.solmonson_edfig5,
+            )
+        elif args.command == "ap-oxygenator-benchmark":
+            receipt = ap_oxygenator_benchmark(
+                args.root,
+                args.out,
+                hoyos_xml=args.hoyos_xml,
+                blauvelt_xml=args.blauvelt_xml,
+                blauvelt_docx=args.blauvelt_docx,
+                schubert_xml=args.schubert_xml,
+                heyer2025_xml=args.heyer2025_xml,
+                heyer2026_xml=args.heyer2026_xml,
+            )
+        elif args.command == "causal-state-estimation-benchmark":
+            receipt = causal_state_estimation_benchmark(
+                args.root,
+                args.out,
+                mathiesen_csv=args.mathiesen,
+                villanueva_s2_csv=args.villanueva_s2,
+            )
+        elif args.command == "closed-loop-ap-control-benchmark":
+            receipt = closed_loop_ap_control_benchmark(
+                args.root,
+                args.out,
+                scenario_config_path=args.scenario_config,
+                cao_xml_path=args.cao_xml,
+                castaldi_xml_path=args.castaldi_xml,
+                kosaka_xml_path=args.kosaka_xml,
+                charest_xml_path=args.charest_xml,
+            )
+        elif args.command == "benchtop-mcl-audit":
+            receipt = benchtop_mcl_audit(
+                args.root,
+                args.out,
+                mcl_csv=args.mcl_csv,
+                calibration_json=args.calibration_json,
+                rig_config_json=args.rig_config,
+            )
+        elif args.command == "vascular-onset-benchmark":
+            receipt = vascular_onset_benchmark(args.root, args.out)
+        elif args.command == "oed-test-matrix-benchmark":
+            receipt = oed_test_matrix_benchmark(args.root, args.out)
+        elif args.command == "rtm-audit":
+            receipt = rtm_audit(
+                args.root,
+                args.out,
+                rtm_config_path=args.rtm_config,
+            )
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)
         elif args.command == "habitat-stress-matrix":
@@ -1071,8 +1403,18 @@ def main(argv=None) -> int:
             receipt = habitat_occupancy_rollup(args.input, args.out)
         else:
             receipt = simulate(args.config, args.out)
+    except MemoryError:
+        parser.exit(
+            2,
+            "error: out of memory while building bundle; input may exceed the bounded "
+            "OOXML limits (clean exit, no partial traceback)\n",
+        )
     except (InputError, OSError) as exc:
         parser.exit(2, f"error: {exc}\n")
     print(json.dumps({"output": str(args.out), "bundle_kind": receipt["bundle_kind"],
                       "input_sha256": receipt["input_sha256"]}, indent=2))
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

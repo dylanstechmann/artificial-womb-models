@@ -1,0 +1,45 @@
+{
+  "guardrails": {
+    "biological_gates_advanced": 0,
+    "clinical_setpoints": false,
+    "cross_species_pooling": false,
+    "procurement_authorized": false,
+    "protocol_instruction": false,
+    "simulation_only": true
+  },
+  "kind": "external_colab_3d_reaction_diffusion_receipt",
+  "pinned_core_stdlib_inputs": {
+    "config/observations/aguilera_castrejon_2021_length_source_candidate.json": {
+      "bytes": 423262,
+      "sha256": "2d5890793c4d1bce1f29bbec42f1760b06ac7fd70954b06835ceb97abeae1c94"
+    },
+    "src/wombmodels/benchmarks/avascular_diffusion_audit.py": {
+      "bytes": 61045,
+      "sha256": "86953c65c82eff3a7a40185fd915199d32c23dd5378f3a3c69997b438aacb7a2"
+    },
+    "src/wombmodels/physics/_fitting.py": {
+      "bytes": 22529,
+      "sha256": "7b50e1610aaf2b6c9b102b17f9a6dfcd38ca42f38515268e3495f9281ce35cd9"
+    },
+    "src/wombmodels/physics/reaction_diffusion.py": {
+      "bytes": 81212,
+      "sha256": "97eaf6eeb3a5ff042fe31c2a36bad92e511ce6b2cf11ff9cddbde6bdda1997d6"
+    }
+  },
+  "schema_version": 1,
+  "tracked_wave_g_files": {
+    "config/colab_studies/wave_g_2026_12_29/study_3_1_3d_diffusion_summary.json": {
+      "bytes": 84864,
+      "sha256": "a5e14cb36892d57a8b8458aa6e5266fc7b8259ca9516e120ced215e35bf22ccf"
+    },
+    "scripts/colab/generate_wave_g_parity_reference.py": {
+      "bytes": 27634,
+      "sha256": "2ad3aa3a5c93f97049389fbdb427c7b4c9b6dacbf5ea8b244584d4423c11c1e4"
+    },
+    "scripts/colab/study_3_1_3d_reaction_diffusion.py": {
+      "bytes": 122984,
+      "sha256": "232ddfeb52d5854540440aca0f59f4e2fadf72150be72fb1292ccc062761508b"
+    }
+  },
+  "wave_id": "wave-g-colab-3d-reaction-diffusion-validation-2026-12-29"
+}

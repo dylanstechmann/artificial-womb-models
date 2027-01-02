@@ -11,6 +11,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - run: python -m pip install -e .
       - run: python -W error::ResourceWarning -m unittest discover -s tests -v
       - run: wombmodels evidence-report --ledger config/evidence.json --out artifacts/evidence-ci
@@ -386,6 +389,323 @@ jobs:
               )
           PY
           echo "CI_WAVE_AB_SMOKE_OK"
+      - name: Wave C (D29) G2 Biophysics (avascular-diffusion-benchmark + carbon-partitioning-benchmark) CI checks
+        run: |
+          wombmodels avascular-diffusion-benchmark --root . --out artifacts/avascular-bench-ci
+          wombmodels verify-bundle --bundle artifacts/avascular-bench-ci --strict
+          wombmodels carbon-partitioning-benchmark --out artifacts/carbon-bench-ci
+          wombmodels verify-bundle --bundle artifacts/carbon-bench-ci --strict
+          python - <<'PY'
+          import json
+          import pathlib
+
+          import wombmodels.benchmarks.avascular_diffusion_audit as ada
+
+          a_rec = json.loads(pathlib.Path("artifacts/avascular-bench-ci/receipt.json").read_bytes())
+          a_rep = json.loads(pathlib.Path("artifacts/avascular-bench-ci/avascular_diffusion_report.json").read_bytes())
+          top_false_flags = (
+              "biological_validation_claim",
+              "clinical_setpoints",
+              "procurement_authorized",
+              "protocol_instruction",
+              "cross_species_pooling",
+              "author_contacted",
+              "artifacts_directory_consulted",
+          )
+          a_ver = a_rep["analytic_verification"]
+          assert a_ver["all_passed"] is True, f"avascular analytic suite failed: {a_ver['failed_cases']}"
+          assert a_ver["failed_cases"] == [], f"avascular analytic failed_cases not empty: {a_ver['failed_cases']}"
+          assert set(a_ver) - {"all_passed", "failed_cases", "thresholds"} == set(
+              ada.ANALYTIC_VERIFICATION_SUITE_KEYS
+          ), f"analytic_verification key set drifted from source: {sorted(a_ver)}"
+          for suite_name in ada.ANALYTIC_VERIFICATION_SUITE_KEYS:
+              for row in a_ver[suite_name]:
+                  assert row["passed"] is True, (
+                      f"avascular analytic row failed: {suite_name}:{row['case']}@n_cells={row['n_cells']}"
+                  )
+          assert a_rep["all_analytic_verifications_passed"] is True, (
+              "avascular_diffusion_report.all_analytic_verifications_passed must be True"
+          )
+          assert a_rec["metadata"]["all_analytic_verifications_passed"] is True, (
+              "avascular receipt.metadata.all_analytic_verifications_passed must be True"
+          )
+          assert a_rec["metadata"]["all_analytic_verifications_passed"] == a_ver["all_passed"], (
+              "avascular receipt metadata aggregate disagrees with analytic_verification.all_passed"
+          )
+          a_header = pathlib.Path("artifacts/avascular-bench-ci/analytic_verification.csv").read_text(
+              encoding="utf-8"
+          ).splitlines()[0].split(",")
+          assert "passed" in a_header, f"analytic_verification.csv header missing passed: {a_header}"
+          assert a_rec["bundle_kind"] == "dimensional_avascular_diffusion_benchmark", (
+              f"unexpected avascular bundle_kind: {a_rec['bundle_kind']!r}"
+          )
+          for impl_key in (
+              "src/wombmodels/physics/_fitting.py",
+              "src/wombmodels/physics/reaction_diffusion.py",
+              "src/wombmodels/benchmarks/avascular_diffusion_audit.py",
+          ):
+              assert impl_key in a_rec["implementation_sha256"], (
+                  f"avascular recursive implementation_sha256 missing {impl_key}"
+              )
+          for flag in top_false_flags:
+              assert a_rep[flag] is False, f"avascular_diffusion_report.{flag} must be False, got {a_rep[flag]!r}"
+          ag_cells = a_rep["comparators"]["mouse_post_implantation_aguilera_2021"]["total_cells"]
+          assert ag_cells == 216, f"expected 216 Aguilera cells, got {ag_cells}"
+          cons = a_rep["solver_conservation_summary"]
+          assert cons["closed_within_1e12"] is True, f"avascular carbon conservation failed: {cons}"
+          assert cons["max_carbon_balance_rel_residual"] < 1e-12, (
+              f"avascular carbon balance residual >= 1e-12: {cons['max_carbon_balance_rel_residual']}"
+          )
+          assert cons["extreme_r_5000um_check"]["converged"] is True, (
+              f"R=5000um extreme-radius check did not converge: {cons['extreme_r_5000um_check']}"
+          )
+          ext = cons["extreme_r_5000um_check"]
+          assert type(ext["accepted_best_iterate"]) is bool, (
+              f"extreme_r_5000um_check.accepted_best_iterate must be bool, got {ext['accepted_best_iterate']!r}"
+          )
+          assert ext["max_scaled_nonlinear_residual"] <= 1e-10, (
+              "extreme_r_5000um_check.max_scaled_nonlinear_residual > 1e-10: "
+              f"{ext['max_scaled_nonlinear_residual']}"
+          )
+
+          c_rec = json.loads(pathlib.Path("artifacts/carbon-bench-ci/receipt.json").read_bytes())
+          c_rep = json.loads(pathlib.Path("artifacts/carbon-bench-ci/carbon_partitioning_report.json").read_bytes())
+          c_manifest = json.loads(pathlib.Path("artifacts/carbon-bench-ci/input_manifest.json").read_bytes())
+          assert set(c_manifest) == {
+              "schema_version",
+              "benchmark",
+              "mode",
+              "tracked_inputs",
+              "opt_in_external_inputs",
+          }, f"unexpected carbon input_manifest keys: {sorted(c_manifest)}"
+          assert "artifacts_directory_consulted" not in c_manifest, (
+              "carbon input_manifest must not carry artifacts_directory_consulted"
+          )
+          assert c_manifest["mode"] == c_rep["execution_mode"], (
+              f"input_manifest.mode {c_manifest['mode']!r} != report.execution_mode {c_rep['execution_mode']!r}"
+          )
+          assert c_rec["bundle_kind"] == "dimensional_carbon_partitioning_benchmark", (
+              f"unexpected carbon bundle_kind: {c_rec['bundle_kind']!r}"
+          )
+          for impl_key in (
+              "src/wombmodels/physics/_fitting.py",
+              "src/wombmodels/physics/metabolic_partitioning.py",
+              "src/wombmodels/benchmarks/carbon_partitioning_audit.py",
+          ):
+              assert impl_key in c_rec["implementation_sha256"], (
+                  f"carbon recursive implementation_sha256 missing {impl_key}"
+              )
+          assert type(c_rep["schema_version"]) is int and c_rep["schema_version"] == 1, (
+              f"unexpected carbon schema_version: {c_rep['schema_version']!r}"
+          )
+          assert c_rep["bundle_kind"] == "dimensional_carbon_partitioning_benchmark", (
+              f"unexpected carbon report bundle_kind: {c_rep['bundle_kind']!r}"
+          )
+          assert c_rep["kind"] == "dimensional_carbon_partitioning_benchmark", (
+              f"unexpected carbon report kind: {c_rep['kind']!r}"
+          )
+          assert c_rep["decision_authorization"] == "D29", (
+              f"unexpected carbon decision_authorization: {c_rep['decision_authorization']!r}"
+          )
+          assert (
+              c_rep["species_and_material_scope"]
+              == "mus_musculus_midgestation_13c_15n_carbon_partitioning_and_identifiability"
+          ), f"unexpected carbon species_and_material_scope: {c_rep['species_and_material_scope']!r}"
+          assert (
+              c_rep["developmental_stage"]
+              == "mouse_e9p5_e10p5_placenta_and_embryo_plus_synthetic_identifiability"
+          ), f"unexpected carbon developmental_stage: {c_rep['developmental_stage']!r}"
+          assert c_rep["scientific_review"] == "not_established_by_this_tool", (
+              f"unexpected carbon scientific_review: {c_rep['scientific_review']!r}"
+          )
+          for flag in top_false_flags:
+              assert c_rep[flag] is False, f"carbon_partitioning_report.{flag} must be False, got {c_rep[flag]!r}"
+          c_meta = c_rec["metadata"]
+          for key in (
+              "decision_authorization",
+              "species_and_material_scope",
+              "developmental_stage",
+              "scientific_review",
+              *top_false_flags,
+          ):
+              assert type(c_rep[key]) is type(c_meta[key]) and c_rep[key] == c_meta[key], (
+                  f"carbon_partitioning_report.{key} ({c_rep[key]!r}) != receipt.metadata.{key} ({c_meta[key]!r})"
+              )
+          cg = c_rep["guardrails"]
+          assert type(cg["biological_gates_advanced"]) is int and cg["biological_gates_advanced"] == 0, (
+              f"carbon biological_gates_advanced must be int 0, got {cg['biological_gates_advanced']!r}"
+          )
+          for flag in (*top_false_flags, "formulas_executed"):
+              assert cg[flag] is False, f"carbon guardrails.{flag} must be False, got {cg[flag]!r}"
+          suite = c_rep["clean_checkout_identifiability_suite"]
+          assert suite.get("failed_cases", []) == [], (
+              f"identifiability suite failed_cases not empty: {suite.get('failed_cases')}"
+          )
+          assert suite["all_passed"] is True, f"identifiability suite failed: {suite}"
+          assert c_rec["metadata"]["all_identifiability_theorems_passed"] == suite["all_passed"], (
+              "carbon receipt metadata theorem aggregate disagrees with identifiability suite"
+          )
+          th = suite["theorems"]
+          assert th["T1_flux_scale_invariance"]["max_abs_mid_diff"] == 0.0, (
+              f"T1 flux scale invariance nonzero: {th['T1_flux_scale_invariance']['max_abs_mid_diff']}"
+          )
+          assert th["T2_kinetic_turnover_pool_confounding"]["max_abs_trajectory_diff"] == 0.0, (
+              f"T2 kinetic confounding nonzero: {th['T2_kinetic_turnover_pool_confounding']['max_abs_trajectory_diff']}"
+          )
+          assert th["T3_pre_vs_post_akgdh_confounding_without_glutamate"]["max_abs_diff_cit_suc_mal"] <= 1e-14, (
+              f"T3 non-Glu diff exceeded 1e-14: {th['T3_pre_vs_post_akgdh_confounding_without_glutamate']}"
+          )
+          assert th["T4_spectral_conditioning_and_profile_bounds"]["full_panel_cit_glu_suc_mal"]["effective_rank"] == 5, (
+              "T4 full panel expected rank 5"
+          )
+          assert th["T4_spectral_conditioning_and_profile_bounds"]["reduced_panel_cit_mal_only"]["effective_rank"] < 5, (
+              "T4 reduced Cit+Mal panel expected rank < 5"
+          )
+          assert th["T5_synthetic_recovery_and_nuisance_bands"]["max_param_recovery_error"] < 1e-4, (
+              f"T5 recovery error >= 1e-4: {th['T5_synthetic_recovery_and_nuisance_bands']['max_param_recovery_error']}"
+          )
+          PY
+          echo "CI_WAVE_C_SMOKE_OK"
+      - name: Wave D (D29) Module 3A/3B engineering benchmarks, D29 rerun parity & compact receipts CI checks
+        run: |
+          mkdir -p artifacts/relocated
+          wombmodels ap-oxygenator-benchmark --root . --out artifacts/ap-oxy-w-d-ci
+          wombmodels verify-bundle --bundle artifacts/ap-oxy-w-d-ci --strict --receipt-out artifacts/ap-oxy-w-d-ver.json
+          wombmodels rerun-bundle --bundle artifacts/ap-oxy-w-d-ci --out artifacts/ap-oxy-w-d-repro-ci
+          wombmodels verify-bundle --bundle artifacts/ap-oxy-w-d-repro-ci --strict
+          cp -r artifacts/ap-oxy-w-d-ci artifacts/relocated/renamed-ap-oxy-w-d
+          rm -rf artifacts/ap-oxy-w-d-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-ap-oxy-w-d --out artifacts/relocated/ap-oxy-w-d-repro-ci
+          cmp artifacts/ap-oxy-w-d-repro-ci/reproduction_report.json artifacts/relocated/ap-oxy-w-d-repro-ci/reproduction_report.json
+          cmp artifacts/ap-oxy-w-d-repro-ci/receipt.json artifacts/relocated/ap-oxy-w-d-repro-ci/receipt.json
+          wombmodels causal-state-estimation-benchmark --root . --out artifacts/state-est-w-d-ci
+          wombmodels verify-bundle --bundle artifacts/state-est-w-d-ci --strict --receipt-out artifacts/state-est-w-d-ver.json
+          wombmodels rerun-bundle --bundle artifacts/state-est-w-d-ci --out artifacts/state-est-w-d-repro-ci
+          wombmodels verify-bundle --bundle artifacts/state-est-w-d-repro-ci --strict
+          cp -r artifacts/state-est-w-d-ci artifacts/relocated/renamed-state-est-w-d
+          rm -rf artifacts/state-est-w-d-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-state-est-w-d --out artifacts/relocated/state-est-w-d-repro-ci
+          cmp artifacts/state-est-w-d-repro-ci/reproduction_report.json artifacts/relocated/state-est-w-d-repro-ci/reproduction_report.json
+          cmp artifacts/state-est-w-d-repro-ci/receipt.json artifacts/relocated/state-est-w-d-repro-ci/receipt.json
+          python - <<'PY'
+          import json, pathlib
+
+          for ver_path in ("artifacts/ap-oxy-w-d-ver.json", "artifacts/state-est-w-d-ver.json"):
+              raw = pathlib.Path(ver_path).read_bytes()
+              assert len(raw) < 6000, f"verification receipt bloated ({len(raw)} B): {ver_path}"
+              assert b'"_decoded"' not in raw, f"_decoded leaked into {ver_path}"
+
+          ap_rep = json.loads(pathlib.Path("artifacts/relocated/renamed-ap-oxy-w-d/ap_oxygenator_report.json").read_bytes())
+          assert ap_rep["all_verification_gates_passed"] is True
+          assert ap_rep["verification_suite"]["failed_cases"] == []
+          assert ap_rep["guardrails"]["biological_gates_advanced"] == 0
+          assert ap_rep["artifacts_directory_consulted"] is False
+
+          se_rep = json.loads(pathlib.Path("artifacts/relocated/renamed-state-est-w-d/state_estimation_report.json").read_bytes())
+          assert se_rep["all_verification_gates_passed"] is True
+          assert se_rep["verification_suite"]["failed_cases"] == []
+          assert se_rep["oracle_ground_truth_available_in_deployment"] is False
+          assert se_rep["guardrails"]["biological_gates_advanced"] == 0
+          assert se_rep["artifacts_directory_consulted"] is False
+          regs = se_rep["ovine_fim_crlb_full"]["regimes"]
+          assert [regs[k]["rank"] for k in ("bulk_only", "bulk_plus_regional_do2", "bulk_plus_pre_remixing", "full_combined")] == [2, 3, 3, 4]
+          PY
+          echo "CI_WAVE_D_SMOKE_OK"
+      - name: Wave E (D29) Module 3C closed-loop AP control, failover & handoff CI checks
+        run: |
+          mkdir -p artifacts/relocated
+          wombmodels closed-loop-ap-control-benchmark --root . --out artifacts/closed-loop-w-e-ci
+          wombmodels verify-bundle --bundle artifacts/closed-loop-w-e-ci --strict --receipt-out artifacts/closed-loop-w-e-ver.json
+          wombmodels rerun-bundle --bundle artifacts/closed-loop-w-e-ci --out artifacts/closed-loop-w-e-repro-ci
+          wombmodels verify-bundle --bundle artifacts/closed-loop-w-e-repro-ci --strict
+          cp -r artifacts/closed-loop-w-e-ci artifacts/relocated/renamed-closed-loop-w-e
+          rm -rf artifacts/closed-loop-w-e-ci
+          wombmodels rerun-bundle --bundle artifacts/relocated/renamed-closed-loop-w-e --out artifacts/relocated/closed-loop-w-e-repro-ci
+          cmp artifacts/closed-loop-w-e-repro-ci/reproduction_report.json artifacts/relocated/closed-loop-w-e-repro-ci/reproduction_report.json
+          cmp artifacts/closed-loop-w-e-repro-ci/receipt.json artifacts/relocated/closed-loop-w-e-repro-ci/receipt.json
+          python - <<'PY'
+          import json, pathlib
+
+          ver_raw = pathlib.Path("artifacts/closed-loop-w-e-ver.json").read_bytes()
+          assert len(ver_raw) < 6000, f"verification receipt bloated ({len(ver_raw)} B)"
+          assert b'"_decoded"' not in ver_raw, "_decoded leaked into closed-loop verification receipt"
+
+          cl_rep = json.loads(pathlib.Path("artifacts/relocated/renamed-closed-loop-w-e/closed_loop_ap_control_report.json").read_bytes())
+          assert cl_rep["all_verification_gates_passed"] is True
+          assert cl_rep["verification_suite"]["failed_cases"] == []
+          assert cl_rep["oracle_ground_truth_available_in_deployment"] is False
+          assert cl_rep["guardrails"]["biological_gates_advanced"] == 0
+          assert cl_rep["artifacts_directory_consulted"] is False
+          PY
+          echo "CI_WAVE_E_SMOKE_OK"
+      - name: Wave F (D29) External Colab GPU parity & counterexample replay CI checks
+        run: |
+          python -W error::ResourceWarning -m unittest tests.engineering.test_colab_counterexample_replay -v
+          wombmodels closed-loop-ap-control-benchmark --root . --scenario-config examples/colab_counterexamples/02_stealth_flow_bias_reactive_pi_collapse.json --out artifacts/wave-f-counterexample-ci
+          wombmodels verify-bundle --bundle artifacts/wave-f-counterexample-ci --strict --receipt-out artifacts/wave-f-counterexample-ver.json
+          python - <<'PY'
+          import json, pathlib
+
+          ver_raw = pathlib.Path("artifacts/wave-f-counterexample-ver.json").read_bytes()
+          assert len(ver_raw) < 6000, f"verification receipt bloated ({len(ver_raw)} B)"
+          assert b'"_decoded"' not in ver_raw, "_decoded leaked into Wave F verification receipt"
+
+          rep = json.loads(pathlib.Path("artifacts/wave-f-counterexample-ci/closed_loop_ap_control_report.json").read_bytes())
+          assert rep["all_verification_gates_passed"] is True
+          assert rep["oracle_ground_truth_available_in_deployment"] is False
+          assert rep["guardrails"]["biological_gates_advanced"] == 0
+          opt_in = rep["opt_in_scenario_replay"]
+          assert opt_in["oracle_ground_truth_available_in_deployment"] is False
+          pols = opt_in["policies"]
+          assert pols["failover_guarded_supervisory_full_combined"]["failover_tripped"] is True
+          assert pols["failover_guarded_supervisory_full_combined"]["composite_closed_loop_cost"] < 25.0
+          assert pols["reactive_bulk_pi"]["composite_closed_loop_cost"] > 1000.0
+          PY
+          echo "CI_WAVE_F_SMOKE_OK"
+      - name: Wave G (D29) External Colab 3D reaction-diffusion parity CI checks
+        run: |
+          python -W error::ResourceWarning -m unittest tests.physics.test_colab_3d_diffusion_parity -v
+          PYTHONPATH=src python scripts/colab/generate_wave_g_parity_reference.py --verify-receipt config/colab_studies/wave_g_2026_12_29/receipt.json
+          echo "CI_WAVE_G_SMOKE_OK"
+      - name: Wave H + Wave I (D29) Live Explorer, Pre-Audit Briefs & 4 New Benchmarks CI checks
+        run: |
+          python -B scripts/build_explorer_data.py --check
+          node scripts/verify_explorer_parity.mjs
+          python -W error::ResourceWarning -m unittest tests.test_explorer_parity tests.test_pre_audit_2027_01_09_docs tests.engineering.test_mcl_benchtop_audit tests.engineering.test_oed_and_rtm_benchmarks tests.physics.test_vascular_onset_benchmark tests.engineering.test_colab_3d_cannula_cfd_parity -v
+          PYTHONPATH=src python scripts/colab/generate_wave_i_cfd_parity_reference.py --verify-receipt config/colab_studies/wave_i_2027_01_02/receipt.json
+          wombmodels benchtop-mcl-audit --root . --out artifacts/mcl-w-i-ci
+          wombmodels verify-bundle --bundle artifacts/mcl-w-i-ci --strict --receipt-out artifacts/mcl-w-i-ver.json
+          wombmodels vascular-onset-benchmark --root . --out artifacts/vascular-w-i-ci
+          wombmodels verify-bundle --bundle artifacts/vascular-w-i-ci --strict --receipt-out artifacts/vascular-w-i-ver.json
+          wombmodels oed-test-matrix-benchmark --root . --out artifacts/oed-w-i-ci
+          wombmodels verify-bundle --bundle artifacts/oed-w-i-ci --strict --receipt-out artifacts/oed-w-i-ver.json
+          wombmodels rtm-audit --root . --out artifacts/rtm-w-i-ci
+          wombmodels verify-bundle --bundle artifacts/rtm-w-i-ci --strict --receipt-out artifacts/rtm-w-i-ver.json
+          python - <<'PY'
+          import json, pathlib
+
+          checks = (
+              ("artifacts/mcl-w-i-ver.json", "artifacts/mcl-w-i-ci/benchtop_mcl_report.json", "failed_cases"),
+              ("artifacts/vascular-w-i-ver.json", "artifacts/vascular-w-i-ci/vascular_onset_report.json", "failed_checks"),
+              ("artifacts/oed-w-i-ver.json", "artifacts/oed-w-i-ci/oed_matrix_report.json", "failed_cases"),
+              ("artifacts/rtm-w-i-ver.json", "artifacts/rtm-w-i-ci/rtm_report.json", "failed_cases"),
+          )
+          for ver_path, rep_path, fail_key in checks:
+              raw = pathlib.Path(ver_path).read_bytes()
+              assert len(raw) < 6000, f"verification receipt bloated ({len(raw)} B): {ver_path}"
+              assert b'"_decoded"' not in raw, f"_decoded leaked into {ver_path}"
+              rep = json.loads(pathlib.Path(rep_path).read_bytes())
+              assert rep["all_verification_gates_passed"] is True, f"gates failed: {rep_path}"
+              assert rep["verification_suite"][fail_key] == [], f"{fail_key} non-empty: {rep_path}"
+              assert rep["guardrails"]["biological_gates_advanced"] == 0, f"gates moved: {rep_path}"
+              assert rep["artifacts_directory_consulted"] is False, f"artifacts consulted: {rep_path}"
+
+          rtm_rep = json.loads(pathlib.Path("artifacts/rtm-w-i-ci/rtm_report.json").read_bytes())
+          ar = rtm_rep["artifacts_and_receipts"]
+          assert ar["d29_specs_covered"] == 11 and ar["d29_specs_total"] == 11, f"RTM D29 coverage mismatch: {ar}"
+          assert rtm_rep["all_prices_null"] is True and rtm_rep["procurement_authorized"] is False
+          PY
+          echo "CI_WAVE_HI_SMOKE_OK"
       - name: Comprehensive audit-inventory v5 governance CI checks
         run: |
           wombmodels audit-inventory --root . --out artifacts/inventory-audit-ci
@@ -446,14 +766,14 @@ jobs:
           assert gov["non_redistribution"]["clean"] is True and len(gov["non_redistribution"]["forbidden_extensions"]) >= 22, (
               f"non_redistribution failed: {gov['non_redistribution']}"
           )
-          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 123 and gov["markdown_links"]["checked_anchors"] >= 9, (
+          assert gov["markdown_links"]["clean"] is True and gov["markdown_links"]["checked_docs"] >= 128 and gov["markdown_links"]["checked_anchors"] >= 9, (
               f"markdown_links failed: {gov['markdown_links']}"
           )
           parity = gov["cli_readme_parity"]
-          assert parity["clean"] is True and parity["cli_command_count"] >= 94 and parity["readme_command_count"] == parity["cli_command_count"], (
+          assert parity["clean"] is True and parity["cli_command_count"] >= 103 and parity["readme_command_count"] == parity["cli_command_count"], (
               f"cli_readme_parity failed: {parity}"
           )
-          assert len(RERUN_ENTRY_POINTS) >= 39, f"expected >= 39 rerun entry points, got {len(RERUN_ENTRY_POINTS)}"
+          assert len(RERUN_ENTRY_POINTS) >= 50, f"expected >= 50 rerun entry points, got {len(RERUN_ENTRY_POINTS)}"
           assert rep["artifacts_directory_consulted"] is False, "audit-inventory must not consult artifacts/"
           PY
           echo "CI_GOVERNANCE_AUDIT_OK"

@@ -2,9 +2,9 @@
 
 CI sees only the files git tracks, with .gitattributes applied. Running the tests in the
 working tree can hide failures that depend on untracked local files (``artifacts/``) or
-on line endings. This script exports the tracked and not-ignored files, including
-uncommitted edits and new files, into a temporary directory and runs the tests there.
-A temporary git index and object store are used, so the repository is not modified.
+on line endings. This script exports tracked files with their current working-tree
+edits, including staged additions but excluding untracked files, and runs tests there.
+A temporary Git directory, index and object store keep repository metadata untouched.
 
 Usage: python scripts/clean_checkout_tests.py [--keep] [-- UNITTEST_ARGS...]
 """
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -28,21 +29,39 @@ def git(*args: str, env: dict, stdout=subprocess.PIPE) -> subprocess.CompletedPr
 
 def export_working_tree(destination: Path, scratch: Path) -> str:
     """Write the clean-checkout view of the working tree into ``destination``."""
-    relative = git("rev-parse", "--git-path", "objects", env=os.environ.copy()).stdout.decode().strip()
-    env = dict(os.environ, GIT_INDEX_FILE=str(scratch / "index"),
+    current_env = os.environ.copy()
+
+    def repo_path(*args: str) -> Path:
+        raw = git("rev-parse", *args, env=current_env).stdout.rstrip(b"\r\n")
+        return ROOT / os.fsdecode(raw)
+
+    git_dir = repo_path("--git-dir")
+    common_dir = repo_path("--git-common-dir")
+    scratch_index = scratch / "index"
+    env = dict(current_env, GIT_DIR=str(scratch), GIT_COMMON_DIR=str(common_dir),
+               GIT_WORK_TREE=str(ROOT), GIT_INDEX_FILE=str(scratch_index),
                GIT_OBJECT_DIRECTORY=str(scratch / "objects"),
-               GIT_ALTERNATE_OBJECT_DIRECTORIES=str((ROOT / relative).resolve()))
+               GIT_ALTERNATE_OBJECT_DIRECTORIES=str(repo_path("--git-path", "objects").resolve()))
     (scratch / "objects").mkdir()
-    git("read-tree", "HEAD", env=env)
-    git("add", "--renormalize", ".", env=env)
-    git("add", "-A", env=env)
+    # Git refreshes shared-index timestamps even when merely reading them.
+    # Keep those cache files, HEAD, and the index in a private Git directory.
+    shutil.copyfile(git_dir / "HEAD", scratch / "HEAD")
+    # Snapshot the real index first: its referenced cache was already written.
+    shutil.copyfile(repo_path("--git-path", "index"), scratch_index)
+    for shared_index in git_dir.glob("sharedindex.*"):
+        if not shared_index.is_symlink() and shared_index.is_file():
+            shutil.copyfile(shared_index, scratch / shared_index.name)
+    # Apply working-tree deletions before renormalizing the remaining paths.
+    scratch_options = ("-c", "core.splitIndex=false", "-c", "core.fsmonitor=false")
+    git(*scratch_options, "add", "--update", "--", ".", env=env)
+    git(*scratch_options, "add", "--renormalize", "--", ".", env=env)
     tree = git("write-tree", env=env).stdout.decode().strip()
-    archive = subprocess.Popen(["git", "-C", str(ROOT), "archive", tree], env=env,
-                               stdout=subprocess.PIPE)
-    with tarfile.open(fileobj=archive.stdout, mode="r|") as tar:
-        tar.extractall(destination, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
-    if archive.wait():
-        raise SystemExit("git archive failed")
+    with subprocess.Popen(["git", "-C", str(ROOT), "archive", tree], env=env,
+                          stdout=subprocess.PIPE) as archive:
+        with tarfile.open(fileobj=archive.stdout, mode="r|") as tar:
+            tar.extractall(destination, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+        if archive.wait():
+            raise SystemExit("git archive failed")
     return tree
 
 
