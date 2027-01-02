@@ -171,6 +171,10 @@ class ReproductionTests(unittest.TestCase):
             "dimensional_ap_oxygenator_benchmark": "ap-oxygenator-benchmark/1",
             "dimensional_causal_state_estimation_benchmark": "causal-state-estimation-benchmark/1",
             "dimensional_closed_loop_ap_control_benchmark": "closed-loop-ap-control-benchmark/1",
+            "dimensional_benchtop_mcl_audit": "benchtop-mcl-audit/1",
+            "dimensional_vascular_onset_benchmark": "vascular-onset-benchmark/1",
+            "dimensional_oed_test_matrix_benchmark": "oed-test-matrix-benchmark/1",
+            "engineering_requirements_traceability_audit": "rtm-audit/1",
         })
         self.assertEqual(REPRODUCTION_BUNDLE_KIND, "synthetic_bundle_reproduction_check")
         self.assertEqual(RERUN_TIMEOUT_SECONDS, 120)

@@ -433,6 +433,39 @@ _EXPECTED_DECLARED_OUTPUTS = {
         "REPORT.md",
         "reproduction_plan.json",
     },
+    "dimensional_benchtop_mcl_audit": {
+        "input_manifest.json",
+        "benchtop_mcl_report.json",
+        "mcl_discrepancy_summary.csv",
+        "mcl_fault_injection_matrix.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_vascular_onset_benchmark": {
+        "input_manifest.json",
+        "vascular_onset_report.json",
+        "vascular_onset_regimes.csv",
+        "murray_shear_starling_sweep.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "dimensional_oed_test_matrix_benchmark": {
+        "input_manifest.json",
+        "oed_matrix_report.json",
+        "oed_test_matrix.csv",
+        "sensor_addition_curve.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
+    "engineering_requirements_traceability_audit": {
+        "input_manifest.json",
+        "rtm_report.json",
+        "rtm_matrix.csv",
+        "channel_observability_contract.csv",
+        "open_benchtop_test_queue.csv",
+        "REPORT.md",
+        "reproduction_plan.json",
+    },
 }
 _LEGACY_PRE_ATLAS_EVIDENCE_OUTPUTS = {
     "input_ledger.json", "evidence_report.json", "claims.csv", "stage_map.csv",
@@ -768,6 +801,59 @@ _METADATA_FIELDS = {
             "n_ar1_failover_cells",
         }
     ),
+    "dimensional_benchtop_mcl_audit": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | set(D29_OPT_IN_METADATA_FLAGS["dimensional_benchtop_mcl_audit"])
+        | {
+            "scope",
+            "biological_measurements",
+            "all_prices_null",
+            "price_totals_computed",
+            "oracle_ground_truth_available_in_deployment",
+            "all_verification_gates_passed",
+            "n_verification_gates",
+            "n_working_fluids",
+            "n_discrepancy_runs",
+            "n_fault_matrix_rows",
+        }
+    ),
+    "dimensional_vascular_onset_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "all_prices_null",
+            "simulation_only",
+            "all_verification_gates_passed",
+            "n_regimes_evaluated",
+            "n_murray_starling_rows",
+        }
+    ),
+    "dimensional_oed_test_matrix_benchmark": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | {
+            "simulation_only",
+            "all_prices_null",
+            "all_verification_gates_passed",
+            "n_verification_gates",
+            "n_domains",
+            "n_test_matrix_rows",
+            "n_sensor_addition_steps",
+        }
+    ),
+    "engineering_requirements_traceability_audit": frozenset(
+        _D29_COMMON_METADATA_FIELDS
+        | set(D29_OPT_IN_METADATA_FLAGS["engineering_requirements_traceability_audit"])
+        | {
+            "all_prices_null",
+            "simulation_only",
+            "all_verification_gates_passed",
+            "n_verification_gates",
+            "n_requirements_audited",
+            "n_milestones_audited",
+            "n_channels_contracted",
+            "n_critical_observability_drifts",
+            "n_open_benchtop_tests",
+        }
+    ),
 }
 _LEGACY_WAVE_BC_METADATA_FIELDS: dict[str, tuple[frozenset[str], ...]] = {
     "dimensional_placental_transport_benchmark": (
@@ -996,6 +1082,15 @@ _LIMITATION_FIELDS = {
         *_D29_COMMON_LIMITATION_FIELDS,
         "oracle_ground_truth_available_in_deployment",
     ),
+    "dimensional_benchtop_mcl_audit": (
+        *_D29_COMMON_LIMITATION_FIELDS,
+        "biological_measurements",
+        "price_totals_computed",
+        "oracle_ground_truth_available_in_deployment",
+    ),
+    "dimensional_vascular_onset_benchmark": _D29_COMMON_LIMITATION_FIELDS,
+    "dimensional_oed_test_matrix_benchmark": _D29_COMMON_LIMITATION_FIELDS,
+    "engineering_requirements_traceability_audit": _D29_COMMON_LIMITATION_FIELDS,
 }
 _PUBLICATION_CONTRACT = "Exclusive directory; atomic files; receipt published last."
 _INTERPRETATION_LIMITS = [
@@ -2444,6 +2539,18 @@ def _runner_main(argv=None) -> int:
             elif args.entry_point == "closed-loop-ap-control-benchmark/1":
                 from wombmodels.benchmarks.closed_loop_control_audit import closed_loop_ap_control_benchmark
                 closed_loop_ap_control_benchmark(repo_root, args.out)
+            elif args.entry_point == "benchtop-mcl-audit/1":
+                from wombmodels.benchmarks.mcl_benchtop_audit import benchtop_mcl_audit
+                benchtop_mcl_audit(repo_root, args.out)
+            elif args.entry_point == "vascular-onset-benchmark/1":
+                from wombmodels.benchmarks.vascular_onset_audit import vascular_onset_benchmark
+                vascular_onset_benchmark(repo_root, args.out)
+            elif args.entry_point == "oed-test-matrix-benchmark/1":
+                from wombmodels.benchmarks.oed_matrix_audit import oed_test_matrix_benchmark
+                oed_test_matrix_benchmark(repo_root, args.out)
+            elif args.entry_point == "rtm-audit/1":
+                from wombmodels.benchmarks.rtm_audit import rtm_audit
+                rtm_audit(repo_root, args.out)
             else:
                 raise InputError(f"Unsupported rerun entry point: {args.entry_point}")
         else:

@@ -41,6 +41,8 @@ CORE_FAST_MODULES = (
     "test_exchange",
     "test_state_estimation",
     "test_schematics",
+    "test_explorer_parity",
+    "test_pre_audit_2027_01_09_docs",
 )
 
 # Living-subpackage directories under tests/ auto-discovered in the fast loop.

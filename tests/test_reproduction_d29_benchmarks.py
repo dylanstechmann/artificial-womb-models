@@ -71,6 +71,26 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                 "dimensional_closed_loop_ap_control_benchmark",
                 "closed-loop-ap-control-benchmark/1",
             ),
+            (
+                "benchtop-mcl-audit",
+                "dimensional_benchtop_mcl_audit",
+                "benchtop-mcl-audit/1",
+            ),
+            (
+                "vascular-onset-benchmark",
+                "dimensional_vascular_onset_benchmark",
+                "vascular-onset-benchmark/1",
+            ),
+            (
+                "oed-test-matrix-benchmark",
+                "dimensional_oed_test_matrix_benchmark",
+                "oed-test-matrix-benchmark/1",
+            ),
+            (
+                "rtm-audit",
+                "engineering_requirements_traceability_audit",
+                "rtm-audit/1",
+            ),
         )
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
@@ -224,6 +244,131 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                     r"dimensional_closed_loop_ap_control_benchmark.*opt_in_cao_xml_supplied",
                 ):
                     rerun_bundle(opt_cl_cao, tmp / "rerun-cl-cao")
+            execute.assert_not_called()
+
+            # Verify opt-in --mcl-csv, --calibration-json, and --rig-config bundles for benchtop-mcl-audit
+            # are rejected pre-plan before any subprocess spawn.
+            from wombmodels.engineering import mcl_benchtop_bridge as mcl_mod
+
+            syn_mcl_rows = mcl_mod.generate_synthetic_benchtop_csv_rows(mcl_mod.MCLRigConfig())
+            mcl_csv = tmp / "mini_mcl.csv"
+            mcl_cols = list(syn_mcl_rows[0].keys())
+            mcl_lines = [",".join(mcl_cols)] + [",".join(str(r[c]) for c in mcl_cols) for r in syn_mcl_rows]
+            mcl_csv.write_text("\n".join(mcl_lines) + "\n", encoding="utf-8")
+
+            opt_mcl_csv = tmp / "benchtop-mcl-opt-csv"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_mcl1 = cli_main([
+                    "benchtop-mcl-audit",
+                    "--root", ".",
+                    "--mcl-csv", str(mcl_csv),
+                    "--out", str(opt_mcl_csv),
+                ])
+            self.assertEqual(rc_mcl1, 0)
+            self.assertTrue(verify_bundle(opt_mcl_csv, strict=True)["bytes_verified"])
+            with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                with self.assertRaisesRegex(
+                    InputError,
+                    r"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: "
+                    r"dimensional_benchtop_mcl_audit.*opt_in_mcl_csv_supplied",
+                ):
+                    rerun_bundle(opt_mcl_csv, tmp / "rerun-mcl-csv")
+            execute.assert_not_called()
+
+            rig_cfg = tmp / "mini_rig.json"
+            rig_cfg.write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "scope": mcl_mod.SCOPE_NON_BIOLOGICAL,
+                    "rig_id": "rerun_reject_rig",
+                    "fluid_id": "water_37c",
+                    "biological_measurements": False,
+                    "clinical_setpoints": False,
+                    "procurement_authorized": False,
+                    "all_prices_null": True,
+                }),
+                encoding="utf-8",
+            )
+            opt_mcl_rig = tmp / "benchtop-mcl-opt-rig"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_mcl2 = cli_main([
+                    "benchtop-mcl-audit",
+                    "--root", ".",
+                    "--rig-config", str(rig_cfg),
+                    "--out", str(opt_mcl_rig),
+                ])
+            self.assertEqual(rc_mcl2, 0)
+            self.assertTrue(verify_bundle(opt_mcl_rig, strict=True)["bytes_verified"])
+            with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                with self.assertRaisesRegex(
+                    InputError,
+                    r"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: "
+                    r"dimensional_benchtop_mcl_audit.*opt_in_rig_config_json_supplied",
+                ):
+                    rerun_bundle(opt_mcl_rig, tmp / "rerun-mcl-rig")
+            execute.assert_not_called()
+
+            cal_cfg = tmp / "mini_cal.json"
+            cal_cfg.write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "scope": mcl_mod.SCOPE_NON_BIOLOGICAL,
+                    "rig_id": "rerun_reject_cal",
+                    "fluid_id": "glycerol_38pct_37c",
+                    "calibration_date": "2027-01-02",
+                    "reference_standard": "unit_test_ref",
+                    "biological_measurements": False,
+                    "clinical_setpoints": False,
+                    "procurement_authorized": False,
+                    "all_prices_null": True,
+                    "price_totals_computed": False,
+                    "channels": {
+                        "p_art_mmHg": {"offset": 0.0, "gain": 1.0, "uncertainty_1sigma": 0.2, "tau_90_s": 0.2, "price": None},
+                    },
+                }),
+                encoding="utf-8",
+            )
+            opt_mcl_cal = tmp / "benchtop-mcl-opt-cal"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_mcl3 = cli_main([
+                    "benchtop-mcl-audit",
+                    "--root", ".",
+                    "--calibration-json", str(cal_cfg),
+                    "--out", str(opt_mcl_cal),
+                ])
+            self.assertEqual(rc_mcl3, 0)
+            self.assertTrue(verify_bundle(opt_mcl_cal, strict=True)["bytes_verified"])
+            with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                with self.assertRaisesRegex(
+                    InputError,
+                    r"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: "
+                    r"dimensional_benchtop_mcl_audit.*opt_in_calibration_json_supplied",
+                ):
+                    rerun_bundle(opt_mcl_cal, tmp / "rerun-mcl-cal")
+            execute.assert_not_called()
+
+            # Verify opt-in --rtm-config bundle for rtm-audit is rejected pre-plan before subprocess spawn.
+            rtm_copy = tmp / "custom_rtm.json"
+            rtm_copy.write_bytes(
+                (Path(__file__).resolve().parents[1] / "config" / "engineering" / "rtm_v1.json").read_bytes()
+            )
+            opt_rtm = tmp / "rtm-opt-in"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_rtm = cli_main([
+                    "rtm-audit",
+                    "--root", ".",
+                    "--rtm-config", str(rtm_copy),
+                    "--out", str(opt_rtm),
+                ])
+            self.assertEqual(rc_rtm, 0)
+            self.assertTrue(verify_bundle(opt_rtm, strict=True)["bytes_verified"])
+            with mock.patch("wombmodels.reproduction._execute_entry_point") as execute:
+                with self.assertRaisesRegex(
+                    InputError,
+                    r"D29 benchmark bundles run with external opt-in inputs cannot be rerun standalone: "
+                    r"engineering_requirements_traceability_audit.*opt_in_rtm_config_supplied",
+                ):
+                    rerun_bundle(opt_rtm, tmp / "rerun-rtm-opt")
             execute.assert_not_called()
 
     def test_pre_plan_mutation_suite_and_ap_oxygenator_opt_in_rejected(self) -> None:
@@ -673,6 +818,22 @@ class D29BenchmarkRerunParityTests(unittest.TestCase):
                 (
                     "closed-loop-ap-control-benchmark",
                     "examples/ovine_handoff_compatibility_fixture.json",
+                ),
+                (
+                    "benchtop-mcl-audit",
+                    "config/schematics/benchtop_mcl_phantom_v1.json",
+                ),
+                (
+                    "vascular-onset-benchmark",
+                    "config/source_inventories/erlich_2019_placental_microct.json",
+                ),
+                (
+                    "oed-test-matrix-benchmark",
+                    "config/colab_studies/wave_g_2026_12_29/study_3_1_3d_diffusion_summary.json",
+                ),
+                (
+                    "rtm-audit",
+                    "config/engineering/rtm_v1.json",
                 ),
             ):
                 with self.subTest(cmd=cmd):

@@ -109,6 +109,10 @@ from .benchmarks.carbon_partitioning_audit import carbon_partitioning_benchmark
 from .benchmarks.ap_oxygenator_audit import ap_oxygenator_benchmark
 from .benchmarks.state_estimation_audit import causal_state_estimation_benchmark
 from .benchmarks.closed_loop_control_audit import closed_loop_ap_control_benchmark
+from .benchmarks.mcl_benchtop_audit import benchtop_mcl_audit
+from .benchmarks.vascular_onset_audit import vascular_onset_benchmark
+from .benchmarks.oed_matrix_audit import oed_test_matrix_benchmark
+from .benchmarks.rtm_audit import rtm_audit
 
 
 def main(argv=None) -> int:
@@ -719,6 +723,94 @@ def main(argv=None) -> int:
         required=True,
         help="Exclusive new output directory for the published Module 3C bundle",
     )
+    benchtop_mcl = commands.add_parser(
+        "benchtop-mcl-audit",
+        help="Run Module 3D (D29): non-biological mock-circulation-loop (MCL) digital twin, benchtop DAQ CSV M22 ingestion, probe-lag EKF, T29 fault isolation, and M15 continuity drills",
+    )
+    benchtop_mcl.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/schematics/ and examples/ inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    benchtop_mcl.add_argument(
+        "--mcl-csv",
+        type=Path,
+        default=None,
+        help="Optional external non-biological benchtop DAQ CSV log (never auto-read from artifacts/)",
+    )
+    benchtop_mcl.add_argument(
+        "--calibration-json",
+        type=Path,
+        default=None,
+        help="Optional external unpriced sensor calibration JSON record (never auto-read from artifacts/)",
+    )
+    benchtop_mcl.add_argument(
+        "--rig-config",
+        type=Path,
+        default=None,
+        help="Optional external non-biological MCL rig geometry/fluid config JSON (never auto-read from artifacts/)",
+    )
+    benchtop_mcl.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 3D benchtop MCL bundle",
+    )
+    vascular_onset_bench = commands.add_parser(
+        "vascular-onset-benchmark",
+        help="Run Module 2C (D29): early vascular-onset axial-radial Krogh perfusion-diffusion, Murray microvascular shear, non-cannulability wall, and Starling edema benchmark (strictly species-separated)",
+    )
+    vascular_onset_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/observations/ and config/source_inventories/ inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    vascular_onset_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published Module 2C vascular-onset bundle",
+    )
+    oed_matrix_bench = commands.add_parser(
+        "oed-test-matrix-benchmark",
+        help="Run OED benchmark (D29): cross-domain Fisher-information (D/A/E-optimal) and Gaussian Delta-NLL/BIC falsifiable discriminating-experiment test matrix across Modules 1B-3C and Wave F/G summaries",
+    )
+    oed_matrix_bench.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked examples/, config/observations/, and config/colab_studies/ inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    oed_matrix_bench.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published OED test-matrix bundle",
+    )
+    rtm_audit_cmd = commands.add_parser(
+        "rtm-audit",
+        help="Run unified engineering RTM audit (D29): machine-checkable roadmap alignment, 3-tier verification split, programmatic schematic-vs-observability drift detection, and unpriced channel contract",
+    )
+    rtm_audit_cmd.add_argument(
+        "--root",
+        type=Path,
+        default=Path("."),
+        help="Repository root containing tracked config/engineering/rtm_v1.json, config/program/roadmap.json, config/schematics/, and examples/ inputs (default: . = auto-detect package root; pass an explicit path to pin it)",
+    )
+    rtm_audit_cmd.add_argument(
+        "--rtm-config",
+        type=Path,
+        default=None,
+        help="Optional external RTM JSON configuration to audit instead of tracked config/engineering/rtm_v1.json (never auto-read from artifacts/)",
+    )
+    rtm_audit_cmd.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="Exclusive new output directory for the published RTM audit bundle",
+    )
     interface = commands.add_parser(
         "habitat-interface",
         help="Map a synthetic site-comparison-style JSON into a dimensionless support-interface summary")
@@ -1282,6 +1374,24 @@ def main(argv=None) -> int:
                 castaldi_xml_path=args.castaldi_xml,
                 kosaka_xml_path=args.kosaka_xml,
                 charest_xml_path=args.charest_xml,
+            )
+        elif args.command == "benchtop-mcl-audit":
+            receipt = benchtop_mcl_audit(
+                args.root,
+                args.out,
+                mcl_csv=args.mcl_csv,
+                calibration_json=args.calibration_json,
+                rig_config_json=args.rig_config,
+            )
+        elif args.command == "vascular-onset-benchmark":
+            receipt = vascular_onset_benchmark(args.root, args.out)
+        elif args.command == "oed-test-matrix-benchmark":
+            receipt = oed_test_matrix_benchmark(args.root, args.out)
+        elif args.command == "rtm-audit":
+            receipt = rtm_audit(
+                args.root,
+                args.out,
+                rtm_config_path=args.rtm_config,
             )
         elif args.command == "habitat-interface":
             receipt = habitat_interface(args.input, args.out)

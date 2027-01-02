@@ -1086,6 +1086,68 @@ class VerificationReceiptTests(unittest.TestCase):
             self.assertEqual(ver_ctrl["files"], {})
             self.assertTrue(any("not a simple filename" in e for e in ver_ctrl["errors"]))
 
+    def test_wave_i_vascular_onset_and_checklist_gate_tamper_rejected(self):
+        vascular_ids = [
+            "zero_flow_reduces_to_module_2a_krogh_exact",
+            "renkin_crone_axial_rk4_fourth_order",
+            "murray_law_minimum_dissipation_stationary",
+            "coupled_mass_and_carbon_conservation",
+            "starling_edema_and_shear_window_monotone",
+            "species_separation_and_non_clinical_guardrails_enforced",
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+
+            def _write_vascular(subdir: str, suite: dict) -> Path:
+                bundle = root / subdir
+                bundle.mkdir()
+                report = {
+                    "bundle_kind": "dimensional_vascular_onset_benchmark",
+                    "all_verification_gates_passed": True,
+                    "verification_suite": suite,
+                }
+                rep_raw = json.dumps(report, sort_keys=True).encode("utf-8")
+                plan_raw = json.dumps({"schema_version": 1, "bundle_kind": "dimensional_vascular_onset_benchmark"}).encode("utf-8")
+                (bundle / "vascular_onset_report.json").write_bytes(rep_raw)
+                (bundle / "reproduction_plan.json").write_bytes(plan_raw)
+                receipt = {
+                    "schema_version": 1,
+                    "bundle_kind": "dimensional_vascular_onset_benchmark",
+                    "package_version": "0.1.0",
+                    "python_version": "3.12.0",
+                    "input_sha256": "0" * 64,
+                    "implementation_sha256": {"src/wombmodels/engineering/x.py": "1" * 64},
+                    "outputs": {
+                        "vascular_onset_report.json": {"sha256": sha256(rep_raw), "size_bytes": len(rep_raw)},
+                        "reproduction_plan.json": {"sha256": sha256(plan_raw), "size_bytes": len(plan_raw)},
+                    },
+                    "metadata": {"all_verification_gates_passed": True},
+                }
+                (bundle / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+                return bundle
+
+            clean_suite = {
+                "all_passed": True,
+                "failed_checks": [],
+                "check_ids": list(vascular_ids),
+                "checks": [{"check_id": cid, "passed": True} for cid in vascular_ids],
+            }
+            clean_res = verify_bundle(_write_vascular("vo_clean", clean_suite), strict=True)
+            self.assertTrue(clean_res["bytes_verified"], clean_res["errors"])
+
+            tamper_cases = (
+                ("nonempty_failed_checks", {**clean_suite, "failed_checks": [vascular_ids[0]]}, "failed_checks must be empty"),
+                ("bad_check_ids", {**clean_suite, "check_ids": vascular_ids[:-1]}, "check_ids must match"),
+                ("deleted_check", {**clean_suite, "checks": clean_suite["checks"][:-1]}, "must match pinned cases"),
+                ("stealth_false", {**clean_suite, "checks": [{**c, "passed": i != 0} for i, c in enumerate(clean_suite["checks"])]}, vascular_ids[0]),
+                ("unexpected_key", {**clean_suite, "extra": 1}, "unexpected suite keys"),
+            )
+            for tag, bad_suite, needle in tamper_cases:
+                with self.subTest(tamper=tag):
+                    res = verify_bundle(_write_vascular(f"vo_{tag}", bad_suite), strict=True)
+                    self.assertFalse(res["bytes_verified"], f"{tag} unexpectedly passed")
+                    self.assertTrue(any(needle in e for e in res["errors"]), res["errors"])
+
 
 if __name__ == "__main__":
     unittest.main()

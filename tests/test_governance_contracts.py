@@ -105,7 +105,7 @@ def _extract_cli_source_commands(cli_path: Path) -> dict[str, set[str]]:
 class GovernanceContractTests(unittest.TestCase):
     def test_all_source_bundle_kind_literals_are_registered_in_known_bundle_kinds(self):
         discovered = _extract_bundle_kind_literals(SRC_DIR)
-        self.assertGreaterEqual(len(discovered), 92, "AST sweep discovered unexpectedly few bundle kind literals")
+        self.assertGreaterEqual(len(discovered), 96, "AST sweep discovered unexpectedly few bundle kind literals")
         unregistered = [
             (mod, target, kind)
             for mod, target, kind in discovered
@@ -153,14 +153,14 @@ class GovernanceContractTests(unittest.TestCase):
         viz_kinds = set(visualizations.SOURCE_KINDS)
         dim_viz_kinds = set(visualizations.DIMENSIONAL_SOURCE_KINDS)
 
-        self.assertGreaterEqual(len(reproduction.RERUN_ENTRY_POINTS), 46)
+        self.assertGreaterEqual(len(reproduction.RERUN_ENTRY_POINTS), 50)
         self.assertTrue(
             rerun_kinds <= known,
             f"RERUN_ENTRY_POINTS outside KNOWN_BUNDLE_KINDS: {sorted(rerun_kinds - known)}",
         )
         self.assertGreaterEqual(len(visualizations.SOURCE_KINDS), 17)
         self.assertGreaterEqual(len(visualizations.DIMENSIONAL_SOURCE_KINDS), 4)
-        self.assertGreaterEqual(len(dimensional), 13)
+        self.assertGreaterEqual(len(dimensional), 17)
         self.assertEqual(synth_dim | empirical_dim, dimensional)
         self.assertTrue(synth_dim.isdisjoint(empirical_dim))
         self.assertTrue(empirical_dim <= known)
@@ -237,7 +237,7 @@ class GovernanceContractTests(unittest.TestCase):
         live_parser = captured["parser"]
 
         known = sorted(bundle_verification.KNOWN_BUNDLE_KINDS)
-        self.assertGreaterEqual(len(known), 67)
+        self.assertGreaterEqual(len(known), 71)
         for kind in known:
             with self.subTest(bundle_kind=kind):
                 plan = artifacts.reproduction_plan(kind, {}, {})
@@ -303,6 +303,20 @@ class GovernanceContractTests(unittest.TestCase):
                     "opt_in_castaldi_xml_supplied": True,
                     "opt_in_kosaka_xml_supplied": True,
                     "opt_in_charest_xml_supplied": True,
+                },
+            ),
+            (
+                "dimensional_benchtop_mcl_audit",
+                {
+                    "opt_in_mcl_csv_supplied": True,
+                    "opt_in_calibration_json_supplied": True,
+                    "opt_in_rig_config_json_supplied": True,
+                },
+            ),
+            (
+                "engineering_requirements_traceability_audit",
+                {
+                    "opt_in_rtm_config_supplied": True,
                 },
             ),
         ):
@@ -423,6 +437,11 @@ class GovernanceContractTests(unittest.TestCase):
         self.assertIn("engineering.test_ap_oxygenator_benchmark", live_mods)
         self.assertIn("engineering.test_ekf_state_estimation_benchmark", live_mods)
         self.assertIn("engineering.test_closed_loop_ap_control_benchmark", live_mods)
+        self.assertIn("engineering.test_mcl_benchtop_audit", live_mods)
+        self.assertIn("engineering.test_oed_and_rtm_benchmarks", live_mods)
+        self.assertIn("physics.test_vascular_onset_benchmark", live_mods)
+        self.assertIn("test_explorer_parity", live_mods)
+        self.assertIn("test_pre_audit_2027_01_09_docs", live_mods)
         self.assertNotIn("test_reproduction", live_mods)
         self.assertNotIn("test_reproduction_d29_benchmarks", live_mods)
         list_buf = io.StringIO()

@@ -203,6 +203,8 @@ class ArtifactTests(unittest.TestCase):
             ("dimensional_ap_oxygenator_benchmark", "--hoyos-xml"),
             ("dimensional_causal_state_estimation_benchmark", "--villanueva-s2"),
             ("dimensional_closed_loop_ap_control_benchmark", "--scenario-config"),
+            ("dimensional_benchtop_mcl_audit", "--mcl-csv"),
+            ("engineering_requirements_traceability_audit", "--rtm-config"),
         ):
             plan_std = reproduction_plan(kind, {}, {"opt_in_external_input_supplied": True})
             self.assertIn(flag, plan_std["command"])
@@ -246,6 +248,14 @@ class ArtifactTests(unittest.TestCase):
                 "dimensional_closed_loop_ap_control_benchmark",
                 ("--scenario-config", "--cao-xml", "--castaldi-xml", "--kosaka-xml", "--charest-xml"),
             ),
+            (
+                "dimensional_benchtop_mcl_audit",
+                ("--mcl-csv", "--calibration-json", "--rig-config"),
+            ),
+            (
+                "engineering_requirements_traceability_audit",
+                ("--rtm-config",),
+            ),
         ):
             plan_ext = reproduction_plan(kind, {}, {"opt_in_external_input_supplied": True})
             tokens = shlex.split(plan_ext["command"])
@@ -283,6 +293,10 @@ class ArtifactTests(unittest.TestCase):
             ("dimensional_ap_oxygenator_benchmark", "ap-oxygenator-benchmark/1", "opt_in_hoyos_xml_supplied"),
             ("dimensional_causal_state_estimation_benchmark", "causal-state-estimation-benchmark/1", "opt_in_mathiesen_supplied"),
             ("dimensional_closed_loop_ap_control_benchmark", "closed-loop-ap-control-benchmark/1", "opt_in_scenario_config_supplied"),
+            ("dimensional_benchtop_mcl_audit", "benchtop-mcl-audit/1", "opt_in_mcl_csv_supplied"),
+            ("dimensional_vascular_onset_benchmark", "vascular-onset-benchmark/1", None),
+            ("dimensional_oed_test_matrix_benchmark", "oed-test-matrix-benchmark/1", None),
+            ("engineering_requirements_traceability_audit", "rtm-audit/1", "opt_in_rtm_config_supplied"),
         )
         for kind, entry_point, opt_flag in d29_contracts:
             with self.subTest(d29_kind=kind):
@@ -292,10 +306,11 @@ class ArtifactTests(unittest.TestCase):
                 self.assertEqual(clean["input_mapping"], {"input_manifest.json": "input_manifest.json"})
                 self.assertEqual(clean["report_kind"], "synthetic_bundle_reproduction_check")
 
-                opt_specific = reproduction_plan(kind, {}, {opt_flag: True})
-                self.assertNotIn("entry_point", opt_specific)
-                self.assertNotIn("input_mapping", opt_specific)
-                self.assertNotIn("report_kind", opt_specific)
+                if opt_flag is not None:
+                    opt_specific = reproduction_plan(kind, {}, {opt_flag: True})
+                    self.assertNotIn("entry_point", opt_specific)
+                    self.assertNotIn("input_mapping", opt_specific)
+                    self.assertNotIn("report_kind", opt_specific)
 
                 artifacts_plan = reproduction_plan(kind, {}, {"artifacts_directory_consulted": True})
                 self.assertNotIn("entry_point", artifacts_plan)
@@ -305,9 +320,14 @@ class ArtifactTests(unittest.TestCase):
     def test_d29_exported_contracts_match_empirical_bundle_kinds(self):
         self.assertEqual(set(D29_RERUN_ENTRY_POINTS), EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
         self.assertEqual(set(D29_OPT_IN_METADATA_FLAGS), EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
+        self.assertEqual(len(D29_RERUN_ENTRY_POINTS), 11)
         self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_ap_oxygenator_benchmark"]), 6)
         self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_causal_state_estimation_benchmark"]), 2)
         self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_closed_loop_ap_control_benchmark"]), 5)
+        self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_benchtop_mcl_audit"]), 3)
+        self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_vascular_onset_benchmark"]), 0)
+        self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["dimensional_oed_test_matrix_benchmark"]), 0)
+        self.assertEqual(len(D29_OPT_IN_METADATA_FLAGS["engineering_requirements_traceability_audit"]), 1)
 
     def test_sha256_stat_cache_population_hit_invalidation_and_eviction(self):
         if os.name == "nt":

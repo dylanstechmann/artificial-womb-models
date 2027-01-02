@@ -123,6 +123,30 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                     "closed_loop_ap_control_report.json",
                     "all_verification_gates_passed",
                 ),
+                (
+                    "benchtop-mcl-audit",
+                    "dimensional_benchtop_mcl_audit",
+                    "benchtop_mcl_report.json",
+                    "all_verification_gates_passed",
+                ),
+                (
+                    "vascular-onset-benchmark",
+                    "dimensional_vascular_onset_benchmark",
+                    "vascular_onset_report.json",
+                    "all_verification_gates_passed",
+                ),
+                (
+                    "oed-test-matrix-benchmark",
+                    "dimensional_oed_test_matrix_benchmark",
+                    "oed_matrix_report.json",
+                    "all_verification_gates_passed",
+                ),
+                (
+                    "rtm-audit",
+                    "engineering_requirements_traceability_audit",
+                    "rtm_report.json",
+                    "all_verification_gates_passed",
+                ),
             )
             self.assertEqual({kind for _, kind, _, _ in specs}, EMPIRICAL_BENCHMARK_BUNDLE_KINDS)
 
@@ -187,6 +211,10 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                     "ap-oxygenator-benchmark",
                     "causal-state-estimation-benchmark",
                     "closed-loop-ap-control-benchmark",
+                    "benchtop-mcl-audit",
+                    "vascular-onset-benchmark",
+                    "oed-test-matrix-benchmark",
+                    "rtm-audit",
                 ):
                     with self.subTest(fail_closed_empty_root=cmd):
                         out_bad = external_cwd / f"bad-empty-{cmd}"
@@ -345,6 +373,10 @@ class D29ParityAndHygieneTests(unittest.TestCase):
                     "ap-oxygenator-benchmark",
                     "causal-state-estimation-benchmark",
                     "closed-loop-ap-control-benchmark",
+                    "benchtop-mcl-audit",
+                    "vascular-onset-benchmark",
+                    "oed-test-matrix-benchmark",
+                    "rtm-audit",
                 ):
                     with self.subTest(symlink_root_cmd=cmd):
                         out_bad = tmp / f"sym-out-{cmd}"

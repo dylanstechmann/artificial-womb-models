@@ -46,6 +46,17 @@ D29_TRACKED_INPUT_PATHS: dict[str, str] = {
     "usuda_2023_terminal_group": "config/observations/usuda_2023_terminal_group_candidate.json",
     "church_2018_lamb3_transition": "config/observations/church_2018_lamb3_transition_candidate.json",
     "ollivier_2026_aciclovir": "config/observations/ollivier_2026_aciclovir_antipyrine_perfusion_candidate.json",
+    "benchtop_mcl_phantom_v1": "config/schematics/benchtop_mcl_phantom_v1.json",
+    "erlich_2019_inventory": "config/source_inventories/erlich_2019_placental_microct.json",
+    "machrafi_2026_inventory": "config/source_inventories/machrafi_2026_human_umbilical_vein.json",
+    "wave_f_study_3_2_nuts": "config/colab_studies/wave_f_2026_12_29/study_3_2_nuts_identifiability_summary.json",
+    "wave_f_study_3_4_pareto": "config/colab_studies/wave_f_2026_12_29/study_3_4_pareto_summary.json",
+    "wave_g_study_3_1_3d_diffusion": "config/colab_studies/wave_g_2026_12_29/study_3_1_3d_diffusion_summary.json",
+    "rtm_v1_config": "config/engineering/rtm_v1.json",
+    "roadmap_json": "config/program/roadmap.json",
+    "schematic_v1": "config/schematics/ectogenesis_platform_v1.json",
+    "schematic_v2": "config/schematics/early_exchange_system_v2.json",
+    "schematic_v3": "config/schematics/whole_interval_system_v3.json",
 }
 
 
@@ -195,6 +206,78 @@ D29_BENCHMARK_SPECS: dict[str, D29BenchmarkSpec] = {
             D29_TRACKED_INPUT_PATHS["castaldi_2025_inventory"],
             D29_TRACKED_INPUT_PATHS["kosaka_2025_inventory"],
             D29_TRACKED_INPUT_PATHS["charest_pekeski_2022_inventory"],
+        ),
+    ),
+    "dimensional_benchtop_mcl_audit": D29BenchmarkSpec(
+        subcommand="benchtop-mcl-audit",
+        entry_point="benchtop-mcl-audit/1",
+        external_input_label="external opt-in benchtop MCL CSV / calibration / rig JSON (not bundled)",
+        opt_in_options=(
+            (
+                "opt_in_mcl_csv_supplied",
+                "--mcl-csv",
+                "<external-benchtop-mcl.csv>",
+            ),
+            (
+                "opt_in_calibration_json_supplied",
+                "--calibration-json",
+                "<external-calibration-record.json>",
+            ),
+            (
+                "opt_in_rig_config_json_supplied",
+                "--rig-config",
+                "<external-rig-config.json>",
+            ),
+        ),
+        tracked_inputs=(
+            D29_TRACKED_INPUT_PATHS["benchtop_mcl_phantom_v1"],
+            D29_TRACKED_INPUT_PATHS["t38_ovine_fixture"],
+        ),
+    ),
+    "dimensional_vascular_onset_benchmark": D29BenchmarkSpec(
+        subcommand="vascular-onset-benchmark",
+        entry_point="vascular-onset-benchmark/1",
+        external_input_label="external opt-in input (not bundled)",
+        opt_in_options=(),
+        tracked_inputs=(
+            D29_TRACKED_INPUT_PATHS["aguilera"],
+            D29_TRACKED_INPUT_PATHS["assali"],
+            D29_TRACKED_INPUT_PATHS["erlich_2019_inventory"],
+            D29_TRACKED_INPUT_PATHS["machrafi_2026_inventory"],
+        ),
+    ),
+    "dimensional_oed_test_matrix_benchmark": D29BenchmarkSpec(
+        subcommand="oed-test-matrix-benchmark",
+        entry_point="oed-test-matrix-benchmark/1",
+        external_input_label="external opt-in input (not bundled)",
+        opt_in_options=(),
+        tracked_inputs=(
+            D29_TRACKED_INPUT_PATHS["t38_ovine_fixture"],
+            D29_TRACKED_INPUT_PATHS["t39_ovine_handoff_fixture"],
+            D29_TRACKED_INPUT_PATHS["ashley"],
+            D29_TRACKED_INPUT_PATHS["wave_f_study_3_2_nuts"],
+            D29_TRACKED_INPUT_PATHS["wave_f_study_3_4_pareto"],
+            D29_TRACKED_INPUT_PATHS["wave_g_study_3_1_3d_diffusion"],
+        ),
+    ),
+    "engineering_requirements_traceability_audit": D29BenchmarkSpec(
+        subcommand="rtm-audit",
+        entry_point="rtm-audit/1",
+        external_input_label="external opt-in RTM config JSON (not bundled)",
+        opt_in_options=(
+            (
+                "opt_in_rtm_config_supplied",
+                "--rtm-config",
+                "<external-rtm-config.json>",
+            ),
+        ),
+        tracked_inputs=(
+            D29_TRACKED_INPUT_PATHS["rtm_v1_config"],
+            D29_TRACKED_INPUT_PATHS["roadmap_json"],
+            D29_TRACKED_INPUT_PATHS["t38_ovine_fixture"],
+            D29_TRACKED_INPUT_PATHS["schematic_v1"],
+            D29_TRACKED_INPUT_PATHS["schematic_v2"],
+            D29_TRACKED_INPUT_PATHS["schematic_v3"],
         ),
     ),
 }

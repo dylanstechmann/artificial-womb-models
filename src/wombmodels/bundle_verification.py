@@ -218,6 +218,10 @@ _CARBON_KIND = "dimensional_carbon_partitioning_benchmark"
 _AP_OXY_KIND = "dimensional_ap_oxygenator_benchmark"
 _STATE_EST_KIND = "dimensional_causal_state_estimation_benchmark"
 _CLOSED_LOOP_KIND = "dimensional_closed_loop_ap_control_benchmark"
+_BENCHTOP_MCL_KIND = "dimensional_benchtop_mcl_audit"
+_VASCULAR_ONSET_KIND = "dimensional_vascular_onset_benchmark"
+_OED_MATRIX_KIND = "dimensional_oed_test_matrix_benchmark"
+_RTM_AUDIT_KIND = "engineering_requirements_traceability_audit"
 _GATE_REPORTS = {
     _PLACENTAL_KIND: (
         "placental_transport_report.json",
@@ -241,6 +245,26 @@ _GATE_REPORTS = {
     ),
     _CLOSED_LOOP_KIND: (
         "closed_loop_ap_control_report.json",
+        "all_verification_gates_passed",
+        "verification_suite",
+    ),
+    _BENCHTOP_MCL_KIND: (
+        "benchtop_mcl_report.json",
+        "all_verification_gates_passed",
+        "verification_suite",
+    ),
+    _VASCULAR_ONSET_KIND: (
+        "vascular_onset_report.json",
+        "all_verification_gates_passed",
+        "verification_suite",
+    ),
+    _OED_MATRIX_KIND: (
+        "oed_matrix_report.json",
+        "all_verification_gates_passed",
+        "verification_suite",
+    ),
+    _RTM_AUDIT_KIND: (
+        "rtm_report.json",
         "all_verification_gates_passed",
         "verification_suite",
     ),
@@ -293,8 +317,41 @@ _CHECKLIST_GATE_CASES = {
         "handoff_closed_loop_shaping_preserves_conservation_and_ordering",
         "safety_bounds_and_non_clinical_guardrails_enforced",
     }),
+    _BENCHTOP_MCL_KIND: frozenset({
+        "hb0_henry_ntu_matches_module_3a_exact",
+        "zero_lag_deadtime_exact_reduction_and_lag_compensation",
+        "m22_csv_ingestion_empirical_noise_and_ekf_audit",
+        "t29_common_cause_and_actuator_offset_separation",
+        "m15_continuity_transients_monotone_and_attributed",
+        "adversarial_inputs_and_non_clinical_guardrails_enforced",
+    }),
+    _OED_MATRIX_KIND: frozenset({
+        "fim_eigen_and_oed_monotonicity_exact",
+        "mod_1b_and_2a_discrimination_walls_verified",
+        "mod_2b_panel_rank_5_and_glutamate_separation_verified",
+        "mod_3a_mock_loop_separation_and_astm_draw_bound_verified",
+        "mod_3b_3c_greedy_sensor_curve_t39_knots_and_ar1_k3_verified",
+        "non_clinical_guardrails_and_adversarial_rejection_enforced",
+    }),
+    _RTM_AUDIT_KIND: frozenset({
+        "roadmap_alignment_and_zero_gate_advancement",
+        "three_tier_verification_split_enforced",
+        "mapped_artifacts_bundles_and_wave_fg_receipts_verified",
+        "schematic_vs_observability_drift_detected_and_isolation_verified",
+        "unpriced_channel_ledger_and_dual_role_contract_verified",
+        "non_clinical_guardrails_and_tamper_resistance_enforced",
+    }),
 }
 _CHECKLIST_SUITE_KEYS = frozenset({"all_passed", "failed_cases", "checks"})
+_VASCULAR_ONSET_CHECK_IDS = frozenset({
+    "zero_flow_reduces_to_module_2a_krogh_exact",
+    "renkin_crone_axial_rk4_fourth_order",
+    "murray_law_minimum_dissipation_stationary",
+    "coupled_mass_and_carbon_conservation",
+    "starling_edema_and_shear_window_monotone",
+    "species_separation_and_non_clinical_guardrails_enforced",
+})
+_VASCULAR_ONSET_SUITE_KEYS = frozenset({"all_passed", "failed_checks", "check_ids", "checks"})
 _CARBON_THEOREM_IDS = frozenset({
     "T1_flux_scale_invariance",
     "T2_kinetic_turnover_pool_confounding",
@@ -398,7 +455,7 @@ def _suite_row_failures(suite: dict) -> tuple[list[str], int]:
     offenders: list[str] = []
     rows = 0
     for key, value in suite.items():
-        if key in {"all_passed", "failed_cases"}:
+        if key in {"all_passed", "failed_cases", "failed_checks", "check_ids"}:
             continue
         if isinstance(value, dict):
             candidates = [value] if "passed" in value else [
@@ -416,7 +473,10 @@ def _suite_row_failures(suite: dict) -> tuple[list[str], int]:
             elif row.get("passed") is not True:
                 if len(offenders) < _MAX_CHECK_ITEM_ERRORS:
                     offenders.append(
-                        _preview_text(row.get("case") or row.get("theorem_id") or key, max_len=64)
+                        _preview_text(
+                            row.get("case") or row.get("check_id") or row.get("theorem_id") or key,
+                            max_len=64,
+                        )
                     )
                 else:
                     offenders.append("")
@@ -484,6 +544,78 @@ def _suite_shape_errors(kind: str, report_name: str, suite_name: str, suite: dic
         if missing or extra:
             errors.append(
                 f"{report_name} {suite_name}.checks case ids must match pinned cases "
+                f"(missing {_preview_sequence(missing)}, unexpected {_preview_sequence(extra)})"
+            )
+        return errors
+    if kind == _VASCULAR_ONSET_KIND:
+        unexpected_suite_keys = sorted(set(suite) - _VASCULAR_ONSET_SUITE_KEYS)
+        if unexpected_suite_keys:
+            errors.append(
+                f"{report_name} {suite_name} has unexpected suite keys "
+                f"{_preview_sequence(unexpected_suite_keys)}"
+            )
+        if "failed_checks" not in suite or not isinstance(suite.get("failed_checks"), list):
+            errors.append(
+                f"{report_name} {suite_name}.failed_checks must be a list "
+                f"(observed {type(suite.get('failed_checks')).__name__ if 'failed_checks' in suite else 'missing'})"
+            )
+        declared_ids = suite.get("check_ids")
+        if (
+            not isinstance(declared_ids, list)
+            or not all(isinstance(cid, str) and cid for cid in declared_ids)
+            or len(declared_ids) != len(set(declared_ids))
+            or set(declared_ids) != _VASCULAR_ONSET_CHECK_IDS
+        ):
+            errors.append(
+                f"{report_name} {suite_name}.check_ids must match the six pinned check ids"
+            )
+        checks = suite.get("checks")
+        if not isinstance(checks, list):
+            errors.append(
+                f"{report_name} {suite_name}.checks must be a list of check objects "
+                f"(observed {type(checks).__name__})"
+            )
+            return errors
+        seen_ids: list[str] = []
+        item_errors = 0
+        omitted_item_errors = False
+        for idx, item in enumerate(checks):
+            if not isinstance(item, dict):
+                if item_errors < _MAX_CHECK_ITEM_ERRORS:
+                    errors.append(
+                        f"{report_name} {suite_name}.checks[{idx}] must be an object "
+                        f"(observed {type(item).__name__})"
+                    )
+                    item_errors += 1
+                else:
+                    omitted_item_errors = True
+                continue
+            cid = item.get("check_id")
+            if not isinstance(cid, str) or not cid:
+                if item_errors < _MAX_CHECK_ITEM_ERRORS:
+                    errors.append(f"{report_name} {suite_name}.checks[{idx}] must declare string check_id")
+                    item_errors += 1
+                else:
+                    omitted_item_errors = True
+                continue
+            if "passed" not in item:
+                if item_errors < _MAX_CHECK_ITEM_ERRORS:
+                    errors.append(
+                        f"{report_name} {suite_name}.checks.{_preview_value(cid)} must declare a passed verdict"
+                    )
+                    item_errors += 1
+                else:
+                    omitted_item_errors = True
+            seen_ids.append(cid)
+        if omitted_item_errors:
+            errors.append(f"{report_name} {suite_name}.checks: additional invalid check entries omitted")
+        if len(seen_ids) != len(set(seen_ids)):
+            errors.append(f"{report_name} {suite_name}.checks contains duplicate check_id entries")
+        missing = sorted(_VASCULAR_ONSET_CHECK_IDS - set(seen_ids))
+        extra = sorted(set(seen_ids) - _VASCULAR_ONSET_CHECK_IDS)
+        if missing or extra:
+            errors.append(
+                f"{report_name} {suite_name}.checks check_id values must match pinned cases "
                 f"(missing {_preview_sequence(missing)}, unexpected {_preview_sequence(extra)})"
             )
         return errors
@@ -724,6 +856,17 @@ def _published_gate_errors(
             errors.append(
                 f"{report_name} {suite_name}.failed_cases must be empty "
                 f"(observed {_preview_sequence(failed_cases_val, max_items=5, max_item_len=80)})")
+    if "failed_checks" in suite:
+        failed_checks_val = suite["failed_checks"]
+        if not isinstance(failed_checks_val, list):
+            if kind != _VASCULAR_ONSET_KIND:
+                errors.append(
+                    f"{report_name} {suite_name}.failed_checks must be empty "
+                    f"(observed {type(failed_checks_val).__name__})")
+        elif failed_checks_val:
+            errors.append(
+                f"{report_name} {suite_name}.failed_checks must be empty "
+                f"(observed {_preview_sequence(failed_checks_val, max_items=5, max_item_len=80)})")
     offenders, rows = _suite_row_failures(suite)
     if not rows:
         errors.append(f"{report_name} {suite_name} records no case rows")
